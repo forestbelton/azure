@@ -31,9 +31,16 @@ Excluded by default:
     reasons (re-measured in batch 12, docs/dng-sweep.md):
 
       func_lo16_8001D4AC  owns jtbl_lo16_80016000, at OFFSET 0 of the region,
-        where cc1psx's `.align 3' is a no-op. LANDABLE as soon as 0x2a3000 is
-        attributed `.rodata, ovl_dng_lo16' instead of being a bare `data'
-        subsegment. 75 words waiting on a one-line yaml change and a build.
+        where cc1psx's `.align 3' is a no-op. NOT, HOWEVER, "75 words waiting
+        on a one-line yaml change and a build" -- that is what this docstring
+        used to claim and it is wrong. Tried 2026-11-26: the yaml change is
+        accepted and `make check' passes, but the LINK fails with `undefined
+        reference to jtbl_lo16_80016000'. While the owning function is
+        INCLUDE_ASM splat migrates the table into that function's OWN listing,
+        so no standalone rodata file is generated and there is nothing for an
+        INCLUDE_RODATA directive to point at -- the table cannot become unit
+        rodata until the function lands, and the function cannot land until the
+        table is unit rodata. Necessary, not sufficient. See docs/dng-endgame.md.
       func_lo16_8001E824  owns jtbl_lo16_80016034, 4 mod 8. NEVER landable.
         final.c:1517 emits `ASM_OUTPUT_ALIGN (exact_log2 (BIGGEST_ALIGNMENT /
         BITS_PER_UNIT))' before every ADDR_VEC, and mips.h:1080 sets

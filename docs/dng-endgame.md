@@ -617,3 +617,55 @@ cycle as a failing b57 one and blaming the wrong change.
 > **The rule: a task that runs `make splat`, or that needs a clean gate cycle to
 > interpret, waits for an empty board.** Not for the files to be free -- the
 > files were free for both of these hours ago.
+
+## func_lo16_8001D4AC IS NOT "75 WORDS BEHIND A ONE-LINE YAML CHANGE" -- I TRIED IT
+
+`dngpick`'s docstring says this function is *"LANDABLE as soon as 0x2a3000 is
+attributed `.rodata, ovl_dng_lo16' instead of being a bare `data' subsegment --
+75 words waiting on a one-line yaml change and a build."* I queued that as the
+first task for an empty board, and when the board emptied I did it. **The claim
+is wrong, and the way it fails is informative.**
+
+The change itself is right and `make splat` accepts it:
+
+    - [0x2a3000, data]   ->   - [0x2a3000, .rodata, ovl_dng_lo16]
+
+`make check` passes. **`make containers` fails at the link:**
+
+    warning: section `.ovl_dng_lo16' type changed to PROGBITS
+    undefined reference to `jtbl_lo16_80016000'   (x2)
+    undefined reference to `jtbl_lo16_80016034'   (x2)
+
+**The cause is a chicken-and-egg that the queued note did not see.** While a
+table's owning function is `INCLUDE_ASM`, **splat migrates the table into that
+function's own listing** -- the yaml's own note says so, and the regenerated
+`asm/nonmatchings/ovl_dng_lo16/func_lo16_8001D4AC.s` indeed opens
+`.section .rodata` / `.align 3` / `dlabel jtbl_lo16_80016000`. So splat generates
+**no standalone rodata file** for the unit, and there is nothing for an
+`INCLUDE_RODATA` directive to pull in. The working precedent,
+`csrc/ovl_dungeon.c`, has explicit
+`INCLUDE_RODATA("asm/nonmatchings/ovl_dungeon", D_80088760);` lines backed by a
+real `D_80088760.s`; `csrc/ovl_dng_lo16.c` has **zero** such directives and no
+file to point one at.
+
+So: the table cannot be placed as unit rodata until the function is landed, and
+the function cannot be landed until the table is placed as unit rodata. **The
+one-line change is necessary and not sufficient**, and whatever the full recipe
+is, it is not a yaml edit plus a build.
+
+**Reverted in full** -- yaml restored from a backup taken before the edit,
+`make splat` re-run, `make check` and `make containers` both clean, five
+containers byte-identical, 6695 functions. The tree is exactly where it was.
+
+> **Two process notes.** First, this is why that task was queued for an empty
+> board rather than done when the files were free: it needed `make splat`, which
+> does `rm -rf asm build/asm`, and it needed a gate cycle whose failure could be
+> attributed to one change. Both mattered -- the failure was real and I could
+> read it immediately.
+>
+> Second, **I had read half of the rule before acting.** The yaml note at
+> `splat/dungeon.bin.yaml:120` states both halves of the rodata-dot rule, and the
+> half I skipped ("without a sibling the dot extracts nothing and every reference
+> into the overlay's own rodata comes out undefined") is the one that describes
+> this failure. Reading the whole note first would have cost two minutes and
+> saved two full rebuilds.
