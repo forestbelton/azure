@@ -354,3 +354,30 @@ s32 func_lo20_80026F04(s32 a, s32 start)
     }
     return -1;
 }
+
+/* ===========================================================================
+   NO LONGER A PARK -- 2026-11-26. All three of its joined bodies are LANDED in
+   csrc/ovl_dng_lo20.c, and the five mis-split pairs this file diagnosed are
+   corrected in splat/dungeon.bin_symbol_addrs.txt.
+
+   It was moved out of docs/dng-parks/ rather than deleted. parkcheck correctly
+   reported it STALE once its bodies landed and said to delete it -- but this
+   was never a park about a hard body. It is the analysis of this unit's SYMBOL
+   TABLE, ten sections of it, and the four tail-side tests it derived are the
+   only reason the remaining carve artefacts can be told apart. Deleting it
+   would have thrown that away to satisfy a check.
+
+   parkcheck globs docs/dng-parks/func_*.c, so at this path it is reference and
+   not a measurement claim. What landed, with the figures reproduced at the
+   gate:
+
+     func_lo20_80026EC0 + ...ED0   17w   size:0x44
+     func_lo20_80026F04 + ...F1C   20w   size:0x50
+     func_lo20_80027328 + ...7368  23w   size:0x5C
+     func_lo20_80026C20 + ...C88   43w   size:0xAC   (its own park, now gone)
+     func_lo20_80027008 + ...7070  66w   size:0x108  (its own park, now gone)
+
+   Those two single-body parks WERE deleted, because parksplice carried their
+   priced comments into the landed bodies -- 26 and 21 comment lines
+   respectively -- so nothing was lost. This one's content exists nowhere else.
+   =========================================================================== */
