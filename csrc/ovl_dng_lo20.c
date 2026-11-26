@@ -221,7 +221,10 @@ void func_lo20_800253A0(u8 *p, u8 *b, u8 *c, u8 *d)
     func_lo20_80025198(p, b, c, d, 0);
 }
 
+/* Two functions under one symbol. */
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800253C0);
+
+INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80025480);
 
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80025514);
 
@@ -246,9 +249,21 @@ void func_lo20_80025598(u8 *p)
     *(u8 **)(p + 0x10) = D_lo20_80025548;
 }
 
+/* Two functions under one symbol -- the case read by eye to confirm the
+   reachability test: each half has its own `addiu $sp, $sp, -0x18' prologue,
+   its own $ra save and its own epilogue, with nothing branching between. */
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800255AC);
 
+INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800255D0);
+
+/* Four functions under one symbol. */
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800255FC);
+
+INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_8002573C);
+
+INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800257C0);
+
+INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80025808);
 
 /* 14 words, 0 differing.  First compile.
    NOT MEASURABLE (not free): whether `p' is passed to the table's handler.
@@ -384,6 +399,13 @@ s32 func_lo20_800259CC(u8 *p)
     return r;
 }
 
+/* THREE functions under one symbol, left MERGED on purpose. Its inner entries
+   at 0x80025BD4 and 0x80025BF4 are stored as handler pointers by landed bodies
+   in this unit, which name them D_lo20_80025BF4 -- splat's data-label spelling.
+   Promoting the addresses to functions renames those symbols out from under
+   working code, so the symbol stays whole and its listing keeps the alabels.
+   One symbol can hold several C definitions; func_lo20_80027A20 landed that
+   way. */
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80025A0C);
 
 /* 3 words, 0 differing.  First compile. */
@@ -915,7 +937,12 @@ void func_lo20_800263C0(u8 *p, u8 *q)
     **(u8 ***)(p + 0xC) = func_8004DC14(q, 0);
 }
 
+/* TWO functions, and the carve was wrong twice here: a spurious boundary at
+   0x800264D4 (interior, now a label) and a MISSING one at 0x80026508. My own
+   size:0x140 this morning merged the two real functions. */
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_8002640C);
+
+INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80026508);
 
 /* ABSORBED into func_lo20_8002640C (head size:0x140, this address ignore:True
    in splat/dungeon.bin_symbol_addrs.txt). The symbol no longer exists. */
@@ -962,6 +989,9 @@ void func_lo20_800265B8(u8 *p, u8 *b)
     func_lo20_80026370(*(u8 **)(q + 0x70), *(s32 *)(q + 0x8));
 }
 
+/* THREE functions under one symbol, left MERGED for the same reason as
+   func_lo20_80025A0C above: D_lo20_800266B0 is stored as a handler pointer by a
+   landed body. */
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_8002661C);
 
 /* 21 words, 0 differing.  func_lo20_80025CD8's shape with the +0x4 word
@@ -1832,7 +1862,10 @@ void func_lo20_80027454(u8 *p, s32 b, s32 c, s32 d)
     }
 }
 
+/* Two functions under one symbol. */
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800274A8);
+
+INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800274F0);
 
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80027534);
 
@@ -1937,6 +1970,12 @@ void func_lo20_80027B6C(u8 *p, s32 v, s32 d)
     }
 }
 
+/* SEVEN functions under one symbol -- a HANDLER TABLE, left merged. Two of its
+   inner entries (0x80027D7C, 0x80027F34) are stored as handler pointers by
+   landed bodies under their D_lo20_ names, so promoting the addresses would
+   rename those symbols out from under working code. That is this unit's whole
+   carve story: these merged symbols hold functions that are STORED rather than
+   called, which is why spimdisasm never started a function at them. */
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80027BBC);
 
 /* 10 words, 0 differing.  First compile.  func_lo20_80025D74's shape.

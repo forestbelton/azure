@@ -110,5 +110,65 @@ func_lo20_80025FF4 = 0x80025FF4; // segment:ovl_dng_lo20 type:label size:0x8
 func_lo20_800280FC = 0x800280FC; // segment:ovl_dng_lo20 type:func size:0x114
 func_lo20_80028208 = 0x80028208; // segment:ovl_dng_lo20 type:label size:0x8
 
-func_lo20_8002640C = 0x8002640C; // segment:ovl_dng_lo20 type:func size:0x140
+// func_lo20_8002640C's size:0x140 was WRONG -- it merged two real
+// functions. The carve was wrong TWICE here: a spurious boundary at
+// 0x800264D4 (interior, kept as a label below) and a MISSING one at
+// 0x80026508. Corrected in the multi-body block at the end.
 func_lo20_800264D4 = 0x800264D4; // segment:ovl_dng_lo20 type:label size:0x78
+
+// ===== MULTI-BODY SYMBOLS: the carve merged ADJACENT SMALL FUNCTIONS =====
+// Eight symbols hold twenty-five functions, 822 words, seventeen hidden entry
+// points. Each entry was found by REACHABILITY, not by counting returns: an
+// address after an internal `jr $ra' + delay slot that nothing inside the
+// listing branches to is reached only by an outside `jal'. Counting returns
+// instead gives plausible wrong answers -- a function with early returns has
+// several returns and is still one function. Verified by reading the smallest
+// listing by eye: func_lo20_800255AC is two functions, each with its own
+// `addiu $sp, $sp, -0x18' prologue, $ra save and epilogue.
+// Every listing parsed by splitting on whitespace with
+// `instruction count == header words' asserted; all eight passed.
+
+// func_lo20_80027BBC (7 functions) is NOT promoted either -- two of its inner
+// entries, 0x80027D7C and 0x80027F34, are stored as handler pointers by landed
+// bodies under their D_lo20_ names.
+//
+// THAT IS THE PATTERN IN THIS UNIT, and it explains the carve: these merged
+// symbols are HANDLER TABLES. Each inner function is stored as a pointer
+// rather than called, which is why splat classified the entries as data
+// labels in the first place and why spimdisasm never started a function
+// there. So the test before promoting any inner entry is: does anything
+// reference it as `D_lo20_<addr>'? If yes, leave the symbol merged -- one
+// symbol can carry several C definitions, which is how func_lo20_80027A20
+// landed. Checked all six candidates at once rather than discovering them
+// one failed link at a time; three needed leaving merged, five did not.
+
+// func_lo20_800255FC -- the carve merged 4 functions into one symbol
+func_lo20_800255FC = 0x800255FC; // segment:ovl_dng_lo20 type:func size:0x140
+func_lo20_8002573C = 0x8002573C; // segment:ovl_dng_lo20 type:func size:0x84
+func_lo20_800257C0 = 0x800257C0; // segment:ovl_dng_lo20 type:func size:0x48
+func_lo20_80025808 = 0x80025808; // segment:ovl_dng_lo20 type:func size:0x48
+
+// func_lo20_80025A0C (3 functions) and func_lo20_8002661C (3) are NOT promoted.
+// Their inner entries are stored as handler pointers by LANDED bodies, which
+// reference them by splat's data-label names (D_lo20_80025BF4,
+// D_lo20_800266B0). Promoting the addresses renames the symbols out from under
+// working code. Left merged: the head's listing keeps those alabels, and a
+// single symbol can hold several C function definitions -- which is exactly
+// what docs/dng-parks/func_lo20_80027A20.c did before it landed.
+
+// func_lo20_800253C0 -- the carve merged 2 functions into one symbol
+func_lo20_800253C0 = 0x800253C0; // segment:ovl_dng_lo20 type:func size:0xC0
+func_lo20_80025480 = 0x80025480; // segment:ovl_dng_lo20 type:func size:0x94
+
+// func_lo20_8002640C -- the carve merged 2 functions into one symbol
+func_lo20_8002640C = 0x8002640C; // segment:ovl_dng_lo20 type:func size:0xFC
+func_lo20_80026508 = 0x80026508; // segment:ovl_dng_lo20 type:func size:0x44
+
+
+// func_lo20_800274A8 -- the carve merged 2 functions into one symbol
+func_lo20_800274A8 = 0x800274A8; // segment:ovl_dng_lo20 type:func size:0x48
+func_lo20_800274F0 = 0x800274F0; // segment:ovl_dng_lo20 type:func size:0x44
+
+// func_lo20_800255AC -- the carve merged 2 functions into one symbol
+func_lo20_800255AC = 0x800255AC; // segment:ovl_dng_lo20 type:func size:0x24
+func_lo20_800255D0 = 0x800255D0; // segment:ovl_dng_lo20 type:func size:0x2C
