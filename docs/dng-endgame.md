@@ -1130,3 +1130,65 @@ reading it would have been quicker than the grep. Same shape as
 
 **Report it as: four artefacts byte-identical**, and prefer `rc=0` from both
 targets over any line count.
+
+## NOTES TO CLEAN UP LATER, AT forest's REQUEST
+
+### The symbol file: `type:label`, not `ignore:True` plus hand-patched labels
+
+forest asked whether an interior symbol could just be a **label**. It can —
+splat takes `type:label` — and that question replaced an hour of patching
+symptoms. Recorded at the top of `splat/dungeon.bin_symbol_addrs.txt`; the
+recipe is two lines per mis-split pair:
+
+    head       type:func size:<joined>
+    interior   type:label
+    segment:ovl_dng_lo20 on every entry   (the overlays share a VRAM window)
+
+**What was wrong before:** `ignore:True` on the interior address merges the
+halves *and* deletes the tail listing's labels, which other overlays reference
+because those addresses are inside lo20's code and another object's data when
+that object is resident. The link fails, and I patched five labels into
+`dungeon.bin_extra_syms.txt` by hand across two pairs, then wrote it up as a
+rule — "expect to add a few lines each time". **A rule about how often to apply
+a workaround should have been the tell.** With `type:label` all five became
+unnecessary and the link has zero undefined references.
+
+forest's first instinct, that only *removals* should be needed, is half right
+and the half that is wrong is worth recording: **`size:` on the head is still
+required.** Reclassifying the interiors without it puts the heads straight back
+to their truncated extents — tested.
+
+### `func_lo16_8001D4AC` is WRITTEN AND VERIFIED but cannot land yet
+
+An agent wrote it: **75 words, 0 differing, 0 aligned differences, first
+compile**, 57 of 57 bodies in the unit verifying, with the jump table's arm
+order established by a standalone compile (13 entries, index 3 is gcc's default
+label and therefore a *gap*, and the 8 repeated entries are a real case run that
+must be written out — spelling them `default:` would route case 3 into them and
+change the program). The body and its priced table are in the hand-back; it is
+not lost.
+
+**What blocks it is a subsegment tangle, and both halves of the obvious fix
+fail:**
+
+* **Leave the yaml alone** → the compiled `switch` emits its own copy of
+  `jtbl_lo16_80016000` while the ROM's copy still comes from
+  `asm/data/2A3000.data.s`, and the container is **+0x40** (13 words plus
+  `.align 3` padding).
+* **Attribute `0x2a3000` as `.rodata, ovl_dng_lo16`** → that table now resolves
+  correctly from the compiled body, but `jtbl_lo16_80016034` goes **undefined**.
+
+The reason for the second, which took the object's own section table to see
+(`.rodata` is 0x34 — only the compiled table — and the symbol is `U`): that
+second table belongs to `func_lo16_8001E824`, and **that function has no
+`INCLUDE_ASM` anywhere in the unit — only a declaration and two call sites.** So
+its listing is orphaned: splat migrates the table into a listing nothing
+includes. Before the change, both tables came from `asm/data/2A3000.data.s`,
+which is a `data` subsegment compiled as its **own object**, which is why it
+worked without any C file including it.
+
+> **So the real question is not where the rodata is attributed but what emits
+> `func_lo16_8001E824`'s bytes at all.** That is the thing to settle before
+> trying this again, and it is unrelated to the 75-word body, which is finished.
+> `tools/decomp/dngpick.py`'s docstring already carries the correction that this
+> is not "a one-line yaml change and a build".
