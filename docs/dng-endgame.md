@@ -1061,3 +1061,43 @@ comparison is placement-independent and the container is not.
 > which the listing addresses settle. And the general lesson is worth keeping:
 > **`parkcheck --splice` proves a park can be measured, never that landing it
 > preserves the container.** Only `make containers` says that.
+
+### PROVEN: parksplice BREAKS THE ASCENDING-ADDRESS INVARIANT ON A MULTI-BODY PARK
+
+The placement hypothesis is now measured, not inferred.
+
+**The invariant, verified on the committed unit:** all **111** emitted items in
+`csrc/ovl_dng_lo20.c` — every `INCLUDE_ASM` and every definition — are in
+**strictly ascending address order**, with no exception. That is what the
+container requires, because each item emits at the current position.
+
+**The spliced copy violates it, exactly once:**
+
+    func_lo20_80027328   then   func_lo20_80026F04      <-- inverted
+
+`parksplice` placed the multi-body park's three joined bodies **together, as one
+block, at the first body's position**, rather than each at its own head's
+position. `0x80026F04` belongs before `0x80027328` and ended up after it.
+
+**That is a tool defect with a one-line test.** Any fix must keep this true:
+
+    every emitted item in the unit, in file order, strictly ascending by address
+
+and the check is twenty lines of Python over the file — worth adding to
+`parkcheck` or `declcheck` so no landing can break it silently again. **Nothing
+in this project currently checks it**, which is why `parkcheck --splice` passed a
+placement the container rejects.
+
+**I have NOT established that the inversion accounts for the whole 0x3e8.** The
+inversion is at `0x80026F04` and the first differing word is at `0x80025638`,
+which is *below* it, and nothing I changed sits below that address. Either the
+mapping from ROM to VRAM needs a per-subsegment base rather than the single
+listing line I used, or there is a second cause. **Stated as open, because one
+confirmed defect is not licence to assume it explains every symptom** — that is
+the same mistake as the extent inference this section already had to retract.
+
+**Why `parksplice` cannot simply be patched blind:** it is shared by 98 parks,
+and its placement search is what makes those parks measurable. Changing where it
+puts a body changes what every multi-body park measures. The fix wants the
+invariant check first, then a placement rule derived from the head addresses,
+then a re-measure of every park — in that order.
