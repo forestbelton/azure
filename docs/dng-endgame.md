@@ -1258,3 +1258,55 @@ in each listing.
 > would break any agent mid-measurement. Nothing else blocks it: no body has to
 > be written first, because each part gets its own listing and becomes ordinary
 > agent work afterwards.
+
+## func_8004E634: THE LAST declcheck WARNING, AND ITS ANSWER IS NOW EVIDENCED
+
+One warning remains in the corpus: `implicit declaration of func_8004E634` in
+`ovl_dng_lo16`. I left it twice today on the grounds that lo16 discards the
+result, so either spelling is codegen-neutral *there* and choosing on lo16's
+evidence alone would be wrong. **That reasoning stands, and the evidence now
+comes from elsewhere.**
+
+`csrc/unk_1C540.c:4151`:
+
+    void func_8004E634(u32 n, u8 *s) {
+        s32 len = 0;
+        u32 q;
+        do { q = n / 10; *s = n - q*10 + 0x30; len++; s++; n = q; } while (n != 0);
+        *s = 0;
+        func_8004E478(s - len, len);      <- last statement, result DISCARDED
+    }
+
+and `csrc/unk_1C540.c:4052` is **`u8 *func_8004E478(u8 *p, u16 n)`** — verified,
+not assumed. So `$v0` at return genuinely holds a `u8 *`: specifically
+`s - len`, the start of the digit string just rendered. That is exactly what the
+**six** translation units declaring `u8 *func_8004E634(u32, u8 *)` are reading,
+and `csrc/ovl_town.c:40433` carries a comment saying so. `ovl_town.c:40449` does
+`strcat(s, func_8004E634(1, buf))`, which only makes sense on that reading.
+
+**So the `u8 *` declarations are right about what is in `$v0`, and the `void`
+definition is right about what the C text promises.** The honest repair is one
+line in `unk_1C540.c`:
+
+    u8 *func_8004E634(u32 n, u8 *s) { ... return func_8004E478(s - len, len); }
+
+which would legitimise all six and clear the warning.
+
+**NOT DONE, and not because of doubt about the reading.** Two reasons:
+
+1. **It is a landed body in the RESIDENT block, which is COMPLETE at 1052/1052.**
+   A tail call whose result is returned rather than discarded should emit the
+   same `jal` with the value already in `$v0`, so this is very likely
+   codegen-neutral — **but "very likely" is not a measurement**, and the only
+   check that can settle it is `make check` against the executable.
+2. **`ovlverify` cannot measure it at all.** It answers
+   `func_8004E634 is in none of the split overlays` — the tool is for overlay
+   bodies, and a resident function is outside its world. That is worth knowing
+   on its own: *the usual per-function check does not exist for the resident
+   block*, so a change there is gated only by the whole-executable comparison.
+
+> **To finish it:** make the one-line change, `make check`, and confirm
+> `slus_006.14` is still byte-identical. If it is, also drop lo16's implicit
+> call to a proper declaration and the corpus reaches zero warnings. If it is
+> not, the `void` definition is load-bearing and the six `u8 *` declarations are
+> the thing to document rather than fix.
