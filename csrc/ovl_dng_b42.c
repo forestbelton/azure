@@ -285,12 +285,12 @@ void func_b42_801708D4(u8 *p, UnkVec *b, u8 *c)
     sv.vx = *(u16 *)((u8 *)b + 0x2);
     sv.vy = *(u16 *)((u8 *)b + 0x6);
     sv.vz = *(u16 *)((u8 *)b + 0xA);
-    r = RotTransPers(&sv, sxy, &pz, &flag);
+    r = RotTransPers(&sv, (long *)sxy, (long *)&pz, (long *)&flag);
     q = *(UnkVec **)(p + 0xA8);
     sv.vx = *(u16 *)((u8 *)q + 0x2);
     sv.vy = *(u16 *)((u8 *)q + 0x6);
     sv.vz = *(u16 *)((u8 *)q + 0xA);
-    *(s16 *)(c + 0x6) = r - RotTransPers(&sv, sxy, &pz, &flag) -
+    *(s16 *)(c + 0x6) = r - RotTransPers(&sv, (long *)sxy, (long *)&pz, (long *)&flag) -
                         D_800DCECC[((D_80083228 + *(s16 *)(p + 0x94) + 0x100) >> 9) & 7] * 2;
     func_800478B8(c);
     if ((s16)(--*(u16 *)(p + 0x96)) <= 0)
@@ -344,12 +344,12 @@ void func_b42_80170A0C(u8 *p, UnkVec *b, u8 *c)
     sv.vx = *(u16 *)((u8 *)b + 0x2);
     sv.vy = *(u16 *)((u8 *)b + 0x6);
     sv.vz = *(u16 *)((u8 *)b + 0xA);
-    r = RotTransPers(&sv, sxy, &pz, &flag);
+    r = RotTransPers(&sv, (long *)sxy, (long *)&pz, (long *)&flag);
     q = *(UnkVec **)(p + 0x28);
     sv.vx = *(u16 *)((u8 *)q + 0x2);
     sv.vy = *(u16 *)((u8 *)q + 0x6);
     sv.vz = *(u16 *)((u8 *)q + 0xA);
-    *(s16 *)(c + 0x6) = r - RotTransPers(&sv, sxy, &pz, &flag) +
+    *(s16 *)(c + 0x6) = r - RotTransPers(&sv, (long *)sxy, (long *)&pz, (long *)&flag) +
                         D_800DCECC[((D_80083228 + *(s16 *)(p + 0x1C) + 0x100) >> 9) & 7] * 2;
     *(u16 *)(c + 0x14) &= 0xFF7F;
     func_800478B8(c);

@@ -617,8 +617,8 @@ s32 func_s15_800248C8(u8 *p)
         }
         break;
     }
-    sp->unk_F4 = RotTransPers((SVECTOR *)((u32)sp | 0x64), (s32 *)((u32)sp | 0xD8), &sp->unk_84, &sp->unk_88);
-    sp->unk_F8 = RotTransPers((SVECTOR *)((u32)sp | 0x6C), (s32 *)((u32)sp | 0xDC), &sp->unk_84, &sp->unk_88);
+    sp->unk_F4 = RotTransPers((SVECTOR *)((u32)sp | 0x64), (long *)((u32)sp | 0xD8), (long *)&sp->unk_84, (long *)&sp->unk_88);
+    sp->unk_F8 = RotTransPers((SVECTOR *)((u32)sp | 0x6C), (long *)((u32)sp | 0xDC), (long *)&sp->unk_84, (long *)&sp->unk_88);
     l->x0 = sp->unk_D8;
     l->y0 = sp->unk_DA;
     l->x1 = sp->unk_DC;

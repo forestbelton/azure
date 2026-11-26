@@ -806,3 +806,69 @@ first `(`. Note that the comment at `parksplice.py:122` already lists this park
 as one it fixed — that fix addressed a different cause and this one is still
 live, so **a tool comment claiming a park is fixed is not evidence the park
 measures.**
+
+## THE WARNING SWEEP IS DONE: 300 -> 4, AND THE FOUR LEFT ARE A DIFFERENT DEFECT
+
+**300 warnings over 36 units became 4 over 1.** 96 lines changed 1:1 across 33
+files, **801 bodies measured, every unit byte-identical to its pre-edit
+baseline**, nothing reverted, five containers byte-identical at the gate.
+
+### Callee signatures that were not what the call site assumed
+
+Four turned up outside the table I had written, each read from the header rather
+than inferred:
+
+    LoadImage  (RECT *rect, u_long *p)       -- sites cast arg 2 (u32 *): unsigned INT *, not long *
+    SetPolyG4  (POLY_G4 *p)                  -- one site passed a bare u8 *
+    CompMatrix (MATRIX *m0, *m1, *m2)        -- a global declared OVERSIZED on purpose
+    SetDrawArea(DR_AREA *p, RECT *r)         -- BOTH arguments wrong at all 10 sites
+
+**The whole sweep exists because of one typedef:** `include/types.h:16` is
+`typedef int s32`, and PSY-Q's `long` is a **different type** even though both
+are 32 bits. Hence a cast that emits nothing and still says the wrong thing --
+which is the same reason `ovlverify` cannot see any of this.
+
+Two shapes worth remembering because the cast *states what the code already
+does* rather than changing it: `(RECT *)D_80083160.unk_00` is a `u8 *` into a
+DRAWENV whose first member is its `RECT clip`; and `(RECT *)b` reinterprets an
+`s32 *` parameter that the surrounding code already reads as
+`*(u16 *)b` for x and `*((s16 *)b + 1)` for y. **No `s16 w[6]` or `s32 sxy[2]`
+declaration was touched** -- their declared sizes are load-bearing for frame
+layout.
+
+### `func_800AA36C`: not a type error, a spelling mismatch -- FIXED
+
+The one warning on one of our own functions was the one I told the sweep not to
+cast away. It is not a type confusion: the definition takes `u8 *` third, the
+callee reads `c[0x24]`/`c[0x25]`, and the b12 caller **writes exactly those two
+bytes a few lines earlier** through the same object. Only the pointer's spelling
+differed, and the sibling `csrc/ovl_dng_b01.c:384` already writes the call as
+`func_800AA36C(w, m, (u8 *)r, p)`. Applied the same cast; b12 is 0 warnings.
+
+**And a warning made to go away rather than fixed:** `csrc/ovl_dng_b22.c:42`
+declares the third parameter `void *`, which **disagrees with the definition**.
+That silences the diagnostic locally and loses the information. Left alone and
+recorded here -- it is the counter-example to this whole exercise, and worth
+reconciling against the definition when somebody touches b22.
+
+### The four remaining are IMPLICIT DECLARATIONS, not casts
+
+In `ovl_dng_lo16` only, and this is the real defect `declcheck` exists for:
+
+    bzero            psyq/include/memory.h:33   -- common.h includes neither
+    VSync            psyq/include/libetc.h:70   -- header, so these are
+                                                   implicit TREE-WIDE
+    func_8004AB7C    csrc/unk_1C540.c:1460      void func_8004AB7C(void) -- unambiguous
+    func_8004E634    csrc/unk_1C540.c:4151      AMBIGUOUS RETURN TYPE
+
+**`bzero` and `VSync` are a project-wide convention, not an lo16 bug.** Several
+resident units call them with nothing in scope too; lo16 is merely the only
+`ovl_dng_*` unit that does, which is the only reason this check sees them. The
+fix is an include in `common.h` -- corpus-wide and build-gate material, so it
+waits for an empty board like the other two queued tasks.
+
+**`func_8004E634` must not be guessed.** It is defined `void` but declared
+`u8 *func_8004E634(u32, u8 *)` in at least six other translation units, because
+those use its `$v0` -- `csrc/ovl_town.c:40433` carries a comment saying so. lo16
+discards the result, so either spelling is codegen-neutral *there*, which is
+exactly why picking one on lo16's evidence alone would be wrong.

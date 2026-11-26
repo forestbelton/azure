@@ -66,6 +66,19 @@ void func_lo20_80028620(u8 *);
    119 words / 0 differing with this in scope. */
 char *strncpy(char *, const char *, s32);
 
+/* The SPLIT spelling of the scalar at 0x80082E6A: the array declaration keeps
+   the `lui'/`lbu' pair across two insns, which is what this unit's listing
+   has.  csrc/unk_72A8.c:661 uses the same device for the same symbol. */
+extern u8 D_80082E6Aa[] __asm__("D_80082E6A");
+extern u8 *D_80029498[];
+void func_800DBF38(void);
+s32 func_8004A330(u32, s16, s16, s16, s16, s16, s32, u8 *);
+void func_lo20_800250B4(u8 *, u8 *, s32);
+void func_lo20_800253C0(u8 *);
+UnkNode *func_lo20_80026168(s32, s32, s32);
+u8 *func_lo20_80026A64(s32, s32, s32);
+UnkNode *func_lo20_8002845C(u8 *, s32);
+
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_8001E814);
 
 /* 16 words, 0 differing.  First compile.
@@ -93,7 +106,63 @@ INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800250B4);
 
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80025170);
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80025198);
+UnkNode *func_lo20_80025198(u8 *p, u8 *b, u8 *c, u8 *d, s32 e)
+{
+    UnkNode *n;
+    u8 *q;
+    s32 i;
+
+    n = func_8003FC64(0);
+    if (n != 0)
+    {
+        q = (u8 *)n + 0x20;
+        *(u8 **)q = p;
+        *(u8 **)(q + 0x10) = b;
+        *(s32 *)(q + 0x14) = d[1];
+        *(u8 **)(q + 0x18) = c;
+        *(s32 *)(q + 0x1C) = d[0];
+        func_lo20_800250B4(q, d, e);
+        n->unk_10 = 0;
+        if (D_80082E6Aa[0] != 1)
+        {
+            func_800DBF38();
+        }
+        *(u32 *)(q + 0x2C) =
+            func_8004A330(8, 0xEC, 0x64, 0xEC, 0x64, 0x50, 1, D_80029498[0]);
+        *(u32 *)(q + 0x30) =
+            func_8004A330(4, 0xEC, 0x64, 0xEC, 0x74, 0x50, 1, D_80029498[1]);
+        *(u32 *)(q + 0x34) =
+            func_8004A330(0x10, 0xEC, 0x64, 0xEC, 0x84, 0x50, 1, D_80029498[2]);
+        *(u32 *)(q + 0x20) = (u32)func_lo20_80026168(
+            (s32)n, *(s32 *)(q + 0x14), *(s32 *)(q + 0x4));
+        *(u32 *)(q + 0x24) =
+            (u32)func_lo20_8002845C((u8 *)n, *(s32 *)(q + 0x14));
+        *(u32 *)(q + 0x28) = (u32)func_lo20_80026A64(
+            (s32)n, *(s32 *)(q + 0x14), *(s32 *)(q + 0x4));
+        for (i = 0; i < 3; i++)
+        {
+            if (*(s32 *)(q + 0x20 + i * 4) == 0)
+            {
+                func_lo20_800253C0(q);
+                *(u16 *)(q - 0x2) |= 0x8000;
+                D_800814A0 |= 0x8000;
+                n = 0;
+                break;
+            }
+        }
+    }
+    return n;
+}
+
+void func_lo20_8002537C(u8 *p, u8 *b, u8 *c, u8 *d, s32 e)
+{
+    func_lo20_80025198(p, b, c, d, e);
+}
+
+void func_lo20_800253A0(u8 *p, u8 *b, u8 *c, u8 *d)
+{
+    func_lo20_80025198(p, b, c, d, 0);
+}
 
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800253C0);
 

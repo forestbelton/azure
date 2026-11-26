@@ -367,7 +367,7 @@ void func_b27_80170874(u8 *p, UnkVec *v, UnkSlot *s, s16 arg3)
         sp->unk_38.w = s->unk_1E;
         sp->unk_3C.w = 0x1000;
         ScaleMatrix((void *)0x1F800074, (void *)0x1F800034);
-        CompMatrix(&D_8006CD30, (void *)0x1F800074, (void *)0x1F800054);
+        CompMatrix((MATRIX *)&D_8006CD30, (void *)0x1F800074, (void *)0x1F800054);
         SetTransMatrix((void *)0x1F800054);
         SetRotMatrix((void *)0x1F800054);
         e = (Unk44D24E *)s->unk_08;
@@ -424,9 +424,9 @@ void func_b27_80170874(u8 *p, UnkVec *v, UnkSlot *s, s16 arg3)
                     sp->unk_CA = a;
                     sp->unk_C2 = a;
                 }
-                RotTransPers4(&sp->unk_B0, &sp->unk_B8, &sp->unk_C0, &sp->unk_C8,
-                              &sp->unk_94, &sp->unk_98, &sp->unk_9C, &sp->unk_A0,
-                              &sp->unk_D0, &sp->unk_D4);
+                RotTransPers4((SVECTOR *)&sp->unk_B0, (SVECTOR *)&sp->unk_B8, (SVECTOR *)&sp->unk_C0, (SVECTOR *)&sp->unk_C8,
+                              (long *)&sp->unk_94, (long *)&sp->unk_98, (long *)&sp->unk_9C, (long *)&sp->unk_A0,
+                              (long *)&sp->unk_D0, (long *)&sp->unk_D4);
                 q->unk_08 = sp->unk_94 + sp->unk_F8;
                 q->unk_0A = sp->unk_96 + sp->unk_FA;
                 q->unk_10 = sp->unk_98 + sp->unk_F8;

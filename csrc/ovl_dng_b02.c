@@ -2894,7 +2894,7 @@ void func_b02_80174910(u8 *a, u8 *b)
                 rect.x = 0;
                 do
                 {
-                    LoadImage(&rect, (u32 *)D_80175F70);
+                    LoadImage(&rect, (u_long *)D_80175F70);
                     rect.x += 0x10;
                 } while ((s16)rect.x < 0x100);
             }
@@ -2951,7 +2951,7 @@ void func_b02_80174AD4(u8 *p, UnkVec *b, u8 *c)
     {
         q = *(u8 **)(D_80083160.unk_00 + 0x8D0);
         ((u32 *)D_80083160.unk_00)[0x234] = (u32)(q + 0xC);
-        SetDrawArea(q, D_80083160.unk_00);
+        SetDrawArea((DR_AREA *)q, (RECT *)D_80083160.unk_00);
         AddPrim(r, q);
         w[0] = 0x340;
         w[1] = 0x100;
@@ -2981,7 +2981,7 @@ void func_b02_80174AD4(u8 *p, UnkVec *b, u8 *c)
         AddPrim(r, u);
         q = *(u8 **)(g->unk_00 + 0x8D0);
         *(u32 *)(g->unk_00 + 0x8D0) = (u32)(q + 0xC);
-        SetDrawArea(q, w);
+        SetDrawArea((DR_AREA *)q, (RECT *)w);
         AddPrim(r, q);
         goto bump;
     }
@@ -3407,10 +3407,10 @@ s32 func_b02_80175378(u8 *p, UnkVec *b, u8 *c)
         }
         q->unk_16 = bb;
         q->unk_1E = bb;
-        sp->unk_C0 = RotTransPers(&sp->unk_70[0], &q->unk_08, fa, fb);
+        sp->unk_C0 = RotTransPers(&sp->unk_70[0], (long *)&q->unk_08, (long *)fa, (long *)fb);
         q->unk_10.w = q->unk_08;
         q->unk_10.h[0] += 4;
-        sp->unk_C0 += RotTransPers(&sp->unk_70[1], &q->unk_18, fa, fb);
+        sp->unk_C0 += RotTransPers(&sp->unk_70[1], (long *)&q->unk_18, (long *)fa, (long *)fb);
         q->unk_20.w = q->unk_18;
         q->unk_20.h[0] += 2;
         sp->unk_C0 >>= 1;

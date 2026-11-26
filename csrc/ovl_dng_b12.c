@@ -338,7 +338,7 @@ u8 *func_b12_8017087C(s16 a, u16 b, u16 c, s16 d)
         w[0x9A] = 0xFF;
         *(s8 *)(w + 0x9C) = -1;
         *(u32 *)(w + 0x8C) = (u32)func_b12_80170E70;
-        func_800AA36C(w, m, r, p);
+        func_800AA36C(w, m, (u8 *)r, p);
     }
     return p;
 }
@@ -2880,8 +2880,8 @@ void func_b12_80174618(u8 *p, UnkVec *v, UnkSlot *s, s16 d)
     sp->unk_B0[0].vz = sp->unk_B0[2].vz = *(u16 *)(p + 0x68);
     sp->unk_B0[1].vz = sp->unk_B0[3].vz = *(u16 *)(p + 0x6E);
     sp->unk_100 = RotAverage4(&sp->unk_B0[0], &sp->unk_B0[1], &sp->unk_B0[2], &sp->unk_B0[3],
-                              (s32 *)(t + 0x8), (s32 *)(t + 0xC), (s32 *)(t + 0x8),
-                              (s32 *)(t + 0xC), &sp->unk_D0, &sp->unk_D4) -
+                              (long *)(t + 0x8), (long *)(t + 0xC), (long *)(t + 0x8),
+                              (long *)(t + 0xC), (long *)&sp->unk_D0, (long *)&sp->unk_D4) -
                   d - 6;
     if ((sp->unk_28 & 8) != 0)
     {

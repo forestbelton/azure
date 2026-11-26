@@ -293,8 +293,8 @@ void func_s18_800241A8(u8 *p, UnkVec *v, UnkSlot *s, s16 d)
             sp->unk_B0[2].vz = *(u16 *)(p + 0x6C);
             sp->unk_B0[3].vz = *(u16 *)(p + 0x6E);
             sp->unk_100 = RotAverage4(&sp->unk_B0[0], &sp->unk_B0[1], &sp->unk_B0[2], &sp->unk_B0[3],
-                                      (s32 *)(q + 0x8), (s32 *)(q + 0x10), (s32 *)(q + 0x18),
-                                      (s32 *)(q + 0x20), &sp->unk_D0, &sp->unk_D4) -
+                                      (long *)(q + 0x8), (long *)(q + 0x10), (long *)(q + 0x18),
+                                      (long *)(q + 0x20), (long *)&sp->unk_D0, (long *)&sp->unk_D4) -
                           d - 6;
             if ((u32)sp->unk_100 < 0x1E0)
             {
@@ -383,8 +383,8 @@ void func_s18_800241A8(u8 *p, UnkVec *v, UnkSlot *s, s16 d)
             sp->unk_B0[0].vz = sp->unk_B0[2].vz = (*(s16 *)(p + 0x68) + *(s16 *)(p + 0x6C)) / 2;
             sp->unk_B0[1].vz = sp->unk_B0[3].vz = (*(s16 *)(p + 0x6A) + *(s16 *)(p + 0x6E)) / 2;
             sp->unk_100 = RotAverage4(&sp->unk_B0[0], &sp->unk_B0[1], &sp->unk_B0[2], &sp->unk_B0[3],
-                                      (s32 *)(q + 0x8), (s32 *)(q + 0xC), (s32 *)(q + 0x8),
-                                      (s32 *)(q + 0xC), &sp->unk_D0, &sp->unk_D4) -
+                                      (long *)(q + 0x8), (long *)(q + 0xC), (long *)(q + 0x8),
+                                      (long *)(q + 0xC), (long *)&sp->unk_D0, (long *)&sp->unk_D4) -
                           d - 6;
             if ((sp->unk_28 & 0x8) != 0)
             {
@@ -526,7 +526,7 @@ s32 func_s18_800249F4(u8 *p, UnkVec *v, UnkSlot *s)
             sp->unk_08 = *(u16 *)(p + 0x72 + i * 2);
             q = *(u8 **)(g->unk_00 + 0x8D0);
             *(u32 *)(g->unk_00 + 0x8D0) = (u32)q + 0xC;
-            sp->unk_100 = RotTransPers((SVECTOR *)&sp->unk_04, (s32 *)(q + 0x8), &sp->unk_D0, &sp->unk_D4);
+            sp->unk_100 = RotTransPers((SVECTOR *)&sp->unk_04, (long *)(q + 0x8), (long *)&sp->unk_D0, (long *)&sp->unk_D4);
             if ((u32)sp->unk_100 < 0x1E0)
             {
                 *(s32 *)(q + 0x4) = *(s32 *)(p + 0x0);
@@ -633,7 +633,7 @@ s32 func_s18_80024DA0(u8 *p, UnkVec *v)
         sp->unk_04 = *(u16 *)((u8 *)v + 0xA);
         t = (TILE_1 *)sp->unk_18;
         sp->unk_18 = (u8 *)(t + 1);
-        sp->unk_C0 = RotTransPers((SVECTOR *)sp, (s32 *)&t->x0, &sp->unk_90, &sp->unk_94);
+        sp->unk_C0 = RotTransPers((SVECTOR *)sp, (long *)&t->x0, (long *)&sp->unk_90, (long *)&sp->unk_94);
         if ((u32)sp->unk_C0 < 0x1E0)
         {
             *(u32 *)&t->r0 = *(u32 *)(p + 0x0);

@@ -2472,7 +2472,7 @@ void func_b57_801753DC(u8 *a, u8 *b)
                 rect.x = 0;
                 do
                 {
-                    LoadImage(&rect, (u32 *)D_80175D5C);
+                    LoadImage(&rect, (u_long *)D_80175D5C);
                     rect.x += 0x10;
                 } while ((s16)rect.x < 0x100);
             }
@@ -2529,7 +2529,7 @@ void func_b57_801755A0(u8 *p, UnkVec *b, u8 *c)
     {
         q = *(u8 **)(D_80083160.unk_00 + 0x8D0);
         ((u32 *)D_80083160.unk_00)[0x234] = (u32)(q + 0xC);
-        SetDrawArea(q, D_80083160.unk_00);
+        SetDrawArea((DR_AREA *)q, (RECT *)D_80083160.unk_00);
         AddPrim(r, q);
         w[0] = 0x340;
         w[1] = 0x100;
@@ -2559,7 +2559,7 @@ void func_b57_801755A0(u8 *p, UnkVec *b, u8 *c)
         AddPrim(r, u);
         q = *(u8 **)(g->unk_00 + 0x8D0);
         *(u32 *)(g->unk_00 + 0x8D0) = (u32)(q + 0xC);
-        SetDrawArea(q, w);
+        SetDrawArea((DR_AREA *)q, (RECT *)w);
         AddPrim(r, q);
         goto bump;
     }

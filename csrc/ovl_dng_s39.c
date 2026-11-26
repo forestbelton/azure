@@ -325,8 +325,8 @@ void func_s39_8002405C(u8 *a, u8 *pp, u8 *pp2, u8 *ot, s16 d)
                 sp->unk_82 = b2;
             }
             RotTransPers4((SVECTOR *)&sp->unk_70, (SVECTOR *)&sp->unk_78, (SVECTOR *)&sp->unk_80,
-                          (SVECTOR *)&sp->unk_88, (s32 *)&sp->unk_F0, (s32 *)&sp->unk_F4,
-                          (s32 *)&sp->unk_F8, (s32 *)&sp->unk_FC, &sp->unk_90, &sp->unk_94);
+                          (SVECTOR *)&sp->unk_88, (long *)&sp->unk_F0, (long *)&sp->unk_F4,
+                          (long *)&sp->unk_F8, (long *)&sp->unk_FC, (long *)&sp->unk_90, (long *)&sp->unk_94);
             *(s16 *)(q + 0x8) = sp->unk_F0 + sp->unk_B8;
             *(s16 *)(q + 0xA) = sp->unk_F2 + sp->unk_BA;
             *(s16 *)(q + 0x10) = sp->unk_F4 + sp->unk_B8;
@@ -564,7 +564,7 @@ void func_s39_80024CD4(u8 *p, u8 *pp, s32 *b, s32 *b2, s32 c, s32 e)
     q = *(u8 **)(D_80083160.unk_00 + 0x8D0);
     r = D_80083160.unk_00 + 0x8B0;
     ((u32 *)D_80083160.unk_00)[0x234] = (u32)(q + 0xC);
-    SetDrawArea(q, D_80083160.unk_00);
+    SetDrawArea((DR_AREA *)q, (RECT *)D_80083160.unk_00);
     addPrim(r, q);
     w[0] = *(u16 *)b2;
     t = *((s16 *)b2 + 1);
@@ -592,7 +592,7 @@ void func_s39_80024CD4(u8 *p, u8 *pp, s32 *b, s32 *b2, s32 c, s32 e)
     }
     q = *(u8 **)(g->unk_00 + 0x8D0);
     *(u32 *)(g->unk_00 + 0x8D0) = (u32)(q + 0xC);
-    SetDrawArea(q, b);
+    SetDrawArea((DR_AREA *)q, (RECT *)b);
     addPrim(r, q);
 }
 
@@ -657,7 +657,7 @@ s32 func_s39_80024EDC(u8 *p, UnkVec *v)
         sp->unk_04 = *(u16 *)((u8 *)v + 0xA);
         t = (TILE_1 *)sp->unk_18;
         sp->unk_18 = (u8 *)(t + 1);
-        sp->unk_C0 = RotTransPers((SVECTOR *)sp, (s32 *)&t->x0, &sp->unk_90, &sp->unk_94);
+        sp->unk_C0 = RotTransPers((SVECTOR *)sp, (long *)&t->x0, (long *)&sp->unk_90, (long *)&sp->unk_94);
         if ((u32)sp->unk_C0 < 0x1E0)
         {
             *(u32 *)&t->r0 = *(u32 *)(p + 0x8);

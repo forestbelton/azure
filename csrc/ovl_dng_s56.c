@@ -1297,10 +1297,10 @@ void func_s56_800264D4(u8 *p, UnkVec *v, UnkSlot *s)
     RotMatrix(&rot, (MATRIX *)0x1F800050);
     SetTransMatrix((MATRIX *)0x1F800050);
     SetRotMatrix((MATRIX *)0x1F800050);
-    RotTransSV((SVECTOR *)0x1F800070, (s32 *)0x1F800098, (s32 *)0x1F800094);
-    RotTransSV((SVECTOR *)0x1F800078, (s32 *)0x1F8000A0, (s32 *)0x1F800094);
-    RotTransSV((SVECTOR *)0x1F800080, (s32 *)0x1F8000A8, (s32 *)0x1F800094);
-    RotTransSV((SVECTOR *)0x1F800088, (s32 *)0x1F8000B0, (s32 *)0x1F800094);
+    RotTransSV((SVECTOR *)0x1F800070, (SVECTOR *)0x1F800098, (long *)0x1F800094);
+    RotTransSV((SVECTOR *)0x1F800078, (SVECTOR *)0x1F8000A0, (long *)0x1F800094);
+    RotTransSV((SVECTOR *)0x1F800080, (SVECTOR *)0x1F8000A8, (long *)0x1F800094);
+    RotTransSV((SVECTOR *)0x1F800088, (SVECTOR *)0x1F8000B0, (long *)0x1F800094);
     PopMatrix();
     v->unk_00 += v->unk_0C;
     v->unk_04 += v->unk_10;

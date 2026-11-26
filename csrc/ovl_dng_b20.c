@@ -2803,8 +2803,8 @@ void func_b20_80173E40(u8 *p, UnkVec *v, UnkSlot *s, s16 d)
     sp->unk_B0[2].vz = *(u16 *)(p + 0x54);
     sp->unk_B0[3].vz = *(u16 *)(p + 0x5A);
     sp->unk_100 = RotAverage4(&sp->unk_B0[0], &sp->unk_B0[1], &sp->unk_B0[2], &sp->unk_B0[3],
-                              (s32 *)(q + 0x8), (s32 *)(q + 0x10), (s32 *)(q + 0x18),
-                              (s32 *)(q + 0x20), &sp->unk_D0, &sp->unk_D4) -
+                              (long *)(q + 0x8), (long *)(q + 0x10), (long *)(q + 0x18),
+                              (long *)(q + 0x20), (long *)&sp->unk_D0, (long *)&sp->unk_D4) -
                   d - 6;
     if ((u32)sp->unk_100 < 0x1E0)
     {
@@ -2831,7 +2831,7 @@ void func_b20_80173E40(u8 *p, UnkVec *v, UnkSlot *s, s16 d)
             *(s32 *)(q + 0xC) = *(s32 *)(p + 0x8);
             *(s32 *)(q + 0x14) = *(s32 *)(p + 0xC);
             *(s32 *)(q + 0x1C) = *(s32 *)(p + 0x10);
-            SetPolyG4(q);
+            SetPolyG4((POLY_G4 *)q);
             setSemiTrans(q, 1);
             addPrim(sp->unk_24 + sp->unk_100 * 4, q);
             q = *(u8 **)(g->unk_00 + 0x8D0);

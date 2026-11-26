@@ -1220,7 +1220,7 @@ s32 func_s19_800252E0(u8 *p, UnkVec *v, u8 *c)
         sp->unk_04 = *(u16 *)((u8 *)v + 0xA);
         t = (TILE_1 *)sp->unk_18;
         sp->unk_18 = (u8 *)(t + 1);
-        sp->unk_C0 = RotTransPers((SVECTOR *)sp, (s32 *)&t->x0, &sp->unk_90, &sp->unk_94);
+        sp->unk_C0 = RotTransPers((SVECTOR *)sp, (long *)&t->x0, (long *)&sp->unk_90, (long *)&sp->unk_94);
         if ((u32)sp->unk_C0 < 0x1E0)
         {
             *(u32 *)&t->r0 = *(u32 *)(c + 0xC);
