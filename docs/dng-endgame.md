@@ -669,3 +669,67 @@ containers byte-identical, 6695 functions. The tree is exactly where it was.
 > into the overlay's own rodata comes out undefined") is the one that describes
 > this failure. Reading the whole note first would have cost two minutes and
 > saved two full rebuilds.
+
+## THE PSY-Q ARGUMENT WARNINGS: RECIPE ESTABLISHED, 300 -> 268, AND A CHECK THAT LIES
+
+Measured, not remembered: **300 warnings over 36 units** at the start (I had been
+carrying "284" and before that "290"). All but four are
+`passing arg N of 'X' from incompatible pointer type` on PSY-Q geometry and GPU
+routines. Distribution:
+
+    RotTransPers   165      SetDrawArea     20
+    RotTransPers4   52      LoadImage        2
+    RotAverage4     30      func_800AA36C    1   <- OUR function, not PSY-Q
+    RotTransSV      24      SetPolyG4        1
+
+**The signatures, read from the headers rather than assumed** -- this is the part
+that makes the rest mechanical:
+
+    RotTransPers (SVECTOR *v0, long *sxy, long *p, long *flag)
+    RotTransPers4(SVECTOR *v0..v3, long *sxy0..sxy3, long *p, long *flag)
+    RotAverage4  (SVECTOR *v0..v3, long *sxy0..sxy3, long *p, long *flag)
+    RotTransSV   (SVECTOR *v0, SVECTOR *v1, long *flag)      <- arg 2 is SVECTOR*
+    SetDrawArea  (DR_AREA *p, RECT *r)
+
+### A CHECK THAT PASSES WRONGLY, FOUND BY GETTING ONE CAST WRONG
+
+I cast `RotTransSV`'s **arg 2** to `long *` because the other four routines take
+`long *` there. It is `SVECTOR *`. **The unit's `ovlverify` output was
+byte-identical to baseline anyway** -- 14 of 14 bodies at 0, diff clean -- so
+
+> **"no codegen change" does NOT prove a cast is correct.** A wrong pointer cast
+> between two 32-bit pointer types emits exactly the same instruction. Only the
+> warning disappearing proves the cast says what the header means.
+
+So the recipe needs **both** checks, and they answer different questions:
+
+    ovlverify over every body in the unit, diffed against a baseline
+        -> did the edit change any emitted word?   (safety)
+    declcheck <unit>
+        -> is the cast actually the declared type?  (correctness)
+
+Neither alone is sufficient. I would have "verified" a wrong cast on identical
+output and moved on.
+
+### Pilot results
+
+| unit | warnings | after | bodies at 0 | ovlverify vs baseline |
+| b10  | 3        | **0** | 41 of 41    | identical             |
+| s20  | 29       | **0** | 14 of 14    | identical             |
+
+Full gate after both: `make check` 0, `make containers` 0, **five containers
+byte-identical**, 6695 functions unchanged, and the corpus total **300 -> 268**.
+
+### WHY THIS IS WORTH FINISHING, which is not "a clean log"
+
+`declcheck`'s summary line reads *"N with an undeclared **or mistyped**
+callee"* -- it conflates a genuine missing declaration with these casts. **Two
+agents today had to disambiguate by hand**, one reporting "29 warnings, all
+pre-existing, ZERO undeclared callees" and another retracting a wrong
+undeclared-callee claim after checking `structs.h`. A third found committed code
+calling `strncpy` with nothing in scope at all -- the real defect this check
+exists to catch, and it was sitting in the same output as 300 cast warnings.
+**Clearing the casts makes `declcheck` sharp again.**
+
+`func_800AA36C`'s single warning is on one of our own functions and should be
+read as a possible genuine type error, not cast away.
