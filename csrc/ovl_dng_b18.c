@@ -175,7 +175,14 @@ void func_800A18E8(s16, s16);
 extern u8 D_800DCF5C;
 UnkNode *func_800ADC4C(u8 *, s32, s16, u8 *);
 s32 func_800A504C(u8 *, u8 *);
-void func_b18_80174374(u8 *, UnkVec *, u8 *, u8 *, s32, s32);
+void func_b18_80174374(u8 *, UnkVec *, u8 *, u8 *, s32, u16);
+extern u8 D_800DEC00[];
+
+extern u8 D_80174D7C[];
+extern u8 D_80174D84[];
+extern u8 D_80174D8C[];
+extern u8 *D_800E3DE8;
+u8 *func_8009C12C(u8 *, u8 *, s16, s16);
 
 u8 *func_b18_8017087C(s16 a, u16 b, u16 c, s16 d)
 {
@@ -1472,7 +1479,238 @@ void func_b18_80172600(u8 *p, void *b, void *c, void *d)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b18", func_b18_80172664);
+/* The banked room script's six-state throw and tear-down, switched on
+   p + 0x9B with cases 0..4 and 0xFF and a 5..254 default, driven by the
+   D_8006CCD8 / D_8006CCE8 facing pair read ONCE before the dispatch and by
+   three bank-local facing tables, one per re-dress: state 0 seeds the
+   b-vector backwards off the pair and dresses from D_80174D7C -- or, if
+   c + 0x14 has already reported 0x8000, jumps straight to 0xFF after
+   raising c + 0x14's 0x6000 and kicking func_8009C12C; state 1 drives
+   p + 0x90 by b + 0x14 and eases b + 0x14 up by a quarter a frame, then
+   re-dresses from D_80174D84 and re-arms +0x96 at 8; state 2 bleeds all
+   three b-vector components by an eighth, zeroes them flat at the
+   +0x96 == 4 mark and at zero re-seeds the pair forwards and kicks
+   func_800A56E0(0x809); state 3 drives p + 0x90 and the b-vector forwards
+   off the pair and kicks func_8009C12C; state 4 re-dresses from D_80174D8C
+   and hands over to 0xFF; state 0xFF eases onto the tile centre, releases
+   D_8008346C and tears the actor back down onto func_b18_80170E7C.
+   276 words, 0 differing.
+
+   THIS FUNCTION OWNS NO JUMP TABLE and `asm/nonmatchings/ovl_dng_b18/
+   func_b18_80172664.s' opens with `.set noat', not `.section .rodata':
+   six cases is over gcc 2.7.2's case_values_threshold but the 0xFF case
+   puts the range at 255, so expand_end_case emits the balanced compare
+   chain the listing shows -- beq 2 / slti 3 / beqz 0 / beq 1, then
+   beq 4 / slti 4 / beq 0xFF.  jtcheck.py reports 0 tables for this unit's
+   two stubs, so nothing here can be hidden from ovlverify by a `.rodata'
+   arm order.
+
+   THE DONOR IS THE LANDED func_b17_80172700 (csrc/ovl_dng_b17.c, 326
+   words).  dngcallee named eight bodies at 11 of 14 symbols with no clean
+   gap -- func_b36_801727B4, func_b33_801724F4, func_b32_80172908,
+   func_b17_80172700, func_b13_801725D0, func_b12_80172654,
+   func_b08_80172830, func_b07_8017284C -- and dngtwin ranked
+   func_b17_80172700 top at 0.811.  b17 was taken because its header
+   already carried a priced table for this exact shape.
+
+   WHICH OF THE DONOR'S FACTS I TREATED AS VOID, AND WHY: the FRAMES
+   DISAGREE.  b17 is `addiu $sp, $sp, -0x30' with eight saves
+   (s0..s4/s6/s5/ra); this body is -0x28 with SIX (s0,s1,s2,s3,s4,ra).  Two
+   fewer callee-saved locals means none of b17's allocation facts were in
+   scope, so its `u16 t' for the twice-read c + 0x14 was dropped
+   unmeasured -- and the listing agrees it must be, because state 0 emits
+   TWO `lhu $v0, 0x14($a2)' loads, the second after the `sb $v0, 0x9B($s1)'
+   that wipes cse's memory table.  b17's SELECTION facts (the
+   `(*(u16 *)(d + 0x2A) >> 9) & 7' index shared in one local with both
+   facing reads, the ascending arm order, and the d + 0x6D arms with the
+   `== 0' mask arm first) all carried.
+
+   THE DELTAS FROM b17: state 0 has one d + 0x1C clear and not two, its
+   b-vector seed is `-3 << 17' and not `-1 << 18', and its +0x14 seed is
+   0xFFFC0000 (a bare `lui', so the low half is zero) and not 0xFFFE8000;
+   state 1 gains the `p + 0x90 += b->unk_14' drive and a re-dress b17 has
+   not got; state 2 loses both of b17's re-dresses and its 0xE000 gate and
+   gains the func_800A56E0(0x809) kick that b17 has in state 3; state 3
+   loses that kick and runs at 0xC0000 a frame, not 0x80000; state 0xFF
+   loses b17's d + 0x1C or-in and its closing re-dress.  The tables are
+   D_80174D7C / D_80174D84 / D_80174D8C.
+
+   TWO DEVICES, BOTH AT THE SITE, BOTH PRICED, AND ONE IS NEW.
+
+   (1) STATE 0'S SUBTRAHEND MUST BE MATERIALISED FIRST, AND A TEMP IS THE
+   ONLY SPELLING THAT DOES IT.  The target is `sll 19 / sll 17 / subu' on
+   each component.  `(j << 17) - (j << 19)' is the right three
+   instructions in the WRONG ORDER: expand_expr's `binop:' path expands
+   TREE_OPERAND 0 before TREE_OPERAND 1, so the `sll 17' is emitted first
+   and sched1 then keeps that order and does not interleave the second
+   component's `sll 19' above the first `sw'.  It reads 276 words with 5
+   aligned differences, and all five rows are the two transposed pairs plus
+   the displaced `sw'.  Writing the subtrahend to a local FIRST inverts the
+   emission order for free.  `-(a - b)' is not an alternative:
+   fold-const canonicalises it straight back.
+
+   (2) STATE 0xFF'S TWO TILE-CENTRE EASES NEED b17'S INLINE ASSIGNMENT.
+   Without `(x = ...)' / `(y = ...)' fold collapses
+   `((A - (B - 0x20)) << 15) >> 1' into `(A - B + 0x20) << 14' and the body
+   is TWO WORDS SHORT with 10 aligned differences -- an `addiu +0x20' where
+   the target has `addiu -0x20', and a single `sll 14' where the target has
+   `sll 15' and `sra 1'.  Forcing the inner subtraction into a local makes
+   it a separate value that fold cannot reassociate through.
+
+   MEASURED, each change alone against the body below, restored to
+   byte-identical between every pricing edit:
+
+     as written below                                   276 /  0 aligned
+     state 0's seed as `j * -0x60000'                   278 / 75 aligned
+     state 0's seed as `(j << 17) - (j << 19)', no temp 276 /  5 aligned
+     state 0xFF without the `x =' / `y =' assignments   274 / 10 aligned
+     state 2's two +0x96 reads held in one local        274 / 13 aligned
+
+   THE MULTIPLY ROW IS THE SAME MECHANISM b17's HEADER RECORDS, READ IN THE
+   OTHER DIRECTION, AND IT GOES THE OTHER WAY HERE.  b17 found
+   `j * 0x60000' and `(j << 18) + (j << 17)' both three instructions, with
+   expand_mult picking `sll 1 / addu / sll 17' where its target wanted
+   `sll 18 / sll 17 / addu'.  This body's constant is NEGATIVE, so
+   expand_mult adds a fourth instruction -- `sll 1 / addu / sll 17 / negu'
+   -- and the plain constant is two words long as well as misordered.  So
+   b17's rule stands and its figure does not: price the multiply per body.
+
+   MEASURED AND FREE, so NOT a reason this lands:
+     the index as a BYTE offset, `(*(u16 *)(d + 0x2A) >> 8) & 0xE' with
+       `*(s16 *)((u8 *)D_8006CCD8 + k)'                 276 /  0 aligned
+   That is the form the listing literally shows (`srl 8' / `andi 0xE' /
+   `addu' / `lh 0'), and combine reaches it from the array subscript too,
+   so the subscript is kept for readability and is not codegen evidence.
+
+   `--raw' NOT RUN as evidence: the body is at 0 masked, so relcand is the
+   check for the relocations. */
+void func_b18_80172664(u8 *p, UnkVec *b, u8 *c, u8 *d)
+{
+    s32 k;
+    s32 j;
+    s32 v;
+    s32 t;
+    s32 x;
+    s32 y;
+
+    k = (*(u16 *)(d + 0x2A) >> 9) & 7;
+    j = D_8006CCD8[k];
+    v = D_8006CCE8[k];
+    *(s16 *)(p + 0x96) = *(u16 *)(p + 0x96) - 1;
+    switch (p[0x9B])
+    {
+    case 0:
+        if ((*(u16 *)(c + 0x14) & 0x8000) != 0)
+        {
+            p[0x9B] = 0xFF;
+            *(u16 *)(c + 0x14) |= 0x6000;
+            func_8009C12C(d, c, *(s16 *)(d + 0x2A), 1);
+            return;
+        }
+        *(u8 **)(c + 0x2C) = D_80174D7C;
+        func_80047784(c, D_80174D7C[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
+        /* The temp is load-bearing, not a device: expand_expr emits
+           TREE_OPERAND 0 first, so the subtrahend has to be its own
+           statement to come out before the `sll 17'. Inline, this pair is
+           276 words / 5 aligned differences. */
+        t = j << 19;
+        b->unk_0C = (j << 17) - t;
+        t = v << 19;
+        b->unk_10 = (v << 17) - t;
+        *(u16 *)(p + 0x98) |= 8;
+        *(s32 *)(d + 0x1C) &= 0xF7FFFFFF;
+        *(s16 *)(p + 0x96) = 4;
+        b->unk_14 = (s32)0xFFFC0000;
+        p[0x9B]++;
+        break;
+    case 1:
+        *(s32 *)(p + 0x90) += b->unk_14;
+        b->unk_14 += b->unk_14 >> 2;
+        if (*(s16 *)(p + 0x96) > 0)
+        {
+            return;
+        }
+        *(u8 **)(c + 0x2C) = D_80174D84;
+        func_80047784(c, D_80174D84[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
+        *(s16 *)(p + 0x96) = 8;
+        p[0x9B]++;
+        break;
+    case 2:
+        b->unk_0C -= b->unk_0C >> 3;
+        b->unk_10 -= b->unk_10 >> 3;
+        b->unk_14 -= b->unk_14 >> 3;
+        if (*(s16 *)(p + 0x96) == 4)
+        {
+            b->unk_0C = 0;
+            b->unk_10 = 0;
+            b->unk_14 = 0;
+        }
+        if (*(s16 *)(p + 0x96) > 0)
+        {
+            return;
+        }
+        *(s16 *)(p + 0x96) = 4;
+        b->unk_0C = j << 18;
+        b->unk_10 = v << 18;
+        func_800A56E0(0x809);
+        p[0x9B]++;
+        break;
+    case 3:
+        *(s32 *)(p + 0x90) += 0xC0000;
+        b->unk_0C += j << 18;
+        b->unk_10 += v << 18;
+        if (*(s16 *)(p + 0x96) > 0)
+        {
+            return;
+        }
+        func_8009C12C(d, c, *(s16 *)(d + 0x2A), 1);
+        p[0x9B]++;
+        break;
+    case 4:
+        *(s32 *)(p + 0x90) += 0xC0000;
+        if ((*(u16 *)(c + 0x14) & 0xE000) == 0)
+        {
+            return;
+        }
+        *(u8 **)(c + 0x2C) = D_80174D8C;
+        func_80047784(c, D_80174D8C[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
+        b->unk_14 = 0;
+        *(s32 *)(p + 0x90) = 0;
+        *(u16 *)(p + 0x98) &= 0xFFF7;
+        *(s32 *)(d + 0x1C) |= 0x8000000;
+        p[0x9B] = 0xFF;
+        break;
+    case 0xFF:
+        /* DEVICE: `x' and `y' are never read -- the assignment exists only
+           to stop fold reassociating `((A - (B - 0x20)) << 15) >> 1' into
+           `(A - B + 0x20) << 14', which is 274 words / 10 aligned
+           differences. It is the landed func_b17_80172700's spelling,
+           re-measured here. It would warn under -Wall as set-but-unused;
+           the default CFLAGS has no -Wall. */
+        b->unk_0C = (((c[0x24] << 6) - (x = *(s16 *)((u8 *)b + 0x2) - 0x20)) << 15) >> 1;
+        b->unk_10 = (((c[0x25] << 6) - (y = *(s16 *)((u8 *)b + 0x6) - 0x20)) << 15) >> 1;
+        if ((*(u16 *)(c + 0x14) & 0xE000) == 0)
+        {
+            return;
+        }
+        b->unk_10 = 0;
+        b->unk_0C = 0;
+        func_800A2B04(b, c[0x24], c[0x25]);
+        func_800AD594(d, 0x100);
+        *(u32 *)(p + 0x8C) = (u32)func_b18_80170E7C;
+        D_8008346C = 0;
+        func_800A4ACC(d);
+        if (*(s8 *)(d + 0x6D) == 0)
+        {
+            *(u16 *)(d + 0x46) &= 0x7FFF;
+        }
+        else
+        {
+            D_800E3DE8 = d - 0x20;
+        }
+        break;
+    }
+}
 
 /* The actor's +0x9B state machine for the three-slot carry, grown to SEVEN
    states: state 0 picks the slot triple out of (d + 0x46) & 0x3FFF and hands
@@ -2594,7 +2832,173 @@ void func_b18_801741A0(u8 *p, UnkVec *b, u8 *c)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b18", func_b18_80174374);
+/* Spawn one 0x212 node as a spark orbiting the slot's centre: arm its +0x1A
+   countdown at 0x14, park the raw angle `e' in +0x1E, install
+   func_b18_801741A0 as the driver and dress it through func_8004491C with
+   D_80045340; then copy b's +0x00/+0x04 centre into the payload's
+   +0x40/+0x44, reduce the angle modulo 0x1000 and place the renderable at
+   (centre + cos*640, centre + sin*640) with b's +0xA heading plus the sixth
+   parameter; finally scale the slot to 0x400, write the 0xFF/0xFF/0x60
+   colour, copy it into the payload's first three bytes, dress from
+   D_800DEC00 on a 1-in-2 roll and raise 0x100 in +0x14.
+   110 words, 0 differing.
+
+   THE SIXTH PARAMETER IS `u16', NOT THE `s32' THE UNIT'S FORWARD
+   DECLARATION CARRIED.  The listing reads it with `lhu $s7, 0x4C($sp)', and
+   PROMOTE_PROTOTYPES puts a narrow prototyped parameter in the same word
+   slot with the decl's own mode, so `lhu' off +0x4C IS the u16 spelling.
+   The declaration at the top of the unit was changed from `s32' to `u16' and
+   all 34 previously landed bodies were re-verified at 0 differing,
+   func_b18_80174704 (the only caller, 372 words, which passes a literal 0 in
+   that slot) included.
+
+   TWO TWINS, BOTH NEEDED.  The skeleton is the landed func_b18_8017406C
+   seven listings above, in this same unit -- its `v = (u8 *)n + 0x20' view,
+   its twice-assigned `r', its 0x20/0xC pair, its descending colour bytes and
+   its whole teardown are this body's verbatim, with 0x400 for 0x800 and
+   D_800DEC00 for D_800DEC70.  The angle middle -- `k = e' before the gate,
+   the `while (k > 0x1000)' reduction, the two trig calls off the +0x40/+0x44
+   centre and the +0xA heading -- is the landed func_b16_80173904
+   (csrc/ovl_dng_b16.c, 121 words, dngtwin 0.823), minus its +0x20 radius
+   field, minus its early `rand() & 1' flag gate, and with the rand moved
+   into func_8003DB94's third argument the way func_b18_8017406C does it.
+
+   TWO do/while(0) REFERENCE BUMPS, AND THE CAUSE IS `update_equiv_regs',
+   NOT `allocno_compare' ON ITS OWN.  Without them the body is 110 words
+   with 10 aligned differences, every one register-only or a prologue slot:
+   the parameter `e' sits in $s5 and the local `m' in $s4 where the target
+   has them the other way round.  Read off `.lreg':
+
+     pseudo 84 = e   4 refs / 58 insns -> priority 1379
+     pseudo 88 = m   4 refs / 35 insns -> priority 2285   (wins, wrongly)
+
+   58 is not e's live range.  `assign_parms' hangs a REG_EQUIV note on every
+   parameter's entry copy (function.c:4011) and `update_equiv_regs' then does
+   `reg_live_length[regno] *= 2' (local-alloc.c, the line whose own comment
+   says it does not affect local-alloc) -- so a stack-passed parameter runs
+   at HALF its deserved priority in global.c's `allocno_compare', which
+   divides by exactly that doubled number.  e's real range is 29 insns, and
+   at 29 it would beat m at 2758 with nothing added.
+
+   `allocno_compare' needs floor_log2(R)*R/58 >= 2285, i.e. R >= 7 weighted
+   references on e.  e has four: the entry copy, `k = e', the +0x1E store and
+   the loop preheader's `sll $v0, $s4, 16' (cse feeds the reduction's seed
+   from the parameter, which is why e stays live to word 43).  flow.c:2120
+   adds `loop_depth' per reference and a do/while(0) is a loop, so wrapping
+   `k = e' once and the allocate-and-wire group twice makes those two
+   references count 2 and 3 -- exactly 7 -- and the emitted order becomes the
+   target's `89 90 87 91 84 88 81 85'.
+
+   WHY THE GROUP AND NOT THE +0x1E STORE ALONE: a loop note is a sched
+   barrier, so a wrapper around that one store stops sched hoisting
+   func_8004491C's `$a0'/`$a1' setup above the `v = (u8 *)n + 0x20'
+   computation, which the target does at words 18-20.  Wrapping the whole
+   group -- v, the countdown, the angle, the driver and the dress call, which
+   is what a macro around this would have covered -- puts the barrier where
+   the block already ends and costs nothing.
+
+   EVERY STEP OF THAT IS MEASURED, including the two that disprove the
+   alternatives:
+
+   | spelling                                                | words | aligned |
+   | as written below                                        |  110  |    0    |
+   | neither bump (the natural spelling)                     |  110  |   10    |
+   | the group wrapped ONCE instead of twice                 |  110  |   10    |
+   | the group wrapped twice, no bump on `k = e'             |  110  |   10    |
+   | the outer group level as `if (1)' not `do/while(0)'     |  110  |   10    |
+   | the +0x1E store wrapped instead of the group            |  110  |   11    |
+   | `m = n->unk_08' hoisted above `r = n->unk_0C'           |  111  |    3    |
+   | the +0xA store moved after the colour block             |  112  |   13    |
+   | `e = k' after `k = e' (kills the doubling, 6 refs)      |  114  |   16    |
+   | `e &= 0xFFFF' as the gate's first statement             |  108  |   31    |
+   | a nested do/while(0) on `k = e' alone (e 7 refs, k 9)   |  110  |   21    |
+   | the three colour bytes ascending 0xC/0xD/0xE            |  111  |    9    |
+
+   The `if (1)' row is the one that names the pass: `if (1)' emits the same
+   code and the same block split as the `do/while(0)' and is NOT a loop, so
+   it adds no weighted reference and the residue is unchanged at 10.  The
+   mechanism is flow.c's loop_depth, not a scheduling or cse boundary.
+
+   MEASURED AND FREE, so NOT reasons this lands:
+   | `* 640' written longhand as `(x * 5) << 7'              |  110  |    0    |
+   The in-unit sibling func_b18_801741A0 prices that same longhand at 117
+   words / 17 differences ON ITS OWN BODY; here it is free both ways, so
+   treat that lever as per-body and not as a fact about `* 640'.
+
+   SWEPT AND EMPTY, all on the 10-difference natural body: devsweep 348
+   wrapper candidates x 2 rounds, refsweep 414 cancelled-pair insertion
+   points, stmtsweep's one movable assignment.  None improved on 10, which is
+   the signature the brief describes -- a greedy one-at-a-time sweep cannot
+   reach this body, because the group wrapper is worth nothing until the
+   `k = e' bump is already there and vice versa.  A cancelled pair on `e'
+   after the reduction loop is DEAD and deleted before flow runs, so it never
+   reaches the reference count at all: reg 84 stays at 4 refs / 58 insns.
+
+   `--raw' NOT RUN as evidence here: the body is at 0 masked, so relcand is
+   the check for the relocations.  The %hi/%lo pairs the listing asks for are
+   D_80045340, func_b18_801741A0 and D_800DEC00, each once, and each is read
+   off this function's own listing. */
+void func_b18_80174374(u8 *p, UnkVec *b, u8 *c, u8 *d, s32 e, u16 f)
+{
+    UnkNode *n;
+    UnkVec *m;
+    UnkSlot *r;
+    u8 *v;
+    s16 k;
+
+    n = func_8003FC64(0x212);
+    /* DEVICE: reference bump, probably macro residue -- flow.c:2120 weights
+       each reference by loop_depth and a do/while(0) is a loop, so `e' here
+       counts twice. Needed because update_equiv_regs doubles this stack
+       parameter's live_length; see the header for the arithmetic and for the
+       four spellings that measure 10 without it. */
+    do
+    {
+        k = e;
+    } while (0);
+    if (n != NULL)
+    {
+        /* DEVICE: the same bump, nested, over the whole allocate-and-wire
+           group so the sched barrier lands on a block boundary the target
+           already has. Wrapping only the +0x1E store is 11. */
+        do
+        {
+            do
+            {
+                v = (u8 *)n + 0x20;
+                *(s16 *)(v + 0x1A) = 0x14;
+                *(s16 *)(v + 0x1E) = e;
+                n->unk_10 = (u32)func_b18_801741A0;
+                func_8004491C(n, (u32)D_80045340);
+            } while (0);
+        } while (0);
+        r = (UnkSlot *)n->unk_0C;
+        r->unk_10 = 0x20;
+        r->unk_14 |= 0xC;
+        m = n->unk_08;
+        *(s32 *)(v + 0x40) = b->unk_00;
+        *(s32 *)(v + 0x44) = b->unk_04;
+        while (k > 0x1000)
+        {
+            k -= 0x1000;
+        }
+        m->unk_00 = *(s32 *)(v + 0x40) + func_80064584(k) * 640;
+        m->unk_04 = *(s32 *)(v + 0x44) + func_800644B8(k) * 640;
+        *(s16 *)((u8 *)m + 0xA) = *(u16 *)((u8 *)b + 0xA) + f;
+        r = (UnkSlot *)n->unk_0C;
+        r->unk_1E = 0x400;
+        r->unk_1C = 0x400;
+        r->unk_0C[2] = 0x60;
+        r->unk_0C[1] = 0xFF;
+        r->unk_0C[0] = 0xFF;
+        v[0] = r->unk_0C[0];
+        v[1] = r->unk_0C[1];
+        v[2] = r->unk_0C[2];
+        func_8003DB94(r, D_800DEC00, rand() & 1);
+        r->unk_12 = 0x7DCF;
+        r->unk_14 |= 0x100;
+    }
+}
 
 /* State 0x17's entry: clear the node's +0x71 top bit and +0x6D, install
    ITSELF in the slot's +0x8C handler slot and mark state 0x17/0; then, unless
