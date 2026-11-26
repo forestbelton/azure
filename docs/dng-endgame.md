@@ -1101,3 +1101,32 @@ and its placement search is what makes those parks measurable. Changing where it
 puts a body changes what every multi-body park measures. The fix wants the
 invariant check first, then a placement rule derived from the head addresses,
 then a re-measure of every park — in that order.
+
+## THE GATE VERIFIES FOUR ARTEFACTS, NOT FIVE -- I HAVE BEEN MISCOUNTING ALL DAY
+
+`make containers` depends on **four** targets (`Makefile:383`):
+
+    slus_006.14   the executable      -- also verified by `make check`
+    town.bin
+    main.bin
+    dungeon.bin
+
+I have been reporting **"five containers byte-identical"** in commit messages
+throughout today. The number came from `grep -c "OK  byte-identical"` over a log
+holding **both** `make check` and `make containers` output — and when both
+targets rebuild the executable, its line appears **twice**. A clean run of both,
+with `build/*.bin` removed first, prints **4**.
+
+**No gate outcome changes**: every artefact was byte-identical on every pass, and
+a failure always showed as a missing line plus a non-zero `rc`. The count was
+inflated by one, not the result.
+
+**The lesson is the one already in this file twice over:** I was grepping a
+summary line out of a concatenated log instead of asking what the target
+actually builds. `Makefile:383` names its four prerequisites in one line, and
+reading it would have been quicker than the grep. Same shape as
+`sort -u | head -20` hiding the symbol I was looking for, and as counting
+`INCLUDE_ASM` in prose.
+
+**Report it as: four artefacts byte-identical**, and prefer `rc=0` from both
+targets over any line count.

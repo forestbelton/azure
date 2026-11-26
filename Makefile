@@ -472,6 +472,19 @@ build/%.o: %.bin
 # owns that offset. A whole-file checksum cannot tell you that.
 check: build/$(SLUS)
 	@$(CHECK) build/$(SLUS) data/$(SLUS) --yaml splat/$(SLUS).yaml
+#	A unit's .text is emitted in FILE ORDER, so the container requires every
+#	emitted item -- INCLUDE_ASM or definition -- to be in ascending address
+#	order. Nothing checked that until 2026-11-26, and the gap cost a day:
+#	parksplice placed a multi-body park's three bodies together as one block,
+#	inverting two of them, and the dungeon container came out with 250
+#	differing words while THE PARK MEASURED 0, parkcheck --splice was clean,
+#	declcheck was clean and make check was clean -- because a per-function
+#	comparison is placement-independent and only the container is not.
+#
+#	It is cheap, needs no build, and is clean across all 176 units and 5,424
+#	emitted items, so it runs here where a landing cannot miss it. Ascending
+#	order is NECESSARY, not sufficient -- the container is still the authority.
+	@uv run python tools/decomp/ordercheck.py | tail -1
 
 # Symbol table for tools/ghidra/ImportAzureSymbols.py.
 ghidra-syms:
