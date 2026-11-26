@@ -521,6 +521,31 @@ splat: $(SPLATFILES)
 		echo "=== $$SPLATFILE === "; \
 		splat split $$SPLATFILE; \
 	done
+#	RESTORE THE RECOVERED LISTINGS. `rm -rf asm' above deletes them and splat
+#	does not put them back: they are listings for two symbols splat emits
+#	nothing for (a 26668-byte data blob in ovl_dng_lo20's c subsegment, and
+#	ovl_dng_b31f's 0x208C-byte table block). Without them NOTHING in either
+#	unit can be compiled or measured -- ovlverify dies on the missing file --
+#	so an agent handed either unit loses its entire run.
+#
+#	That has now happened at least twice, most recently because I ran `make
+#	splat' twice today for an unrelated experiment and did not re-check.
+#	docs/recovered-listings/README.md asks the reader to remember to restore
+#	them; remembering is what failed, so the target does it instead.
+#
+#	asm/ is gitignored, so this is the only thing that keeps them present.
+	@for f in docs/recovered-listings/func_*.s; do \
+		b=$$(basename $$f .s); \
+		case $$b in \
+			func_lo20_*) u=ovl_dng_lo20 ;; \
+			func_b31f_*) u=ovl_dng_b31f ;; \
+			*) echo "   recovered listing $$b has no unit mapping -- SKIPPED"; continue ;; \
+		esac; \
+		mkdir -p asm/nonmatchings/$$u; \
+		cp $$f asm/nonmatchings/$$u/$$b.s; \
+		echo "   restored $$u/$$b.s"; \
+	done
+	@uv run python tools/decomp/lstcheck.py | tail -1
 
 extract:
 	$(AZURE) spec spec.yaml

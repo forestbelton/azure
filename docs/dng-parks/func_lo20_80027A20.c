@@ -31,7 +31,9 @@
    HOW TO MEASURE IT: ovlverify CANNOT, because it reads the HEAD symbol's
    listing (which stops at the bogus symbol) and compares it word-for-word
    against the whole body.  The figure above comes from
-   scratch/azure-dng/agent-h171/pairverify.py, which is ovlverify with one
+   tools/decomp/pairverify.py (PROMOTED there; the agent-h171 scratch copy
+   this used to name is gone -- scratch/ is gitignored), which is ovlverify
+   with one
    change: the target is the CONCATENATION of the listings, in address
    order, and the candidate's extent runs to the symbol after the LAST
    part.  It reuses ovlverify's own masking and reporting, so the numbers

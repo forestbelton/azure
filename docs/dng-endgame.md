@@ -733,3 +733,76 @@ exists to catch, and it was sitting in the same output as 300 cast warnings.
 
 `func_800AA36C`'s single warning is on one of our own functions and should be
 read as a possible genuine type error, not cast away.
+
+## THE SHAPE TESTS LOOK AT THE WRONG SIDE OF THE PAIR
+
+I added two carve-artefact tests to `provision_batch.fragments()` and then
+briefed an agent on the four survivors as "the last four landable candidates".
+**All four were artefacts.** The agent explained why my screen cannot catch them,
+and the explanation is the useful part:
+
+> My screen is: has `jr $ra`; nothing past the final return but its delay slot;
+> `instruction count == header words`. **A fragment TAIL satisfies all three,
+> because the tail is where the `jr $ra` lives.**
+
+The existing rule finds the **head** by the *absence* of `jr $ra` and infers the
+tail from address order — so it only works when you sweep a unit in order and
+carry the verdict forward. Screening a candidate on its own listing lets every
+tail through.
+
+**Four tests that fire on the TAIL itself**, mechanical, listing-only, no
+compile, each independently decisive:
+
+* **REFS-UNDEFINED-LABEL** — branches to a `.L` label its own listing does not define.
+* **DEFINES-UNREFERENCED-LABEL** — defines a `.L` label nothing inside it references.
+  These two are a **matched pair** across a split and name both halves.
+* **PREV-FALLS-THROUGH** — the previous symbol by address ends in no transfer.
+  **Test its last TWO instructions**: testing only the last gives a false positive
+  on every clean `jr $ra` + `nop` ending — 8 of them on lo20 before the agent
+  fixed its own version.
+* **EPILOGUE-NO-PROLOGUE** — restores `$ra` from `$sp` with no `addiu $sp, $sp, -N`.
+
+Plus **count entry prologues** for the multi-body case. The rule, the pair list
+and the prologue-count flags are recorded in
+`docs/dng-parks/func_lo20_80026EC0.c`, the park that is explicitly about this
+unit's symbol table.
+
+**And the candidate list does not consult the parks.** Three of the four had been
+diagnosed and finished as joined bodies on 2026-11-25, with the parks sitting in
+`docs/dng-parks/` the whole time — but a pair-park is named after the **head**
+while the backlog lists the **tail**, so `dngpick.parked()`'s filename key misses
+it. This is the same shape as the family bug fixed earlier today and it is not
+fixed by family expansion: a park can cover a different symbol than the one on
+the list.
+
+## parksplice.py DE-DECLARES A FUNCTION-POINTER-ARRAY EXTERN
+
+`parkcheck --splice` reports `func_lo20_80027A20` as **NO placement compiles**,
+and the agent proved by stashing its own edit that **this pre-dated its run** —
+so that park's recorded 44/44/0 is currently unreachable from the repo, which is
+the exact failure mode the brief warns about.
+
+Cause, proven rather than inferred: `parksplice.py:112`'s prototype matcher,
+
+    (?:[A-Za-z_][\w \*]*?)\b([A-Za-z_]\w*)\s*\([^;{]*\)\s*;
+
+captures the **return type** as the function name for a function-pointer-array
+extern:
+
+    extern void (*D_80029514[])(void);     -> captured name: 'void'
+    extern void (*D_800294D0[])(void *);   -> captured name: 'void'
+
+It then looks up `void` in the unit, matches an unrelated declaration, concludes
+the unit declares the prototype differently, drops the park's `D_80029514`
+declaration as "park rot from a sibling landing", and the splice dies on
+`D_80029514 undeclared`. **Any park whose `DECLARATIONS` block holds an
+`extern <ret> (*NAME[])(...)` is de-declared when the unit has any other such
+extern.**
+
+The agent **did not fix the tool**, correctly: it is shared, and a wrong fix
+silently moves many parks' measured baselines. The visible repair is to key the
+match on the declared identifier rather than on whatever token precedes the
+first `(`. Note that the comment at `parksplice.py:122` already lists this park
+as one it fixed — that fix addressed a different cause and this one is still
+live, so **a tool comment claiming a park is fixed is not evidence the park
+measures.**

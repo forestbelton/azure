@@ -34,6 +34,60 @@
    0 differing only because `void f(void) { }' happens to compile to
    `jr $ra' + `nop'.  They are not functions either.
 
+   ------------- AND THE RULE ABOVE LOOKS AT THE WRONG SIDE OF THE PAIR
+
+   Added by agent-h294, 2026-11-26, after the batch provisioner re-issued
+   three of this unit's fragment TAILS as "landable candidates".  The
+   provisioner screens a candidate on three listing facts -- it has a
+   `jr $ra', nothing follows the final return but its delay slot, and the
+   instruction count equals the header words.  **A FRAGMENT TAIL SATISFIES
+   ALL THREE, because the tail is where the `jr $ra' LIVES.** The `jr'-count
+   rule above finds the HEAD and says the next symbol is a tail, so it only
+   works if you sweep in address order and carry the verdict forward; screen
+   a candidate on its own listing and every tail passes.
+
+   FOUR TESTS THAT FIRE ON THE TAIL ITSELF, all mechanical, listing-only, no
+   compile, and each one independently decisive:
+
+     * REFS-UNDEFINED-LABEL -- it branches to a `.L' label its own listing
+       does not DEFINE.  Control leaves into another symbol's interior, or
+       goes back to the parent's loop head.
+     * DEFINES-UNREFERENCED-LABEL -- it defines a `.L' label nothing inside
+       it references.  The branch that reaches it comes from the parent.
+       These two are a MATCHED PAIR across a split and name both halves.
+     * PREV-FALLS-THROUGH -- the previous symbol by address ends in no
+       transfer.  Look at its LAST TWO instructions, not its last: the last
+       is usually a delay slot, and testing only it reports a fall-through
+       for every clean `jr $ra' + `nop' ending.
+     * EPILOGUE-NO-PROLOGUE -- it restores `$ra' from `$sp' with no
+       `addiu $sp, $sp, -N' of its own.
+
+   And for the several-functions-under-one-symbol case, count the ENTRY
+   prologues: more than one `addiu $sp, $sp, -N' means that many bodies.
+
+   Run over this unit's 33 listings those tests name every split in the list
+   below and pair both halves of each, including the three the provisioner
+   had just re-issued:
+
+       func_lo20_80026ED0 <- func_lo20_80026EC0   (label pair + fall-through)
+       func_lo20_80026C88 <- func_lo20_80026C20   (THREE labels cross the
+                                                   boundary, both directions)
+       func_lo20_80027070 <- func_lo20_80027008   (label pair + fall-through
+                                                   + epilogue-no-prologue)
+       func_lo20_80026F1C <- func_lo20_80026F04
+       func_lo20_80025170 <- func_lo20_800250B4
+       func_lo20_80026A84 <- func_lo20_80026A64
+       func_lo20_800264D4 <- func_lo20_8002640C
+       func_lo20_80027368 <- func_lo20_80027328
+       func_lo20_800277F4 <- func_lo20_8002773C
+       func_lo20_8002773C <- func_lo20_80027534
+
+   and flag these as multi-body by prologue count: 80025198 (3), 800253C0
+   (2), 800255AC (2), 800255FC (4), 80025A0C (3), 8002661C (3), 800274A8 (2),
+   80027A20 (3), 80027BBC (7).  Not all of those have been read; the count is
+   a screen, and 80025198 and 80027A20 are the two that have been confirmed
+   body by body.
+
    ---------------------------------------------------------------- the list
 
    A. func_lo20_8001E814 -- 0 words, NOT CODE AT ALL.
@@ -96,8 +150,10 @@
       and the bodies are below.  They were measured against the TWO
       LISTINGS CONCATENATED -- ovlverify takes its target from the
       per-function listing and so stops at the spurious symbol, which is why
-      it cannot see these.  The harness that did it is 60 lines and reuses
-      ovlverify.report; recreate it or ask for it.
+      it cannot see these.  The harness that did it is NOW A PROJECT TOOL --
+      tools/decomp/pairverify.py -- so there is nothing to recreate and
+      nothing to ask for.  All three figures below were RE-MEASURED with it
+      on 2026-11-26 (agent-h294) and all three reproduce exactly.
 
         spurious symbol        joined function      words   result
         func_lo20_80026ED0  -> func_lo20_80026EC0   4+13=17  0 DIFFERING
@@ -213,8 +269,9 @@
 
    4. A MEASUREMENT TOOL, so the next agent does not rebuild it.  Section D
       says "the harness that did it is 60 lines and reuses ovlverify.report;
-      recreate it or ask for it."  It is now
-      scratch/azure-dng/agent-h171/pairverify.py -- same invocation as
+      recreate it or ask for it."  It is now a project tool at
+      tools/decomp/pairverify.py (the agent-h171 scratch copy named here
+      before is gone -- scratch/ is gitignored) -- same invocation as
       ovlverify plus the extra part names, PAIRVERIFY_FLAGS=--raw for raw
       mode and PAIRVERIFY_SPLIT=1 when the candidate defines each part as
       its own C function (which is what func_lo20_80027A20 needs).

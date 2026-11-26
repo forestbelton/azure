@@ -35580,6 +35580,51 @@ mechanism: 7 is a prologue `nop` plus its wake, 31 is a sunk `lw` dragging the
 `ori` of a two-insn constant ten words with it. **Read where the first
 differing row is before reading the magnitude.**
 
+#### A COUNTEREXAMPLE TO THAT SCREEN -- SO READ THE TARGET'S `nop`s, WHICH THE SCREEN WAS STANDING IN FOR
+
+`func_lo20_80025198` (ovl_dng_lo20, 138 words joined, 2026-11-26) has the
+`%lo(global)`-store shape with a file-scope store IMMEDIATELY after the
+halfword read-modify-write -- so the screen above predicts the array ref --
+and the **plain cast is what measures 138/0 while the array ref comes out
+137 words, ONE WORD SHORT.** The screen is wrong on this body.
+
+    *(u16 *)(q - 0x2) |= 0x8000;   D_800814A0 |= 0x8000;   n = 0;
+
+    plain cast   138 words / 0 differing      <- lands
+    array ref    137 words, one word SHORT    (42 is pairverify's POSITIONAL
+                                               count at an unequal length and
+                                               is NOT a distance)
+
+ARITHMETIC, and it is the whole result: `138 - 137 = 1` is the `nop` the
+target PAYS on the `lhu` at 0x80025324. The array ref sets `MEM_IN_STRUCT_P`,
+`true_dependence` excuses the field against the fixed-address scalar, and
+D_800814A0's `lw` hoists into that slot -- saving the word the target spends.
+**The target's D_800814A0 load does not need the hoist, because `n = 0` is
+already filling its delay at 0x80025334.**
+
+Two things differ from the three rows above, and I will not claim either is
+the cause from one body (one body gives a number and a tell, not a mechanism):
+**this site is inside a `for` loop**, and **its base is a `u8 *` with no
+struct type**, so the choice here is plain-cast-versus-array-ref rather than
+cast-versus-`COMPONENT_REF`. Recorded as a counterexample, not a new screen.
+
+What this does settle is the *order of the questions*. The same unit now has
+**four witnesses and three outcomes for one idiom**, and no unit-level or
+frame-level rule separates them:
+
+| body | spelling that lands | cost of the other |
+|---|---|---|
+| `func_lo20_80026294` | ARRAY REF | 1 word / 14 rows |
+| `func_lo20_80026168` | either | FREE |
+| `func_lo20_8002845C` | either | FREE |
+| `func_lo20_80025198` | PLAIN CAST | 1 word |
+
+**So count the `nop`s in the target first and use the file-scope-store screen
+only to predict which way they will fall.** Where the target already fills
+the file-scope load's delay with an independent statement, the hoist is not
+wanted and the dependence has to stay -- which is `MEM_IN_STRUCT_P`: ASK
+WHETHER THE *TARGET* SERIALISES AT THIS SITE, reached from the other side.
+
 ## A CRASHED `ovlverify` RUN LOOKS EXACTLY LIKE A CLEAN SWEEP -- COUNT THE PASSES
 
 **Fifth entry in the checks-that-pass-wrongly family, and the worst-shaped one.**
