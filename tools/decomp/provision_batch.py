@@ -13,7 +13,33 @@ for f in st: per[re.match(r"func_([a-z0-9]+)_",f).group(1)].append((sizes.get(f,
 
 def fragments(tag):
     """A symbol with no `jr $ra' is a fragment head; its successor is a tail;
-    two or more in a small listing is several functions under one symbol."""
+    two or more in a small listing is several functions under one symbol.
+
+    FOUR SHAPES, NOT TWO. An agent checked all 32 of lo20's unparked stubs
+    against their listings by hand on 2026-11-26 and found four distinct carve
+    artefacts, each needing its own test -- then told me this function
+    implemented only the first two, which is why three of the five stubs it was
+    handed had to be dropped after it read them:
+
+      FRAGMENT HEAD  no `jr $ra' anywhere                             7
+      TAIL           predecessor has no `jr $ra' and ends here        9
+      MULTI-BODY     a new entry point after an internal `jr $ra'
+                     + delay slot -- unreachable from above          10
+      TRUNCATED      instructions past the FINAL `jr $ra' + slot      2
+
+    The last two are added here. They matter because a multi-body symbol reads
+    as a perfectly good function by the jr-count test -- one 250-word symbol in
+    lo20 holds SIX hidden entry points -- so an agent spends its slot
+    discovering what a listing read would have told the dispatcher.
+
+    Note the agent's own retraction when it first tried to automate this: its
+    sweep regexed the listing's padded `/* rom vram bytes */` prefix with a
+    TWO-field pattern where the prefix has THREE, so every `jr' count came back
+    0 and it reported "0 landable" -- a plausible wrong number rather than an
+    error. It redid the work by splitting on whitespace and asserting
+    `header words == parsed instruction count' per listing. The same assertion
+    is worth having here if this is ever extended again.
+    """
     bad=set(); rows=sorted(per[tag])
     for w,f in rows:
         p=os.path.join(PROJ,"asm/nonmatchings/ovl_dng_%s/%s.s"%(tag,f))
@@ -21,7 +47,31 @@ def fragments(tag):
         t=open(p,encoding="utf-8",errors="replace").read()
         body=t[t.find("glabel"):] if "glabel" in t else t
         n=len(re.findall(r"\bjr\s+\$ra\b", body))
-        if n==0 or (n>=2 and w<=48): bad.add(f)
+        if n==0 or (n>=2 and w<=48): bad.add(f); continue
+        # Walk the instruction lines once. An instruction line carries the
+        # three-field padded prefix; split on whitespace rather than matching
+        # the prefix's shape, for the reason in the docstring.
+        lines=[ln for ln in body.splitlines() if "/*" in ln and "*/" in ln]
+        jr_at=[i for i,ln in enumerate(lines) if re.search(r"\bjr\s+\$ra\b", ln)]
+        if jr_at:
+            last=jr_at[-1]
+            # TRUNCATED: anything beyond the final `jr $ra' + its delay slot.
+            if len(lines) > last + 2:
+                bad.add(f); continue
+            # MULTI-BODY: a label or an unreachable insn immediately after an
+            # INTERNAL `jr $ra' + delay slot is a second entry point. Only the
+            # label form is tested here: an unlabelled insn after a return is
+            # indistinguishable from padding without decoding, and the agent
+            # found every multi-body case in lo20 carried a label.
+            src=body.splitlines()
+            ilines=[k for k,ln in enumerate(src) if "/*" in ln and "*/" in ln]
+            for i in jr_at[:-1]:
+                after=ilines[i] + 2            # skip the delay slot
+                for ln in src[after:after+3]:
+                    if re.match(r"\s*(glabel|alabel)\s", ln):
+                        bad.add(f); break
+                if f in bad: break
+            if f in bad: continue
     # and every symbol that FOLLOWS a no-jr one, by address.
     #
     # THIS LOOP USED TO MUTATE `bad' WHILE TESTING AGAINST IT, AND THAT CASCADED
