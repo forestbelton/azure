@@ -663,7 +663,159 @@ s32 func_lo20_800259CC(u8 *p)
    working code, so the symbol stays whole and its listing keeps the alabels.
    One symbol can hold several C definitions; func_lo20_80027A20 landed that
    way. */
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80025A0C);
+/* ARITY ALIAS, and it SETTLES the open question in func_lo20_800258B0's own
+   comment, which says the four parameters are "the ones the pre-existing
+   forward declaration in this unit names" only because its one caller --
+   this function -- was still an INCLUDE_ASM.  The caller is now read:
+   `jal func_lo20_800258B0' has only `addu $a0, $s1, $zero' in its delay slot,
+   $a1 holds &D_80083160 at that point (so it cannot be a forwarded
+   parameter), and func_lo20_80025A0C has ONE parameter, so there is nothing
+   to forward.  THIS UNIT'S CALL PASSES ONE ARGUMENT.  The b55 twin is
+   genuinely four-argument -- csrc/ovl_dng_b55.c:1029 forwards
+   `(p, b, c, d)' and its comment prices that at 1 word -- so the landed
+   4-parameter definition here is left exactly as dngclone wrote it and the
+   one-argument call goes through this alias.  Spelling the call
+   `func_lo20_800258B0(p, 0, 0, 0)' would cost three `addu $aN, $zero, $zero'. */
+s32 func_lo20_800258B0_1(u8 *) __asm__("func_lo20_800258B0");
+/* Same __asm__ device as D_lo20_800266B0_f below: keeps splat's label name on
+   the object while the landed `extern u8 D_lo20_80025BF4[]' at the top of this
+   file, and func_lo20_80025FFC's store of it, stay untouched. */
+void D_lo20_80025BF4_f(u8 *p) __asm__("D_lo20_80025BF4");
+
+/* 144 words over THREE C definitions, 0 differing, measured with
+   `PAIRVERIFY_SPLIT=1 pairverify.py <copy> func_lo20_80025A0C
+   D_lo20_80025BD4 D_lo20_80025BF4'.
+
+   THIS PART, 114 words: the per-frame tick for the record's menu/cursor.
+   Gated on D_80083160's +0x8 pad word and the record's own +0x10, it
+   dispatches on the +0x10 button word -- 0x20 cancel, 0x40 confirm, 0x10
+   close -- and otherwise steps the cursor by -1/+1 when a d-pad bit
+   (0x1000 up / 0x4000 down) is held, clamping the +0x4 index at 9 and
+   wrapping the +0x8 selection through func_80049DE8.  func_80053DA8 is the
+   sound-effect call (`s16 func_80053DA8(u16)', include/structs.h:2004).
+   The frame agrees: two callee-saved ($s0, $s1) against one live parameter
+   (`p') = one long-lived local, the direction `d'.  `g' is not one -- its
+   live range never crosses a call, so it gets the caller-saved $a1.
+
+   THE FACT, and it is the whole residue (139 words / 92 differing without
+   it): D_80083160 must be read through a STRUCT POINTER, `Unk80083160 *g',
+   and NOT through a `u8 *' base with `*(u32 *)(g + 0x8)' casts.  The target
+   RE-READS +0x10 and +0x8 after the `*(s32 *)(p + 0x4)' store in each
+   cursor arm (`lw $v1, 0x10($a1)' at 0x80025B18, `lw $v1, 0x8($a1)' at
+   0x80025B50); with the `u8 *' spelling cse keeps both values and the four
+   loads become two.  THE MECHANISM IS `note_mem_written', NOT
+   `true_dependence': cse.c:7585 classifies a store through a varying
+   `(plus (reg) (const_int))' address as `nonscalar' but NOT `all' (:7620,
+   because the address is a PLUS and the mode is not QImode), and
+   `invalidate_memory' (:1713) then drops only entries that are
+   `p->in_struct' or whose own address varies (:1725-1728).  A cast deref of
+   a pointer that cse knows holds a constant address is NEITHER -- it
+   survives.  A COMPONENT_REF sets MEM_IN_STRUCT_P, so `g->unk_10' is
+   dropped and re-read.  Four words of the five missing, and the fifth plus
+   the register choice follow: the extra two uses take `g' from 4 refs to 6
+   and local-alloc then prefers $a1 over $v1.
+   LOAD-BEARING, 3 rows measured alone from this body at 0 (144 words both
+   ways): the sound-effect id is the ternary
+   `*(s32 *)(p + 0x8) == 4 ? 0x503 : 0x514' in that order -- written
+   `!= 4 ? 0x514 : 0x503' the `bne $v1, $v0' comes out `beq' and the two
+   `addiu $a0' constants swap places. */
+void func_lo20_80025A0C(u8 *p)
+{
+    Unk80083160 *g;
+    s32 d;
+
+    g = &D_80083160;
+    if (g->unk_08 != 0 && *(s32 *)(p + 0x10) != 0)
+    {
+        if ((g->unk_10 & 0x20) != 0)
+        {
+            func_80053DA8(0x515);
+            func_lo20_80025514(*(u8 **)(p + 0x14));
+            func_lo20_800258B8(p);
+        }
+        else if ((g->unk_10 & 0x40) != 0)
+        {
+            if (func_lo20_800258B0_1(p) != 0 || func_lo20_800259CC(p) != 0)
+            {
+                func_80053DA8(0x506);
+            }
+            else
+            {
+                func_80053DA8(*(s32 *)(p + 0x8) == 4 ? 0x503 : 0x514);
+                func_lo20_80025850(p, *(s32 *)(p + 0x8));
+            }
+        }
+        else if ((g->unk_10 & 0x10) != 0)
+        {
+            *(s32 *)(p + 0x8) = 4;
+            func_lo20_80025888(*(u8 **)(p + 0x54), 4);
+        }
+        else if ((g->unk_08 & 0x5000) != 0)
+        {
+            d = 0;
+            if ((g->unk_10 & 0x5000) != 0)
+            {
+                *(s32 *)(p + 0x4) = 0;
+                if ((g->unk_10 & 0x1000) != 0)
+                {
+                    d = -1;
+                }
+                else if ((g->unk_10 & 0x4000) != 0)
+                {
+                    d = 1;
+                }
+            }
+            else if (*(s32 *)(p + 0x4) >= 9)
+            {
+                *(s32 *)(p + 0x4) -= 1;
+                if ((g->unk_08 & 0x1000) != 0)
+                {
+                    d = -1;
+                }
+                else if ((g->unk_08 & 0x4000) != 0)
+                {
+                    d = 1;
+                }
+            }
+            else
+            {
+                *(s32 *)(p + 0x4) += 1;
+            }
+            if (d != 0)
+            {
+                func_80053DA8(0x502);
+                *(s32 *)(p + 0x8) = func_80049DE8(d, *(s32 *)(p + 0x8), 5);
+                func_lo20_80025888(*(u8 **)(p + 0x54), *(s32 *)(p + 0x8));
+            }
+        }
+    }
+    func_lo20_80025964(p);
+}
+
+/* 8 words, the second part: a bare forwarder, same shape as D_lo20_80026690
+   and the landed func_lo20_80027A68.  Named for the `alabel' this symbol's
+   listing gives the address, because the third part stores it as the next
+   handler. */
+void D_lo20_80025BD4(u8 *p)
+{
+    func_lo20_80025A0C(p);
+}
+
+/* 22 words, the third part: the handler func_lo20_80025FFC installs at
+   p - 0x10, and D_lo20_800266B0's exact twin with +0x48 for its +0x64 and
+   this symbol's own head for its callee.  Same `* 0x400' fact -- `<< 10'
+   is 1 differing here too, so the lever reproduces on a second body. */
+void D_lo20_80025BF4_f(u8 *p)
+{
+    *(s16 *)(*(u8 **)(p + 0x48) + 0x6) = *(s32 *)p * 0x400;
+    *(s32 *)p += 1;
+    if (*(s32 *)p >= 5)
+    {
+        *(s32 *)p = 0;
+        *(void (**)(u8 *))(p - 0x10) = D_lo20_80025BD4;
+    }
+    func_lo20_80025A0C(p);
+}
 
 /* 3 words, 0 differing.  First compile. */
 void func_lo20_80025C4C(u8 *p)
@@ -1268,10 +1420,81 @@ void func_lo20_800265B8(u8 *p, u8 *b)
     func_lo20_80026370(*(u8 **)(q + 0x70), *(s32 *)(q + 0x8));
 }
 
-/* THREE functions under one symbol, left MERGED for the same reason as
-   func_lo20_80025A0C above: D_lo20_800266B0 is stored as a handler pointer by a
-   landed body. */
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_8002661C);
+/* Declared because the INCLUDE_ASM at 0x8002640C above carries no prototype
+   and the two handler bodies below call it. */
+void func_lo20_8002640C(u8 *p);
+/* The third part of the merged symbol keeps splat's own label name at the
+   OBJECT level while leaving the landed `extern u8 D_lo20_800266B0[]' (and
+   func_lo20_8002692C's use of it) untouched -- the same __asm__ renaming
+   device as func_lo20_80026DE0_r at the top of this file, used in reverse:
+   on the DEFINITION rather than on a second declaration. */
+void D_lo20_800266B0_f(u8 *p) __asm__("D_lo20_800266B0");
+
+/* 59 words over THREE C definitions, 0 differing, measured with
+   `PAIRVERIFY_SPLIT=1 pairverify.py <copy> func_lo20_8002661C
+   D_lo20_80026690 D_lo20_800266B0'.  Plain ovlverify cannot measure this
+   symbol: it takes the candidate's extent from the HEAD only.
+
+   The symbol stays MERGED because D_lo20_800266B0 is stored as a handler
+   pointer by the landed func_lo20_8002692C, which names it by splat's
+   data-label spelling.
+
+   THIS PART, 29 words: func_lo20_8002654C's body with `strcpy' in place of
+   its `*(s32 *)(q + 0x8) = 0' tail -- same memset of the +0x14 buffer for
+   `D_800294F8[q[0x10]] * 2 | 1' bytes, same func_lo20_800263C0 publish.
+   func_80069EE8 is `memset' and func_80069E78 is `strcpy'
+   (splat/common_syms.txt).  First compile.
+   The frame agrees: two callee-saved ($s0, $s1) against one live parameter
+   (`b', which must survive the memset call) = one long-lived local, `q'. */
+void func_lo20_8002661C(u8 *p, u8 *b)
+{
+    u8 *q;
+
+    q = p + 0x20;
+    memset(*(u8 **)(q + 0x14), 0, D_800294F8[*(s32 *)(q + 0x10)] * 2 | 1);
+    strcpy((char *)*(u8 **)(q + 0x14), (char *)b);
+    func_lo20_800263C0(*(u8 **)(q + 0x70), *(u8 **)(q + 0x14));
+}
+
+/* 8 words, the second part.  A bare forwarder, the same shape as the landed
+   func_lo20_80027A68.  Named D_lo20_80026690 because that is the `alabel'
+   func_lo20_8002661C's listing gives this address and the third part below
+   stores it as the next handler; splat's dungeon.bin_undefined_syms_auto.txt
+   also assigns the name absolutely, and an ld probe confirms a script
+   assignment and an object definition of the same symbol coexist (the script
+   value wins and it is the same address), so the definition is link-safe.
+   The parameter is forwarded: `$a0' is never written before the `jal', which
+   is what a pass-through looks like. */
+void D_lo20_80026690(u8 *p)
+{
+    func_lo20_8002640C(p);
+}
+
+/* 22 words, the third part: the handler func_lo20_8002692C installs at
+   p - 0x10.  Counts p[0] up to 5, publishes it scaled into the +0x64
+   record's +0x6 halfword, and on the fifth tick resets the counter and
+   installs the bare forwarder above as the next handler.
+   The two reads of `*(s32 *)p' are both real: the intervening `sh' through
+   an unrelated pointer invalidates cse's entry for the first one.
+
+   LOAD-BEARING, 1 differing: the scale must be written `* 0x400' and NOT
+   `<< 10'.  The destination is a `sh', so with a SHIFT_EXPR in the way
+   force_to_mode propagates the 16-bit mask back through the chain into the
+   load and the whole 32-bit read narrows to `lhu 0($a0)'; MULT_EXPR blocks
+   it and the load stays `lw'.  This is the `lh'/`lhu' lever of
+   docs/matching-levers.md:19188 (func_8009792C, ovl_town) firing on a FULL
+   WORD load rather than a sub-word one -- same cure, one row. */
+void D_lo20_800266B0_f(u8 *p)
+{
+    *(s16 *)(*(u8 **)(p + 0x64) + 0x6) = *(s32 *)p * 0x400;
+    *(s32 *)p += 1;
+    if (*(s32 *)p >= 5)
+    {
+        *(s32 *)p = 0;
+        *(void (**)(u8 *))(p - 0x10) = D_lo20_80026690;
+    }
+    func_lo20_8002640C(p);
+}
 
 /* 21 words, 0 differing.  func_lo20_80025CD8's shape with the +0x4 word
    coming from the global D_800294FC instead of a stack slot, p[0] a plain
@@ -2255,7 +2478,226 @@ void func_lo20_80027B6C(u8 *p, s32 v, s32 d)
    rename those symbols out from under working code. That is this unit's whole
    carve story: these merged symbols hold functions that are STORED rather than
    called, which is why spimdisasm never started a function at them. */
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80027BBC);
+char *strncat(char *, char *, int);
+extern u32 D_lo20_8002503C;
+extern void (*D_8002951C[])(void);
+extern void (*D_80029524[])(void);
+extern void (*D_8002952C[])(void);
+/* Same __asm__ device as D_lo20_800266B0_f: these two keep splat's label name
+   on the object while the landed `extern u8 D_lo20_80027D7C[]' /
+   `extern u8 D_lo20_80027F34[]' at the top of this file, and
+   func_lo20_80028320 / func_lo20_800283B4 / func_lo20_80028210's stores of
+   them, stay untouched. */
+void D_lo20_80027D7C_f(u8 *p) __asm__("D_lo20_80027D7C");
+void D_lo20_80027F34_f(u8 *p) __asm__("D_lo20_80027F34");
+
+/* 250 words over SEVEN C definitions, 0 differing, measured with
+   `PAIRVERIFY_SPLIT=1 pairverify.py <copy> func_lo20_80027BBC
+   func_lo20_80027C94 func_lo20_80027D08 D_lo20_80027D7C D_lo20_80027E10
+   D_lo20_80027E84 D_lo20_80027F34'.  Parts 2 and 3 carry no label of any
+   kind in the listing -- not even an `alabel' -- so they take func_lo20_
+   names; nothing in THIS unit references either address.  (There IS a
+   `D_80027C94 = 0x80027C94' in dungeon.bin_undefined_syms_auto.txt, but its
+   one user is csrc/ovl_dng_s62.c -- a different overlay loaded at the same
+   RAM address, not a reference to this function.)  Parts 4..7 are
+   `alabel's and keep those names (parts 5 and 6 are referenced by the three
+   still-stubbed func_lo20_800274A8 / func_lo20_8002773C / func_lo20_800277F4
+   listings, so their names are load-bearing for a later landing).
+
+   THIS PART, 54 words: refresh the eight name labels in slots 6..0xD of the
+   caller's slot table.  For each slot, if the slot's prim is at least 0x79
+   high it builds the label -- the 4-byte D_lo20_8002503C prefix, then up to
+   0x12 characters of the i'th 0x12-byte name out of `b' -- and hands it to
+   func_8004DC14; below 0x79 it releases the existing one.  func_80069E48 is
+   `strncat' (splat/common_syms.txt:214) and the prototype is copied verbatim
+   from PSY-Q's strings.h:29, like `strncmp' at the top of this file.
+   The frame agrees: four callee-saved against one live parameter (`b' in
+   $s3) = three long-lived values, which are `i' and loop.c's two induction
+   variables for `p + i * 4' and `(i - 6) * 0x12'.
+
+   TWO LOCALS, each priced alone from the body at 0, and the direction of
+   both is the opposite of this unit's usual "no cursor local" advice --
+   these are not cursors, they are values that must outlive a store:
+
+   1. `h', the prim height, must be read into a local BEFORE
+      `t[0] = D_lo20_8002503C' -- 252 words / 230 rows with the test written
+      inline.  `t' is a local array, so `t[0] =' is an IN_STRUCT MEM at a
+      frame-pointer (STABLE) address while the node loads are plain derefs at
+      varying addresses; sched.c's dependence test therefore pins the loads
+      after the store and reorg can no longer put the `sw' in the
+      `bnez's delay slot.  Writing the condition first lets the three loads
+      schedule into each other's delay slots and leaves the `sw' as the last
+      insn before the branch, which is where reorg takes it from.
+      THE EMITTED ORDER IS NOT THE SOURCE ORDER: the listing shows the `sw'
+      after the branch.
+   2. `n', the node pointer, must be a local -- 254 words / 222 rows with
+      `**(s32 **)(p + i * 4)' spelled out at each use, because the
+      `t[0] =' store wipes cse's entry for the slot read (its address varies,
+      so `invalidate_memory' drops it even though the store is a scalar
+      write to the frame) and both arms then reload the slot AND the node.
+      Each of the two arms pays 2 words.
+      The slot IS re-read after the calls, by `**(u8 ***)(p + i * 4)' and
+      `**(s32 **)(p + i * 4)', which is why `n' does not need a callee-saved
+      register and gets $a1.
+   Both locals together with the store written FIRST is 254 / 224, so the
+   two facts are about ORDER as much as about the locals. */
+void func_lo20_80027BBC(u8 *p, u8 *b)
+{
+    u32 t[8];
+    s32 i;
+    u8 *n;
+    s32 h;
+
+    for (i = 6; i < 0xE; i++)
+    {
+        n = *(u8 **)(p + i * 4);
+        h = *(s16 *)(*(u8 **)(n + 0x4) + 0xA);
+        t[0] = D_lo20_8002503C;
+        if (h >= 0x79)
+        {
+            if (*(s32 *)n == 0)
+            {
+                strncat((char *)t, (char *)(b + (i - 6) * 0x12), 0x12);
+                **(u8 ***)(p + i * 4) = func_8004DC14((u8 *)t, 1);
+            }
+        }
+        else if (*(s32 *)n != 0)
+        {
+            func_8004E99C(*(s32 *)n);
+            **(s32 **)(p + i * 4) = 0;
+        }
+    }
+}
+
+/* 29 words, the second part, and func_lo20_80027D08 below is its EXACT
+   DUPLICATE -- 29 identical words at 0x80027C94 and 0x80027D08, two copies of
+   the same function in the image.  Both rebuild the whole view from the
+   record's own +0x0/+0x4 pair and re-dress the name labels, then poll the
+   +0x2C input block.  Neither address is referenced from anywhere, so they
+   are named func_lo20_* and the pair is kept as two definitions rather than
+   one, because the bytes are there twice.
+   First compile, both. */
+void func_lo20_80027C94(u8 *p)
+{
+    func_lo20_80027B44(*(u8 **)(p + 0x88), *(s32 *)p, *(s32 *)(p + 0x4));
+    func_lo20_80027AD0(p, *(s32 *)p, *(s32 *)(p + 0x4));
+    func_lo20_80027B6C(*(u8 **)(p + 0x88), *(s32 *)p, *(s32 *)(p + 0x4));
+    func_lo20_80027BBC(*(u8 **)(p + 0x88), *(u8 **)(p + 0x40));
+    func_8004CB2C(p + 0x2C);
+}
+
+/* 29 words, the third part: byte-for-byte func_lo20_80027C94 above.  See its
+   comment. */
+void func_lo20_80027D08(u8 *p)
+{
+    func_lo20_80027B44(*(u8 **)(p + 0x88), *(s32 *)p, *(s32 *)(p + 0x4));
+    func_lo20_80027AD0(p, *(s32 *)p, *(s32 *)(p + 0x4));
+    func_lo20_80027B6C(*(u8 **)(p + 0x88), *(s32 *)p, *(s32 *)(p + 0x4));
+    func_lo20_80027BBC(*(u8 **)(p + 0x88), *(u8 **)(p + 0x40));
+    func_8004CB2C(p + 0x2C);
+}
+
+/* 37 words, the fourth part: the scroll-in handler func_lo20_80028320 and
+   func_lo20_800283B4 install at p - 0x10.  Runs the per-kind step out of the
+   D_8002951C table -- the same array-of-pointers shape as D_80029514 in the
+   landed func_lo20_80027A20 -- counts p[0] up against the p + 0x4 limit, and
+   on arrival republishes the two sub-records and hands the slot back to
+   func_lo20_80027A88.  First compile.
+   `*(s32 *)p += 1' followed by `if (*(s32 *)p > *(s32 *)(p + 0x4))' matched
+   as written and the alternatives were NOT measured, so this is not a priced
+   fact.  Noted only as a reading: the listing loads p[0] and p + 0x4 next to
+   each other ahead of the `sw', which the plain spelling produces because
+   cse keeps the value it has just stored for p[0] and the p + 0x4 load
+   schedules up beside it.  ASSUMPTION, not established. */
+void D_lo20_80027D7C_f(u8 *p)
+{
+    D_8002951C[*(s32 *)(p + 0x14)]();
+    *(s32 *)p += 1;
+    if (*(s32 *)p > *(s32 *)(p + 0x4))
+    {
+        func_lo20_80026CF0(*(u8 **)(p + 0x88), *(s32 *)(p + 0x4C));
+        func_lo20_80026D0C(*(u8 **)(p + 0x88), *(s32 *)(p + 0x8));
+        *(void (**)(u8 *))(p - 0x10) = func_lo20_80027A88;
+    }
+    func_lo20_80027A20(p);
+}
+
+/* 29 words, the fifth part: the hold handler, installed by the three
+   still-stubbed listings that reference this address.  Steps the D_80029524
+   table entry for the record's kind and counts p[0] DOWN; at -1 it zeroes the
+   counter and hands the slot back to func_lo20_80027A88.
+   LOAD-BEARING, 2 rows: `*(s32 *)p = 0' must be written BEFORE the
+   `p - 0x10' handler store.  Note this is the OPPOSITE order from the landed
+   func_lo20_80027A88, which writes the handler first and matches.  Why they
+   differ is NOT established -- the one visible difference is that here p[0]
+   has just been decremented and stored, so a reason has to be looked for in
+   the store's interaction with that, not in the pair of stores alone.  The same
+   2 rows recur on D_lo20_80027F34 below, which is where the pair was
+   measured (4 differing with both swapped, at the correct 250 words). */
+void D_lo20_80027E10(u8 *p)
+{
+    D_80029524[*(s32 *)(p + 0x14)]();
+    *(s32 *)p -= 1;
+    if (*(s32 *)p < 0)
+    {
+        *(s32 *)p = 0;
+        *(void (**)(u8 *))(p - 0x10) = func_lo20_80027A88;
+    }
+    func_lo20_80027A20(p);
+}
+
+/* 44 words, the sixth part: D_lo20_80027E10's twin for the kinds that also
+   rebuild the page on expiry.  Steps the D_8002952C entry, counts p[0] down,
+   and at -1 zeroes it and re-runs func_lo20_80027454 for the page the +0x8
+   row belongs to -- `*(s32 *)(p + 0x8) / 72 * 72', the same 0x38E38E39 /
+   `sra 4' magic pair as func_lo20_80026D0C's /72 -- then installs
+   D_lo20_80027D7C.  First compile.
+   The `*(s32 *)p = 0' store is written before the func_lo20_80027454 call
+   and the listing emits it before the `jal' too (0x80027EE8), NOT in its
+   delay slot -- the slot takes the `sll $a2, $a2, 3' of the page argument.
+   So this is NOT an instance of the unit's store-before-the-call delay-slot
+   fact; it matched first compile and the other order was not measured. */
+void D_lo20_80027E84(u8 *p)
+{
+    D_8002952C[*(s32 *)(p + 0x14)]();
+    *(s32 *)p -= 1;
+    if (*(s32 *)p < 0)
+    {
+        *(s32 *)p = 0;
+        func_lo20_80027454(p + 0x38, *(s32 *)(p + 0x14),
+                           *(s32 *)(p + 0x8) / 72 * 72, *(s32 *)(p + 0x28));
+        *(void (**)(u8 *))(p - 0x10) = D_lo20_80027D7C;
+    }
+    func_lo20_80027A20(p);
+}
+
+/* 28 words, the seventh part: the sweep handler func_lo20_80028210 installs
+   at p - 0x10 under its D_lo20_80027F34 name.  Publishes the progress
+   fraction `0x400 - (p[0] << 10) / p[4]' into the +0x80 prim's +0x2
+   halfword, counts p[0] up past p + 0x4 and then hands the slot to
+   func_lo20_80027A68.  First compile apart from the store order.
+   This is the one body in the symbol with NO callee-saved register: its only
+   call is the last statement, so `p' lives in $a1 across the divide and the
+   frame is just `sw $ra'.
+   `<< 10' IS CORRECT HERE, unlike D_lo20_800266B0 and D_lo20_80025BF4 above
+   where it had to be `* 0x400': the destination is a `sh' in all three, but
+   here a `div' and a subtraction sit between the load and the narrowing
+   store, and force_to_mode does not propagate the 16-bit mask back through
+   them -- the `lw $v1, 0x0($a1)' stays wide with the shift spelling.
+   LOAD-BEARING, 2 rows: `*(s32 *)p = 0' before the handler store, as on
+   D_lo20_80027E10. */
+void D_lo20_80027F34_f(u8 *p)
+{
+    *(s16 *)(*(u8 **)(p + 0x80) + 0x2) =
+        0x400 - (*(s32 *)p << 10) / *(s32 *)(p + 0x4);
+    *(s32 *)p += 1;
+    if (*(s32 *)p > *(s32 *)(p + 0x4))
+    {
+        *(s32 *)p = 0;
+        *(void (**)(u8 *))(p - 0x10) = func_lo20_80027A68;
+    }
+    func_lo20_80027A20(p);
+}
 
 /* 10 words, 0 differing.  First compile.  func_lo20_80025D74's shape.
    Byte-identical to func_lo20_80027FCC after normalising the string symbol --
