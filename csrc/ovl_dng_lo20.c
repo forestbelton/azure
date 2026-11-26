@@ -41,6 +41,37 @@ u32 func_8004B404(s32);
 u8 *func_8004EAC4(u8 *, u8 *, s32);
 u8 *func_800499E8(u8 *, u8 *, u8 *);
 char *func_lo20_80025040_4(char *, s32, s32, s32) __asm__("func_lo20_80025040");
+/* ARITY ALIAS, same device as func_lo20_80025040_4 above.  func_lo20_800283B4
+   is DEFINED with one parameter further down this file, but
+   func_lo20_80025808's listing loads $a1 from `p + 0x8' before the `jal' --
+   a real word, not a dead load.  Declared under a second C name so the
+   landed prototype is untouched. */
+void func_lo20_800283B4_2(u8 *, s32) __asm__("func_lo20_800283B4");
+/* Both are still INCLUDE_ASM in this unit: func_lo20_8002553C is the 3-word
+   getter at its own address (`lw $v0, 0x48($a0)'), and func_lo20_80025514 the
+   4-word setter -- see docs/lo20-symbol-table.c section C. */
+s32 func_lo20_8002553C(u8 *);
+void func_lo20_80025514(u8 *);
+/* Defined further down this file; declared here because the newly-split small
+   bodies at 0x800255D0..0x800257C0 call them from ABOVE their definitions, and
+   without these the calls make implicit `int' declarations that then conflict
+   with the real definitions (declcheck reports both halves). */
+void func_lo20_8002654C(u8 *p);
+u8 *func_lo20_80027110(s32 a, s32 j);
+s32 func_lo20_80026CCC(u8 *p);
+void func_lo20_800262EC(u8 *p);
+void func_lo20_80028320(u8 *p, s32 b);
+/* The dispatch table func_lo20_80025480 calls through: the listing builds its
+   address with `lui %hi' + `addiu %lo' and indexes it `sll 2'/`addu', which is
+   the same array-of-pointers shape as D_800294D0 above. */
+extern s32 (*D_800294A8[])(s32, s32);
+/* func_80069E58 and func_80069E68 by their splat/common_syms.txt names.
+   `strcmp' is spelled with `const' to agree with gcc's built-in declaration --
+   PSY-Q's strings.h:30 leaves it UNPROTOTYPED ("to avoid conflicting"), and a
+   plain `char *' prototype draws `conflicting types for built-in function'.
+   `strncmp' is copied verbatim from strings.h:31. */
+int strcmp(const char *, const char *);
+int strncmp(char *, char *, int);
 s32 func_lo20_80027008(s32, s32, s32);
 s32 func_lo20_8002714C(s32, s32, s32, s32);
 /* `u8 *', not `void': the joined body returns p, which the listing shows as
@@ -224,7 +255,49 @@ void func_lo20_800253A0(u8 *p, u8 *b, u8 *c, u8 *d)
 /* Two functions under one symbol. */
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800253C0);
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80025480);
+/* 37 words, 0 differing.  First compile.  One of the five symbols that
+   spimdisasm merged because this unit stores its handlers as pointers rather
+   than calling them; it now has its own symbol and listing.
+
+   Its tail is the landed func_lo20_80025198's error arm verbatim -- the same
+   `func_lo20_800253C0(p)' + `*(u16 *)(p - 0x2) |= 0x8000' + `D_800814A0 |=
+   0x8000' three-liner, and D_80082E6A spelled through that body's array alias
+   D_80082E6Aa so the test emits `lui %hi' + `lbu %lo' rather than a
+   materialised scalar address.
+
+   D_800294A8 is a dispatch table of function pointers: the listing builds its
+   address with `lui %hi' + `addiu %lo', indexes it `sll 2' / `addu', and
+   `jalr's the loaded word with $a0 = *(s32 *)p and $a1 = *(s32 *)(p + 0x10).
+   relcand confirms the three data symbols (D_80082E6A, D_800294A8,
+   D_800814A0); relocheck NOT RUN, it needs a build.
+
+   NOT MEASURABLE, not free -- the control-flow shape.  THREE spellings emit
+   BYTE-IDENTICAL words (compared with `ovlverify --raw', all 37, not just the
+   masked headline), so the 0 is NOT a witness to what the author wrote:
+     the early `if (p == NULL) return;' with nested ifs      37w / 0
+     the same with the two tests joined by `&&'              37w / 0
+     the whole body wrapped in `if (p != NULL)', the inner
+       test inverted to `||' round the two flag stores       37w / 0
+   The two tests read different objects and one is a call, so fold_truthop
+   never applies and jump threading flattens all three to the same CFG -- the
+   same reason func_lo20_80026E70's nested-`if' pair measured free. */
+void func_lo20_80025480(u8 *p)
+{
+    if (p == NULL)
+    {
+        return;
+    }
+    func_lo20_800253C0(p);
+    if (D_80082E6Aa[0] != 1)
+    {
+        if (D_800294A8[*(s32 *)(p + 0x18)](*(s32 *)p, *(s32 *)(p + 0x10)) == 0)
+        {
+            return;
+        }
+    }
+    *(u16 *)(p - 0x2) |= 0x8000;
+    D_800814A0 |= 0x8000;
+}
 
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80025514);
 
@@ -254,16 +327,200 @@ void func_lo20_80025598(u8 *p)
    its own $ra save and its own epilogue, with nothing branching between. */
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800255AC);
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800255D0);
+/* 11 words, 0 differing.  First compile.  The second half of what used to be
+   the 20-word symbol func_lo20_800255AC (docs/lo20-symbol-table.c section C);
+   it has its own `addiu $sp, $sp, -0x18' prologue and its own epilogue, so
+   plain ovlverify measures it.
 
-/* Four functions under one symbol. */
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800255FC);
+   func_lo20_8002553C is the 3-word getter at its own address
+   (`lw $v0, 0x48($a0)'), still an INCLUDE_ASM, hence the forward declaration
+   at the top of this unit.  The same shape as the 9-word wrapper above it:
+   read a field, hand it to a getter, hand that to a worker.  `return 1' is
+   the `addiu $v0, $zero, 0x1' that reorg puts in the `jr $ra' delay slot. */
+s32 func_lo20_800255D0(u8 *p)
+{
+    func_lo20_8002654C((u8 *)func_lo20_8002553C(*(u8 **)(p + 0x14)));
+    return 1;
+}
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_8002573C);
+/* 80 words, 0 differing, after four spellings.  The head of what the carve
+   merged into one 149-word symbol with func_lo20_8002573C /
+   func_lo20_800257C0 / func_lo20_80025808; all four now have their own
+   symbols and listings.  Its one caller is func_lo20_8002573C just below.
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800257C0);
+   It appends `p' to the 0x40-entry, 0x13-stride name table at 0x800157C0:
+   0x12 bytes of name, a byte at +0x11, a kind byte at +0x12.  func_80069E58 /
+   func_80069E68 / func_80069E88 are `strcmp' / `strncmp' / `strncpy'
+   (splat/common_syms.txt).  Returns early if the name is already present.
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80025808);
+   EVERY ADDRESS HERE IS AN INTEGER CONSTANT, NOT A SYMBOL, and this body is
+   where that stops being an inference: relcand reports 0 data symbols, and
+   `ovlverify --raw' is 0 differing with all four raw differences being
+   unresolved `jal' targets -- so the `lui 0x8001', the `ori 0x57C0', the
+   0x57D2 / 0x57D1 / 0x5C80 displacements and the 0x13 stride are
+   byte-confirmed.  splat PRINTS them as %hi/%lo against D_800157D2,
+   D_800157D1, D_80015C80 and even `D_80010013', and that rendering is not
+   evidence of a symbol -- which is func_lo20_80026E30's committed fact, now
+   with a second body behind it.
+
+   0x80010000 costs ONE word (`lui 0x8001'), because its low half is zero;
+   0x800157C0 costs two (`lui' + `ori').  That is the whole reason the two
+   table pointers look different in the listing.
+
+   FOUR facts, each priced one change at a time from the body at 0, on a
+   throwaway copy keeping this basename.  Figures are aligndiff's and INCLUDE
+   register-only (R) rows:
+
+   1. Worth 3 words / 29 rows, the largest, and THE FRAME NAMED IT BEFORE A
+      ROW WAS READ: the 0x80010000 base needs TWO locals, `b' for the loop and
+      `t' for the tail, not one local spanning both.  With one `b' the body is
+      83 words and uses SEVEN callee-saved registers against the target's six
+      -- 6 saved minus 3 live parameters is 3 long-lived locals, and one `b'
+      live across the loop and the tail makes 4.  With two, loop.c consumes
+      `b' entirely into the biv (it has no use after the loop, so the set is
+      deleted) and `t' is a fresh materialisation that reuses $s1.  This is
+      the "constant materialised twice either side of a loop IS positive
+      evidence that it is not one local" rule read forwards: the target
+      materialises 0x80010000 twice, once as the biv init and once after.
+   2. Worth 3 words / 13 rows: the counter at 0x80015C80 must be read and
+      incremented through the BARE constant `*(s32 *)0x80015C80', then tested
+      and cleared through `t + 0x5C80'.  Not an authoring inconsistency -- it
+      is what makes the listing re-read the counter it has just written: the
+      two spellings are different expressions, so cse cannot forward the
+      store, and the bare one legitimizes to `lui' + `ori' into $v1 while the
+      other keeps 0x5C80 as a displacement off $s1.  All four accesses through
+      `t' is 77 words / 13 rows; all four bare is 79 words / 19 rows.
+   3. Worth 1 word / 3 rows: the loop's base must be the pointer local `b'
+      with 0x57D2 inside the subscript.  Written inline as
+      `((u8 *)0x80010000)[i * 0x13 + 0x57D2]' the constants fold to 0x800157D2
+      and the biv init becomes `lui' + `ori' -- 81 words.  Same direction and
+      the same two-word init as the seven symbol spellings
+      func_lo20_80026E30's header rejects at 17w.
+   4. Worth 0 words / 4 rows: the 0x800157C0 slot address must be written
+      inline as `0x800157C0 + i * 0x13', not carried in a cursor local with
+      `q += 0x13'.  The cursor spelling is the right LENGTH, so the ovlverify
+      headline cannot see it; only the order moves.  Fourth body for this
+      lever (13, 2 and 6 rows elsewhere), and as there, the direction carries
+      and the price does not.
+
+   Measured and FREE, by identical emitted bytes and not by "both read 0":
+   `o = k * 0x13' as a local against the expression written out at all three
+   uses.  cse unifies them and the value lands in callee-saved $s0 either way,
+   so the shared register is NOT evidence of a source local. */
+void func_lo20_800255FC(char *p, s32 kind, s32 c)
+{
+    s32 i;
+    s32 k;
+    u8 *b;
+    u8 *t;
+
+    if (kind == 0x13)
+    {
+        for (i = 0; i < 5; i++)
+        {
+            if (strncmp(p, (char *)func_lo20_80027110(c, i), 0x12) == 0)
+            {
+                return;
+            }
+        }
+    }
+    b = (u8 *)0x80010000;
+    for (i = 0; i < 0x40; i++)
+    {
+        if (b[i * 0x13 + 0x57D2] == kind)
+        {
+            if (strncmp(p, (char *)(0x800157C0 + i * 0x13), 0x12) == 0)
+            {
+                return;
+            }
+        }
+    }
+    k = *(s32 *)0x80015C80;
+    *(s32 *)0x80015C80 = k + 1;
+    t = (u8 *)0x80010000;
+    if (*(s32 *)(t + 0x5C80) == 0x40)
+    {
+        *(s32 *)(t + 0x5C80) = 0;
+    }
+    strncpy((char *)(0x800157C0 + k * 0x13), p, 0x12);
+    if (kind == 0x13)
+    {
+        t[k * 0x13 + 0x57D1] = c;
+    }
+    t[k * 0x13 + 0x57D2] = kind;
+}
+
+/* 33 words, 0 differing.  First compile.  The second piece of the merged
+   149-word symbol, and func_lo20_800255FC's only caller -- which is what
+   fixes that body's arity at three and its first parameter at `char *', since
+   the same pointer goes to `strcmp' here.
+
+   THE FRAME NAMED THE LOCALS BEFORE A ROW WAS READ: three callee-saved
+   registers saved, one live parameter, so two long-lived locals -- `q' for
+   the +0x20 inner record ($s2) and `r' for the name ($s0).  Written that way
+   first and it compiled.
+
+   func_80069E58 is `strcmp' (splat/common_syms.txt), declared at the top of
+   this unit with `const char *' to agree with gcc's built-in; PSY-Q's
+   strings.h:30 leaves it unprototyped on purpose, and a plain `char *'
+   prototype draws `conflicting types for built-in function'.
+   func_lo20_80025514 is the 4-word setter still carried as an INCLUDE_ASM. */
+s32 func_lo20_8002573C(u8 *p)
+{
+    u8 *q;
+    char *r;
+
+    q = *(u8 **)(p + 0x14) + 0x20;
+    r = (char *)func_lo20_80026CCC(*(u8 **)(q + 0x28));
+    if (strcmp(r, (char *)(p + 0x78)) != 0)
+    {
+        func_lo20_800255FC(r, *(s32 *)(p + 0xC), *(s32 *)(q + 0x1C));
+    }
+    func_lo20_80025514(*(u8 **)(p + 0x14));
+    return 1;
+}
+
+/* 18 words, 0 differing.  First compile.  The third piece of the merged
+   149-word symbol, and the twin of func_lo20_80025808 just below: the two are
+   the SAME 18 words apart from the final callee, which is why tiny.py put
+   them in one class of two.  "Leave this state" for two different states.
+
+   The `lw $a1, 0x8($s0)' lands after the `jal func_lo20_80025530' because the
+   call is evaluated for the first argument first; the second argument's load
+   is the delay-slot filler reorg had to hand.  The `(u8 *)' cast on
+   func_lo20_80025530's `s32' return is the target's `addu $a0, $v0, $zero'
+   and is codegen-neutral -- the landed prototype is left alone. */
+s32 func_lo20_800257C0(u8 *p)
+{
+    func_lo20_800262EC(p - 0x20);
+    func_lo20_80028320((u8 *)func_lo20_80025530(*(u8 **)(p + 0x14)),
+                       *(s32 *)(p + 0x8));
+    return 1;
+}
+
+/* 18 words, 0 differing.  First compile off func_lo20_800257C0 above, whose
+   18 words these are with func_lo20_800283B4 for func_lo20_80028320.  The
+   fourth and last piece of the merged 149-word symbol.
+
+   AN ARITY ALIAS, AND IT IS MEASURED, NOT ASSUMED.  func_lo20_800283B4 is
+   landed in this unit with ONE parameter and its body reads no second
+   argument, but this listing loads $a1 from `p + 0x8' before the `jal'.
+   Dropping that argument is 17 words / 1 aligned difference -- the
+   `lw $a1, 0x8($s0)' simply goes missing -- so the load is a real argument
+   and not a dead one.  Declared as func_lo20_800283B4_2 at the top of this
+   unit, the same device the landed func_lo20_80025040_4 already uses, so the
+   landed one-parameter prototype is NOT widened.
+
+   Which of the two is right about the callee's true arity is NOT settled
+   here: this call site says two, func_lo20_800283B4's own body says it reads
+   one.  The alias records the disagreement instead of hiding it. */
+s32 func_lo20_80025808(u8 *p)
+{
+    func_lo20_800262EC(p - 0x20);
+    func_lo20_800283B4_2((u8 *)func_lo20_80025530(*(u8 **)(p + 0x14)),
+                         *(s32 *)(p + 0x8));
+    return 1;
+}
 
 /* 14 words, 0 differing.  First compile.
    NOT MEASURABLE (not free): whether `p' is passed to the table's handler.
@@ -942,7 +1199,29 @@ void func_lo20_800263C0(u8 *p, u8 *q)
    size:0x140 this morning merged the two real functions. */
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_8002640C);
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80026508);
+/* 17 words, 0 differing.  First compile off the landed func_lo20_800265B8
+   below, whose last two statements these are with -1 for its 1.  The symbol
+   was MISSING entirely until this batch -- docs/lo20-symbol-table.c records
+   the carve getting this address wrong twice.
+
+   SECOND BODY for func_lo20_800265B8's store-before-the-call mechanism, and
+   it reproduces with a different price, as the lever says it should: the
+   `*(s32 *)(q + 0x8) =' store of func_lo20_80026388's result must be written
+   BEFORE the func_lo20_80026370 call that reads it back, so cse forwards the
+   stored value into the argument copy and reorg sinks the `sw' into the
+   `jal' delay slot.  Routing the result through a local `v' and storing after
+   the call is 20 words / 11 aligned differences here -- three words rather
+   than func_lo20_800265B8's three rows, because on a body this short the
+   extra local also costs a callee-saved register ($s1 appears, and the frame
+   grows from 0x18 to 0x20). */
+void func_lo20_80026508(u8 *p)
+{
+    u8 *q;
+
+    q = p + 0x20;
+    *(s32 *)(q + 0x8) = func_lo20_80026388(-1, *(s32 *)(q + 0x8), *(s32 *)(q + 0x10));
+    func_lo20_80026370(*(u8 **)(q + 0x70), *(s32 *)(q + 0x8));
+}
 
 /* ABSORBED into func_lo20_8002640C (head size:0x140, this address ignore:True
    in splat/dungeon.bin_symbol_addrs.txt). The symbol no longer exists. */
