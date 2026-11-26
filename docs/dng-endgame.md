@@ -921,3 +921,95 @@ out by printing the reason counts instead of the verdict.
 > `known` set — not on `asm/nonmatchings/`. A wrong check here is worse than
 > none, because this is precisely the class of defect where every existing check
 > already passes.
+
+## THE lo20 SYMBOL-TABLE CORRECTION: MECHANISM PROVEN, LANDING STILL BLOCKED
+
+The three fragment-pair parks say *"nothing here can be landed until splat's
+symbol list for this object is corrected, and that is the dispatcher's call"*. I
+made the call, took it as far as a container, and **reverted** — the tree is back
+to five byte-identical containers and 6698 of 6826. What follows is everything
+established, so the next attempt starts from step 5 and not step 1.
+
+### 1. The file splat already expects does not exist
+
+`splat/dungeon.bin.yaml:32` has pointed `symbol_addrs_path` at
+`splat/dungeon.bin_symbol_addrs.txt` from the start, and that file is absent.
+`town.bin`, `main.bin` and `slus_006.14` all have theirs. Creating it is the
+right move and `splat/town.bin_symbol_addrs.txt` is the model — its own header
+says *"the file did not exist until it was needed"*.
+
+### 2. EVERY ENTRY NEEDS `segment:` AND WITHOUT IT THE FILE SILENTLY DOES NOTHING
+
+The idiom for a mis-split, from town.bin:
+
+    func_800A64C0 = 0x800A64C0; // type:func size:0x1C4
+    func_800A652C = 0x800A652C; // ignore:True size:0x4
+
+Copied verbatim for lo20 it had **no effect at all**: splat loaded the file,
+reported success, and emitted the same listings. It also printed the reason, once,
+in a progress-bar line — *"Try specifying the segment they belong to with
+'segment:segment_name' in your symbol_addrs file"*. **dungeon.bin's overlays
+share one VRAM window, so an address alone does not say which object owns it.**
+town.bin needs no such attribute because it has one segment there. With
+`segment:ovl_dng_lo20` added, it works immediately.
+
+### 3. With that, the correction DOES work
+
+    head                 before  after   tail listing
+    func_lo20_80026EC0   0x10    0x44    gone
+    func_lo20_80026C20   0x68    0xAC    gone
+    func_lo20_80027008   0x68    0x108   gone
+
+Heads grew to exactly the joined sizes the parks record, interior symbols
+disappeared. Arithmetic was re-derived from the listings first: in all five pairs
+`head_addr + head_size == tail_addr` exactly.
+
+### 4. The multi-body park joins THREE pairs, not one
+
+`docs/dng-parks/func_lo20_80026EC0.c` carries three joined bodies and **each
+spans two symbols**. Configuring only the first left the container **+0x60**,
+because the C defined joined bodies for the other two while their tails kept
+their own stubs and listings — so those tails were emitted twice. The full set is
+five pairs: add `func_lo20_80027328` (size 0x5C, ignore `…7368`) and
+`func_lo20_80026F04` (size 0x50, ignore `…6F1C`).
+
+### 5. SUPPRESSING A TAIL LISTING ALSO DELETES DATA LABELS OTHER UNITS NEED
+
+With all five configured the link failed: **undefined reference to `D_80027374`
+and `D_80027380`**, both from `ovl_dng_s56`, which declares
+`extern u8 D_80027380[]` and passes it to `func_800B835C`. Those labels were
+defined, incidentally, by the listing of `func_lo20_80027368` — the tail I had
+just suppressed.
+
+**They are not lo20's data.** The overlays share this RAM window, so when s56 is
+resident those addresses hold s56's own data; lo20's listing defining them was an
+accident of which object splat disassembled that range into. The right home is
+`splat/dungeon.bin_extra_syms.txt`, which is hand-maintained and survives
+`make splat`. Adding them fixed the link.
+
+### 6. AND THEN THE CONTAINER STILL DIFFERS BY 0x3e8 BYTES OF CONTENT
+
+Link clean, size correct, and `dungeon.bin` differs in **0x3e8 bytes, first at
+ROM 0x1830638**. That is misplacement, not sizing, and it is where I stopped.
+
+**The likeliest cause, stated as an inference:** declaring
+`func_lo20_80027328 size:0x5C` asserts that 0x80027328..0x80027384 is code, but
+`D_80027374` and `D_80027380` live inside that range. If those words are data,
+the "joined function" is not 0x5C of code and the park's body cannot be byte-
+correct over the whole extent — **even though the park measures 0 differing**,
+because `pairverify` compares the candidate against the listing, and the listing
+would have carried those data words as code too. That would make the park's
+figure self-consistent and still wrong about the extent.
+
+> **So the next step is not more splat configuration.** It is to establish
+> whether 0x80027374 and 0x80027380 are data inside the function or merely
+> addresses other overlays reuse — and the five-pair symbol_addrs file plus the
+> two extra_syms lines are the starting point, not something to rediscover.
+
+### What this did prove
+
+* The **Makefile restore of the recovered listings works end to end** — both were
+  restored on every one of five `make splat` runs, `lstcheck` 0 MISSING each time.
+* `lstcheck` inside the splat target **correctly fails mid-transition**, when
+  listings are suppressed but their stubs still exist. That is the check doing its
+  job, not a bug, and it is a useful tripwire for exactly this operation.
