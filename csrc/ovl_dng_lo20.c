@@ -1367,9 +1367,40 @@ s32 func_lo20_80026FA8(s32 a, s32 b, s32 c)
     return -1;
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80027008);
+s32 func_lo20_80026EC0(s32, s32);
+s32 func_lo20_80026F04(s32, s32);
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80027070);
+s32 func_lo20_80027008(s32 a, s32 b, s32 c)
+{
+    s32 k;
+    s32 i;
+    u8 *t;
+    u8 *base;
+
+    b = b / 72;
+    t = (u8 *)func_8004B404(0x91);
+    if (t != NULL)
+    {
+        c -= b * 8;
+        if (c >= 9)
+        {
+            c = 8;
+        }
+        k = func_lo20_80026EC0(a, b * 8);
+        for (i = 0; i < c; i++)
+        {
+            base = (u8 *)0x800157C0;
+            strncpy((char *)(t + i * 0x12), (char *)(k * 0x13 + (s32)base), 0x12);
+            k = func_lo20_80026F04(a, k + 1);
+        }
+    }
+    return (s32)t;
+}
+
+
+/* ABSORBED into func_lo20_80027008 (size:0x108 in
+   splat/dungeon.bin_symbol_addrs.txt, this address ignore:True). The symbol no
+   longer exists, so no guard.py entry is needed. */
 
 /* 15 words, 0 differing, after eleven spellings.  THREE facts:
 

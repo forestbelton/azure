@@ -34,9 +34,13 @@
 // four, with sizes already verified:
 //
 //   func_lo20_80026EC0  size:0x44   ignore func_lo20_80026ED0  size:0x34
-//   func_lo20_80027008  size:0x108  ignore func_lo20_80027070  size:0xA0
 //   func_lo20_80027328  size:0x5C   ignore func_lo20_80027368  size:0x1C
 //   func_lo20_80026F04  size:0x50   ignore func_lo20_80026F1C  size:0x38
+//
+// Those three are the MULTI-BODY park, docs/dng-parks/func_lo20_80026EC0.c,
+// and they must go in together -- it carries all three joined bodies. That is
+// also the park parksplice places as one block, inverting two of them, so it
+// needs the placement question settled before it can land.
 //
 // Note that suppressing func_lo20_80027368's listing also removes the labels
 // D_80027374 and D_80027380, which ovl_dng_s56 references; they need adding to
@@ -45,3 +49,7 @@
 
 func_lo20_80026C20 = 0x80026C20; // segment:ovl_dng_lo20 type:func size:0xAC
 func_lo20_80026C88 = 0x80026C88; // segment:ovl_dng_lo20 ignore:True size:0x44
+
+// Pair 2, docs/dng-parks/func_lo20_80027008.c, a single-body park (66w joined).
+func_lo20_80027008 = 0x80027008; // segment:ovl_dng_lo20 type:func size:0x108
+func_lo20_80027070 = 0x80027070; // segment:ovl_dng_lo20 ignore:True size:0xA0
