@@ -1192,3 +1192,69 @@ worked without any C file including it.
 > trying this again, and it is unrelated to the 75-word body, which is finished.
 > `tools/decomp/dngpick.py`'s docstring already carries the correction that this
 > is not "a one-line yaml change and a build".
+
+## lo20's SEVEN REMAINING MULTI-BODY SYMBOLS ARE 25 FUNCTIONS -- ANALYSIS READY TO APPLY
+
+Measured read-only while an agent held the unit, so this is analysis and not yet
+a change. **Eight symbols hold twenty-five functions**, with seventeen hidden
+entry points between them and 822 words in total:
+
+    symbol                 words  functions
+    func_lo20_80027BBC      250      7
+    func_lo20_800255FC      149      4
+    func_lo20_80025A0C      144      3
+    func_lo20_800253C0       85      2
+    func_lo20_8002640C       80      2
+    func_lo20_8002661C       59      3
+    func_lo20_800274A8       35      2
+    func_lo20_800255AC       20      2
+
+### THE DISCRIMINATOR, AND THE WRONG ONE I USED FIRST
+
+My first pass counted *"the address after an internal `jr $ra` + delay slot"* as
+an entry point. **That finds RETURNS, not entries** — a function with early
+returns has several returns and is still one function. The figures it produced
+were wrong in a way that looked plausible (it reported `func_lo20_80027BBC` as 7
+parts because it has 6 returns).
+
+The real test is **reachability**: after the return and its delay slot, is the
+next address a branch target *from inside this listing*? If yes it is an ordinary
+join point; if no it is unreachable from above and therefore an entry reached
+only by an outside `jal`. Applied properly, all seventeen candidates are
+unreachable.
+
+**Seventeen out of seventeen is uniform enough to distrust**, so I read the
+smallest listing by eye. `func_lo20_800255AC`, 20 words, is unambiguously two
+functions:
+
+    800255AC  addiu $sp, $sp, -0x18   <- prologue
+              sw $ra / lw $a0, 0x40($a0) / jal func_lo20_80026340
+              lw $ra / addiu $sp, +0x18 / jr $ra / nop        9 words
+    800255D0  addiu $sp, $sp, -0x18   <- ITS OWN prologue
+              sw $ra / lw $a0, 0x14($a0) / jal / jal
+              lw $ra / addiu $v0, 1 / jr $ra / addiu $sp      11 words
+
+Each has its own prologue, `$ra` save and epilogue, and nothing branches between
+them. The uniformity is real: this unit's carve systematically merged **adjacent
+small functions**, which is why so many of its symbols are wrong in the same way.
+
+Every listing was parsed by splitting on whitespace, with
+`instruction count == header words` asserted per symbol — all eight passed.
+
+### The correction is the INVERSE of a mis-split
+
+A mis-split needs the head grown and the interior labelled. These need the head
+**shrunk** to its real size and each inner entry **promoted**:
+
+    head        type:func size:<real size, not the merged one>
+    inner entry type:func size:<its size>
+
+which is what `func_lo20_80027A20` already took (one symbol, three functions).
+The full 25-line block is generated and verified; regenerate it with the
+reachability test above, or recover it from this section's table plus the sizes
+in each listing.
+
+> **Applying it needs `make splat`, so it waits for an empty board** — `rm -rf asm`
+> would break any agent mid-measurement. Nothing else blocks it: no body has to
+> be written first, because each part gets its own listing and becomes ordinary
+> agent work afterwards.
