@@ -1735,7 +1735,40 @@ INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_8002773C);
 
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800277F4);
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80027A20);
+extern void (*D_80029514[])(void);
+s32 func_8004CB2C(u8 *);
+void func_lo20_80027A68(u8 *);
+void func_lo20_80027A20(u8 *p);
+
+void func_lo20_80027A20(u8 *p)
+{
+    if (*(s32 *)(p + 0x20) != 0)
+    {
+        D_80029514[*(s32 *)(p + 0x14)]();
+    }
+}
+
+/* The bare forwarder, 8 words. Named func_lo20_* rather than the park's
+   D_lo20_* because splat now has these as FUNCTION symbols: once the head is
+   sized to 18 words splat starts a function here of its own accord, and
+   func_lo20_80027BBC's listing reaches the next one by name. */
+void func_lo20_80027A68(u8 *p)
+{
+    func_lo20_80027A20(p);
+}
+
+/* The guarded entry, 18 words. The stored pointer is this unit's own forwarder
+   above -- a handler slot, which is why splat first classified both as data. */
+void func_lo20_80027A88(u8 *p)
+{
+    if (func_8004CB2C(p + 0x2C) != 0)
+    {
+        *(void **)(p - 0x10) = func_lo20_80027A68;
+        *(s32 *)p = 0;
+    }
+    func_lo20_80027A20(p);
+}
+
 
 /* 29 words, 0 differing.  First compile.  Copies the 8-byte D_lo20_80025034
    descriptor onto the stack, overwrites its +0x6 halfword with

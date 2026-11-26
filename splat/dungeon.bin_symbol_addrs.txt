@@ -81,3 +81,26 @@ func_lo20_80025170 = 0x80025170; // segment:ovl_dng_lo20 ignore:True size:0x28
 // 8w + 48w = 56w (0xE0), adjacent.
 func_lo20_80026A64 = 0x80026A64; // segment:ovl_dng_lo20 type:func size:0xE0
 func_lo20_80026A84 = 0x80026A84; // segment:ovl_dng_lo20 ignore:True size:0xC0
+
+// NOT A PAIR -- THREE FUNCTIONS UNDER ONE SYMBOL, the other half of this unit's
+// carve damage. docs/dng-parks/func_lo20_80027A20.c: one 44-word listing with
+// THREE `jr $ra', where splat named the two inner entry points as DATA
+// (`alabel D_lo20_80027A68', `alabel D_lo20_80027A88') because each is STORED
+// as a handler pointer rather than called.
+//   0x80027A20  18w  the dispatcher
+//   0x80027A68   8w  a bare forwarder to it
+//   0x80027A88  18w  the guarded entry        18 + 8 + 18 = 44
+//
+// THE HEAD IS SHRUNK AND BOTH INNER ADDRESSES ARE PROMOTED TO FUNCTIONS. I
+// tried shrinking the head alone first, reasoning that the park names the inner
+// two after splat's DATA symbols on purpose. THE LINK DISPROVED THAT: with the
+// head sized to 18 words splat starts a function at 0x80027A68 of its own
+// accord and calls it func_lo20_80027A68, and because nothing then sits at
+// 0x80027A88 it emits the reference from func_lo20_80027BBC's listing as
+// `%hi(func_lo20_80027A68 + 0x20)'. So the symbols exist whether I declare them
+// or not; declaring them just gives the second one a name too. The park's body
+// is renamed to match -- which the park itself offers as the alternative,
+// noting that it only works if splat has those symbols. It does now.
+func_lo20_80027A20 = 0x80027A20; // segment:ovl_dng_lo20 type:func size:0x48
+func_lo20_80027A68 = 0x80027A68; // segment:ovl_dng_lo20 type:func size:0x20
+func_lo20_80027A88 = 0x80027A88; // segment:ovl_dng_lo20 type:func size:0x48
