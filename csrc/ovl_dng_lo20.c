@@ -64,7 +64,10 @@ void func_lo20_80028620(u8 *);
    compiling it implicitly -- csrc/ovl_town.c included.  Declared here because
    an undeclared callee measures as free; func_lo20_8002714C is still
    119 words / 0 differing with this in scope. */
-char *strncpy(char *, const char *, s32);
+/* `strncpy' now comes from include/structs.h, beside strcpy and memcpy, with
+   the PSY-Q header's own signature. The unit-local declaration that used to sit
+   here is gone: it spelled arg 2 `const char *' where strings.h:33 has
+   `char *', which is a conflicting type once both are in scope. */
 
 /* The SPLIT spelling of the scalar at 0x80082E6A: the array declaration keeps
    the `lui'/`lbu' pair across two insns, which is what this unit's listing

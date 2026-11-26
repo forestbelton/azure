@@ -2,6 +2,17 @@
 
 s32 rand(void);
 
+/* Called at line 485 with nothing in scope -- the structural gap declcheck
+   exists for, since an undeclared callee measures as FREE. Defined
+   `void func_8004AB7C(void)' at csrc/unk_1C540.c:1460; unambiguous, so taken
+   from the definition rather than guessed. */
+void func_8004AB7C(void);
+/* Also implicit here. NOT in include/structs.h, because the tree holds two
+   incompatible declarations of bzero and the one that cannot move is in a
+   COMPLETE block -- see the note beside strncpy in structs.h. This is
+   ovl_town.c:2349's spelling, which is the one the tree actually builds with;
+   psyq/include/memory.h:33 disagrees with it. */
+void bzero(void *, s32);
 extern u8 D_80080AA0;
 extern u8 D_800E3D20;
 extern u8 D_800E03EC[];

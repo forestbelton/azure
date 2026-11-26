@@ -2100,6 +2100,25 @@ extern u8 D_8008395C[];
 extern u16 D_8008395E[];
 void *memcpy(void *, const void *, u32);
 char *strcpy(char *, const char *);
+/* Declared here rather than by including the PSY-Q headers, which is the
+   convention the two lines above already set. Both were being called
+   IMPLICITLY across the tree -- `VSync' from several resident units as well as
+   ovl_dng_lo16, and `strncpy' from csrc/unk_1C540.c:4353 and :4369 -- because
+   psyq/include/{libetc,strings}.h declare them and include/common.h includes
+   neither. An undeclared callee measures as FREE, so nothing in this project
+   could see it except declcheck. Signatures copied verbatim from the PSY-Q
+   headers (libetc.h:70, strings.h:33), not inferred from the call sites.
+
+   `bzero' DELIBERATELY IS NOT HERE. The tree carries two incompatible
+   declarations of it: psyq/include/memory.h:33 says
+   `void *bzero(unsigned char *, int)', while csrc/ovl_town.c:2349 says
+   `void bzero(void *, s32)'. Putting either one in this header is a
+   `conflicting types' error against the other, and ovl_town's spelling is
+   part of a block that is COMPLETE and byte-identical -- so the vendor
+   signature does not get to overrule it from here. Callers that need it
+   declare it locally, which is what ovl_town and ovl_dng_lo16 both do. */
+int VSync(int);
+char *strncpy(char *, char *, int);
 
 /* Hand-added. Outside the extracted code; splat's undefined_funcs_auto and
    undefined_syms_auto resolve these for the linker. */
