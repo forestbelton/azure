@@ -167,8 +167,31 @@ func_lo20_80026508 = 0x80026508; // segment:ovl_dng_lo20 type:func size:0x44
 
 // func_lo20_800274A8 -- the carve merged 2 functions into one symbol
 func_lo20_800274A8 = 0x800274A8; // segment:ovl_dng_lo20 type:func size:0x48
-func_lo20_800274F0 = 0x800274F0; // segment:ovl_dng_lo20 type:func size:0x44
+// func_lo20_800274F0's size:0x44 was WRONG -- that split made a fragment
+// with no `jr $ra'. Corrected to 0x2B8 in the chain block at the end.
 
 // func_lo20_800255AC -- the carve merged 2 functions into one symbol
 func_lo20_800255AC = 0x800255AC; // segment:ovl_dng_lo20 type:func size:0x24
 func_lo20_800255D0 = 0x800255D0; // segment:ovl_dng_lo20 type:func size:0x2C
+
+// ===== THE FIVE-SYMBOL CHAIN: two functions, and one of my own splits was half
+// right. I promoted func_lo20_800274F0 out of a 35-word symbol and it came back
+// with NO `jr $ra' -- a fragment, not a function. Locating every prologue and
+// return across the chain settles it:
+//
+//   800274A8  18w  prologue 800274A8, return 800274E8   <- complete, correctly split
+//   800274F0  17w  prologue 800274F0, NO return         -+
+//   80027534 130w  no prologue, no return                | one function, 174w
+//   8002773C  46w  return 800277A0, prologue 800277A8   -+ ends 0x800277A8
+//                                                       -+ and a SECOND starts
+//   800277F4 139w  no prologue, return 80027A18         -+ there, 158w
+//
+// 174 + 158 = 332 = 17 + 130 + 46 + 139 exactly. So the carve split two
+// functions across four symbols AND hid the second one's entry point inside the
+// third. None of the four interior addresses is referenced as D_lo20_<addr>
+// anywhere, checked, so they can all be plain labels.
+func_lo20_800274F0 = 0x800274F0; // segment:ovl_dng_lo20 type:func size:0x2B8
+func_lo20_80027534 = 0x80027534; // segment:ovl_dng_lo20 type:label
+func_lo20_8002773C = 0x8002773C; // segment:ovl_dng_lo20 type:label
+func_lo20_800277A8 = 0x800277A8; // segment:ovl_dng_lo20 type:func size:0x278
+func_lo20_800277F4 = 0x800277F4; // segment:ovl_dng_lo20 type:label

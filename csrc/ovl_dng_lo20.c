@@ -2367,13 +2367,21 @@ void func_lo20_80027454(u8 *p, s32 b, s32 c, s32 d)
 /* Two functions under one symbol. */
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800274A8);
 
+/* TWO functions across FOUR symbols, with the second one's entry hidden inside
+   the third. Locating every prologue and return across the chain settles it:
+   a prologue at 0x800274F0 with no return in its own symbol, nothing at all in
+   0x80027534, then 0x8002773C carrying the RETURN at 0x800277A0 and a fresh
+   PROLOGUE at 0x800277A8 -- so one function ends and another begins inside that
+   symbol -- and 0x800277F4 carrying only the second one's return.
+   174w + 158w = 332 = 17 + 130 + 46 + 139 exactly.
+
+   0x80027534, 0x8002773C and 0x800277F4 are now labels; see the chain block in
+   splat/dungeon.bin_symbol_addrs.txt. My own earlier split of this area was
+   half right: func_lo20_800274A8 (18w) is a complete function and correctly
+   separated, but the 0x44 I gave 0x800274F0 made a fragment with no `jr $ra'. */
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800274F0);
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80027534);
-
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_8002773C);
-
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800277F4);
+INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800277A8);
 
 extern void (*D_80029514[])(void);
 s32 func_8004CB2C(u8 *);
