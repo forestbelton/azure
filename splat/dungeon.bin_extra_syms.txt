@@ -47,3 +47,19 @@ D_800DF37A = 0x800DF37A;
 
 D_b31f_80174674 = 0x80174674;
 D_lo20_8001E814 = 0x8001E814;
+
+/* ovl_dng_s56 declares `extern u8 D_80027380[]' and passes it to
+   func_800B835C; D_80027374 is referenced the same way. Both labels were
+   defined, incidentally, by the listing of func_lo20_80027368 -- which
+   splat/dungeon.bin_symbol_addrs.txt now marks ignore:True as the spurious
+   second half of func_lo20_80027328. Suppressing that listing took the labels
+   with it and the dungeon link failed on both.
+
+   They are not lo20 data. That range is a seven-word EPILOGUE -- 0x80027374 is
+   `lw $s0, 0x10($sp)' and 0x80027380 is a delay-slot `nop' -- and the overlays
+   share this RAM window, so when s56 is resident those addresses hold s56's
+   own data. lo20's listing defining them was an accident of which object splat
+   disassembled the range into, which is why they belong in this hand-
+   maintained file rather than in any listing. */
+D_80027374 = 0x80027374;
+D_80027380 = 0x80027380;

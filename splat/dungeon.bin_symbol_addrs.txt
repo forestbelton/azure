@@ -53,3 +53,18 @@ func_lo20_80026C88 = 0x80026C88; // segment:ovl_dng_lo20 ignore:True size:0x44
 // Pair 2, docs/dng-parks/func_lo20_80027008.c, a single-body park (66w joined).
 func_lo20_80027008 = 0x80027008; // segment:ovl_dng_lo20 type:func size:0x108
 func_lo20_80027070 = 0x80027070; // segment:ovl_dng_lo20 ignore:True size:0xA0
+
+// Pairs 3-5, all from docs/dng-parks/func_lo20_80026EC0.c, which is ONE
+// multi-body park carrying all three joined bodies (17w, 23w, 20w). They go in
+// together because the park does. parksplice places them as one block, which
+// inverts 0x80026F04 and 0x80027328, so they are spliced by hand -- each body
+// replacing its own head's INCLUDE_ASM in place, which keeps the ascending
+// order tools/decomp/ordercheck.py now enforces.
+func_lo20_80026EC0 = 0x80026EC0; // segment:ovl_dng_lo20 type:func size:0x44
+func_lo20_80026ED0 = 0x80026ED0; // segment:ovl_dng_lo20 ignore:True size:0x34
+
+func_lo20_80026F04 = 0x80026F04; // segment:ovl_dng_lo20 type:func size:0x50
+func_lo20_80026F1C = 0x80026F1C; // segment:ovl_dng_lo20 ignore:True size:0x38
+
+func_lo20_80027328 = 0x80027328; // segment:ovl_dng_lo20 type:func size:0x5C
+func_lo20_80027368 = 0x80027368; // segment:ovl_dng_lo20 ignore:True size:0x1C

@@ -2,6 +2,13 @@
 
 s32 func_lo20_800258B0(u8 *p, void *b, void *c, u8 *d);
 
+/* TYPE ALIAS, from docs/dng-parks/func_lo20_80026EC0.c. func_lo20_80026DE0 is
+   DEFINED `void' further down this file, but func_lo20_80027328 uses its return
+   value -- the listing takes $v0 from the call and stores it at p + 0x8.
+   Declared under a different C name so there is no conflicting type, which is
+   the established pattern here (ovl_dng_s13.c, s14 and s15 each carry one). */
+s32 func_lo20_80026DE0_r(s32, s32) __asm__("func_lo20_80026DE0");
+
 u32 func_800491F4(s32, u8 *, s32);
 s32 func_80049DE8(s32, s32, s32);
 u8 *func_8004DC14(u8 *, s32);
@@ -36,7 +43,12 @@ u8 *func_800499E8(u8 *, u8 *, u8 *);
 char *func_lo20_80025040_4(char *, s32, s32, s32) __asm__("func_lo20_80025040");
 s32 func_lo20_80027008(s32, s32, s32);
 s32 func_lo20_8002714C(s32, s32, s32, s32);
-void func_lo20_80027328(u8 *, s32);
+/* `u8 *', not `void': the joined body returns p, which the listing shows as
+   `addu $v0, $s0, $zero' in its epilogue. docs/dng-parks/func_lo20_80026EC0.c's
+   DECLARATIONS block specifies this spelling. The unit's one caller (line
+   ~1649) discards the result, so the change is expected to be codegen-neutral
+   -- which the container gate, not this comment, is what establishes. */
+u8 *func_lo20_80027328(u8 *, s32);
 void func_lo20_80028534(u8 *p);
 u8 *func_lo20_80028774(u8 *p);
 extern u8 D_800294C4[];
@@ -1295,13 +1307,62 @@ s32 func_lo20_80026E70(s32 a, s32 b)
     return n;
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80026EC0);
+/* JOINED func_lo20_80026EC0 + func_lo20_80026ED0 -- 17 words, 0 differing.
+   splat/dungeon.bin_symbol_addrs.txt declares this head size:0x44 and
+   0x80026ED0 ignore:True, so the tail symbol no longer exists. Returns the
+   index of the (m + 1)-th table entry whose byte equals `a', or -1.
+   From docs/dng-parks/func_lo20_80026EC0.c, spliced BY HAND at this head's own
+   position: parksplice places that multi-body park's three bodies as one block
+   and inverts two of them. */
+s32 func_lo20_80026EC0(s32 a, s32 m)
+{
+    s32 n;
+    s32 i;
+    u8 *b;
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80026ED0);
+    n = 0;
+    b = (u8 *)0x80010000;
+    for (i = 0; i < 0x40; i++)
+    {
+        if (b[i * 0x13 + 0x57D2] == a)
+        {
+            if (n == m)
+            {
+                return i;
+            }
+            n++;
+        }
+    }
+    return -1;
+}
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80026F04);
+/* ABSORBED into func_lo20_80026EC0 (head size:0x44, this address ignore:True
+   in splat/dungeon.bin_symbol_addrs.txt). The symbol no longer exists. */
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80026F1C);
+/* JOINED func_lo20_80026F04 + func_lo20_80026F1C -- 20 words, 0 differing, and
+   0 under --raw too. Head size:0x50, 0x80026F1C ignore:True. Returns the index
+   of the first entry at or after `start' whose byte equals `a', or -1.
+   THE BASE IS ASSIGNED INSIDE THE LOOP BODY ON PURPOSE: loop.c hoists it into
+   the preheader, which is after the entry guard that a runtime start index
+   forces. From docs/dng-parks/func_lo20_80026EC0.c. */
+s32 func_lo20_80026F04(s32 a, s32 start)
+{
+    s32 i;
+    u8 *q;
+
+    for (i = start; i < 0x40; i++)
+    {
+        q = (u8 *)0x80010000;
+        if (q[i * 0x13 + 0x57D2] == a)
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* ABSORBED into func_lo20_80026F04 (head size:0x50, this address ignore:True
+   in splat/dungeon.bin_symbol_addrs.txt). The symbol no longer exists. */
 
 /* 21 words, 0 differing.  First compile.  func_lo20_80026E70's table walk
    with a match COUNTER and an early return of the index: same constant base,
@@ -1527,9 +1588,23 @@ s32 func_lo20_8002714C(s32 a, s32 b, s32 c, s32 d)
     return (s32)buf;
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80027328);
+/* JOINED func_lo20_80027328 + func_lo20_80027368 -- 23 words, 0 differing.
+   Head size:0x5C, 0x80027368 ignore:True. Suppressing that tail's listing also
+   removed the labels D_80027374 and D_80027380, which ovl_dng_s56 references;
+   they are in splat/dungeon.bin_extra_syms.txt now, because that range is a
+   seven-word epilogue and those addresses are s56's own data in the shared RAM
+   window. From docs/dng-parks/func_lo20_80026EC0.c. */
+u8 *func_lo20_80027328(u8 *p, s32 q)
+{
+    func_8004B1A4(*(s32 *)(p + 0x8));
+    *(s32 *)(p + 0x4) = func_lo20_80025080(*(s32 *)p);
+    *(s32 *)(p + 0x8) = func_lo20_80026DE0_r(*(s32 *)p, q);
+    return p;
+}
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80027368);
+/* ABSORBED into func_lo20_80027328 (head size:0x5C, this address ignore:True
+   in splat/dungeon.bin_symbol_addrs.txt). The symbol no longer exists, and its
+   two incidental data labels now live in extra_syms. */
 
 /* 24 words, 0 differing.  First compile.
    LOAD-BEARING and worth 3 words / 24 aligned differences: the
