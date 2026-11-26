@@ -109,8 +109,35 @@ def drop_known(decls, unit, func="", quiet=False):
         # CODEGEN at the call: a parameter's width decides promotion. So this
         # one is reported LOUDLY and separately, because the park's recorded
         # figures were measured against ITS prototype and may not reproduce.
-        m = re.match(r"(?:[A-Za-z_][\w \*]*?)\b([A-Za-z_]\w*)\s*\([^;{]*\)\s*;",
-                     t)
+        # NOT A PROTOTYPE IF THE IDENTIFIER IS BEHIND A `(*' -- that is a
+        # function POINTER, and the pattern below reads its RETURN TYPE as the
+        # function's name. On
+        #
+        #     extern void (*D_80029514[])(void);
+        #     extern void (*D_800294D0[])(void *);
+        #
+        # it captured `void', looked `void' up in the unit, matched an
+        # unrelated declaration, concluded "the unit declares this prototype
+        # differently" and DROPPED the park's real declaration as park rot --
+        # after which the splice died on `D_80029514 undeclared'. Any park whose
+        # DECLARATIONS block holds one of these was de-declared whenever the
+        # unit had any other such extern.
+        #
+        # Found 2026-11-26 by an agent that proved, by stashing its own edit,
+        # that func_lo20_80027A20's park had ALREADY been unmeasurable before it
+        # started -- a recorded 44/44/0 unreachable from the repo. Note that the
+        # comment below already lists that park as one this code FIXED: that fix
+        # addressed a different cause, so a tool comment claiming a park is
+        # fixed is not evidence the park measures.
+        #
+        # Skipping is the conservative direction: it leaves the park's own
+        # declaration in place rather than silently dropping one, so a genuine
+        # conflict still surfaces loudly instead of being swallowed. A prototype
+        # that takes a function-pointer PARAMETER is skipped too, and that is
+        # the right trade -- not dropping something is always recoverable.
+        m = (None if re.search(r"\(\s*\*", t) else
+             re.match(r"(?:[A-Za-z_][\w \*]*?)\b([A-Za-z_]\w*)\s*\([^;{]*\)\s*;",
+                      t))
         if m:
             fn = m.group(1)
             um = re.search(r"(?m)^\s*[A-Za-z_][\w \*]*?\b%s\s*\(([^;{]*)\)\s*;"
