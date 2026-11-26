@@ -1073,9 +1073,51 @@ zero:
     return 0;
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80026C20);
+extern u8 D_80029510[];
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80026C88);
+s32 func_lo20_80026C20(u8 *p)
+{
+    s32 r;
+    s32 n;
+    s32 j;
+    u8 *c;
+    s32 x;
+
+    r = 0;
+    if (p != NULL)
+    {
+        p += 0x20;
+        if (*(s32 *)(p + 0xC) == 0x13)
+        {
+            n = 6;
+        }
+        else
+        {
+            n = 9;
+        }
+        for (j = 0; j < n * 2; j += 2)
+        {
+            c = *(u8 **)(p + 0x14) + j;
+            x = c[0];
+            if (x == 0)
+            {
+                break;
+            }
+            if (!((x == D_80029510[0] && c[1] == D_80029510[1]) ||
+                  (x == 0x20 && c[1] == 0x20)))
+            {
+                r = 1;
+            }
+        }
+    }
+    return r;
+}
+
+
+/* ABSORBED into func_lo20_80026C20, whose listing now runs to the real end of
+   the function (size:0xAC in splat/dungeon.bin_symbol_addrs.txt, this address
+   ignore:True). The symbol no longer exists, so no guard.py ABSORBED entry is
+   needed -- unlike func_lo20_800280F4, where splat still emits it. */
 
 /* 3 words, 0 differing.  First compile. */
 s32 func_lo20_80026CCC(u8 *p)

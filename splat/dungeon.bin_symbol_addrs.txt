@@ -1,0 +1,47 @@
+// Hand-maintained symbol declarations for dungeon.bin.
+//
+// splat/dungeon.bin.yaml:32 has pointed `symbol_addrs_path` here from the
+// start; the file did not exist until it was needed, which is exactly how
+// splat/town.bin_symbol_addrs.txt began. Nothing here is generated -- splat
+// never writes this file, so an entry survives `make splat`.
+//
+// EVERY ENTRY NEEDS `segment:ovl_dng_lo20'. Without it splat loads the file and
+// then DISCARDS these symbols, printing "Try specifying the segment they belong
+// to with 'segment:segment_name' in your symbol_addrs file" once inside a
+// progress-bar line -- because dungeon.bin's overlays share one VRAM window, so
+// an address alone does not say which object owns it. town.bin needs no such
+// attribute because it has one segment at its addresses. The first version of
+// this file omitted it and had NO EFFECT AT ALL: splat reported success and the
+// listings were unchanged.
+//
+// ovl_dng_lo20's MIS-SPLITS. spimdisasm started a function at an address
+// interior to a real one, cutting it in half and leaving a head with no
+// `jr $ra' and a tail with no prologue. `type:func size:N' on the head plus
+// `ignore:True' on the interior address is town.bin's idiom for the same
+// problem (see func_800A652C there).
+//
+// Arithmetic re-derived from the listings, not taken from the parks:
+// head_addr + head_size == tail_addr exactly, and the joined size matches the
+// park's recorded word count.
+//
+//   head               head  tail  joined  size   ends
+//   func_lo20_80026C20  26w   17w    43w   0xAC   0x80026CCC
+//
+// THE OTHER FOUR PAIRS ARE NOT HERE YET, DELIBERATELY. All five were configured
+// at once on 2026-11-26 and the container came out wrong; the cause is recorded
+// in docs/dng-endgame.md and was NOT the extents, which are correct. This file
+// now carries one pair at a time so each landing is attributable. The remaining
+// four, with sizes already verified:
+//
+//   func_lo20_80026EC0  size:0x44   ignore func_lo20_80026ED0  size:0x34
+//   func_lo20_80027008  size:0x108  ignore func_lo20_80027070  size:0xA0
+//   func_lo20_80027328  size:0x5C   ignore func_lo20_80027368  size:0x1C
+//   func_lo20_80026F04  size:0x50   ignore func_lo20_80026F1C  size:0x38
+//
+// Note that suppressing func_lo20_80027368's listing also removes the labels
+// D_80027374 and D_80027380, which ovl_dng_s56 references; they need adding to
+// splat/dungeon.bin_extra_syms.txt at the same time. They are CODE addresses in
+// lo20 that s56 reuses for its own data in the shared RAM window.
+
+func_lo20_80026C20 = 0x80026C20; // segment:ovl_dng_lo20 type:func size:0xAC
+func_lo20_80026C88 = 0x80026C88; // segment:ovl_dng_lo20 ignore:True size:0x44
