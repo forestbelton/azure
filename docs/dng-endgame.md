@@ -872,3 +872,52 @@ waits for an empty board like the other two queued tasks.
 those use its `$v0` -- `csrc/ovl_town.c:40433` carries a comment saying so. lo16
 discards the result, so either spelling is codegen-neutral *there*, which is
 exactly why picking one on lo16's evidence alone would be wrong.
+
+## TWO SYMBOLS ARE COUNTED AS LANDED FUNCTIONS AND ARE NOT FUNCTIONS
+
+`docs/dng-parks/func_lo20_80026EC0.c` states that two of lo20's "landed" bodies
+are fragment TAILS, and it is right. Verified:
+
+    csrc/ovl_dng_lo20.c:496   void func_lo20_80025FF4(void) { }
+    csrc/ovl_dng_lo20.c:1654  void func_lo20_80028208(void) { }
+
+They read 2 words / 0 differing **only because `void f(void) { }` compiles to
+`jr $ra` + `nop`**, which is exactly what a two-word epilogue fragment is. Their
+parents, `func_lo20_80025E3C` and `func_lo20_800280FC`, are **still
+`INCLUDE_ASM` stubs** — so these are not even tails of finished work.
+
+**The headline therefore overstates by 2 functions.** 6698 of 6826 should be read
+as 6696 real functions plus two symbols that will disappear into their parents
+when those land. `guard.py` does not flag them because they *are* defined, and
+`ovlverify` reports 2/2/0 because the words genuinely match. **Every check in the
+project passes on them.**
+
+`ABSORBED` in `guard.py` is the right home for this, but not yet: it requires the
+parent to be present and prints a staleness warning otherwise. These two go in
+when their parents land as joined bodies, and the definitions get deleted at the
+same time.
+
+### AND "AN EMPTY BODY" IS NOT THE DISCRIMINATOR -- 45 OF THEM ARE FINE
+
+I started to write a check for this and measured first. There are **45
+empty-bodied definitions corpus-wide**, most in `ovl_town.c` and other COMPLETE
+blocks, and the overwhelming majority are **legitimate**: this game really does
+have empty handler slots, and they really do compile to two words. A check that
+flagged emptiness alone would cry wolf 43 times — the same over-reporting that
+made my `dngclone` comment sweep wrong about five of six.
+
+The actual discriminator is **emptiness AND a predecessor-by-address with no
+`jr $ra`** — the fragment-tail shape.
+
+**My first attempt at that test was VACUOUS and said so with a clean zero.** It
+keyed on each empty function's own listing to find its position in the unit's
+address order, and **`make` deletes a landed function's listing** — so 44 of the
+45 fell through a "not in listings" branch straight into the pass pile, including
+the two known-bad ones. "0 suspicious" meant "I could not look". I only found
+out by printing the reason counts instead of the verdict.
+
+> **So the check is NOT written, deliberately.** It must key on an address list
+> that survives landing — `splat/dungeon.bin_extra_syms.txt` or `guard.py`'s own
+> `known` set — not on `asm/nonmatchings/`. A wrong check here is worse than
+> none, because this is precisely the class of defect where every existing check
+> already passes.
