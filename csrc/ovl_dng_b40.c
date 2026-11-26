@@ -1196,7 +1196,135 @@ s32 func_b40_80171E28(u8 *p, void *b, void *c, u8 *d)
     } while (0);
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b40", func_b40_8017208C);
+/* The banked room script's unconditional "same slot" entry with the carry
+   hand-off attached: past the D_80083462 0x2000 gate and the two
+   func_800A2B5C tests, zero the actor's +0x8C continuation and +0x9B state,
+   then split on +0x98's 0x8000 -- carried actors go to state 0x17 with the
+   0x4000 bit tracked off d + 0x1C's 0x1000, d[3] stashed into p[0xAC] and
+   d[0x84] = 0x7E, loose ones to state 0x11 with d[0x84] = 0x7C -- then dress
+   c from this bank's D_80174038 facing table, re-aim through func_8009C93C
+   and drop d + 0x1C's 0x1000000 if the actor is not carried.
+   105 words, 0 differing, 0 aligned differences.
+
+   THE DONOR IS TWO LINES UP IN THIS FILE: func_b40_80171E28's conditional
+   arm is this whole body verbatim, and its comment had already priced the one
+   fault I hit. I reached it the long way (dngcallee named func_b35_8017208C,
+   the 70-word same-address relink with an IDENTICAL frame -- -0x30, five
+   saves s1, s0, ra, s3, s2 in that order -- which is this body minus the
+   0x8000 split); reading the neighbour first would have saved the compile.
+   Against func_b35_8017208C the deltas are the +0x98 split, d[0x85] = 8 for
+   its 0, and the +0x84/+0x85 pair BEFORE the table swap rather than after:
+   that one fact of its three INVERTS here, and the position it wants is
+   func_b03_80171DA0's.
+
+   SIX SPELLINGS PRICED FROM THIS BODY AT 0, one change at a time, each on
+   its own throwaway copy (aligned-difference counts include register-only
+   rows; aligndiff.py:133 counts every row that is not '='):
+
+   | spelling                                      | words | aligned |
+   | as written below                              |  105  |    0    |
+   | d[0x85] = 8 once AFTER the if/else instead    |  105  |    2    |
+   |   of written out in both arms                 |       |         |
+   | `p[0x9B] = 0' BEFORE `p + 0x8C = 0'           |  105  |    2    |
+   | `d[0x6D] -= 1' after func_8009C93C            |  106  |   11    |
+   | the two `(s16)' casts on func_800A2B5C droppd |  103  |    4    |
+   | the `e' local dropped, D_80174038 inline      |  105  |    0    |
+   |   NOT MEASURABLE, not free -- see below       |       |         |
+   | `&= ~0x4000' / `&= ~0x1000000' with `s32'     |  105  |    0    |
+   |   NOT MEASURABLE, not free -- see below       |       |         |
+
+   d[0x85] = 8 MUST BE WRITTEN IN BOTH ARMS. Shared after the if/else the
+   facing table's `lui'/`addiu' schedules in front of the store and it lands
+   two words late. This reproduces func_b40_80171E28's recorded figure of 2
+   and its stated mechanism exactly, on a body with a different frame from the
+   one it was measured on, so the fact is now witnessed twice in this unit.
+   One further spelling was tried and is NOT a clean one-change price, so it
+   is not in the table: `e = D_80174038' hoisted above the if/else WHILE
+   d[0x85] = 8 was still shared after it measured 104 words / 8. That is two
+   changes from the body below and only rules the hoist out as the cure for
+   the 2; it is not a price for the hoist alone.
+
+   THE +0x8C / +0x9B STORE ORDER INVERTS AGAINST THE SIBLING 45 LINES UP.
+   func_b40_80171E28 writes `p[0x9B] = 0; *(s32 *)(p + 0x8C) = 0;' and
+   measures 0; here that order is 2 and `+0x8C' first is 0. Two independent
+   adjacent stores with no dependence, so sched1 is free to transpose and the
+   source order is not readable off either listing -- it has to be priced per
+   body. Same unit, same bank, same five saves.
+
+   `d[0x6D] -= 1' BEFORE the call and the `(s16)' casts both HELD, but read
+   the magnitudes as direction-only: the b35 donor prices the decrement at 10
+   differing and the casts at 51, func_b40_80171E28 prices the casts at 6, and
+   this body gives 11 and 4. The decrement variant is a word LONGER and the
+   cast variant two words SHORTER, so neither row is comparable to a figure
+   taken at an equal word count; the donor's 51 is additionally an `ovlverify'
+   position-by-position figure on a short body, which inflates.
+
+   TWO SPELLINGS ARE NOT MEASURABLE RATHER THAN FREE, and the first of them
+   corrects func_b40_80171E28's comment, which records it as "MEASURED AND
+   FREE". The `e' local's two uses sit in one basic block with no CODE_LABEL
+   between, so cse unifies the symbol and the local into one pseudo; and
+   `0xBFFF' / `0xFEFFFFFF' fold to the same tree as `~0x4000' / `~0x1000000'.
+   For each pair the emitted assembly is BYTE-IDENTICAL across all 171 lines
+   of this function, diffed from two standalone `cdkgcc -O2 -G0 -S' runs.
+   There is nothing for either tool to see, so the 0 is not evidence about
+   what the original wrote. NOTE THE TERMINOLOGY IS CONTESTED:
+   docs/matching-levers.md's own "FREE versus NOT MEASURABLE" section would
+   call byte-identical output FREE and reserve NOT MEASURABLE for masked
+   fields, while this batch's brief calls a cse-unified pair NOT MEASURABLE.
+   The byte-identical diff above is the fact under either name. The `~' forms are kept because they match the
+   neighbour and keep the d + 0x1C mask signed. */
+void func_b40_8017208C(u8 *p, UnkVec *b, u8 *c, u8 *d)
+{
+    u8 *e;
+
+    d[0x71] &= 0x7F;
+    if ((D_80083462 & 0x2000) != 0)
+    {
+        return;
+    }
+    if ((s16)func_800A2B5C(d) != 0)
+    {
+        return;
+    }
+    func_800C7930(d - 0x20, (u8 *)b, 8, 0x300);
+    if ((s16)func_800A2B5C(d) != 0)
+    {
+        return;
+    }
+    *(s32 *)(p + 0x8C) = 0;
+    p[0x9B] = 0;
+    if ((*(u16 *)(p + 0x98) & 0x8000) != 0)
+    {
+        p[0x9A] = 0x17;
+        if ((*(s32 *)(d + 0x1C) & 0x1000) != 0)
+        {
+            *(u16 *)(p + 0x98) |= 0x4000;
+        }
+        else
+        {
+            *(u16 *)(p + 0x98) &= ~0x4000;
+        }
+        p[0xAC] = d[0x3];
+        d[0x3] = 0xFF;
+        d[0x84] = 0x7E;
+        d[0x85] = 8;
+    }
+    else
+    {
+        p[0x9A] = 0x11;
+        d[0x84] = 0x7C;
+        d[0x85] = 8;
+    }
+    e = D_80174038;
+    *(u8 **)(c + 0x2C) = e;
+    func_80047784(c, e[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
+    d[0x6D] -= 1;
+    func_8009C93C(d, c, *(s16 *)(d + 0x2A), 1, 0);
+    if ((*(u16 *)(p + 0x98) & 0x8000) == 0)
+    {
+        *(s32 *)(d + 0x1C) &= ~0x1000000;
+    }
+}
 
 /* THE PARAMETER COPY HAS TO LEAVE THE PROLOGUE'S UNSCHEDULABLE PREFIX. The
    target saves and copies its four parameters in the order $s1, $s2, $s3,

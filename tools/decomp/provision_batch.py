@@ -78,11 +78,69 @@ def fragments(tag):
 # it makes `--dry-run' real rather than silently ignored, and it removes the
 # re-provision path instead of relying on a refusal to catch it.
 def _inventory():
-    """Unparked stubs per unit, largest first. Writes nothing."""
-    rows = []
+    """Unparked stubs per unit, largest first. Writes nothing.
+
+    IT MUST APPLY fragments() OR IT COUNTS DATA BLOCKS AS CODE. I wrote the
+    first version of this on 2026-11-26 straight off `per[tag]', which is the
+    raw stub list -- while the provisioning loop below filters it through
+    fragments(). So the two disagreed, and the inventory was the optimistic one:
+
+      inventory:     b31f  1 fn  2083w
+      provisioning:  b31f  0 fn     0w   fragments:1
+
+    That 2,083-word "function" is this unit's recovered DATA table block
+    (symbol type O, not F, 0x208C bytes, 52 interior symbols, documented in
+    docs/recovered-listings/README.md). splat emits no listing for it, which is
+    exactly what fragments() keys on.
+
+    I briefed an agent off the unfiltered figure as "2 stubs, roughly 1,450
+    words each" and it had to open by telling me the unit has one landable body.
+    The same mistake had already happened on lo20 hours earlier, where 6,667 of
+    its 8,679 words are a data blob -- so by the project's own rule that one
+    body gives a number and two give a cause, the second occurrence is what made
+    it a tool bug rather than bad luck.
+    """
+    # AND IT MUST ALSO DROP THE HOMELESS TABLE OWNERS, for the same reason: the
+    # provisioning loop below drops a function whose jump table is defined in
+    # asm/data/ (a compiled switch emits a SECOND copy and the container
+    # shifts), so counting them here makes the inventory disagree with what an
+    # agent can actually be handed. Found by cross-checking every listed unit
+    # against provisioning after the fragments() fix: four units agreed and
+    # lo16 said 1 against 0.
+    #
+    # These are NOT counted, but they ARE printed separately, because the
+    # information is load-bearing rather than noise: func_lo16_8001D4AC is
+    # homeless only because jtbl_lo16_80016000 lives in asm/data, which is the
+    # precise thing a one-line yaml change fixes. It is real work that is not
+    # AGENT work -- so it belongs on the board, under its own heading.
+    homeless = set()
+    for dp in glob.glob(PROJ + "/asm/data/*.s"):
+        for m in re.finditer(r"dlabel (jtbl_\w+)",
+                             open(dp, errors="replace").read()):
+            homeless.add(m.group(1))
+
+    def owns_homeless(tag, func):
+        p = os.path.join(PROJ, "asm/nonmatchings/ovl_dng_%s/%s.s" % (tag, func))
+        try:
+            t = open(p, encoding="utf-8", errors="replace").read()
+        except OSError:
+            return False
+        return any(j in t for j in re.findall(r"jtbl_\w+", t) if j in homeless)
+
+    rows, blocked = [], []
     for tag in per:
-        w = sum(x for x, _ in per[tag])
-        rows.append((w, tag, len(per[tag])))
+        bad = fragments(tag)
+        keep = []
+        for w, f in sorted(per[tag]):
+            if f in bad:
+                continue
+            if owns_homeless(tag, f):
+                blocked.append((w, tag, f))
+            else:
+                keep.append((w, f))
+        if not keep:
+            continue
+        rows.append((sum(w for w, _ in keep), tag, len(keep)))
     rows.sort(reverse=True)
     print("remaining unparked stubs, by unit (nothing was provisioned):")
     print("  %-6s %4s %8s" % ("UNIT", "FN", "WORDS"))
@@ -91,6 +149,11 @@ def _inventory():
     print("  %-6s %4d %8d   across %d units"
           % ("TOTAL", sum(n for _, _, n in rows),
              sum(w for w, _, _ in rows), len(rows)))
+    if blocked:
+        print("NOT agent work -- table defined in asm/data, needs a yaml change"
+              " and a build:")
+        for w, tag, f in sorted(blocked, reverse=True):
+            print("  %-6s %4s %8d   %s" % (tag, "", w, f))
     print("to provision:  provision_batch.py TAG [TAG ...]")
 
 def _next_free_agent():

@@ -2189,3 +2189,48 @@ cause you believe makes it apply here, and re-measure the figure.** The best
 evidence in the file looks like this -- one mechanism with five witnesses in
 one unit, all the same direction, priced at 3, 40 and 86 rows. The direction
 transferred across all five bodies; the magnitude across none of them.
+
+
+## FREE, NOT MEASURABLE, AND NOT A WITNESS -- THREE THINGS, NOT TWO
+
+**Earlier versions of this brief told you a cse-unified pair is "NOT MEASURABLE,
+not free". That was wrong and an agent caught it.** The decision procedure in
+`docs/matching-levers.md` is the authority:
+
+    both read 0, no masked field involved          -> FREE
+    both read 0, a masked field could differ       -> compile standalone
+      and the compile shows a difference           -> NOT MEASURABLE
+      and the compile shows none                   -> FREE
+
+So:
+
+* **FREE** -- `tools/cdkgcc -S` of both spellings emits **identical bytes**. A
+  fact about the compiler. Either spelling is a correct landing.
+* **NOT MEASURABLE** -- the bytes genuinely differ and a masked field hides it.
+  On this target that means only a masked `j`/branch target (table arms, case
+  grouping) or a masked relocated symbol. **Prove it with a standalone compile**;
+  "both read 0" is not proof.
+* **NOT A WITNESS** -- the 0 is not evidence about **what the original author
+  wrote**. **FREE always implies this**, and it is the one people forget: a
+  committed comment saying "MEASURED AND FREE (0 either way)" is not evidence
+  that the original had no local.
+
+**The cheap precondition: if a value's two uses sit in ONE basic block with no
+`CODE_LABEL`, no call and no `div` between them, `cse.c:8086` forwards it either
+way and the two spellings will be byte-identical -- predictable with no compile
+at all.** A local is only worth pricing when something lies between its uses.
+Five pairs across three units confirmed this predictively.
+
+## WIDEN THE zsh WARNING: ANY UNQUOTED EXPANSION YOU EXPECT TO SPLIT
+
+The old warning was about passing a name list. An agent hit the same trap with
+`for pair in "h291 b09" ...; set -- $pair` -- zsh does not word-split, so `$1`
+became one word, every tool read a path that does not exist, and the summary
+printed **`NON-zero differing: 0`** and **`stubs left: 0`** for three units.
+**The failure output was success-shaped**, because `grep -c` on a missing file
+returns 0. It was caught only from interleaved stderr, and every figure was
+re-run with literal paths.
+
+**So: any parameter expansion you are relying on to split is the hazard, not
+just a name list.** Prefer literal paths per invocation, and make a summary
+assert the file exists before counting it.

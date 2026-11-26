@@ -124,6 +124,7 @@ typedef struct UnkDng708A4SP
 } UnkDng708A4SP;
 extern u8 D_80174E3C[];
 extern u8 D_80174E04[];
+extern u8 D_80174E1C[];
 extern const u8 D_b09_80170884[];
 extern s32 D_8008346C;
 void func_800A2B04(UnkVec *, s32, s32);
@@ -1812,7 +1813,151 @@ void func_b09_80172F74(u8 *p, void *b, void *c, void *d)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b09", func_b09_80172FD8);
+/* The actor's +0x9B five-state despawn-and-handoff, the relinked twin of
+   func_b19_80172E04 (csrc/ovl_dng_b19.c, dngtwin 0.827, +7 words) which owns
+   the SAME table address jtbl_b09/b19_80170838: state 0 waits on c + 0x14's
+   0x8000 and either jumps straight to state 4 with 0x6000 raised and
+   func_8009C12C rung, or zeroes the UnkVec's three words and steps on; state 1
+   dresses c from this bank's D_80174E1C facing table on the fourth frame and
+   steps; state 2 rings func_8009C12C on the ninth frame and steps, then rings
+   func_800A56E0(0x808) on the sixth; state 3 raises 0x800 on the sixth frame
+   and clears it on the fifteenth; state 4 arms func_b09_80171728 as the +0x8C
+   continuation. 150 words, 0 differing, 0 aligned differences. Landed on the
+   FIRST COMPILE off the twin, so every spelling here is UNMEASURED except the
+   three priced below.
+
+   WHERE IT DIFFERS FROM THE b19 TWIN, all four deltas additive and none
+   needing a measurement: this bank's table is D_80174E1C, the continuation is
+   func_b09_80171728, state 1 does NOT raise 0x800 and has no second gate,
+   state 3 does NOT fall through into state 4 (its 0xF7FF arm ends at the
+   shared step block at .Lb09_801731BC), and the func_800A56E0(0x808) ring sits
+   in state 2 on a `== 6' retest rather than inside state 2's first gate. The
+   twin's two priced facts carried: see the table.
+
+   OWNS A JUMP TABLE: jtbl_b09_80170838, 6 ROM words = 5 entries + one pad.
+   minval 0 -- the dispatch is a bare `sltiu $v0, $v1, 0x5' on the `lbu' with
+   NO subtraction, so the cases are 0..4. The range-check `beqz' at 80172FF8
+   targets .Lb09_80173218, which is the EPILOGUE (`lw $ra, 0x18($sp)', word 144
+   of 150) and NOT a table entry, so there is NO `default:' in the source.
+
+   TABLE VERIFIED POSITIONALLY by `tools/cdkgcc -O2 -G0 -S' on this unit, not
+   by ovlverify, which cannot see .rodata at all, and not by relcand, which
+   compares the call SET and not the sequence. Emitted entries
+   [$L266, $L268, $L271, $L275, $L279] at strictly ascending block addresses
+   (.s lines 4077 < 4113 < 4152 < 4196 < 4232) against the ROM's five strictly
+   ascending arm labels 80173020 < 80173070 < 801730E4 < 80173158 < 801731D0,
+   so the substitution is 1:1 and the arms are written 0,1,2,3,4 in entry
+   order. The standalone compile emits FIVE words with `.align 3' and no pad;
+   the sixth ROM word 0x00000000 at 8017084C is gcc's pad before the next
+   8-aligned rodata object, not a sixth arm.
+
+   THREE SPELLINGS PRICED FROM THIS BODY AT 0, one at a time, each on its own
+   throwaway copy (aligned-difference figures include register-only rows):
+
+   | spelling                                         | words | aligned |
+   | as written below                                 |  150  |    0    |
+   | the UnkVec zeroes written 0x0C, 0x10, 0x14       |  150  |    2    |
+   |   instead of 0x14, 0x10, 0x0C                    |       |         |
+   | the `p[0x9B]++; p + 0x96 = 0' step tail reached  |  151  |   15    |
+   |   by one shared `goto' instead of written out    |       |         |
+   |   in states 0, 1 and 3                           |       |         |
+   | D_80174E1C hoisted into a `u8 *t' local          |  150  |    0    |
+   |   NOT MEASURABLE -- see below, not free          |       |         |
+
+   The store order reproduces the twin's figure to the digit (157/2 there), and
+   both rows are `X' displacement rows, not `R': words 34 and 37 are the outer
+   two `sw $zero' exchanging 0xC and 0x14. Descending is what the target has.
+
+   The step tail must be WRITTEN OUT PER ARM, which is this family's recorded
+   fact and it held here: jump2 cross-joins the three copies into the single
+   block at .Lb09_801731BC for free, while one `goto' target is a word LONGER
+   and 15 rows out. State 2's own copy is not part of that merge -- it sits
+   inside the arm and the arm continues past it -- so it stays inline either
+   way.
+
+   The `u8 *t' local is NOT MEASURABLE, not FREE. Both uses are in the same
+   basic block with no CODE_LABEL between them, so cse unifies the symbol and
+   the local into one pseudo: the two spellings' emitted assembly is
+   BYTE-IDENTICAL over all 235 lines of this function (diffed from two
+   standalone `cdkgcc -S' runs). There is nothing for either tool to see, so
+   the 0 says nothing about what the original wrote. NOTE THE TERMINOLOGY IS
+   CONTESTED: docs/matching-levers.md's own "FREE versus NOT MEASURABLE"
+   section would call byte-identical output FREE and reserve NOT MEASURABLE
+   for masked fields, while this batch's brief calls a cse-unified pair NOT
+   MEASURABLE. The byte-identical diff above is the fact under either name.
+
+   The second parameter `b' is read ONLY in state 0's else arm and stays in
+   $a1 the whole way there -- its live range crosses no call on that path, so
+   global.c's allocno_calls_crossed is 0 and no callee-saved register is
+   needed. Do not introduce a local for it. (Inherited from the twin's comment,
+   NOT re-measured here.) */
+void func_b09_80172FD8(u8 *p, UnkVec *b, u8 *c, u8 *d)
+{
+    switch (p[0x9B])
+    {
+    case 0:
+        if ((*(u16 *)(c + 0x14) & 0x8000) != 0)
+        {
+            p[0x9B] = 4;
+            *(u16 *)(c + 0x14) |= 0x6000;
+            func_8009C12C(d, c, *(s16 *)(d + 0x2A), 1);
+            return;
+        }
+        b->unk_14 = 0;
+        b->unk_10 = 0;
+        b->unk_0C = 0;
+        p[0x9B]++;
+        *(s16 *)(p + 0x96) = 0;
+        return;
+    case 1:
+        *(s16 *)(p + 0x96) = *(u16 *)(p + 0x96) + 1;
+        if (*(s16 *)(p + 0x96) == 4 || (*(u16 *)(c + 0x14) & 0x8000) != 0)
+        {
+            *(u8 **)(c + 0x2C) = D_80174E1C;
+            func_80047784(c, D_80174E1C[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
+            p[0x9B]++;
+            *(s16 *)(p + 0x96) = 0;
+        }
+        return;
+    case 2:
+        *(s16 *)(p + 0x96) = *(u16 *)(p + 0x96) + 1;
+        if (*(s16 *)(p + 0x96) == 9 || (*(u16 *)(c + 0x14) & 0x8000) != 0)
+        {
+            func_8009C12C(d, c, *(s16 *)(d + 0x2A), 1);
+            p[0x9B]++;
+            *(s16 *)(p + 0x96) = 0;
+        }
+        if (*(s16 *)(p + 0x96) == 6)
+        {
+            func_800A56E0(0x808);
+        }
+        return;
+    case 3:
+        *(s16 *)(p + 0x96) = *(u16 *)(p + 0x96) + 1;
+        if (*(s16 *)(p + 0x96) == 6)
+        {
+            *(u16 *)(c + 0x14) |= 0x800;
+        }
+        if (*(s16 *)(p + 0x96) == 0xF || (*(u16 *)(c + 0x14) & 0x8000) != 0)
+        {
+            *(u16 *)(c + 0x14) &= 0xF7FF;
+            p[0x9B]++;
+            *(s16 *)(p + 0x96) = 0;
+        }
+        return;
+    case 4:
+        if ((*(u16 *)(c + 0x14) & 0xE000) == 0)
+        {
+            return;
+        }
+        func_800AD594(d, 0x100);
+        *(u32 *)(p + 0x8C) = (u32)func_b09_80171728;
+        D_8008346C = 0;
+        func_800A4ACC(d);
+        *(u16 *)(d + 0x46) &= 0x7FFF;
+        return;
+    }
+}
 
 /* The actor's +0x9B five-state despawn-and-handoff sequence. State 0 picks
    the slot triple out of (d + 0x46) & 0x3FFF and hands it to func_800A94A0,

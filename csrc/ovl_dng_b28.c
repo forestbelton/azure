@@ -266,10 +266,10 @@ UnkNode *func_8003FC64(s32);
 u8 *func_8003DE58(u8 *, u8 *, void *, s16);
 void func_8003DB94(void *, void *, s32);
 s32 func_80064584(s32);
-void func_b28_80173F8C();
+void func_b28_80173F8C(u8 *p, UnkVec *b, u8 *c);
 extern u8 D_800DEA68[];
 extern u8 D_800DEEC0[];
-void func_b28_80174254();
+void func_b28_80174254(u8 *p, UnkVec *b, u8 *c);
 u8 *func_800D3F74(s16, s16, s16, s16);
 void func_80042640(Unk42710 *, s16);
 void func_b28_80174084(u8 *a, UnkVec *b, u8 *c);
@@ -2619,7 +2619,91 @@ s32 func_b28_80173E48(u8 *a, void *b, void *c, s32 d)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b28", func_b28_80173F8C);
+/* The +0x10 step of the four 0x212 spark nodes func_b28_80174084 above
+   spawns: re-dress the slot, then either retire the node -- raise 0x8000 in
+   the UnkNode's own +0x1E flags through p - 0x2 and in D_800814A0 -- when the
+   record's +0x14 has either of 0x6000, or else grow the sprite by 0x200,
+   halve both horizontal velocities, pull 0x4E20 off the vertical one and step
+   the mover by all three. 62 words, 0 differing, 0 aligned differences.
+   Landed on the FIRST COMPILE.
+
+   NO TWIN AND NO DONOR WERE USED, and both tools came back empty rather than
+   wrong: dngtwin reports no carved sibling at ratio >= 0.70, and dngcallee's
+   best overlap is 1 of 2 symbols reached by 569 functions, which is the noise
+   floor the brief documents. What settled this body instead was the SPAWNER
+   TWENTY LINES BELOW IT (func_b28_80174084) plus the landed in-unit step
+   func_b28_80170A58:
+
+   * the spawner's `m = n->unk_08' and `r = (u8 *)n->unk_0C' fix the second
+     and third parameters as the mover UnkVec and the display record, and
+     func_b28_80170A58 fixes the step signature as (u8 *, UnkVec *, u8 *);
+   * func_b28_801742AC's `v = (u8 *)n + 0x20' fixes the FIRST parameter as the
+     node's PAYLOAD, which is what makes p - 0x2 the UnkNode's +0x1E flag
+     halfword rather than an unexplained negative offset;
+   * func_b28_80170A58's `b->unk_00 += b->unk_0C; b->unk_04 += b->unk_10;' is
+     the mover-step idiom copied here with the third component added.
+
+   No offset in this body was guessed. THREE SPELLINGS PRICED FROM THE BODY AT
+   0, one change at a time, each on its own throwaway copy (aligned-difference
+   counts include register-only rows):
+
+   | spelling                                      | words | aligned |
+   | as written below                              |   62  |    0    |
+   | the 0x6000 gate's two arms EXCHANGED, written |   62  |   19    |
+   |   `if ((c + 0x14 & 0x6000) == 0)' with the    |       |         |
+   |   retire block as the `else'                  |       |         |
+   | `b->unk_0C >>= 1' / `b->unk_10 >>= 1'         |   57  |    7    |
+   | `D_800814A0 |= 0x8000' SPLIT into             |   62  |    0    |
+   |   `w = D_800814A0; D_800814A0 = w | 0x8000;'  |       |         |
+   |   NOT MEASURABLE, not free -- see below       |       |         |
+
+   The arm exchange is the brief's "check which arm is the `then'" fault, and
+   19 rows is a third witness for it (7 and 17 are the two recorded cases).
+   Worth knowing that it costs no words here: both arms survive, they just
+   swap places and the branch inverts, so a word count cannot find it.
+
+   `/= 2' IS LOAD-BEARING AND `>>= 1' IS NOT THE SAME OPERATION on these
+   fields. UnkVec's components are `s32', so a signed divide by two is
+   `srl $v1, $v0, 31' / `addu' / `sra 1' -- the round-toward-zero correction
+   -- while `>>= 1' is the bare `sra'. That is five words and 7 rows. Read
+   the row count as direction only: the body is five words short, so the two
+   figures are not taken at an equal word count.
+
+   THE `D_800814A0' SPLIT IS NOT MEASURABLE HERE, AND THAT IS NEITHER AN
+   INVERSION NOR A CARRY OF func_b28_80173A20's FACT -- it is vacuous on this
+   body. That function's comment (176 words, in this file) prices the UNSPLIT
+   `D_800814A0 |= 0x8000' at 2 aligned differences and therefore writes the
+   load and the store as two statements. Here the two spellings' emitted
+   assembly is BYTE-IDENTICAL across all 83 lines of this function, diffed
+   from two standalone `cdkgcc -O2 -G0 -S' runs: with nothing between the
+   load and the store, cse unifies them and there is no second pseudo for the
+   split to create. So the unsplit form is kept as the simpler C, and the
+   sibling's fact is not evidence either way about this site. NOTE THE
+   TERMINOLOGY IS CONTESTED: docs/matching-levers.md's own "FREE versus NOT
+   MEASURABLE" section would call byte-identical output FREE and reserve NOT
+   MEASURABLE for masked fields, while this batch's brief calls a cse-unified
+   pair NOT MEASURABLE. The byte-identical diff above is the fact either
+   way. */
+void func_b28_80173F8C(u8 *p, UnkVec *b, u8 *c)
+{
+    func_800478B8(c);
+    if ((*(u16 *)(c + 0x14) & 0x6000) != 0)
+    {
+        *(u16 *)(p - 0x2) |= 0x8000;
+        D_800814A0 |= 0x8000;
+    }
+    else
+    {
+        *(u16 *)(c + 0x1E) += 0x200;
+        *(u16 *)(c + 0x1C) = *(u16 *)(c + 0x1E);
+        b->unk_0C /= 2;
+        b->unk_10 /= 2;
+        b->unk_14 -= 0x4E20;
+        b->unk_00 += b->unk_0C;
+        b->unk_04 += b->unk_10;
+        b->unk_08 += b->unk_14;
+    }
+}
 
 /* The bank's 0x212 spark burst, called out of state 1 of both +0x9B
    hand-offs (func_b28_80173A20 and func_b28_80173CE0): project the caller's
@@ -2707,7 +2791,62 @@ void func_b28_80174084(u8 *a, UnkVec *b, u8 *c)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b28", func_b28_80174254);
+/* The +0x10 step of the single 0x212 node func_b28_801742AC above spawns:
+   bump the payload's +0x00 frame counter and, for its first eight frames
+   only, grow the slot by 0x100. The node is never retired here -- it runs
+   until something else raises its flags -- so the whole body is the counter,
+   the gate and the re-dress. 22 words, 0 differing, 0 aligned differences.
+   Landed on the FIRST COMPILE.
+
+   SETTLED OFF THE SPAWNER, not off a twin: dngtwin finds no carved sibling at
+   ratio >= 0.70 and dngcallee's single shared symbol (func_800478B8) is
+   reached by hundreds of functions. func_b28_801742AC's `v = (u8 *)n + 0x20'
+   and `*(s16 *)v = 0;' are what identify the first parameter as the node
+   PAYLOAD and its +0x00 as the counter this body increments, and
+   func_b28_80170A58 in this file fixes the step signature as
+   (u8 *, UnkVec *, u8 *). THE SECOND PARAMETER IS UNUSED and that is not an
+   omission: the frame is -0x18 with `$ra' the only save, so no value lives
+   across the one call, which is exactly a body that touches neither `b' nor
+   `p' after the gate.
+
+   ONE SPELLING PRICED FROM THE BODY AT 0, and it came back NOT MEASURABLE:
+
+   | spelling                                      | words | aligned |
+   | as written below                              |   22  |    0    |
+   | `*(s16 *)p += 1;' instead of                  |   22  |    0    |
+   |   `*(s16 *)p = *(u16 *)p + 1;'                |       |         |
+   |   NOT MEASURABLE, not free -- see below       |       |         |
+
+   THE EXPLICIT `*(u16 *)' READ IS NOT LOAD-BEARING AT THIS SITE, and I was
+   about to record it as a fact because the whole +0x96 counter family
+   (func_b09_80172FD8, func_b19_80172E04 and their relinks) spells it that
+   way. The two spellings' emitted assembly is BYTE-IDENTICAL across all 31
+   lines of this function, diffed from two standalone `cdkgcc -O2 -G0 -S'
+   runs. The mechanism: the sum is stored back through a HALFWORD store, so
+   the read's signedness is dead -- the `sll 16' / `sra 16' before the
+   `slti 0x9' comes from cse forwarding the stored value into the SIGNED
+   reload `*(s16 *)p' in the gate, not from the read side of the increment.
+   So the family's spelling is a house style here, and the thing that is
+   actually load-bearing is the `(s16)' on the GATE's read.
+
+   `*(u16 *)(c + 0x1C) = *(u16 *)(c + 0x1E);' after the `+= 0x100' is written
+   as a reload on purpose and is also NOT independently measurable: cse
+   forwards the stored value, which is why the listing has one `addiu' and two
+   `sh' off the same register with no second load. NOTE THE TERMINOLOGY IS
+   CONTESTED: docs/matching-levers.md's own "FREE versus NOT MEASURABLE"
+   section would call byte-identical output FREE and reserve NOT MEASURABLE
+   for masked fields, while this batch's brief calls a cse-unified pair NOT
+   MEASURABLE. The byte-identical diff above is the fact either way. */
+void func_b28_80174254(u8 *p, UnkVec *b, u8 *c)
+{
+    *(s16 *)p = *(u16 *)p + 1;
+    if (*(s16 *)p < 9)
+    {
+        *(u16 *)(c + 0x1E) += 0x100;
+        *(u16 *)(c + 0x1C) = *(u16 *)(c + 0x1E);
+    }
+    func_800478B8(c);
+}
 
 /* The 0x212 node func_b28_80173A20's state 1 parks in p + 0xA4: allocate it,
    install func_b28_80174254 as its +0x10 step, seed the payload's +0x00 with
