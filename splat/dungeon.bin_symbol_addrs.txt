@@ -1,58 +1,37 @@
 // Hand-maintained symbol declarations for dungeon.bin.
 //
-// splat/dungeon.bin.yaml:32 has pointed `symbol_addrs_path` here from the
-// start; the file did not exist until it was needed, which is exactly how
-// splat/town.bin_symbol_addrs.txt began. Nothing here is generated -- splat
-// never writes this file, so an entry survives `make splat`.
+// THE RECIPE, which took far longer to find than it should have:
 //
-// EVERY ENTRY NEEDS `segment:ovl_dng_lo20'. Without it splat loads the file and
-// then DISCARDS these symbols, printing "Try specifying the segment they belong
-// to with 'segment:segment_name' in your symbol_addrs file" once inside a
-// progress-bar line -- because dungeon.bin's overlays share one VRAM window, so
-// an address alone does not say which object owns it. town.bin needs no such
-// attribute because it has one segment at its addresses. The first version of
-// this file omitted it and had NO EFFECT AT ALL: splat reported success and the
-// listings were unchanged.
+//     head symbol       type:func size:<joined size>
+//     interior symbol   type:label
 //
-// ovl_dng_lo20's MIS-SPLITS. spimdisasm started a function at an address
-// interior to a real one, cutting it in half and leaving a head with no
-// `jr $ra' and a tail with no prologue. `type:func size:N' on the head plus
-// `ignore:True' on the interior address is town.bin's idiom for the same
-// problem (see func_800A652C there).
+// and EVERY entry needs `segment:ovl_dng_lo20', because dungeon.bin's overlays
+// share one VRAM window so an address alone does not say which object owns it.
+// Without the segment attribute splat loads the file, DISCARDS these symbols,
+// and reports success -- the first version of this file had no effect at all.
 //
-// Arithmetic re-derived from the listings, not taken from the parks:
-// head_addr + head_size == tail_addr exactly, and the joined size matches the
-// park's recorded word count.
+// WHY `type:label' AND NOT `ignore:True'. A mis-split leaves a head with no
+// `jr $ra' and a tail with no prologue, and the obvious move is to delete the
+// spurious interior symbol. That works for the merge, and it also deletes the
+// tail listing's LABELS -- which other overlays reference, because these
+// addresses are inside lo20's code and another object's data when that object
+// is resident. The link then fails, and patching the labels back into
+// dungeon.bin_extra_syms.txt by hand treats the symptom: I did that five times
+// across two pairs before being asked whether an interior symbol could just be
+// a label. It can. With `type:label' the head's listing still runs to the end
+// of the real function, the labels survive as labels inside it, and
+// extra_syms needs nothing.
 //
-//   head               head  tail  joined  size   ends
-//   func_lo20_80026C20  26w   17w    43w   0xAC   0x80026CCC
+// `size:' on the head IS still required -- tested: with the interior symbols
+// reclassified but no size, the heads go back to their truncated extents.
 //
-// THE OTHER FOUR PAIRS ARE NOT HERE YET, DELIBERATELY. All five were configured
-// at once on 2026-11-26 and the container came out wrong; the cause is recorded
-// in docs/dng-endgame.md and was NOT the extents, which are correct. This file
-// now carries one pair at a time so each landing is attributable. The remaining
-// four, with sizes already verified:
-//
-//   func_lo20_80026EC0  size:0x44   ignore func_lo20_80026ED0  size:0x34
-//   func_lo20_80027328  size:0x5C   ignore func_lo20_80027368  size:0x1C
-//   func_lo20_80026F04  size:0x50   ignore func_lo20_80026F1C  size:0x38
-//
-// Those three are the MULTI-BODY park, docs/dng-parks/func_lo20_80026EC0.c,
-// and they must go in together -- it carries all three joined bodies. That is
-// also the park parksplice places as one block, inverting two of them, so it
-// needs the placement question settled before it can land.
-//
-// Note that suppressing func_lo20_80027368's listing also removes the labels
-// D_80027374 and D_80027380, which ovl_dng_s56 references; they need adding to
-// splat/dungeon.bin_extra_syms.txt at the same time. They are CODE addresses in
-// lo20 that s56 reuses for its own data in the shared RAM window.
 
 func_lo20_80026C20 = 0x80026C20; // segment:ovl_dng_lo20 type:func size:0xAC
-func_lo20_80026C88 = 0x80026C88; // segment:ovl_dng_lo20 ignore:True size:0x44
+func_lo20_80026C88 = 0x80026C88; // segment:ovl_dng_lo20 type:label size:0x44
 
 // Pair 2, docs/dng-parks/func_lo20_80027008.c, a single-body park (66w joined).
 func_lo20_80027008 = 0x80027008; // segment:ovl_dng_lo20 type:func size:0x108
-func_lo20_80027070 = 0x80027070; // segment:ovl_dng_lo20 ignore:True size:0xA0
+func_lo20_80027070 = 0x80027070; // segment:ovl_dng_lo20 type:label size:0xA0
 
 // Pairs 3-5, all from docs/dng-parks/func_lo20_80026EC0.c, which is ONE
 // multi-body park carrying all three joined bodies (17w, 23w, 20w). They go in
@@ -61,26 +40,26 @@ func_lo20_80027070 = 0x80027070; // segment:ovl_dng_lo20 ignore:True size:0xA0
 // replacing its own head's INCLUDE_ASM in place, which keeps the ascending
 // order tools/decomp/ordercheck.py now enforces.
 func_lo20_80026EC0 = 0x80026EC0; // segment:ovl_dng_lo20 type:func size:0x44
-func_lo20_80026ED0 = 0x80026ED0; // segment:ovl_dng_lo20 ignore:True size:0x34
+func_lo20_80026ED0 = 0x80026ED0; // segment:ovl_dng_lo20 type:label size:0x34
 
 func_lo20_80026F04 = 0x80026F04; // segment:ovl_dng_lo20 type:func size:0x50
-func_lo20_80026F1C = 0x80026F1C; // segment:ovl_dng_lo20 ignore:True size:0x38
+func_lo20_80026F1C = 0x80026F1C; // segment:ovl_dng_lo20 type:label size:0x38
 
 func_lo20_80027328 = 0x80027328; // segment:ovl_dng_lo20 type:func size:0x5C
-func_lo20_80027368 = 0x80027368; // segment:ovl_dng_lo20 ignore:True size:0x1C
+func_lo20_80027368 = 0x80027368; // segment:ovl_dng_lo20 type:label size:0x1C
 
 // Pair 6, docs/dng-parks/func_lo20_800250B4.c -- a four-way name dispatcher the
 // carve split in two. The head has no `jr $ra' and branches forward to two
 // labels defined inside the tail's listing. 47w + 10w = 57w (0xE4), adjacent.
 func_lo20_800250B4 = 0x800250B4; // segment:ovl_dng_lo20 type:func size:0xE4
-func_lo20_80025170 = 0x80025170; // segment:ovl_dng_lo20 ignore:True size:0x28
+func_lo20_80025170 = 0x80025170; // segment:ovl_dng_lo20 type:label size:0x28
 
 // Pair 7, docs/dng-parks/func_lo20_80026A64.c -- the object's constructor, cut
 // FOUR WORDS into the body. The 8-word head sets up the 0x28 frame that the
 // tail then saves $ra into, with no `addiu $sp' in the tail's own listing.
 // 8w + 48w = 56w (0xE0), adjacent.
 func_lo20_80026A64 = 0x80026A64; // segment:ovl_dng_lo20 type:func size:0xE0
-func_lo20_80026A84 = 0x80026A84; // segment:ovl_dng_lo20 ignore:True size:0xC0
+func_lo20_80026A84 = 0x80026A84; // segment:ovl_dng_lo20 type:label size:0xC0
 
 // NOT A PAIR -- THREE FUNCTIONS UNDER ONE SYMBOL, the other half of this unit's
 // carve damage. docs/dng-parks/func_lo20_80027A20.c: one 44-word listing with
@@ -104,3 +83,32 @@ func_lo20_80026A84 = 0x80026A84; // segment:ovl_dng_lo20 ignore:True size:0xC0
 func_lo20_80027A20 = 0x80027A20; // segment:ovl_dng_lo20 type:func size:0x48
 func_lo20_80027A68 = 0x80027A68; // segment:ovl_dng_lo20 type:func size:0x20
 func_lo20_80027A88 = 0x80027A88; // segment:ovl_dng_lo20 type:func size:0x48
+
+// THREE MORE PAIRS WITH NO PARK YET. These have no finished body -- correcting
+// the symbol table here is the half that makes each head MEASURABLE AS ONE
+// FUNCTION, so whoever writes the body uses plain ovlverify against a complete
+// listing instead of pairverify against two concatenated ones.
+//
+// Extents re-derived from the listings and from the addresses of the functions
+// DEFINED in csrc (which have no listing of their own, because make deletes a
+// landed function's), so each `ends at' below is a real next symbol:
+//
+//   func_lo20_80025E3C  110w + 2w = 112w  ends func_lo20_80025FFC
+//   func_lo20_800280FC   67w + 2w =  69w  ends func_lo20_80028210
+//   func_lo20_8002640C   50w +30w =  80w  ends func_lo20_8002654C
+//
+// THE FIRST TWO TAILS ARE THE FAKE LANDINGS. func_lo20_80025FF4 and
+// func_lo20_80028208 are each defined `void f(void) { }' in csrc and read
+// 2 words / 0 differing ONLY because an empty function compiles to
+// `jr $ra' + `nop' -- which is exactly what a two-word epilogue fragment is.
+// Every check in the project passed on them (see docs/dng-endgame.md). Their
+// definitions are deleted in the same change: the symbols stop existing, so the
+// headline stops counting two non-functions as landed.
+func_lo20_80025E3C = 0x80025E3C; // segment:ovl_dng_lo20 type:func size:0x1C0
+func_lo20_80025FF4 = 0x80025FF4; // segment:ovl_dng_lo20 type:label size:0x8
+
+func_lo20_800280FC = 0x800280FC; // segment:ovl_dng_lo20 type:func size:0x114
+func_lo20_80028208 = 0x80028208; // segment:ovl_dng_lo20 type:label size:0x8
+
+func_lo20_8002640C = 0x8002640C; // segment:ovl_dng_lo20 type:func size:0x140
+func_lo20_800264D4 = 0x800264D4; // segment:ovl_dng_lo20 type:label size:0x78

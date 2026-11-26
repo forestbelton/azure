@@ -48,30 +48,22 @@ D_800DF37A = 0x800DF37A;
 D_b31f_80174674 = 0x80174674;
 D_lo20_8001E814 = 0x8001E814;
 
-/* ovl_dng_s56 declares `extern u8 D_80027380[]' and passes it to
-   func_800B835C; D_80027374 is referenced the same way. Both labels were
-   defined, incidentally, by the listing of func_lo20_80027368 -- which
-   splat/dungeon.bin_symbol_addrs.txt now marks ignore:True as the spurious
-   second half of func_lo20_80027328. Suppressing that listing took the labels
-   with it and the dungeon link failed on both.
+/* NOTHING FROM THE lo20 CARVE REPAIR BELONGS HERE, AND FIVE LINES THAT DID
+   WERE REMOVED. While correcting that unit's mis-split symbols I marked each
+   spurious interior address `ignore:True', which deletes its listing -- and
+   with it the labels other overlays reference at those addresses
+   (D_80027374/D_80027380 from ovl_dng_s56, D_80026AB0/D_80026B28/D_80026B2C
+   from ovl_dng_s62). The link failed, so I added the five here by hand and
+   wrote it up as a rule: "expect to add a few lines each time".
 
-   They are not lo20 data. That range is a seven-word EPILOGUE -- 0x80027374 is
-   `lw $s0, 0x10($sp)' and 0x80027380 is a delay-slot `nop' -- and the overlays
-   share this RAM window, so when s56 is resident those addresses hold s56's
-   own data. lo20's listing defining them was an accident of which object splat
-   disassembled the range into, which is why they belong in this hand-
-   maintained file rather than in any listing. */
-D_80027374 = 0x80027374;
-D_80027380 = 0x80027380;
+   That was treating a symptom. An interior symbol does not have to be removed
+   or promoted to a function -- IT CAN BE A LABEL. splat takes `type:label',
+   and with the interior addresses classified that way the head's listing still
+   runs to the end of the real function AND the labels survive, because they
+   are now labels inside it. All five of these lines became unnecessary and the
+   link has zero undefined references without them.
 
-/* Same cause, second occurrence: suppressing func_lo20_80026A84's listing (the
-   spurious second half of func_lo20_80026A64) removed these three, which
-   ovl_dng_s62 references. Shared RAM window again -- they are addresses inside
-   lo20's code that s62 uses for its own data when s62 is resident.
-
-   This is now a RULE rather than a surprise: every `ignore:True' on a tail
-   listing may delete data labels other overlays depend on, and the link is the
-   only thing that tells you which. Expect to add a few lines here each time. */
-D_80026AB0 = 0x80026AB0;
-D_80026B28 = 0x80026B28;
-D_80026B2C = 0x80026B2C;
+   The rule to remember is the classification, not the workaround:
+     head           type:func size:<joined>
+     interior       type:label
+   and nothing in this file. */

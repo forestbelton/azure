@@ -543,9 +543,17 @@ void func_lo20_80025D9C(u8 *p, u8 *b, u8 *c, u8 *d)
 
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80025E3C);
 
-void func_lo20_80025FF4(void)
-{
-}
+/* func_lo20_80025FF4 WAS NEVER A FUNCTION. It was defined here as
+   `void f(void) { }' and read 2 words / 0 differing -- but only because an empty
+   function compiles to `jr $ra' + `nop', which is exactly what a two-word
+   EPILOGUE FRAGMENT is. It is the tail of func_lo20_80025E3C, now absorbed into
+   it (head size:0x1C0, this address ignore:True in
+   splat/dungeon.bin_symbol_addrs.txt), so the symbol no longer exists.
+
+   Every check in this project passed on it: guard.py saw a definition,
+   ovlverify saw matching words, declcheck was clean. It took reading a park's
+   claim and checking it to find that the headline was counting a non-function
+   as landed. See docs/dng-endgame.md. */
 
 /* 34 words, 0 differing.  func_lo20_8002692C's constructor shape: build the
    two sub-records at p + 0x74, publish the caller's four values and install
@@ -813,7 +821,8 @@ void func_lo20_800263C0(u8 *p, u8 *q)
 
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_8002640C);
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800264D4);
+/* ABSORBED into func_lo20_8002640C (head size:0x140, this address ignore:True
+   in splat/dungeon.bin_symbol_addrs.txt). The symbol no longer exists. */
 
 /* 27 words, 0 differing.  First compile.  func_lo20_800265B8's sibling for
    the empty case: 0x80069EE8 is `memset' (splat/common_syms.txt), so the
@@ -1899,9 +1908,10 @@ void func_lo20_80028050(u8 *p, u8 *b, u8 *c, u8 *d)
 
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800280FC);
 
-void func_lo20_80028208(void)
-{
-}
+/* func_lo20_80028208 WAS NEVER A FUNCTION EITHER -- the same two-word epilogue
+   fragment shape as func_lo20_80025FF4 above, and the second of the two fake
+   landings. It is the tail of func_lo20_800280FC, now absorbed into it (head
+   size:0x114, this address ignore:True), so the symbol no longer exists. */
 
 /* 11 words, 0 differing, two compiles.
    LOAD-BEARING and worth 3 aligned differences: the `p + 0x48' store must be
