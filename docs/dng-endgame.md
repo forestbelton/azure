@@ -1013,3 +1013,51 @@ figure self-consistent and still wrong about the extent.
 * `lstcheck` inside the splat target **correctly fails mid-transition**, when
   listings are suppressed but their stubs still exist. That is the check doing its
   job, not a bug, and it is a useful tripwire for exactly this operation.
+
+### STEP 6 CORRECTED: MY INFERENCE WAS WRONG, AND THE EVIDENCE POINTS AT PLACEMENT
+
+I wrote above that the 0x3e8-byte content difference was probably data living
+inside the range I had declared to be code. **That is wrong, and one listing read
+disproves it.** `asm/nonmatchings/ovl_dng_lo20/func_lo20_80027368.s` is a pure
+epilogue, seven words of it:
+
+    80027368  addu   $v0, $s0, $zero
+    8002736C  lw     $ra, 0x18($sp)
+    80027370  lw     $s1, 0x14($sp)
+    80027374  lw     $s0, 0x10($sp)     <- D_80027374 is THIS INSTRUCTION
+    80027378  addiu  $sp, $sp, 0x20
+    8002737C  jr     $ra
+    80027380   nop                      <- D_80027380 is the delay slot
+
+So `0x80027374` and `0x80027380` are **code**, and the `D_` names `ovl_dng_s56`
+uses for them are addresses s56 reuses for its own data in the shared RAM window
+— exactly the reading that put them in `extra_syms`, which was right. **The
+extent is correct**: head 0x40 + this epilogue 0x1C = 0x5C, ending on
+`jr $ra` + `nop`, a textbook head/tail pair.
+
+**And the difference is not in the pairs at all.** Converting the first differing
+byte through the listing's own ROM/VRAM pair (ROM 0x1832368 == VRAM 0x80027368):
+
+    first differing ROM 0x1830638  ->  VRAM 0x80025638      250 words differ
+
+Every pair I configured sits at 0x80026C20 or higher. **The difference starts
+BELOW all of them**, around `func_lo20_800255FC`, in code I did not touch.
+
+**New hypothesis, with its evidence:** 250 consecutive differing words beginning
+in untouched code, after inserting three function bodies into the unit, is the
+signature of **displaced code** — the emitted order no longer matches the
+original layout. `parksplice` reported `placement 1 of 1`, meaning its placement
+search found exactly one position that compiles. **A placement that compiles is
+not a placement that preserves emitted order**, and this project's containers
+require the original function order exactly.
+
+That also explains the thing that looked paradoxical: the park measures 0
+differing per body while the container is wrong, because a per-function
+comparison is placement-independent and the container is not.
+
+> **So the next attempt should fix placement, not extents.** The five-pair
+> `symbol_addrs` file and the two `extra_syms` lines are correct as written; what
+> needs deciding is where in `csrc/ovl_dng_lo20.c` the three joined bodies belong,
+> which the listing addresses settle. And the general lesson is worth keeping:
+> **`parkcheck --splice` proves a park can be measured, never that landing it
+> preserves the container.** Only `make containers` says that.
