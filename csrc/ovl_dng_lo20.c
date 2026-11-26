@@ -93,6 +93,13 @@ void func_lo20_800253C0(u8 *);
 UnkNode *func_lo20_80026168(s32, s32, s32);
 u8 *func_lo20_80026A64(s32, s32, s32);
 UnkNode *func_lo20_8002845C(u8 *, s32);
+void func_8004CBFC(u32 *p, u8 *q, u32 *r);
+extern u8 D_8007795C[];
+extern u8 D_80078AB4[];
+extern u8 D_80078AD8[];
+extern u8 D_80078C10[];
+extern u8 D_80079324[];
+extern u8 D_80029474[];
 
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_8001E814);
 
@@ -541,7 +548,96 @@ void func_lo20_80025D9C(u8 *p, u8 *b, u8 *c, u8 *d)
     (*(u8 **)(b + 0x4))[0xF] = 4;
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80025E3C);
+/* 112 words, 0 differing, FIRST COMPILE.  One of the two bodies the carve had
+   split: splat carried this body's two-word epilogue as a separate symbol,
+   func_lo20_80025FF4, which was "landed" as `void f(void) { }' and read
+   2 words / 0 differing because an empty function IS `jr $ra' + `nop'.
+   110w head + 2w tail = the 112 measured here.
+   No twin: dngtwin finds no carved sibling for ANY lo20 stub at ratio >= 0.70
+   (this object is outside the banked slot).  The shape came from two landed
+   bodies in this same unit -- func_lo20_80027B6C for the `b + i * 4' slot
+   loop and func_lo20_80026878 for the two-deep slot / one-deep prim spelling.
+
+   What it does: dress the caller's slot table (second parameter).  Each slot
+   holds a node; the node's field 0 takes a payload pointer and the node's
+   +0x4 prim takes its two s16 coordinates.  Slots 0-5 are dressed one at a
+   time with two interleaved calls, slots 6-0xA by the loop, slot 0xC after
+   func_lo20_80025964.
+
+   LOAD-BEARING, each priced alone from this body at 0 (aligned-difference
+   counts INCLUDE register-only rows):
+
+   1. The slot address must be written inline as `b + i * 4', not carried in
+      a cursor local -- `c = b + 0x18; ... c += 4;' is 112 words / 13 aligned
+      differences, 8 of them register-only, and the cursor's own init moves
+      from word 73 to word 61.  loop.c reduces the inline form to exactly the
+      cursor the listing shows, and it places the init later.  This
+      reproduces func_lo20_80027B6C's fact 2 (6 rows there) and is priced
+      again at 2 rows on func_lo20_800280FC: same direction on three bodies,
+      three different prices.
+   2. The `*(s16 *)(... (b + 0x8) ... + 0x8) = -0x14' store must be written
+      BEFORE the func_lo20_80025888 call -- after it the body is 112 words /
+      7 aligned differences, because reorg fills that `jal's delay slot with
+      the `sh' and two load delays go unfilled when it cannot.  So the LISTING
+      shows this store after the jal while the source has it before; the same
+      mechanism is worth 22 rows on func_lo20_800280FC and is already
+      recorded on func_lo20_80026878.
+
+   Measured and FREE -- both proved by a standalone `tools/cdkgcc -S' of the
+   two spellings emitting BYTE-IDENTICAL assembly, so FREE and not merely
+   masked:
+
+   - The row expression `i * 0x10 - 0x89' against the split spelling
+     `(i - 0xF) * 0x10 + 0x67'.  This NARROWS func_lo20_80027B6C's fact 1,
+     which prices those same two shapes at 19 words / 16 aligned differences.
+     The difference is the second addend: there the row offset is summed with
+     `v * 144 / d', and that sum is what leaves the folded form a one-insn giv
+     loop.c declines to reduce.  Where the row expression is the WHOLE stored
+     value -- here and on func_lo20_800280FC -- fold reaches the same tree
+     from either spelling.  Two bodies.
+   - `-0x14' written inline at its three sites against hoisting it into
+     `s32 t = -0x14'.  So the callee-saved `$s0' holding that constant across
+     two calls is NOT evidence of a source local: cse unifies the three
+     CONST_INTs into one pseudo either way.  Same reading as
+     func_lo20_8002692C's `c == 0x13' fact, now on a value live across calls.
+     NOTE the limit measured on func_lo20_800280FC: this holds because all
+     three sites are OUTSIDE the loop.  A constant used both outside a loop
+     and inside it is two materialisations in the target, and hoisting it
+     into one local costs a word.
+
+   `ovlverify --raw' is 12 differing, every one an unresolved relocation in
+   the standalone compile (four data symbols, four calls) matching the
+   target's own symbol one for one; relcand ok. */
+void func_lo20_80025E3C(u8 *p, s32 b)
+{
+    s32 i;
+
+    **(u8 ***)b = D_80078C10;
+    *(s16 *)(*(u8 **)(*(u8 **)b + 0x4) + 0xA) = 0;
+    **(u8 ***)(b + 0x4) = D_800789B8;
+    *(s16 *)(*(u8 **)(*(u8 **)(b + 0x4) + 0x4) + 0x8) = -0x14;
+    **(u8 ***)(b + 0x8) = *(u8 **)(p + 0x74) + 0xC;
+    *(s16 *)(*(u8 **)(*(u8 **)(b + 0x8) + 0x4) + 0x8) = -0x14;
+    func_lo20_80025888((u8 *)b, 0);
+    **(u8 ***)(b + 0xC) = *(u8 **)(p + 0x74);
+    *(s16 *)(*(u8 **)(*(u8 **)(b + 0xC) + 0x4) + 0xA) = -0x40;
+    func_lo20_80025C6C(*(u8 **)(p + 0x74) + 0x18);
+    **(u8 ***)(b + 0x10) = *(u8 **)(p + 0x74) + 0x18;
+    *(s16 *)(*(u8 **)(*(u8 **)(b + 0x10) + 0x4) + 0x8) = -0x14;
+    *(s16 *)(*(u8 **)(*(u8 **)(b + 0x10) + 0x4) + 0xA) = 0x8;
+    **(u8 ***)(b + 0x14) = func_8004DC14(D_80029474, 0);
+    *(s16 *)(*(u8 **)(*(u8 **)(b + 0x14) + 0x4) + 0x8) = 0x7C;
+    *(s16 *)(*(u8 **)(*(u8 **)(b + 0x14) + 0x4) + 0xA) = 0x48;
+    for (i = 6; i < 0xB; i++)
+    {
+        **(u8 ***)(b + i * 4) = D_8007795C;
+        *(s16 *)(*(u8 **)(*(u8 **)(b + i * 4) + 0x4) + 0x8) = -0xC;
+        *(s16 *)(*(u8 **)(*(u8 **)(b + i * 4) + 0x4) + 0xA) = i * 0x10 - 0x89;
+    }
+    func_lo20_80025964(p);
+    *(s16 *)(*(u8 **)(*(u8 **)(b + 0x30) + 0x4) + 0x8) = -0xC;
+    *(s16 *)(*(u8 **)(*(u8 **)(b + 0x30) + 0x4) + 0xA) = 0x17;
+}
 
 /* func_lo20_80025FF4 WAS NEVER A FUNCTION. It was defined here as
    `void f(void) { }' and read 2 words / 0 differing -- but only because an empty
@@ -1906,7 +2002,69 @@ void func_lo20_80028050(u8 *p, u8 *b, u8 *c, u8 *d)
     (*(u8 **)(b + 0x4))[0xF] = 4;
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800280FC);
+/* 69 words, 0 differing, FIRST COMPILE.  The second body the carve had split:
+   func_lo20_80028208 was this body's two-word epilogue fragment, "landed" as
+   `void f(void) { }' for the same reason as func_lo20_80025FF4 above.
+   67w head + 2w tail = 69.  This is func_lo20_80025E3C's shape with a
+   different payload set, slots 6-0xD in the loop and slot 0xE as the tail, so
+   it is also the second witness for both of that body's load-bearing facts.
+
+   LOAD-BEARING, each priced alone from this body at 0 (aligned-difference
+   counts INCLUDE register-only rows):
+
+   1. The `**(u8 ***)(b + 0x14) = *(u8 **)(p + 0x4C) + 0x18' store must be
+      written BEFORE the func_lo20_80027AD0 call -- after it the body is
+      69 words / 22 aligned differences, 15 of them register-only: reorg sinks
+      that store's `sw' into the `jal' delay slot, and when it cannot the
+      three words move below the call and every register in the loop rotates.
+      The listing shows the `sw' IN the delay slot, so the emitted order is
+      not the source's.  Worth 7 rows in the same shape on
+      func_lo20_80025E3C.
+   2. `0x58' must be written inline at BOTH of its sites -- the b + 0x10 prim
+      and the loop body.  Hoisted into one `s32 x = 0x58' the body is
+      68 words / 5 aligned differences: ONE WORD SHORT, because the single
+      pseudo takes a callee-saved register and the loop's own materialisation
+      disappears.  The target really does materialise 0x58 twice, since
+      loop.c hoists the in-loop constant into the preheader, which is a
+      different cse basic block (cse.c:8086 ends one only at a CODE_LABEL) so
+      cse never unifies it with the earlier one.  This is the measured LIMIT
+      on func_lo20_80025E3C's free `-0x14' hoist, where all three sites are
+      outside the loop.
+   3. The slot address inline as `b + i * 4' rather than a cursor local --
+      69 words / 2 aligned differences with the cursor, whose
+      `addiu $v1, $s1, 0x18' lands at word 35 where the target has it at 38.
+      Same direction as func_lo20_80025E3C's 13 rows and
+      func_lo20_80027B6C's 6; the direction carries between bodies, the price
+      does not.
+
+   Measured and FREE, byte-identical from a standalone `tools/cdkgcc -S':
+   the row expression `i * 0x10 + 0x30' against `(i - 0xF) * 0x10 + 0x120'.
+   See func_lo20_80025E3C's comment for why func_lo20_80027B6C's fact 1 does
+   not reach either of these two loops.
+
+   `ovlverify --raw' is 8 differing, every one an unresolved relocation in the
+   standalone compile (three data symbols, two calls); relcand ok. */
+void func_lo20_800280FC(u8 *p, s32 b)
+{
+    s32 i;
+
+    **(u8 ***)b = D_80078AB4;
+    **(u8 ***)(b + 0x4) = D_80078AD8;
+    func_8004CBFC((u32 *)(p + 0x2C), D_80079324, *(u32 **)(b + 0x8));
+    **(s32 **)(b + 0xC) = 0;
+    **(s32 **)(b + 0x10) = 0;
+    *(s16 *)(*(u8 **)(*(u8 **)(b + 0x10) + 0x4) + 0x8) = 0x58;
+    **(u8 ***)(b + 0x14) = *(u8 **)(p + 0x4C) + 0x18;
+    func_lo20_80027AD0(p, 0, 1);
+    for (i = 6; i < 0xE; i++)
+    {
+        **(s32 **)(b + i * 4) = 0;
+        *(s16 *)(*(u8 **)(*(u8 **)(b + i * 4) + 0x4) + 0x8) = 0x58;
+        *(s16 *)(*(u8 **)(*(u8 **)(b + i * 4) + 0x4) + 0xA) = i * 0x10 + 0x30;
+    }
+    *(s16 *)(*(u8 **)(*(u8 **)(b + 0x38) + 0x4) + 0x8) = 0x4C;
+    **(s32 **)(b + 0x38) = 0;
+}
 
 /* func_lo20_80028208 WAS NEVER A FUNCTION EITHER -- the same two-word epilogue
    fragment shape as func_lo20_80025FF4 above, and the second of the two fake
