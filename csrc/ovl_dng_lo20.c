@@ -117,9 +117,44 @@ s32 func_lo20_80025080(s32 i)
     return (u32)strlen(D_8002946C[i]) / 2;
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800250B4);
+u32 func_80049330(u8 *);
+u8 *func_8004A784(s32, s32);
+u8 *func_8004A83C(s32, s32);
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80025170);
+void func_lo20_800250B4(u8 *p, u8 *q, s32 c)
+{
+    s32 v;
+    u8 *d;
+
+    if (c != 0)
+    {
+        *(s32 *)(p + 0x4) = c;
+        return;
+    }
+    if (q[1] == 0x13)
+    {
+        v = func_80049330(q) + 0x34;
+    }
+    else
+    {
+        v = (s32)func_8004A784(q[1], q[0]);
+        if (v == 0)
+        {
+            *(s32 *)(p + 0x8) = *(s32 *)(D_80073414[q[1]].unk_0C + q[0] * 0x14 + 0xC);
+            d = func_8004A83C(q[1], q[0]);
+            *(s32 *)(p + 0x4) = (s32)d;
+            strncpy((char *)d, *(char **)(p + 0x8), 0xC);
+            return;
+        }
+    }
+    *(s32 *)(p + 0x4) = v;
+}
+
+
+/* ABSORBED into func_lo20_800250B4 (head size:0xE4, this address ignore:True in
+   splat/dungeon.bin_symbol_addrs.txt). The head branches forward to two labels
+   that were defined inside this listing, which is why neither half could land
+   alone. The symbol no longer exists, so no guard.py entry is needed. */
 
 UnkNode *func_lo20_80025198(u8 *p, u8 *b, u8 *c, u8 *d, s32 e)
 {
@@ -1000,9 +1035,38 @@ s32 func_lo20_800269E8(u8 *p)
     return r;
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80026A64);
+s32 func_8004491C(UnkNode *, u32);
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80026A84);
+u8 *func_lo20_80026A64(s32 b, s32 c, s32 d)
+{
+    u8 *p;
+    u8 *q;
+
+    p = (u8 *)func_8003FC64(0);
+    if (p != NULL)
+    {
+        q = p + 0x20;
+        if (func_lo20_800269E8(q) != 0)
+        {
+            *(u8 **)(p + 0xC) = p + 0x80;
+            *(s32 *)(q + 0x6C) = func_lo20_800267B0(*(s32 *)(q + 0x70));
+            func_lo20_800269A0(q, b, c, d);
+            func_8004491C((UnkNode *)p, (u32)D_8004CAA0);
+            return p;
+        }
+        func_8004B1A4(*(s32 *)(q + 0x74));
+        ((u16 *)p)[0xF] |= 0x8000;
+        D_800814A0 |= 0x8000;
+        p = NULL;
+    }
+    return p;
+}
+
+
+/* ABSORBED into func_lo20_80026A64 (head size:0xE0, this address ignore:True in
+   splat/dungeon.bin_symbol_addrs.txt). The carve cut the constructor four words
+   in: the head sets up the 0x28 frame this half saves $ra into, which is why
+   this listing had no `addiu $sp' of its own. */
 
 /* 20 words, 0 differing.  First compile.  func_lo20_80026250's two
    statements under a gate on the same value; the gate's arm is a

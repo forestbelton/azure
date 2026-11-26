@@ -258,9 +258,26 @@ def _picks_from_argv(argv):
     return {"h%d" % (base + k): (tag, cnt)
             for k, (tag, cnt) in enumerate(tags)}
 
-PICKS=_picks_from_argv(sys.argv[1:])
-print("provisioning %d unit(s): %s" % (
-      len(PICKS), ", ".join("%s=%s" % (a, t) for a, (t, _) in sorted(PICKS.items()))))
+# IMPORTING THIS MODULE USED TO PROVISION, OR PRINT AND EXIT. Everything below
+# ran at import time, so `import provision_batch' to reach fragments() or
+# _inventory() executed _picks_from_argv(sys.argv[1:]) against the IMPORTER's
+# argv -- which, with no tags, prints the whole inventory and calls sys.exit(0),
+# killing the caller mid-script. That happened twice on 2026-11-26 while
+# counting the remaining stubs, and both times the answer I wanted never
+# printed: the script died before reaching it and the inventory it printed
+# instead looked like output.
+#
+# fragments() and _inventory() are the reusable parts and callers want them
+# without side effects, so the whole entry point is guarded below. A module-level
+# `return' is a SyntaxError -- which is how a previous fix in this file found out
+# (see the `continue' note in the metadata guard) -- so the guard has to wrap the
+# body rather than bail out early.
+# No reindent: on import PICKS is empty, so the `for' below iterates zero times
+# and the whole entry point is inert. Two guarded lines beat indenting 83.
+PICKS=_picks_from_argv(sys.argv[1:]) if __name__ == "__main__" else {}
+if __name__ == "__main__":
+    print("provisioning %d unit(s): %s" % (
+          len(PICKS), ", ".join("%s=%s" % (a, t) for a, (t, _) in sorted(PICKS.items()))))
 for ag,(tag,n) in PICKS.items():
     d="/home/case/projects/azure/scratch/azure-dng/agent-%s"%ag
     os.makedirs(d, exist_ok=True)

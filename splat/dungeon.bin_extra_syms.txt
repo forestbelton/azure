@@ -63,3 +63,15 @@ D_lo20_8001E814 = 0x8001E814;
    maintained file rather than in any listing. */
 D_80027374 = 0x80027374;
 D_80027380 = 0x80027380;
+
+/* Same cause, second occurrence: suppressing func_lo20_80026A84's listing (the
+   spurious second half of func_lo20_80026A64) removed these three, which
+   ovl_dng_s62 references. Shared RAM window again -- they are addresses inside
+   lo20's code that s62 uses for its own data when s62 is resident.
+
+   This is now a RULE rather than a surprise: every `ignore:True' on a tail
+   listing may delete data labels other overlays depend on, and the link is the
+   only thing that tells you which. Expect to add a few lines here each time. */
+D_80026AB0 = 0x80026AB0;
+D_80026B28 = 0x80026B28;
+D_80026B2C = 0x80026B2C;

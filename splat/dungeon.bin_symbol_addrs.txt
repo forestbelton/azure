@@ -68,3 +68,16 @@ func_lo20_80026F1C = 0x80026F1C; // segment:ovl_dng_lo20 ignore:True size:0x38
 
 func_lo20_80027328 = 0x80027328; // segment:ovl_dng_lo20 type:func size:0x5C
 func_lo20_80027368 = 0x80027368; // segment:ovl_dng_lo20 ignore:True size:0x1C
+
+// Pair 6, docs/dng-parks/func_lo20_800250B4.c -- a four-way name dispatcher the
+// carve split in two. The head has no `jr $ra' and branches forward to two
+// labels defined inside the tail's listing. 47w + 10w = 57w (0xE4), adjacent.
+func_lo20_800250B4 = 0x800250B4; // segment:ovl_dng_lo20 type:func size:0xE4
+func_lo20_80025170 = 0x80025170; // segment:ovl_dng_lo20 ignore:True size:0x28
+
+// Pair 7, docs/dng-parks/func_lo20_80026A64.c -- the object's constructor, cut
+// FOUR WORDS into the body. The 8-word head sets up the 0x28 frame that the
+// tail then saves $ra into, with no `addiu $sp' in the tail's own listing.
+// 8w + 48w = 56w (0xE0), adjacent.
+func_lo20_80026A64 = 0x80026A64; // segment:ovl_dng_lo20 type:func size:0xE0
+func_lo20_80026A84 = 0x80026A84; // segment:ovl_dng_lo20 ignore:True size:0xC0
