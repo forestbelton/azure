@@ -852,6 +852,39 @@ spellings:
 `global.c` ranks on `floor_log2(n_refs) * n_refs / live_length`. One
 two-second compile tells you which side needs lifting and by how much.
 
+**DO NOT DROP THE `floor_log2` FACTOR.** It is the SIGN of the comparison
+whenever one value's reference count sits below a power-of-two boundary the
+others clear. A park computed bare `refs/length`, got the ranking exactly
+inverted, and concluded the dump must be the wrong one -- so **a park reporting
+that the dump contradicts the arithmetic has, in both recorded cases,
+mis-computed the arithmetic.** Print the factor separately so a dropped term is
+visible.
+
+**AND `.lreg`'s LENGTHS ARE *NOT* FLOW'S, WHICH I GOT WRONG IN AN EARLIER
+BRIEF.** I told an agent they were `REG_LIVE_LENGTH` computed before sched1;
+they are not. `shorten_lifetimes` (toplev.c:3568) is a **Cygnus-local pass
+between sched1 and local_alloc**, with its own `.shorten` dump, and it
+recomputes them -- same compile, two dumps: one pseudo reads `3/8` in `.flow`
+and `3/12` in `.lreg`. So the numbers `.lreg` prints are the ones local-alloc
+actually prices, and the park conclusion built on my wrong version ("the numbers
+reproduce neither observed assignment") fell with it: **they reproduce all three
+bodies** once the quirk below is applied.
+
+**THE PRINTED LENGTH IS A PROXY, SO CALIBRATE BEFORE PRICING.** It is not
+exactly `qty_death - qty_birth` (one body printed an odd number, which the true
+denominator cannot be, and still predicted correctly). Compute from the printed
+figures, then **check your formula against one body whose emitted registers you
+already know** before pricing anything on it.
+
+**AND A THREE-QUANTITY BLOCK CANNOT REACH ALL SIX ORDERS.** `block_alloc`
+does not `qsort` a small block -- `local-alloc.c:1593-1618` hand-rolls the
+comparisons, two of the three steps test the same condition and cancel, so only
+**three of six** orders are reachable and **the middle-born quantity can never
+be allocated first.** Check that before pricing any priority at all: one park
+spent three agent-sessions on a one-dimensional search for an order that does
+not exist, and the lever was already in the corpus from 2026-11-05 under
+`block_alloc`.
+
 `func_b28_8017357C` is the worked example: `p` at 3*9/198 = 0.1364 against
 `b`'s 2*5/74 = 0.1351, a margin of one part in a hundred. That ruled out the
 obvious device -- a `do { } while (0)` around the state bump, which is where
