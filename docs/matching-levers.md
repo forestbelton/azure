@@ -67866,3 +67866,138 @@ byte-identical. **Give each cell its own `AZURE_SCRATCH` before dumping it, and
 say in any write-up which cell a dump figure came from.** This is the
 shared-scratchpad clobber hazard sitting inside the dump tooling, where it
 produces a plausible wrong number rather than an error.
+
+## A DEST_ADDR GIV'S FINAL BENEFIT IS EXACTLY `2k - 2b`, SO ONLY `k <= b` ESCAPES REDUCTION
+
+The arithmetic behind "two loop cursors cost 1 and 2 words asymmetrically", read
+out of `loop.c` in `scratch/gcc-src/cdk-gcc-b18` and confirmed against `-da`'s
+`.loop` on `func_lo16_8001CFB8`:
+
+* a DEST_ADDR giv on `(plus (reg biv) (const_int K))` gets
+  `benefit = rtx_cost (addr, SET) = 2` (loop.c:4462 and the `benefit += rtx_cost
+  (orig_x, SET)` at the end of `general_induction_var`);
+* `combine_givs` SUMS both `benefit` and `lifetime` over the combined group
+  (`g1->benefit += g2->benefit; g1->lifetime += g2->lifetime;`, loop.c:5846-5852),
+  and for `reg + small_const` addresses off one biv it ALWAYS combines, because
+  `combine_givs_p` falls through to the `ADDRESS_COST` arm and
+  `mips_address_cost` is 1 for both `(reg)` and `(plus reg SMALL_INT)`;
+* `strength_reduce` then does `benefit -= add_cost * bl->biv_count` with
+  `add_cost = rtx_cost (PLUS reg reg) = 2` (loop.c:3963), and ignores the giv iff
+  `v->lifetime * threshold * benefit < insn_count` with
+  `threshold = (loop_has_call ? 1 : 2) * (3 + n_non_fixed_regs)` (loop.c:3359,
+  :3996).
+
+So for a group of **k** DEST_ADDR givs off a class with **b** bivs the final
+benefit is exactly `2k - 2b`, and since `threshold` is tens while `insn_count` is
+the loop's insn count, **any positive benefit is reduced**. `k=1, b=1` gives 0
+and is ignored -- that is the dump's `not worth while, 0 vs N` line. A pointer
+cursor with three field offsets and one increment is `6-2 = 4`: reduction is
+FORCED, and no store order, cursor bias, reference count or pricing reaches it.
+
+**THE ESCAPE IS TO SUBSCRIPT THE ARRAY OFF THE COUNTER instead of walking a
+pointer.** The field MEMs' `add_val` is then `(plus (reg invariant) (const K))`
+rather than a CONST_INT, `general_induction_var` records NO DEST_ADDR giv for
+them at all, and `express_from` (loop.c:5720) would refuse to combine them even
+if it did, because it requires `GET_CODE (g1->add_val) == CONST_INT`. The one giv
+that does form is the `&arr[i]` address itself, which reduces to a cursor at
+BASE+0 -- which is what a ROM listing with `addiu $sN, $sN, <stride>` in the
+latch and all field offsets positive actually shows.
+
+Measured on `func_lo16_8001CFB8` (79 target words), one change at a time from
+the landed body: the pointer-walk form is **84 words / 33 rows**, i.e. five
+words, against 79/0 subscripted.
+
+## A REDUCED GIV'S INCREMENT GOES RIGHT AFTER THE BIV'S, SO THE COUNTER'S POSITION IS WORTH WORDS
+
+Corollary of the above and worth four words on one body. `loop.c` inserts a
+reduced giv's increment immediately after the biv increment insn. With `i++` as
+the FIRST statement of the loop, each cursor's increment lands at the top, so
+the user variable needs its own `move` copy of the giv before the giv advances
+(`move $16,$3` / `addu $3,$3,4`). With `i++` as the LAST statement the
+increments land in the latch, where a ROM listing normally has them, and no copy
+exists. `func_lo16_8001CFB8`: 79/0 with `i++` last, **83 words / 14 rows** with
+it above the gate, everything else identical.
+
+## A SIGNED `/ 10`'s SIGN CORRECTION IS UNREMOVABLE -- THE LEVER IS THE DESTINATION'S WIDTH
+
+`expmed.c:3068` expands a signed constant division as `t1 = smulhi (op0, ml);
+t2 = t1 >>s post_shift; t3 = op0 >>s 31; q = t2 - t3`, and **nothing removes t3
+and the `subu`.** Fifteen dividend spellings measured under `tools/cdkgcc` and
+again under `tools/psx272gcc` -- plain `int`, `& 0xFFFF`, `& 0xFF`,
+`& 0x7FFFFFFF`, a zero-extended call result, a zero-extending memory load, an
+explicit `(unsigned short)` cast, a dedicated single-set local, and all of those
+inside a loop -- all emit the full five-insn sequence. **Corroborated by a body
+that matches at 0 differing:** `func_s61_800246C0` (csrc/ovl_dng_s61.c:288)
+divides `(*(s16 *)(p + 0x48) << 11) / 10` and its listing at 80024824..80024838
+is `mult / sra 31 / mfhi / sra 2 / subu`.
+
+THE MECHANISM, with its witness pair. `simplify_shift_const` learns that a
+value's sign bit is clear only when the DEFINING EXPRESSION has been substituted
+into the shift insn; `nonzero_bits`'s `reg_nonzero_bits` fallback is never
+reached for it, because combine does not re-simplify an insn it did not
+successfully combine. Measured:
+
+    int c = a & 0xFFFF; return (c >> 31) + c;              -> `andi' alone
+    int c = a & 0xFFFF; int d = a + 7; return d - (c >> 31); -> `andi' alone
+    int c = a & 0xFFFF; return (c * 3) - (c >> 31);        -> `sra c,31' SURVIVES
+
+The first two have `c` used only inside the insn combine is building, so the
+three-insn combination reaches the `and`; the third has `c` live in another insn,
+so `can_combine_p` refuses. **A division always puts `op0` in two insns** (the
+multiply-high and the `>> 31`), so a division is always in the third case.
+
+**WHAT DOES WORK IS A DESTINATION NARROWER THAN `int`.** `u8 b = cost / 10`
+makes the quotient's destination QImode; combine narrows the MINUS, drops `t3`,
+AND turns the post-shift into `srl`. On `func_lo16_8001EC54` that took the
+divide from four opcode rows to zero and incidentally gave the target's whole
+callee-saved map. `s8`, `u16` and `s16` destinations are identical to `u8`; an
+explicit `(u8)` cast into an `s32` local is NOT the same thing and costs three
+words (it adds an `andi` on top of the correction).
+
+**AND THE NARROWING COSTS 8 BYTES OF FRAME**, which is the one thing that keeps
+that body from landing. It is one event, not two:
+
+    u8 b = c;                  vars= 0, correction PRESENT
+    u8 b = c / 10; one use     vars= 8, correction GONE
+    u8 b = c / 10; two uses    vars= 0, correction PRESENT
+
+The slot is never referenced in the emitted code, it is not a spill (`.greg`
+prints every disposition with a hard register), and the 8-byte size points at
+DImode -- `smulsi3_highpart` is
+`(truncate:SI (lshiftrt:DI (mult:DI (sign_extend:DI ...)) 32))`. **NOT
+ESTABLISHED: which pass calls `assign_stack_temp` for it.**
+
+## `ml = 0x66666667` WITH `post_shift = 2` IS UNIQUELY A SIGNED `/ 10`
+
+Enumerated `choose_multiplier (d, 32, precision)` for every `d` in 2..5000 and
+`precision` in {32, 31, 30}: that pair occurs for EXACTLY ONE `(d, precision)`,
+namely `(10, 31)`. `precision = size - 1` is reached only from expmed.c:3068
+(signed TRUNC_DIV) and expmed.c:3168 (FLOOR_DIV, which uses `multu` and two
+`xor`s). So `mult` + `mfhi` + `srl 2` in a listing is a signed `/ 10` whose
+correction combine removed, and `multu` + `mfhi` + `srl 3` with `0xCCCCCCCD` is
+the unsigned one. Useful the other way too: `post_shift` identifies the divisor
+once you know the multiplier, because the same magic serves `/5` at
+`post_shift 1`, `/10` at 2, `/20` at 3 and `/40` at 4.
+
+## `ovlverify`'s STUB REFUSAL EXITS 0, SO A GREP-BASED GATE LOSES IT
+
+`ovlverify` does refuse a stub loudly -- "STILL AN INCLUDE_ASM STUB ... refusing
+to measure it" -- but it **exits 0**, and when the name is one of sixty passed in
+one run the refusal is a line that `grep -E "target .* words"` discards. I ran a
+63-name gate against a copy where one of those names was still a stub and got
+**63 names, 62 rows, every row 0** with no error anywhere. The name-count ==
+row-count assertion is what caught it, which is exactly why that assertion
+exists. A parks batch makes this likely rather than exotic: one unit copy per
+park means each copy defines a DIFFERENT one of the parked functions, so a name
+list built from one copy is wrong for the next.
+
+## A DECLARATION-ORDER PERMUTATION THAT REPRODUCES THREE FIGURES EXACTLY RULES ALLOCATION OUT
+
+The standing advice is to permute the declaration order first and read allocation
+priority out if everything measures the same. A clean instance:
+`func_lo16_8001C06C`'s three 2-byte stack objects permute their slots when one
+statement pair moves earlier, and moving the declaration of the affected object
+to the END of the block is **byte-identical** in the kept body and reproduces the
+other two bodies' 350/21 and 350/31 to the row. So the slot permutation is
+driven by the statement's position, not by the declaration order, and no
+declaration spelling recovers it.

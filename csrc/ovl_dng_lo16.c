@@ -150,7 +150,7 @@ s32 func_lo16_8001E660(u8 *a, u8 *b, s32 c, s32 d);
 u16 func_800A6D30();
 
 extern s32 D_8001F670;
-void func_lo16_8001CFB8(s16 *, s16);
+void func_lo16_8001CFB8(s16 *p);
 void func_lo16_8001D0F4(s16 *p, s16 b);
 extern u16 D_80083460h[] __asm__("D_80083460");
 extern s16 D_80081468h[] __asm__("D_80081468");
@@ -1466,7 +1466,6 @@ s32 func_lo16_80017F88(s16 r, s16 *ox, s16 *oy, s16 f)
     return best;
 }
 
-
 /* 102 words, 0 differing.  func_lo16_80017EBC's room walk with a height
    probe in the inner loop.  ONE MEASURED FACT and it is the brief's
    fold_truthop precondition firing exactly as stated: the two cell-flag
@@ -1735,7 +1734,6 @@ void func_lo16_80018464(s16 r)
     }
 }
 
-
 extern u8 D_80083780[];
 extern Unk80083160 D_80083160;
 extern u16 D_80082E76;
@@ -1885,7 +1883,6 @@ void func_lo16_80018A70(void)
     }
     func_lo16_80017A9C();
 }
-
 
 void func_lo16_80019648(void);
 void func_lo16_80019A74(void);
@@ -2165,7 +2162,6 @@ done:
     *(s32 *)0x80010234 = D_8008146C;
     return ret;
 }
-
 
 /* 97 words, 0 differing.  FIRST COMPILE.  The two 0x20-byte block copies are
    `memcpy' with `u8 *' pointers, which is where the lwl/lwr/swl/swr pairs come
@@ -2478,7 +2474,6 @@ s16 func_lo16_8001CBD4(s16 x, s16 y, s16 d)
     return d;
 }
 
-
 /* 74 words, 0 differing.  FIRST COMPILE.  A compare-chain `switch' on the
    direction with cases 0, 2, 4 and `default' -- three real labels plus a
    default, so it stays under gcc 2.7.2's case_values_threshold and emits the
@@ -2593,7 +2588,41 @@ void func_lo16_8001CEC0(s16 *p, s16 b)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_8001CFB8);
+void func_lo16_8001CFB8(s16 *p)
+{
+    s32 i;
+    s16 n;
+    s32 r;
+    s32 r2;
+
+    if ((D_800E296C & 0x10000000) != 0)
+    {
+        return;
+    }
+    n = (((u16)p[3] * (u16)p[2]) >> 2) + (func_800A6D30() & 7);
+    if (n >= 0x1D)
+    {
+        n = 0x1C;
+    }
+    i = 0;
+    do
+    {
+        if (D_800E3648_s[i].unk_01 == 0)
+        {
+            r = func_800A6DA4(0, (u16)((u16)p[2] - 1)) & 0xFFFF;
+            r2 = func_800A6DA4(0, (u16)((u16)p[3] - 1)) & 0xFFFF;
+            D_800E39C8[i].unk_06 = p[0] + r;
+            D_800E39C8[i].unk_07 = p[1] + r2;
+            D_800E3648_s[i].unk_00 = 0x13;
+            D_800E3648_s[i].unk_01 = 0x15;
+            D_800E3648_s[i].unk_03 = 0xC0;
+            D_800E3648_s[i].unk_02 = n;
+            D_800E39C8[i].unk_08 = 0;
+            return;
+        }
+        i++;
+    } while (i < 0x20);
+}
 
 /* 141 words, 0 differing.  FIRST COMPILE, off the landed func_lo16_8001D328
    in this unit -- the same `k' clamp, the same two func_800A6DA4 draws and
@@ -3346,10 +3375,10 @@ extern u32 D_800835E8[];
 extern u8 *D_800735C4;
 typedef struct UnkDungeonSlotSigned
 {
-u8 unk_00;
-u8 unk_01;
-s8 unk_02;
-u8 unk_03;
+    u8 unk_00;
+    u8 unk_01;
+    s8 unk_02;
+    u8 unk_03;
 } UnkDungeonSlotSigned;
 extern UnkDungeonSlotSigned D_800E3648_sb[] __asm__("D_800E3648");
 typedef u8 *(*FnDngLo16Spawn)(s32, s32, s32, s16);
@@ -3396,7 +3425,7 @@ void func_lo16_8001EF0C(void)
             if (p != NULL)
             {
                 m = func_800A0B94(k1, p, 1)(0, D_800E39C8[i].unk_06, D_800E39C8[i].unk_07,
-                                           -0x400);
+                                            -0x400);
                 if (m != NULL)
                 {
                     func_800A152C(k1, 1);
@@ -3507,7 +3536,6 @@ void func_lo16_8001EF0C(void)
         D_800E39C8[i].unk_0C = NULL;
     }
 }
-
 
 /* 10 words, 0 differing.  func_lo16_8001E96C with 0x20 words of D_800E3648. */
 void func_lo16_8001F32C(void)

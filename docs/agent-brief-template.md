@@ -561,6 +561,33 @@ kept one `addiu` alive and landed a 279-word park. And write a zero store
 BEFORE the value that overwrites it, or cse deletes it and the body is one word
 short.
 
+## CHECK ovlverify's EXIT STATUS, NOT ONLY ITS ROWS
+
+A unit gate that pipes `ovlverify` through a filter like
+`grep -E "target .* words"` and counts the rows **throws the refusals away**.
+Measured 2026-11-27: against a copy where one name is still an `INCLUDE_ASM`
+stub, that filter keeps **ZERO** lines of the refusal, so the gate reads
+"63 names, 62 rows, every row 0, no error."
+
+**The tool is not at fault, and an agent's report that it "exits 0" is WRONG --
+measured directly with no pipeline, a stub refusal exits 1.** The fault is the
+gate's shape. So:
+
+* **read the exit status**, and
+* **assert the NAME COUNT equals the ROW COUNT**, which is what actually caught
+  this live.
+
+**And beware reading a status THROUGH a pipeline** -- `cmd | tail` hands you
+`tail`'s status, not `cmd`'s. I made that mistake twice in one hour today, and
+once concluded a tool "exits 0" from it, which is very likely how that report
+got there too. Run the command on its own and read `$?`, or capture it in
+Python and read `returncode`.
+
+**A PARKS BATCH MAKES THIS LIKELY RATHER THAN EXOTIC.** One copy per park means
+each copy defines a *different* parked function, so **a name list built from one
+copy is wrong for the next** -- in the others that function is still a stub.
+Build the name list from the copy you are measuring, every time.
+
 ## OLDER MATERIAL FOLLOWS -- STILL TRUE, LESS URGENT
 
 ## OLDER MATERIAL FOLLOWS -- STILL TRUE, LESS URGENT
