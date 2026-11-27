@@ -20,6 +20,209 @@
    s16-loop-counter idiom) as the sources of spelling.
 
    ===================================================================
+   agent-h329, 2026-11-27.  BODY UNCHANGED at 277 / 18.  **THE PARK'S LAST
+   UNPRICED CELL IS CLOSED, THE 16 REGISTER ROWS ARE NOW ONE PIECE OF
+   ARITHMETIC ABOUT ONE ALLOCNO'S POSITION IN `allocno_order', TWO OF THE
+   POSITION ROW'S THREE ROUTES ARE PROVED SHUT, AND THERE IS A NEW BEST CELL AT
+   277 WORDS / 15 ROWS.**  Every h312 measurement reproduced (277/18, 278/14).
+   Nothing in h312's section is retracted.
+
+   (1) THE OPEN CELL IS CLOSED.  h312 wrote that the park "never priced ONE
+   gate volatile and the other not".  Priced, both ways, in the real unit:
+
+   | cell                                             |  w  | rows |
+   | both gates `volatile' (the PARK)                 | 277 |  18  |
+   | gate 1 `volatile', gate 2 PLAIN                  | 276 |  23  |
+   | gate 2 `volatile', gate 1 PLAIN                  | 276 |  23  |
+   | both gates PLAIN (the park's own row)            | 275 |  26  |
+   | `volatile' moved to the ARM reads, both gates     | 280 |  51  |
+
+   So **the device is exactly one word per gate and the two gates are
+   symmetric**; there is no 276-word cell worth having, and h312's guess that
+   it "would be 276 words" is right while the rows are worse, not better.  And
+   moving the `volatile' from the gate reads to the ARM reads is 280/51 -- the
+   gate reads are where it has to go, which the park asserted and nobody had
+   measured.
+
+   (2) THE MIN/MAX-MACRO READING OF THE DOUBLE RELOAD IS DEAD.  The shape begs
+   for it: six `lbu' of two addresses is exactly what a macro that evaluates its
+   two arguments in the gate AND in both arms would emit, and `do { } while (0)'
+   is the canonical macro body, which `docs/matching-levers.md' records as
+   supplying the `NOTE_INSN_LOOP_END' that `cse_end_of_basic_block' breaks on.
+   Measured: each whole gate-plus-arms wrapped in `do { ... } while (0)', plain
+   reads, is **275 / 54** -- the SAME 275 as plain reads, so the loop notes do
+   not end cse1's block here at all, and the reference bump rotates `n' out of
+   `$s2' into `$s6' across the whole body (every `swl'/`swr' of the polygon copy
+   moves).  **So the double reload is not recoverable as macro residue by that
+   route, and the `volatile' device stands as a device.**
+
+   (3) NEW BEST, 277 WORDS / 15 ROWS -- AND I DELIBERATELY DID NOT MAKE IT THE
+   PARK'S BODY.  It is h312's cell B (one shared multi-set dividend local `d')
+   PAIRED with exactly ONE of the two gates plain:
+
+   | cell                                             |  w  | rows |
+   | B  (shared dividend `d', both gates volatile)     | 278 |  14  |
+   | B + gate 2 plain                                  | 277 |  15  |
+   | B + gate 1 plain                                  | 277 |  15  |
+   | B + both gates plain                              | 276 |  20  |
+
+   The two devices' word costs cancel: cell B's surviving `copy_to_mode_reg'
+   adds one word and dropping one gate's `volatile' removes one.  **It is the
+   first cell in this park's history to reach the target's exact word count
+   with fewer than 18 rows.**  I left the park body alone because its 15 rows
+   have THREE independent causes (the missing arm reload, the surviving `move'
+   plus its callee-saved knock-on, and the position row) where the park body's
+   18 have TWO with full mechanisms below -- it is two wrong things paying for
+   each other, and the next agent is better served by the clean decomposition.
+   Recorded as a measurement, not as a base to build on.
+
+   (4) THE 16 REGISTER ROWS ARE **ONE** FACT: ALLOCNO 157 IS ALLOCATED SECOND
+   AND MUST BE FOURTH.  This replaces the park's "(b) a four-register SCRATCH
+   permutation", which is a description of the symptom.  From `-da' on a
+   single-function probe of the park body, `.greg' prints
+
+       ;; 23 regs to allocate: 99 157 102 100 88 172 173 185 158 170 96 89 ...
+
+   and that list is `allocno_order', i.e. the allocation order.  The pseudos
+   (read off `.lreg''s RTL): **99 = `b', 157 = the AXIS-1 divide temp, 102 =
+   `jp', 100 = `j', 88 = `q', 172 = the AXIS-2 divide temp, 97 = `k2'**, and
+   98 = `w' is a LOCAL quantity (`;; Register 98 in 2.' -> `$v0').
+   `allocno_compare' (global.c) ranks on
+   `floor_log2 (n_refs) * n_refs / live_length'.  **These are all GLOBAL
+   allocnos, so the length `dump_flow_info' prints IS the denominator**
+   (`global.c:422' sets `allocno_live_length' to the max of the constituent
+   pseudos' `reg_live_length') -- the corpus's "`QTY_CMP_PRI''s DENOMINATOR IS
+   NOT THE NUMBER `.lreg' PRINTS" correction is about block-local quantities and
+   does not apply here, and the arithmetic reproducing the printed order
+   exactly is the calibration.  `.lreg''s own `used R times across L insns'
+   lines give:
+
+       99  (b)    24 / 17 -> 4*24/17 = 5.647
+       157 (d1)   10 /  7 -> 3*10/7  = 4.286
+       102 (jp)    8 /  6 -> 3*8/6   = 4.000
+       100 (j)    12 / 10 -> 3*12/10 = 3.600
+       88  (q)   102 /193 -> 6*102/193 = 3.171
+       172 (d2)   10 / 13 -> 3*10/13 = 2.308
+
+   -- descending, exactly the printed order.  `find_reg''s scan is plain
+   ascending, so that order forces every register in the residue:
+   99->$v1, 157->$v1 (disjoint from 99), 102->$a0, 100->$a1, 172->$a2 (99,100,
+   102 conflict; 157 does not), 97->$a3.  **That reproduces all six of the
+   built body's registers.**  Move 157 BELOW 100 and the same scan gives
+   99->$v1, 102->$v1, 100->$a0, 157->$a1, 172->$a1, 97->$a2 -- **the target's
+   six, exactly, including the target's sharing of `$a1' between the two
+   dividends.**  So the whole 16-row register half is "157 must sort fourth",
+   and the numeric requirement is `3*10/L < 3.600', i.e. **live length 9 or
+   more, where it is 7**, or 4 source references where it structurally has 5.
+
+   (5) WHY THE REFERENCE COUNT CANNOT BE 4, AND WHY THE REF-STEAL FAMILY'S
+   FLOOR IS 278 WORDS.  `expand_divmod' (expmed.c:3021-3029) emits, for a
+   signed power-of-two divide, `t1 = copy_to_mode_reg (op0)', a compare, a
+   branch, `expand_inc (t1, abs_d - 1)' and a shift.  That is FIVE references on
+   `t1' -- set, compare-use, inc-use, inc-set, shift-use -- doubled to 10 by the
+   loop weighting, and none of them is removable.  Cell B gets 157 down to 6
+   refs (`.lreg': `Register 157 used 6 times across 7 insns', score 1.714)
+   because cse redirects the compare AND the inc to read the named local 103
+   instead of `t1' (`.lreg' of cell B: `238 bgez 103', `240 157 = 103 + 3').
+   **But that redirection is exactly what keeps 103 live past the copy at 236,
+   and that is why the copy survives as a word.**  Any spelling that moves a
+   reference off `t1' must leave the donor live across the copy, so:
+   **the ref-steal family cannot be 277 words.**  Measured corroboration:
+   b2 and b3 (the shared local used for ONE axis only, hence single-set) are
+   both 277 / 18 and byte-identical to the park, because combine substitutes the
+   `minus' straight into the copy and nothing is stolen.
+
+   (6) CELL B's CALLEE-SAVED PERMUTATION IS NOT A SEPARATE FAULT -- IT IS THE
+   SURVIVING `move''s ONE INSN OF LIVE LENGTH, AND THE PARK BODY SITS ON A TIE.
+   The park's order for the four long-lived UV values is 92(`lo') 94(`hi2')
+   95(`lo2') 93(`hi') -> `$s3 $s4 $s5 $s6', which is the target.  The scores:
+
+       park:    92  8/29 -> 0.8276   94  6/17 -> 0.70588
+                95  8/34 -> 0.70588  93  6/18 -> 0.6667
+       cell B:  92  8/30 -> 0.8000   95  8/35 -> 0.6857
+                93  6/18 -> 0.6667   94  6/18 -> 0.6667
+
+   **94 and 95 TIE in the park body at 0.70588 and the tie is broken on allocno
+   number (`allocno_compare''s `return v1 - v2'), which is what puts `hi2'
+   before `lo2'.**  In cell B the extra `move' lies inside `hi2''s range, its
+   length goes 17 -> 18, its score drops to 0.6667, and it falls below `lo2' --
+   so `hi'/`hi2'/`lo2' come out `$s5'/`$s6'/`$s4'.  One insn.  **Anything that
+   lengthens `hi2''s range by one word breaks the callee-saved order**, which is
+   worth knowing before adding any statement in the 94..126 window.
+
+   (7) THE POSITION ROW, MECHANISED FROM `.sched', WITH TWO OF ITS THREE ROUTES
+   PROVED SHUT.  h312 identified the LUID tie-break; the dump gives the whole
+   decision.  Block 10 (insns 240..298) prints
+
+       ;; insn[ 247]: priority = 1   (`b = lo')
+       ;; insn[ 294]: priority = 1   (the axis-2 `subu')
+       ;; ready list at T-9: 294 (1) 247 (1), now 294 247
+
+   and `priority' (sched.c) is the longest dependence path INTO an insn
+   (`prev_priority = priority (x) + insn_cost (x, prev, insn) - 1' over
+   `LOG_LINKS'), so both read 1 because both read only values set OUTSIDE the
+   block.  `rank_for_schedule' therefore falls through to class and then LUID.
+   The three routes to make 247 the pick at T-9 (and so the EMITTED-LAST of the
+   pair, which is the target's order):
+     * **LUID** -- needs the axis-2 `minus' written above `b = lo' in the
+       source.  h312 showed the `minus' is re-sited back to the DIVISION
+       statement, so this means moving `w2 = (hi2 - lo2) / 4' above `b = lo',
+       which drags the axis-2 `bgez' and its label above the axis-1 stores.
+       Measured: that spelling is **273 / 76**, and the target plainly has the
+       axis-1 `sb's (words 130-134) BEFORE the axis-2 `bgez' (135).  A named
+       axis-2 dividend local assigned before the axis-1 divide's label, so that
+       combine cannot link across the block boundary, is **278 / 47** with a
+       whole-body callee-saved shift.
+     * **CLASS -- PROVED SHUT.**  `rank_for_schedule' classifies against
+       `last_scheduled_insn', which at T-9 is insn 259 (`b + jp*w'), and prefers
+       the HIGHER-numbered class.  294 is already class 3, the maximum, because
+       it is not in `LOG_LINKS (259)' at all; 247 IS in `LOG_LINKS (259)' and
+       only reaches class 3 because `insn_cost' of a reg-reg move is 1 (the
+       `link == 0 || insn_cost (...) == 1' arm).  So 247 can never out-CLASS
+       294, and making 247 cost more than 1 would push it to class 1, i.e. the
+       WRONG way.
+     * **PRIORITY -- the one that is open, and it is now precisely stated.**
+       `priority (247) >= 2' makes 247 the pick at T-9 and the emitted order
+       becomes `..., 283, 294, 247, 259, ...', which IS the target.  That needs
+       `b = lo' to have a LOG_LINK inside block 10: either a DATA dependence
+       (so `lo' would have to be set inside the block, which it cannot be --
+       the gate that sets it is what the divide consumes), or an anti/output
+       dependence on an insn of priority >= 3 that PRECEDES it in the block
+       (MIPS' `ADJUST_COST' zeroes an anti- or output-dependence's cost, so
+       `priority (x) - 1' is what propagates, and every insn before 247 in that
+       block is priority 1).  **I could not construct either.**
+
+   (8) THREE MORE INERT ORDERS, measured so nobody re-prices them.
+   `j = k; jp = j + 1; b = lo;' and `b = lo; j = k; jp = j + 1;' are both
+   **277 / 18 AND BYTE-IDENTICAL TO THE PARK** -- same 18 rows, same words, so
+   that is a FREE verdict and not just an equal count (the park's own
+   "`b = lo' before `j = k' 277/18" row is confirmed as byte-identical, which it
+   did not claim).  Hoisting `w2 = (hi2 - lo2) / 4' to sit directly after
+   `w = (hi - lo) / 4' is 273 / 76.
+
+   WHAT MY SWEEP HELD CONSTANT.  I varied only (i) which of the two gates is
+   `volatile' and whether the `volatile' sits on the gate or the arm reads,
+   (ii) whether each gate-plus-arms is wrapped in `do { } while (0)',
+   (iii) whether the dividend is a shared multi-set local, a per-axis local, or
+   inline, (iv) where a named axis-2 dividend local is assigned, and (v) the
+   order of `j = k' / `b = lo' / `jp = j + 1'.  I did NOT vary: the `(s16)'
+   cast, the `jp'/`w' sharing, the declaration order (the park exhausted it),
+   the four corner stores, the colour block, the velocity stores, the widths of
+   `lo'/`hi'/`hi2'/`lo2', the prologue or the tail.
+
+   GATE, agent-h329, 2026-11-27: `cfuncs' reports 21 DEFINITIONS and 1 stub
+   (func_s72_800247C0, the unit's other park) in the spliced copy, and
+   func_s72_800251F4 IS in the named set.  `ovlverify' over all 21 names
+   written literally on the command line -- 21 names, 21 rows, 20 at
+   `0 differing' and only func_s72_800251F4 at 18 (masked).  The same 20 names
+   on committed `csrc/ovl_dng_s72.c' are 20 rows all `0 differing', so the
+   CHANGED-ROW SET IS EMPTY apart from the body under test.  Cells B, B+gate2
+   plain and B+gate1 plain were re-measured in the REAL unit and agree with the
+   `onefunc' probe to the row (278/14, 277/15, 277/15).  No prototype, arity,
+   alias, `const' or width was touched, and no shared struct field.
+   relocheck NOT RUN (it needs a build).
+
+   ===================================================================
    agent-h312, 2026-11-26.  STILL 277 / 18, BODY UNCHANGED.  **MECHANISM (a)
    IS RETRACTED -- `adjust_priority' NEVER FIRES ON THAT SUBTRACTION -- AND
    THE "ONE CAUSE WITH TWO PRESENTATIONS" IS RETRACTED TOO: THE POSITION ROW

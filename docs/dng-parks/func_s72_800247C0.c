@@ -22,6 +22,160 @@
    D_800E3D7C at +0x60, and retire the actor.
 
    ===================================================================
+   agent-h329, 2026-11-27.  STILL 202 / 2, BODY UNCHANGED.  **h312's "WHAT A
+   NEXT AGENT MUST CREATE" IS NOW ARITHMETIC, AND THE NAIVE FORM OF ITS FIRST
+   BRANCH IS REFUTED BY MEASUREMENT: A VALUE THAT SPANS THE BASE NECESSARILY
+   HAS A LONGER LIVE RANGE, SO WITH THE SAME REFERENCE COUNT AND SIZE IT IS
+   ALLOCATED SECOND AND THE BASE STILL TAKES $v1.**  Every h300/h302/h312
+   measurement I re-ran reproduced exactly (A1 201/10, E4 202/4); nothing in
+   their sections is retracted.  What I add is the inequality that says which
+   values could ever win the race, eleven cells that lose it, and the one door
+   h312 did not have.
+
+   (0) THE CONJUNCTION, STATED AS WHAT MAKES WORD 88 A `nop'.  Two insns are
+   candidates to fill the `lw $s1, 0xC($s2)' load-delay slot, and the target
+   has NEITHER available there:
+     * the base load, unavailable iff it carries the memory dependence on the
+       two `$s1' stores -- i.e. iff `b1' is assigned AFTER them (A1);
+     * `addiu $a0, $zero, 0x3', unavailable iff it has an output dependence on
+       `$a0' -- i.e. iff the base holds `$a0'.
+   The PARK body has the second and not the first; A1 has the first and not the
+   second.  The 2-row residue is exactly that, and nothing else in 202 words.
+
+   (1) THE INEQUALITY.  In A1 the base is LOCAL quantity 89 -- `.lreg' of a
+   single-function probe of the A1 cell reads `Register 89 used 4 times across
+   6 insns in block 9' and `;; Register 89 in 3.' -- so the allocator is
+   `block_alloc'/`find_free_reg' and the ranking is `QTY_CMP_PRI'
+   (local-alloc.c:1693):
+
+       floor_log2 (qty_n_refs) * qty_n_refs * qty_size / (qty_death - qty_birth)
+
+   **CAVEAT, AND IT IS THE CORPUS'S OWN:** `docs/matching-levers.md' records
+   that for a BLOCK-LOCAL quantity the denominator is local-alloc's own
+   `qty_death - qty_birth' in `2 * insn_number' units and NOT the length
+   `dump_flow_info' prints, which is only a proxy.  89 is block-local, so the
+   numbers below are computed from the proxy and are INDICATIVE.  **The
+   qualitative half needs no denominator at all and is what the measurements
+   below actually establish:** containment makes the ratio strictly smaller in
+   whatever units it is counted, so at equal refs and size a value that spans
+   the base is always allocated second.
+   Taking the proxy -- refs 4 (two source references, doubled by `flow''s loop
+   weighting), size 4, length 6 -> `floor_log2(4) * 4 * 4 / 6' = **5.333**.
+   `find_free_reg' builds `used' by OR-ing `regs_live_at[i]' for i in
+   [born, dead), so a competitor need only be live SOMEWHERE INSIDE the base's
+   range -- but it must be ALLOCATED FIRST, i.e. score strictly above 5.333
+   (a tie goes to the lower quantity number, which is the earlier-born).
+   So the competitor must satisfy `floor_log2(R) * R * S / L > 16/3':
+
+       R=4 (2 source refs), S=4 (s32/pointer):  L <= 5   (L=6 ties)
+       R=4,               S=2 (u16/s16):        L <= 2   (L=3 ties)
+       R=6 (3 source refs), S=4:                L <= 8   (L=9 ties)
+       R=6,               S=2:                  L <= 4
+       R=8 (4 source refs), S=4:                L <= 17
+       R=8,               S=2:                  L <= 8
+
+   **A value born before the base and dead after it has L >= 8 in this window,
+   so at R=4 it loses however it is typed.**  That is the refutation, and it is
+   measured four ways below.
+
+   (2) ELEVEN CELLS, ALL MEASURED IN THE REAL UNIT, ALL ON TOP OF A1:
+
+   | cell                                                        |  w  | rows |
+   | A1   (b1 after both $s1 stores, h302's cell, re-measured)   | 201 |  10  |
+   | t8   a SECOND base local `b6 = (u8 *)n->unk_08' assigned     | 202 |   7  |
+   |      BEFORE the two $s1 stores and used for the +0x6 store   |     |      |
+   | t9   ONE local for the +0x2 AND +0x6 stores                  | 201 |   7  |
+   | t1   the +0x2 read hoisted into a `u16' local                | 201 |   8  |
+   | t2   the same into a `u32' local                             | 201 |   8  |
+   | t3   the +0x6 read hoisted into a `u32' local                | 201 |  12  |
+   | t3b  the same into an `s32' local                            | 201 |  12  |
+   | t4   the +0x6 AND +0xA reads both hoisted (`u32')            | 201 |  23  |
+   | t10  the base read as `*(u8 **)((u8 *)n + 0x8)'              | 201 |  10  |
+   | t11  the two `$s1' stores in the other order                 | 201 |  10  |
+   | t12  `volatile' on the `+0x14' store                         | 201 |  10  |
+   | t13  `volatile' on the `+0x10' store                         | 201 |  10  |
+
+   **t8 IS THE DECISIVE ONE AND IT IS WORTH READING ROW BY ROW.**  `b6' is
+   exactly h312's asked-for value -- a pointer, crossing no call, live across
+   words 96-98.  It LOSES: refs 4, size 4, length 14 -> 2.29 < 5.333, so `b1'
+   is allocated first and takes `$v1', `b6' gets `$a0', and `b6''s load is the
+   insn that fills word 88.  Residue 7 rows: `lw' at 88 against the target's
+   `nop', the base in `$v1' at 96/98, the target's own `lw $v1, 0x8($s2)' at
+   101 missing (a `nop' there instead), and `li a0,3' pushed to 103.
+
+   **t1/t2 ARE THE OTHER HALF OF THE REFUTATION**, because the +0x2 read's
+   local dies in the `addu' -- a REG destination, which is precisely h312's
+   "last use is NOT a memory op".  201/8 for both widths.  So "its last use is
+   not a memory op" is NOT the binding constraint; the LIVE LENGTH is.
+
+   **t10, t11, t12, t13 ARE ALL BYTE-IDENTICAL TO A1** (same 10 rows, same
+   words).  Two of those extend earlier claims rather than adding one:
+   h300's "MEM_IN_STRUCT_P reaches NOTHING in this body" now covers the
+   `n->unk_08' READ as well as the stores (t10), and h295's "the +0x10 store
+   and the +0x14 flag store in either order are inert" holds in the A1
+   placement too (t11).  A `volatile' store on either `$s1' store is also inert
+   (t12/t13), which closes the obvious "pin the load with a volatile" idea.
+
+   (3) WHAT IS LEFT OF BRANCH (a), NARROWED TO A SHOPPING LIST.  From the table
+   in (1): a size-4 local with THREE source references and a live range of at
+   most 8 insns live somewhere inside [96,98), or one with FOUR references and
+   a range of at most 17, or a `u16' with THREE references and a range of at
+   most 4.  **I could not build any of them.**  The only two-use pointer
+   candidate is `b6' serving the +0x6 and the +0xA stores, which puts its death
+   at word 108 and L near 19; and t9 (one local for +0x2 and +0x6) is three
+   references but comes out ONE WORD SHORT, because the target re-reads the
+   base for the +0x6 store (`lw $v1, 0x8($s2)' at 101) and a shared local
+   deletes that word.
+
+   (4) THE DOOR h312 DID NOT HAVE, READ FROM THE SOURCE, AND WHY IT IS SHUT
+   HERE.  `find_reg' (global.c) runs its ascending two-pass scan and then,
+   AFTER it, does
+       AND_COMPL_HARD_REG_SET (hard_reg_copy_preferences[allocno], used);
+       GO_IF_HARD_REG_SUBSET (... NO_REGS, no_copy_prefs);
+   and REPLACES `best_reg' with a copy-preferred register of the same class
+   before it ever looks at `hard_reg_preferences'.  So there are three
+   preference sets, `dump_conflicts' prints only the middle one, and a copy
+   preference is INVISIBLE in `.greg' -- the dispatcher's warning is correct and
+   I confirmed it in the source.  `set_preference' (global.c) sets the copy set
+   only when `src' is a bare REG (`copy = 1' is cleared the moment the one-level
+   unwrap fires), and it converts EITHER side through `reg_renumber', so a copy
+   from or to a pseudo that LOCAL-ALLOC has already numbered into `$a0' would
+   seed it.  **But it is a global-alloc mechanism and in A1 the base is a LOCAL
+   quantity**, so `find_reg' never sees it; local-alloc's equivalent is
+   `qty_phys_copy_sugg', which h302 already proved unreachable (89's only use is
+   a MEM's address, so its quantity is never offered to `combine_regs').  To use
+   this door the base must FIRST be made a global allocno -- cell D2 does that
+   -- and THEN be given an insn `(set (reg X) (reg base))' or
+   `(set (reg base) (reg X))' with X hard or renumbered-to-`$a0'.
+   **ASSUMPTION, NOT ESTABLISHED: I did not price that, and I do not know
+   whether such a copy survives `regmove'/`combine' to be seen by
+   `set_preference' at all.**  It costs a word if it does survive, so it only
+   helps paired with something that loses one.
+
+   WHAT MY SWEEP HELD CONSTANT.  I varied only (i) where the base's local is
+   assigned (PARK or A1), (ii) how many base locals exist and which stores each
+   serves, (iii) the type and placement of ONE extra hoisted local, (iv)
+   MEM_IN_STRUCT_P on the base READ, (v) the two `$s1' stores' order, and (vi)
+   `volatile' on either `$s1' store.  I did NOT vary: the prologue, the tail,
+   the colour block, the three velocity stores, the two 0x1000 stores, the
+   declaration order, any width, E4's placement family (h312 proved its floor
+   and I reproduced E4 at 202/4 to check the park still measures what it says),
+   or anything outside the 88..108 window.  I did NOT re-run h302's barrier
+   sweep or cells C8/D2.
+
+   GATE, agent-h329, 2026-11-27: `cfuncs' reports 21 DEFINITIONS and 1 stub
+   (func_s72_800251F4, the unit's other park) in the spliced copy, and
+   func_s72_800247C0 IS in the named set.  `ovlverify' over all 21 names
+   written literally on the command line -- 21 names, 21 rows, 20 at
+   `0 differing' and only func_s72_800247C0 at 2 (masked).  The same 20 names
+   on committed `csrc/ovl_dng_s72.c' are 20 rows all `0 differing', so the
+   CHANGED-ROW SET IS EMPTY apart from the body under test.  Every figure above
+   was re-measured in the REAL unit, not only in the `onefunc' probe, and the
+   probe and the unit agreed on all three re-runs (A1, E4, t8).  No prototype,
+   arity, alias, `const' or width was touched, and no shared struct field.
+   relocheck NOT RUN (it needs a build).
+
+   ===================================================================
    agent-h312, 2026-11-26.  STILL 202 / 2, BODY UNCHANGED.  **h302's "ONLY
    AXIS LEFT" IS NOW A PROOF WITH THREE BRANCHES, ALL THREE BLOCKED FOR ONE
    STRUCTURAL REASON -- AND THE CONJUNCTION IS NO LONGER UNSATISFIABLE: CELL
