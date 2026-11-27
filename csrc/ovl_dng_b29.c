@@ -72,6 +72,8 @@ extern s16 D_8006CCD8[];
 extern s16 D_8006CCE8[];
 extern s16 D_8006CD00[];
 extern u8 D_80082E80[];
+s32 func_800A44E0(u16, u16, s16, u32);
+u8 *func_8009B4B0(u8 *, u16, u16);
 extern u16 D_80082EA4;
 extern UnkDngRoom2970 D_800E2970_s[] __asm__("D_800E2970");
 
@@ -1267,7 +1269,95 @@ void func_b29_801722E4(u8 *p, UnkVec *b, u8 *c, u8 *d)
     func_800C77D0(d - 0x20, (u8 *)b, 8, 0x300);
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b29", func_b29_80172438);
+s32 func_b29_80172438(u8 *p, UnkVec *b, u8 *c, u8 *d)
+{
+    u8 *t;
+    s32 i;
+    s16 tx;
+    s16 ty;
+    u16 dir;
+    s32 g;
+    s16 h;
+    s32 x;
+    s32 y;
+
+    d[0x71] &= 0x7F;
+    if ((D_80083462 & 0x2000) != 0)
+    {
+        return -1;
+    }
+    g = (*(u16 *)(d + 0x2A) >> 9) & 7;
+    dir = g;
+    tx = c[0x24];
+    ty = c[0x25];
+    *(s16 *)(p + 0xB2) = 0;
+    for (i = 0; i < 4; i++)
+    {
+        x = tx;
+        y = ty;
+        *(s16 *)(p + 0xB2) = *(u16 *)(p + 0xB2) + 1;
+        if ((s16)func_800A44E0(x << 6, y << 6, *(s16 *)(d + 0x88), dir << 9) != 0)
+        {
+            *(s16 *)(p + 0xB2) = *(u16 *)(p + 0xB2) - 1;
+            return 2;
+        }
+        h = func_800BCB04((((x + D_8006CCD8[g]) << 6) + 0x20) & 0xFFE0,
+                          (((y + D_8006CCE8[g]) << 6) + 0x20) & 0xFFE0,
+                          (s16)(*(u16 *)(d + 0x88) - 0x20));
+        if (h > 0x200)
+        {
+            *(s16 *)(p + 0xB2) = *(u16 *)(p + 0xB2) - 1;
+            return 3;
+        }
+        if ((u16)(h - *(u16 *)(d + 0x88) + 0x3F) >= 0x7F)
+        {
+            *(s16 *)(p + 0xB2) = *(u16 *)(p + 0xB2) - 1;
+            return 3;
+        }
+        t = func_8009B4B0(d, tx + (D_8006CCD8[g] & 0xFFFF), ty + (D_8006CCE8[g] & 0xFFFF));
+        *(u8 **)(d + 0x60) = t;
+        if (t != NULL)
+        {
+            break;
+        }
+        tx += D_8006CCD8[g] & 0xFFFF;
+        ty += D_8006CCE8[g] & 0xFFFF;
+    }
+    if (i >= 4)
+    {
+        return 3;
+    }
+    if ((s16)func_800A2CB8(d, t) == 0)
+    {
+        return 0;
+    }
+    if ((D_80083462 & 0x2000) != 0)
+    {
+        return -1;
+    }
+    if ((*(u16 *)(d + 0x46) & 0x8000) == 0 && (D_80083462 & 8) != 0)
+    {
+        return -1;
+    }
+    if ((s16)func_800A2B5C(d) != 0)
+    {
+        return -1;
+    }
+    func_800C7930(d - 0x20, (u8 *)b, 8, 0x300);
+    if ((s16)func_800A2B5C(d) != 0)
+    {
+        return -1;
+    }
+    p[0x9B] = 0;
+    *(s32 *)(p + 0x8C) = 0;
+    p[0x9A] = 0x17;
+    *(u8 **)(c + 0x2C) = D_801764A0;
+    func_80047784(c, D_801764A0[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
+    func_800A4ACC(d);
+    d[0x6D] -= 1;
+    return 1;
+}
+
 
 /* State 0x17: the relinked twin of the landed func_b42_801756E0 in
    csrc/ovl_dng_b42.c (0.970), which is 64 words to this body's 68.  Two

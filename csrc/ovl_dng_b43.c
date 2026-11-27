@@ -8,6 +8,8 @@ u16 func_800A6D30();
 s32 func_800AA79C(u8 *, void *, u8 *, u8 *);
 u16 func_800A6D30(void);
 extern u8 D_80082E80[];
+s16 func_800A0134(u8 *a, u8 *b);
+s16 func_800A2CB8(u8 *a, u8 *b);
 
 extern u32 D_800814A8;
 extern u8 D_80173FF8[];
@@ -1126,7 +1128,85 @@ void func_b43_80171EC0(u8 *p, UnkVec *b, u8 *c, u8 *d)
     func_80047784(c, t[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b43", func_b43_80171F24);
+s32 func_b43_80171F24(u8 *p, UnkVec *b, u8 *c, u8 *d)
+{
+    u8 *t;
+    u8 *e;
+    /* LOAD-BEARING AND DELIBERATELY UNREFERENCED. DO NOT DELETE THIS.
+       It is what makes the frame 0x38 rather than 0x30; removing it is 36
+       differing rows. Nothing reads it and nothing ever will, so every tool
+       that looks for dead locals will want it gone. Measured 2026-11-26. */
+    s32 unused[2];
+
+    d[0x71] &= 0x7F;
+    if ((D_80083462 & 0x2000) != 0)
+    {
+        goto fail;
+    }
+    t = func_800A04F0_r(d, c[0x24], c[0x25], *(s16 *)(d + 0x2A));
+    if ((*(u16 *)(p + 0x98) & 0x8000) != 0)
+    {
+        if (t == NULL)
+        {
+            return 0;
+        }
+    }
+    else if ((s16)func_800A2CB8(d, t) == 0)
+    {
+        return 0;
+    }
+    if ((D_80083462 & 0x2000) != 0)
+    {
+        goto fail;
+    }
+    if ((*(u16 *)(d + 0x46) & 0x8000) == 0 && (D_80083462 & 0x8) != 0)
+    {
+        goto fail;
+    }
+    if ((u16)(0x40 + -func_800A0134(t, d)) > 0x80)
+    {
+        /* DEVICE, worth +2 words and costing none. An empty asm with no
+           operands is a real non-jump INSN at jump2 time that emits nothing,
+           so find_cross_jump breaks on the GET_CODE mismatch BEFORE it reaches
+           either bonus, and this arm stops being merged into the one below.
+           It is here because the bonus itself provably cannot be denied.
+           12 plain-C alternatives were measured and every one costs a word or
+           is deleted before jump2; the figures are in this file's header.
+           De-asmable the moment a plain-C consumer is found. */
+        __asm__ __volatile__("");
+        return 0;
+    }
+    if ((s16)func_800A2B5C(d) != 0)
+    {
+        goto fail;
+    }
+    func_800C7930(d - 0x20, (u8 *)b, 8, 0x300);
+    if ((s16)func_800A2B5C(d) != 0)
+    {
+    fail:
+        return -1;
+    }
+    p[0x9A] = 0x11;
+    p[0x9B] = 0;
+    *(s32 *)(p + 0x8C) = 0;
+    d[0x84] = 0x7C;
+    d[0x85] = 0;
+    /* DEVICE, worth +3 words and costing none: the target computes this mask
+       and throws the result away, and nothing consumes it. Ruled out as an
+       argument of either tail call -- both callees' arguments are fully
+       accounted for in the listing -- so WHY the author wrote it is still
+       UNKNOWN, and this reproduces the bytes without explaining it.
+       INLINE THE EXPRESSION: through a local first it lands in the wrong
+       register and costs 5 rows. De-asmable if a plain-C consumer is found. */
+    __asm__ __volatile__("" ::"r"(*(u16 *)(p + 0x98) & 0x8000));
+    e = D_80173FB8;
+    *(u8 **)(c + 0x2C) = e;
+    func_80047784(c, e[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
+    d[0x6D] -= 1;
+    func_8009C93C(d, c, *(s16 *)(d + 0x2A), 1, 0);
+    return 1;
+}
+
 
 /* The banked room script's unconditional "same slot" entry, the 70-word
    sibling of func_b03_80171DA0 above (the relinked twin of the resident
