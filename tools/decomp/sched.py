@@ -40,15 +40,28 @@ of docs/matching-levers.md. Two things that dump reading settles immediately:
     priority 1 throughout; func_8003719C runs 1 to 11, all of its entry region
     at 1).
 
-    **And within a group the load wins, always.** `potential_hazard` is a
-    per-UNIT constant -- 2 load, 1 store, 0 ALU -- and some patterns declare no
-    `type` attribute at all (`abssi2` is one), so they match no
-    `define_function_unit` and score 0. `schedule_select` also guards its swap
-    with `if (best_insn != 0)`, so a load already at `ready[0]` wins without
-    the comparison. **The `INSN_LUID` tie-break is then unreachable, and only
-    `adjust_priority`'s boost breaks such a tie** -- which is why one park's 21
-    priced spellings all returned the same number: not one of them changed a
-    priority or a unit;
+    **Within a group the choice is `potential_hazard`, and IT IS NOT A
+    PER-UNIT CONSTANT.** I wrote that here two hours earlier, from one agent's
+    report, without checking -- and a second agent measured the same two insns
+    on the same cycle REVERSING between two spellings, which sent me to the
+    source. `potential_hazard` (sched.c) is gated on `max_blockage > 1`, then
+    calls `blockage_range (unit, insn)` -- **which takes the INSN** -- and
+    finally scales by `(unit_n_insns[unit] - 1) * 0x1000 + unit`, where
+    `unit_n_insns` is **live scheduling state**. So the value varies with the
+    instruction AND with how much is already on the unit, and for a unit whose
+    `max_blockage` is 1 or less it contributes nothing at all.
+
+    What does hold: some patterns declare no `type` attribute (`abssi2` is
+    one), so they match no `define_function_unit` and score 0; and
+    `schedule_select` guards its swap with `if (best_insn != 0)`, so an insn
+    already at `ready[0]` can win without any comparison. **Do not predict the
+    winner -- read the trace.** `sched.py` prints the `now` list and an
+    explicit `has a greater potential hazard` line when the override fires; its
+    absence between two spellings is itself the measurement.
+
+    `rank_for_schedule` also has a THIRD key before LUID -- the insn's class
+    against `last_scheduled_insn` -- which no sweep in this project has yet
+    used;
   * which insn number is which instruction, via `--insn`.
 
 Scheduling runs BACKWARD: `T-N` counts cycles from the block end, so the insn
