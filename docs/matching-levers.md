@@ -68639,3 +68639,141 @@ the body with every loop note removed.** If the position rows vanish, they
 belong to the device, not to the source. Not established here, and flagged as
 such: which pass actually places the group -- `sched1`, `sched2` and the
 delay-slot filler were not separated, only the note placement was.
+
+## A SPILL REGISTER CANNOT HOLD AN ALLOCATED PSEUDO, SO "MAKE A VALUE REACH $tN" CAN BE IMPOSSIBLE AS POSED -- READ `Spilling reg N` OUT OF `.greg`
+
+*(agent-h343, batch 35, `func_lo16_80017BEC`, and it retracts that park's
+central open question.)*
+
+The park's instruction to the next agent was: find one more live caller-saved
+quantity so the symbol-address temp reaches `$t1`, where the target has it.
+**No quantity can ever do that.** Our own `.greg` prints
+
+    ;; Need 1 reg of class GR_REGS (for insn 397).
+    Spilling reg 9.
+
+twice. Register 9 is `$t1`, it is **reload's spill register**, and
+`reload1.c`'s `spill_hard_reg` evicts every pseudo assigned to a spilled hard
+register. Corroborated from the emitted asm: `$9` appears exactly twice in the
+whole function, as the `lhu`/`sll` pair reloading one spilled `u16` parameter,
+and nowhere else.
+
+**So when the TARGET uses a register that your `Register dispositions` list
+never mentions, ask whether that register is a spill register before you ask
+what should live in it.** If it is, the target's uses of it are **reload
+rematerialisations of pseudos that got no register at all**, and your job is to
+make your pseudos LOSE their register, not win a better one. On this body the
+target has four `lui`/`addiu` symbol materialisations in `$t1` at four
+different sites; that repetition across sites is itself the tell, because an
+allocated pseudo would not be rebuilt at each use.
+
+**The cure, which is the deliberate use of the REG_EQUIV length doubling.**
+`local-alloc.c`'s `update_equiv_regs` does `reg_live_length[regno] *= 2;` for
+**any** pseudo carrying a REG_EQUIV -- its own comment says "does not affect the
+priority in local-alloc!", i.e. it halves the GLOBAL one. (The levers file
+already records this for parameters; it is not parameter-specific.) A symbol
+address is such a pseudo, so:
+
+    `bd = D_8006CCE8;' INSIDE the outer loop (a local quantity)   180 / 51
+    the same two sets HOISTED above the outer loop                180 / 42
+    hoisted, then put back inside with the tail still reading
+      through them                                                183 / 89
+
+Hoisting makes them cross-block, hence global allocnos; the doubling halves
+their priority; they sort LAST in `;; 18 regs to allocate: ... 104 82 88 87 94`
+and appear in **no** disposition entry; reload then rebuilds each at its use in
+the spill register, which is the target's shape. Nine rows closed -- six
+register rows on the temps and three position rows on a `bltz` delay slot that
+the park had framed as a separate fault. The third figure is the control: the
+hoist above the loop is the whole fact and the subscript spelling buys nothing.
+
+**And it refuted the park's partition.** The park grouped four row-groups as
+"four instances of one shortfall". Two of them closed together on this change;
+the other two are byte-identical afterwards, same rows, same registers. A park
+that reads several groups as one cause should say what measurement would
+separate them.
+
+## PASS 0 OF `find_reg` EXCLUDES WHAT *LOWER*-PRIORITY CONFLICTING ALLOCNOS PREFER, AND A PREFERENCE CAN BE INHERITED FROM AN ALLOCNO THAT NO LONGER HAS IT
+
+*(agent-h343, batch 35, `func_lo16_8001EAA4`. Three source facts, each of which
+changes what a register residue means.)*
+
+`find_reg` (`global.c:907`) runs two passes and pass 0's used set is
+
+    COPY_HARD_REG_SET (used, used1);
+    IOR_COMPL_HARD_REG_SET (used, regs_used_so_far);
+    IOR_HARD_REG_SET (used, regs_someone_prefers[allocno]);
+
+On MIPS every caller-saved register is in `regs_used_so_far` from the start
+(`global.c:353`, `regs_ever_live[i] || call_used_regs[i]`), so the middle line
+does nothing and **pass 0 is exactly "the general scan minus
+`regs_someone_prefers`"**. `prune_preferences` (`global.c:866`) builds that set
+from the `hard_reg_full_preferences` of every **lower-priority CONFLICTING**
+allocno. So:
+
+*(Arithmetic correction to the earlier section "DECLARATION-ORDER INERTNESS
+RULES OUT `allocno_compare`", which calls this body's residue "a 48-row
+whole-body register rotation": `aligndiff` partitions the 51 as
+**44 `R` + 4 `X` + 2 deletions + 1 insertion**, which is also the dispatcher's
+own figure. That section's claim -- that declaration order is inert over four
+permutations and therefore `allocno_compare` is not the cause -- is unaffected
+and is what rules out the band loop as an axis. Only the 48 is wrong.)*
+
+**1. A register the second-allocated value cannot reach may be reserved by the
+sixteenth.** On this body `regs_someone_prefers[89]` is `{3, 4}` -- 3 from
+allocno 130 and 4 from allocno 156, both allocated much later -- and 3 and 4 are
+exactly the registers the target gives to those values. The whole 44-row
+register rotation (plus the 3 position rows that cause it) is that one
+exclusion cascading: `k` is pushed out of `$v1` to `$a1`,
+`w` to `$a2`, `i` to `$a3`, and `off`, `acc`, a symbol base and a constant all
+shift one register behind `i`.
+
+**2. A `lo_sum`'s FIRST operand gives the destination a preference for whatever
+LOCAL-ALLOC gave the `%hi` temp.** `set_preference` (`global.c:1545`) is called
+on every SET; for a non-leaf source it does `src = XEXP (src, 0)` and then
+`if (reg_renumber[src_regno] >= 0) src_regno = reg_renumber[src_regno];` -- it
+converts an already-local-allocated pseudo to its hard register. `LO_SUM`'s RTX
+format starts with `e`, so `(set (reg A) (lo_sum (reg H) (symbol_ref S)))` gives
+A a preference for whatever register H got. **That is a LOCAL-ALLOC decision
+leaking into the global pass**, and it is why "which register holds the `lui`
+result" can decide a whole-body rotation.
+
+**3. `expand_preferences` MERGES a preference across a copy, and
+`prune_preferences` can then delete it from one side only.** Here allocno 114
+(the `lo_sum` destination) preferred register 3; `expand_preferences`
+(`global.c:520`, on a REG_DEAD-linked copy) merged that into 130; pruning then
+removed it from 114, which hard-conflicts with 3, and left it on 130, which does
+not. **So the allocno whose `preferences:` line you read may not be the one that
+earned the preference**, and the one that earned it may show none at all.
+
+**Practical consequence, and the brief's "one hard conflict does two jobs" read
+the other way round:** to free a register that `regs_someone_prefers` is holding
+against your value, give the *preferring* allocno a hard conflict with it --
+pruning ANDs the complement of a set that already contains the conflicts, so one
+conflict both excludes the register and deletes the preference. Not measured
+here; the route found on this body was to change which register the `%hi` temp
+gets, which is upstream of all of it.
+
+## A `for`-SUBSCRIPT CURSOR LOCAL AND A STRENGTH-REDUCED GIV PUT THEIR INITIAL VALUE IN DIFFERENT BASIC BLOCKS
+
+*(agent-h343, batch 35, `func_lo16_8001EAA4`.)*
+
+`off = 0x14;` written as a preheader statement is emitted **before** the loop
+guard, because `jump.c`'s rotation puts a copy of the exit test at the END of
+the preheader. The same quantity written as `j * 0x14` inside the subscripts is
+strength-reduced, and a giv's initial value is computed at `loop_start` --
+**after** the guard, in the loop preheader proper.
+
+Measured on a body at the exact word count with a missing word at exactly that
+position: the preheader-local spelling leaves a deletion row where the target
+has `addiu $a3, $zero, 0x14`; deleting `off` and writing `j * 0x14` at both
+subscripts puts `addiu $t0, $zero, 0x14` in that block and the deletion row
+disappears (108 / 55 against 108 / 51). It is 4 rows worse overall and so is a
+"worse alone" half, but **it is the only spelling that reaches that block**, and
+a sweep over the preheader statement order can never reach it -- that park had
+already measured three such positions flat at 51.
+
+**So when a word is missing from a loop preheader and present in the target, ask
+which side of the rotated guard the target's copy sits on before sweeping source
+positions.** A pre-guard position is a statement; a post-guard position is a giv
+init or a loop-invariant hoist.
