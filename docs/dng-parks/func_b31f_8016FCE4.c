@@ -179,7 +179,82 @@
    void func_800A9A0C(u8 *);
    u16 func_800A6D30(void);
    s32 func_800BCB04(s32, s32, s16);
-   END DECLARATIONS */
+   END DECLARATIONS
+
+   ==== THE h286 RESULT, 2026-11-26.  THE SEARCH IS TWO-SIDED, NOT ONE, AND
+   h230 CLOSED ONLY ONE SIDE OF IT.  `e' DOES NOT NEED $a0 TAKEN AWAY; IT
+   NEEDS $v1 ADDED.
+
+   find_reg's PREFERENCE LOOP (global.c, the block after the two-pass scan,
+   `AND_COMPL_HARD_REG_SET (hard_reg_preferences[allocno], used)' onward)
+   walks `i' from 0 UPWARD over the hard registers and `break's on the FIRST
+   preferred one that fits the class.  $v1 is 3 and $a0 is 4.  So an allocno
+   that prefers BOTH takes $v1, with no conflict needed anywhere.  h230's
+   axis -- make hard $a0 a conflict of `e' so prune_preferences deletes the
+   preference -- is one way to the same place, but it is not the only way,
+   and it is the harder one.
+
+   Two more facts from the same function, worth having when reading h230's
+   fact 4 and the `regs_someone_prefers' paragraph:
+
+   * THE SCAN'S $v1 IS NOT FREE CHOICE.  find_reg's pass 0 does
+     `IOR_COMPL_HARD_REG_SET (used, regs_used_so_far)' -- "we never allocate
+     a register for the first time in pass 0" -- so the $v1 the scan reaches
+     before the preference overrides it is $v1 only because a LOCAL already
+     holds it.  Pass 1 never runs, because pass 0 succeeds.
+   * WHICH IS ALSO WHY THE OVERRIDE STICKS.  The `AND_COMPL' above runs
+     against pass-0's `used', which carries `regs_someone_prefers[86]' --
+     and h230 showed $a0 can never enter that set -- while $a0 is not a
+     conflict either.  Nothing in find_reg removes it.
+
+   HOW A $v1 PREFERENCE WOULD BE SEEDED, and why the two obvious spellings
+   cannot do it.  set_preference (global.c:1545) takes XEXP (src, 0) of a
+   non-copy, so the seed has to be an insn `(set (reg already in $v1) (op e
+   ...))' or `(set e (op (reg already in $v1) ...))'.  Neither exists today:
+
+   * `e''s only SET is `lh $v1, 0x2A($s2)', i.e.
+     `(set e (sign_extend (mem ...)))'.  XEXP (src, 0) is the MEM, not a REG,
+     so set_preference returns and `e' has NO OWN PREFERENCE AT ALL.  Every
+     bit in `;; 86 preferences: 4' is inherited.
+   * `e''s only USES are the two arms, whose dest is `s' -- a global in $s0,
+     because it crosses func_8009A66C -- so there is no hard register on that
+     side to seed from.
+
+   NEW MEASURED ROW, and it turns one of h230's unexamined spellings into a
+   result rather than a guess:
+
+       spelling                                            words | aligned
+       `s = D_8006CD00[i] + e' in the plus arm               332  |   3
+
+   FLAT, and the `.greg' says why: the table value is in $v0 (target
+   8016FFA8 `lh $v0, 0x0($s1)'), so the swap seeds `s' with $v0 and
+   `;; 92 conflicts: 80 82 83 89 90 92 98 380 2 4 5 6 7 29' already holds
+   $v0, so prune_preferences strips it before expand_preferences can carry it
+   to `e'.  The swap does change word 182 to `addu $s0, $v0, $a0', so it is
+   not a no-op in the output, only in the count.  THE MINUS ARM CANNOT BE
+   SWAPPED, so this closes the operand-order axis.
+
+   AND A THIRD AXIS h230 DID NOT NAME.  expand_preferences merges only when
+   the two allocnos DO NOT CONFLICT.  `e' dies in the insn that sets `s', so
+   CONFLICTP (86, 92) stops the inheritance outright -- no partner, no $v1
+   seed, nothing else needed.  That wants `e' LIVE PAST the arms' add and
+   sub.  I found no free use of d+0x2A after them (the success path WRITES
+   it, it does not read `e'), so this is recorded as an axis with a stated
+   test, not as a result.
+
+   WHY TO TAKE THE CHAIN SERIOUSLY RATHER THAN AS A CURIOSITY: the same two
+   global.c functions, in the same order, were traced end to end on
+   docs/dng-parks/func_s29_80024088.c the same day, and there inverting the
+   insn order of the two arms DOES break the merge and fix both registers --
+   measured, in the `.greg', not argued.  Read that park's h286 section for
+   the worked shape; the difference here is that b31f's `e' dies in BOTH
+   arms, so arm order buys nothing and only a conflict or a rival preference
+   will do.
+
+   SO THE NEXT MOVE IS A LISTING READ, NOT A SWEEP: find every LOCAL the
+   target holds in $v1 inside the loop body, and ask whether any spelling can
+   put one of them either side of an insn that also mentions `e'.  3 beats 4
+   in find_reg's loop, so one seed is the whole fix. */
 void func_b31f_8016FCE4(u8 *p, void *b, void *c, u8 *d)
 {
     s32 cc2;

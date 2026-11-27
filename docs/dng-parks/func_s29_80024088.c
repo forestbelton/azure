@@ -196,7 +196,131 @@
 
    D_800814A0 comes from common.h and needs no declaration in the unit; the
    line above is only so this file can be compiled on its own.  The body uses
-   no other symbol: it is a leaf with no calls. */
+   no other symbol: it is a leaf with no calls.
+
+   ==== THE h286 RESULT, 2026-11-26.  THIS PARK'S DIAGNOSIS IS WRONG AND I
+   AM RETRACTING IT.  `mflo $a2' IS NOT AN ALLOCATION OF $a2 TO `t'.  IT IS
+   A RELOAD SPILL REGISTER, AND THE 81-WORD FAMILY ABOVE CANNOT EVER EMIT IT.
+
+   mips.md:1043 `mulsi3_internal' constrains operand 0 to "=l", the LO
+   register.  When EVERY set of `t' is a MULT, regclass gives `t' the
+   preferred class LO_REG, global-alloc hands it the LO hard register itself,
+   and reload then needs a general register for the `srl''s operand and takes
+   a SPILL one.  Read straight off the `.greg' of the one-expression-per-arm
+   body:
+
+       ;; Register dispositions:  ... 84 in 65 ...
+       ;; Need 1 reg of class GR_REGS (for insn 72).
+       Spilling reg 6.
+
+   65 is LO, 6 is $a2.  The `mflo' is that reload copy, emitted in the MERGE
+   block, which is also why arm A needs its `j'.  Second witness: with
+   `w = *(s16 *)(p + 0xA) * 0x800' the body spills $a3 instead and prints
+   `mflo $a3' -- the register is whatever is free, which is the whole reason
+   it is $a2 here.
+
+   SO THE 80-WORD ROW IN THE TABLE ABOVE ALREADY HAS WORDS 20 AND 21 RIGHT.
+   Its 11 rows do not include the `mflo' or the `srl'; they are all `w' and
+   the counter.  Every 81-word row has them WRONG.  Any spelling that gives
+   `t' a non-MULT set -- the split arm A, a subtraction into `t', an
+   initialiser -- moves `t' to GR_REGS and loses the spill, so the whole
+   81-word block of the table is the wrong family for this residue and its
+   flat 3 is not "a fault no source spelling can move".  DO NOT RE-RUN IT.
+
+   THE ONE-EXPRESSION FAMILY, MEASURED TODAY, aligndiff, all real compiles:
+
+   | spelling                                              | words | rows |
+   |-------------------------------------------------------|-------|------|
+   | one expression per arm  (reproduces the row above)     |   80  |  11  |
+   |   ... arm A operands swapped, `w * (0x40 - x)'         |   80  |  11  |
+   |   ... `w' split into a load then a shift               |   82  |  12  |
+   |   ... `w' written `* 0x800' rather than `<< 11'         |   82  |  10  |
+   |   ... a third MULT-only set of `t' before the gate      |   80  |  14  |
+   | GATE INVERTED, one expression per arm                  |   81  |   9  |
+
+   THE 81 / 9 ROW IS THE BEST BODY THIS PARK HAS EVER HAD on the words that
+   matter.  Right in it: `mflo $a2'; `srl $v0, $a2, 16'; `sll $v1, $v1, 11'
+   in the bnez's delay slot; `w' in $v1 and the counter in $a1; arm A keeping
+   its `j'.  All nine rows are (a) the two arms laid out in the opposite
+   order, seven rows, and (b) the merge block emitting the `lh' before the
+   `srl', two rows.
+
+   WHY THE ARM ORDER DECIDES THE REGISTERS, end to end, with global.c line
+   numbers.  Four steps, each read off a `.greg' of a standalone onefunc
+   probe:
+
+   1. set_preference (global.c:1545) on `(set (reg 83) (ashift (reg 91) 11))'
+      gives `w' a preference for $v1, because local-alloc put the p+0xA LOAD
+      in $v1 and `GET_RTX_FORMAT (ASHIFT)[0] == 'e'' makes set_preference
+      take the FIRST OPERAND of a non-copy.  Printed as `;; 83 preferences: 3'.
+   2. expand_preferences (global.c:783) merges preferences between an allocno
+      that DIES in an insn and the allocno that insn SETS, when the two do not
+      conflict.  In the one-expression form `t' is born exactly where `w'
+      dies -- arm A's mult -- and global_conflicts processes the REG_DEAD
+      notes BEFORE `note_stores (PATTERN (insn), mark_reg_store)', so the two
+      do NOT conflict and `t' inherits $v1.
+   3. The expand walk is in INSN ORDER.  With the falling arm laid out first
+      its mult merges w -> t FIRST; the rising arm's mult then merges
+      t -> THE COUNTER, which dies there.  The counter ends up
+      `;; 95 preferences: 3'.
+   4. The counter is allocated BEFORE `w' -- allocno_compare is
+      floor_log2(n_refs) * n_refs / live_length, so 2*4/6 = 1.33 against
+      1*3/9 = 0.33 -- takes $v1, and `w' is pushed to $a1.  reorg then cannot
+      use `sll $v1, $v1, 11' for the delay slot because the intervening
+      sign-extension now writes $v1, arm B's mult takes the slot instead, arm
+      A loses its `j', and the body is 80 words.  That is this park's own
+      reading of the 80-word shape, now with its cause.
+
+   INVERTING THE GATE REVERSES STEP 3, and that is a measurement, not an
+   argument: the rising arm's mult comes first, so the counter merges with
+   `t' while `t' still carries only its own $v0 preference -- which prune
+   strips, since the counter conflicts with hard $v0 -- and the w -> t merge
+   happens afterwards.  `.greg' then prints `83 in 3' and NO preferences line
+   for the counter.
+
+   AND IT EXPLAINS THE SPLIT FORM TOO: there `t' is born at arm A's `subu'
+   while `w' is still live, so `;; 84 conflicts: ... 83 ...' and
+   expand_preferences skips the merge.  That is exactly why the split form
+   has the registers right and the mflo wrong, and the one-expression form
+   the reverse.  The two halves of the cross this park describes are real;
+   its account of WHICH passes they are is not.
+
+   WHAT IS LEFT IS ONE QUESTION, AND IT IS NOT A SPELLING SWEEP.  With the
+   target's layout -- falling arm first, which the target's
+   `bnez $v0, .Ls29_800240D4' into the rising arm fixes beyond doubt -- the
+   w -> t merge is unavoidable UNLESS `w' is LIVE OUT of the falling arm,
+   i.e. carries no REG_DEAD note on that mult.  A conflict is the only other
+   break, and the merge block holds nothing but `t' and `p'.  So the next
+   move is to look for A USE OF THE +0xA SWING AFTER THE GATE that this
+   park's reading of the body does not have: any use that makes `w' live into
+   the merge block breaks the merge at arm A and, by the same conflict, at the
+   merge-block start as well.  I could not find one in the target listing, so
+   this is a HYPOTHESIS: either the original reads p+0xA again later, or there
+   is a break I have not found.
+
+   THE OTHER TWO ROWS ARE A SCHED HAZARD, NOT ALLOCATION, and they are
+   present in BOTH families.  After reload the merge block is six insns --
+   mflo, srl, lh, sh, slti, bnez -- and sched2 says
+
+       ;; ready list at T-4: 72 (1) 79 (1)
+       ;; blocking insn 79 for 1 cycles, now 72
+
+   79 is the `lh'.  It is queued off the "memory" function unit
+   (mips.md:148-158, multiplicity 1) because the `sh' is already scheduled at
+   T-3, so the `srl' takes T-4 and the `lh' is pushed to T-5 -- scheduling
+   runs backward, so that EMITS IT FIRST.  The target has the `lh' at T-4
+   with the `sh' still at T-3, which these six insns in these units cannot
+   produce.  So the original's merge block is not this insn set: something
+   there differs.  NOT ESTABLISHED, and it is the second open question.
+
+   TWO LEVERS FROM THE BRIEF, MEASURED NEGATIVE HERE.  `* 0x800' rather than
+   `<< 11' is 82 / 10, worse in both columns, and it changes the spill
+   register.  The ternary direction does not apply: the target holds TWO
+   separate mults, one per arm, so a ternary multiplicand would leave one.
+
+   THE BODY BELOW IS UNCHANGED: 81 / 3 is still the fewest rows, and the
+   81 / 9 one-expression body is the one to start from, not this one, the
+   moment a break for the w -> t merge is found. */
 void func_s29_80024088(u8 *p, UnkVec *b, u8 *c)
 {
     s32 w;
