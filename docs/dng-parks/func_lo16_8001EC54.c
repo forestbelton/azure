@@ -1,120 +1,153 @@
 /* func_lo16_8001EC54 -- ovl_dng_lo16, 174 target words.
 
-   BODY BELOW: 174 words / 32 ALIGNED differences (the parked figure,
-   REPRODUCED by agent-h394, batch 37, 2026-11-26).
-   RECOMMENDED BASE INSTEAD: change `u32 cost' to `s32 cost' -- ONE WORD of
-   source -- for 176 words / 17 ALIGNED differences.  That is TWO WORDS OVER
-   but HALF the residue, and it is on the compiler path the target is
-   provably on.  I did not switch the body because words and rows disagree
-   and the choice is the dispatcher's.
+   BODY BELOW: 174 candidate words, 29 ALIGNED differences (27 differing under
+   ovlverify), re-measured IN THE REAL UNIT with all 63 of ovl_dng_lo16's
+   defined bodies at 0 differing afterwards.  relcand ok (3 data symbols, 11
+   calls).  ADVANCED by agent-h335, batch 38, 2026-11-27, from 174/32.
 
-   THE PARK'S VERDICT ON THE DIVIDE IS RETRACTED.  This park lists
-   `s32 cost', `cost / 10' -> "the full SIGNED sequence, 176 words / 17" as
-   one of six failures and keeps the `u32' spelling because it matches the
-   word count.  THE SIGNED SPELLING IS THE TARGET'S, and the 2 extra words
-   are a sign correction, nothing more.  Both halves of that are measured.
+   THE DIVIDE IS NOW BYTE-EXACT AND THE WHOLE REGISTER ALLOCATION IS THE
+   TARGET'S.  The change is ONE WORD OF SOURCE: declare `b' as `u8'.  That
+   makes the division's destination QImode, combine narrows the quotient, and
+   BOTH of the two things the previous pass could not reach happen at once:
 
-   PROOF THAT THE TARGET IS THE SIGNED PATH.  `choose_multiplier (d, n,
-   precision, ...)' (expmed.c:2382) is called with `precision = size' only
-   from the UNSIGNED TRUNC_DIV path (expmed.c:2908) and with `size - 1' only
-   from the SIGNED paths (expmed.c:3068, :3168).  Worked by hand for d = 10,
-   n = 32:
+       the sign correction (`sra op0,0x1f' + `subu') VANISHES, and
+       the post-shift comes out `srl $s5,$t0,2' -- LOGICAL, the target's.
 
-       precision 32:  lgup 4, pow 36, pow2 4
-                      mlow = 2^36/10        = 6871947673
-                      mhigh = (2^36+2^4)/10 = 6871947675
-                      reduce once -> 3435973836 / 3435973837, post_shift 3
-                      ml = 0xCCCCCCCD, post_shift 3      <- THE CANDIDATE
-       precision 31:  pow2 5
-                      mhigh = (2^36+2^5)/10 = 6871947676
-                      reduce twice -> 1717986919, post_shift 2
-                      ml = 0x66666667, post_shift 2      <- THE TARGET
+   Emitted: `andi $18,$2,0xffff' / `ori $2,$2,0x6667' / `mult $18,$2' /
+   `mfhi $8' / `srl $21,$8,2' against the target's `andi $s2,$v0,0xFFFF' /
+   `lui $v0,0x6666' / `ori' / `mult $s2,$v0' / `mfhi $t0' / `srl $s5,$t0,2'.
+   Zero rows in the divide.  `-da' `.greg' also gives the target's dispositions
+   outright -- `80 in 17  81 in 19  82 in 22  83 in 18  84 in 20  85 in 21',
+   i.e. q=$s1, cost=$s2, n=$s3, a=$s4, b=$s5, slot=$s6 -- so the 25-row
+   four-register rotation of the parked body is gone too.
 
-   The target's listing is `lui $v0, 0x6666 / ori $v0, 0x6667 / mult $s2, $v0
-   / mfhi $t0 / srl $s5, $t0, 2' at 8001ED6C..8001ED88, i.e. exactly
-   0x66666667 with post_shift 2.  SO THE TARGET WAS COMPILED FROM A SIGNED
-   `/ 10'.  The `mult' (not `multu') agrees: expmed.c:3068 calls
-   `expand_mult_highpart (..., unsignedp = 0)'.
+   RETRACTED, AND THIS IS THE MAIN RESULT.  The previous pass concluded "THE
+   SIGNED SPELLING IS THE TARGET'S and the 2 extra words are a sign
+   correction", recommended the 176-word / 17-row `s32 cost' body as the base,
+   and left the park as "one combine question: why does combine not see the
+   dividend's sign bit clear".  The first half of the proof stands (see below);
+   the recommendation and the framing do not.
 
-   AND THE TWO EXTRA WORDS ARE EXACTLY THE SIGN CORRECTION.  With
-   `s32 cost' the residue's only non-register rows are
+   THE SIGN CORRECTION CANNOT BE REMOVED BY ANY DIVIDEND SPELLING, so the
+   176-word body is NOT two words from the target -- it is unreachable.
+   Measured, fifteen spellings, in five-line probes with the unit's own flags
+   (`-O2 -G8'):
 
-       +   75   sra v0,s2,0x1f
-       +   77   sra v1,t0,0x2
-       X   79   subu s4,v1,v0        against target 77  srl $s5, $t0, 2
+       (a & 0xFFFF) / 10                       mult/sra31/mfhi/sra2/subu
+       (a & 0xFF) / 10                          same
+       (a & 0x7FFFFFFF) / 10                    same
+       (a >> 16) / 10                           same
+       a / 10                                   same
+       int c = h16(); c / 10                    same   (h16 returns u16)
+       int c = (unsigned short)a; c / 10        same
+       int c = *(unsigned short *)p; c / 10     same
+       the same three inside a `while'/`for' loop, with and without a
+         later use of the dividend                    same
+       AND UNDER `tools/psx272gcc' AS WELL AS `tools/cdkgcc'  -- same
 
-   which is expmed.c:3068's `t2 = t1 >> post_shift; t3 = op0 >> (size-1);
-   quotient = t2 - t3' -- three words where the target has one.  176 - 174 =
-   2.  The target has NO `t3' and NO `subu', and its surviving shift is
-   LOGICAL.
+   CORROBORATED BY A LANDED BODY AT 0 DIFFERING, which is the part that makes
+   this a fact rather than a probe: `func_s61_800246C0'
+   (csrc/ovl_dng_s61.c:288) divides `(*(s16 *)(p + 0x48) << 11) / 10' and its
+   listing at 80024824..80024838 is `mult $a0,$a2 / sra $a0,$a0,31 / mfhi $t0 /
+   sra $v0,$t0,2 / subu $a0,$v0,$a0' -- the full five-insn correction, in a
+   body that matches.  Four listings in the tree carry 0x66666667
+   (func_s34_80024714, func_s37_800255B4, func_s43_80024ACC, all still parked,
+   plus func_s61_800246C0); only this one and s61's are readable as C today.
 
-   SO THE WHOLE PARK IS NOW ONE QUESTION: why does the sign correction
-   survive here and not in the target?  The door is open in this compiler --
-   `simplify_shift_const' (combine.c) converts ASHIFTRT to LSHIFTRT when
-   `(nonzero_bits (varop, shift_mode) & sign_bit) == 0', and the target's
-   dividend is `andi $s2, $v0, 0xFFFF', i.e. PROVABLY 16 BITS.  If combine
-   knew that, `sra ...,0x1f' would become `srl' and then fold, and `sra 2'
-   would become the target's `srl 2'.  BOTH of the candidate's shifts are
-   arithmetic, so combine applied no `nonzero_bits' knowledge at all.
+   THE MECHANISM, WITH ITS WITNESS PAIR.  `simplify_shift_const' only learns
+   that a value's sign bit is clear when the DEFINING EXPRESSION has been
+   substituted into the shift insn; `nonzero_bits''s `reg_nonzero_bits'
+   fallback is never reached for it, because combine does not re-simplify an
+   insn it has not successfully combined.  Measured:
 
-   WHAT I RULED OUT, each a measurement:
-       `u32 cost', `b = cost / 10'            174w / 32   (parked, wrong ml)
-       `s32 cost', `b = cost / 10'            176w / 17
-       `u32 cost', `b = (s32)cost / 10'       176w / 17
-       `u32 cost', `cost = (u16)f(...)' and
-           `b = (s32)cost / 10'               176w / 17
-       `u32 cost', `b = (s32)(u16)cost / 10'  175w / 35
-       a DEDICATED SINGLE-SET `s32 c':
-           `c = f(...) & 0xFFFF; cost = c;
-            b = c / 10;'                      176w / 17
-   THE LAST ONE MATTERS: it kills the obvious hypothesis.  `cost' is set in
-   three arms, so I expected `reg_nonzero_bits' to be polluted -- but
-   combine.c ORs `nonzero_bits' over every set (set_nonzero_bits_and_sign_copies),
-   and giving the dividend its own single set with the `& 0xFFFF' as its only
-   defining insn STILL emits `sra v0,s2,0x1f'.  So the multi-set reading is
-   wrong and the reason combine does not see the clear sign bit is still
-   OPEN.  That is the one thing to chase, and it is a combine.c question, not
-   a spelling sweep.
+       int c = a & 0xFFFF; return (c >> 31) + c;        -> `andi' ALONE (0)
+       int c = a & 0xFFFF; int d = a + 7; return d - (c >> 31);  -> 0
+       int c = a & 0xFFFF; return (c * 3) - (c >> 31);  -> `sra c,31' SURVIVES
 
-   WHAT THIS SWEEP HELD CONSTANT: that the dividend's spelling is what tells
-   combine the sign bit is clear.  Six dividend spellings and a dedicated
-   single-set local all failed, which is evidence that it is NOT the
-   dividend.  Next: read whether `nonzero_sign_valid' is live when these
-   insns are visited, and whether `reg_nonzero_bits' is set at all for this
-   pseudo (a one-line patched dump, or `-da' on `.combine').
+   The first two have `c' used only inside the insn combine is building, so
+   the 3-insn combination reaches the `and'/`zero_extend'.  The third has `c'
+   used in a different insn, so `can_combine_p' refuses and the shift is never
+   looked at again.  A DIVISION ALWAYS PUTS op0 IN TWO INSNS (the
+   multiply-high and the `>> 31'), so the third case is the one a division is
+   always in.  That is why six dividend spellings and a dedicated single-set
+   local all failed, and why no seventh would have worked.
 
-   PAIRED WITH THE PARK'S SECOND FAULT, which the 176-word spellings
-   reintroduce: `s32 cost' PLUS `unk_07 = 0' before `unk_04 = func_800BCA68(...)'
-   measures 175 words / 19 -- one word nearer, two rows worse, and the
-   `sb zero,7(s0)' then lands where the target has a `nop'.  So the store
-   order is NOT a free pairing partner for the signed divide; keep
-   `unk_04' first as the body below has it.
+   THE MAGIC-CONSTANT PROOF STILL STANDS AND IS NOW TIGHTER.  I enumerated
+   `choose_multiplier (d, 32, precision)' for every d in 2..5000 and
+   precision in {32, 31, 30}: `ml = 0x66666667 with post_shift 2' occurs for
+   EXACTLY ONE pair, (d=10, precision=31).  precision `size - 1' is used only
+   at expmed.c:3068 (signed TRUNC_DIV -- signed highpart, ARITHMETIC
+   post-shift, plus the correction) and expmed.c:3168 (FLOOR_DIV -- `multu'
+   and two `xor's).  So the target is the signed TRUNC_DIV path with the
+   correction removed and the post-shift turned logical, and `u8 b' is what
+   does both.
 
-   STILL UNEXPLAINED AND NOT MINE: 7 of the signed spelling's 17 rows are the
-   `$s4'/`$s5' exchange on `a' and `kind' (rows 73, 86, 87, 93, 94, 136,
-   137).  That is a separate allocation question and it is PRESENT IN BOTH
-   spellings, so it is not downstream of the divide.  It is the next thing
-   after the correction.
+   WHAT IS LEFT -- TWO FAULTS, and all 29 rows are one or the other:
 
-   EVERYTHING ELSE IS SETTLED AND AGREES (unchanged from the parked pass):
-   - this compiler promotes `u16' UNSIGNED, not value-preserving, so
-     `u16 x; x / 10' is a `multu' -- the usual ANSI reasoning about where a
-     division's signedness comes from does not apply in this tree.  Same
-     thing in func_lo16_8001EAA4's `(x & 0x3000) / 0x1000'.
+   1. AN 8-BYTE DEAD FRAME TEMP, 26 rows and 0 words.  `addiu $sp,$sp,-72'
+      against the target's `-0x40', and every save/restore offset shifted by
+      8.  `.frame' reads `vars= 16' where the target's frame arithmetic needs
+      `vars= 8' (10 saves = 40, args = 16, buf[2] = 8 -> 64).  Nothing in the
+      emitted body references 24($sp)..31($sp); the slot is allocated and
+      never used.  It is NOT a spill: `.greg' prints 59 dispositions with no
+      negative, and the parked body spills hard reg 8 twice exactly as this
+      one does.
+      IT IS THE PRICE OF THE NARROWING, measured as one event:
+          u8 b = c;                 vars= 0, correction PRESENT
+          u8 b = c / 10; one use    vars= 8, correction GONE
+          u8 b = c / 10; two uses   vars= 0, correction PRESENT
+      i.e. the frame temp appears exactly when the narrowing fires.  In the
+      real unit the same pair: `u8 b' with `b = cost' in all three arms is
+      `vars= 8' (170 words / 35 rows), and with `b = cost / 10' it is
+      `vars= 16' (174 / 29).
+      SO THE OPEN QUESTION IS NOW: how does the target get the narrowed
+      divide WITHOUT the frame temp?  That is a question about which pass
+      allocates the temp (I did not find the `assign_stack_temp' call site;
+      the 8-byte size points at DImode, and `smulsi3_highpart' is
+      `(truncate:SI (lshiftrt:DI (mult:DI (sign_extend:DI ...))))').  NOT
+      ESTABLISHED: the pass.  It is not global-alloc and not reload.
+
+   2. THE `sh' STORE'S POSITION, 3 rows and 0 words.  The target sinks
+      `sh $v0, 0x4($s0)' into the DELAY SLOT of `jal func_8009A21C' and makes
+      `addiu $a2,$zero,0x800' a real insn; the candidate does the reverse.
+      Pre-reorg the target's order is `sb zero,7' / `lbu' / `lbu' /
+      `addiu a2' / `sh', with the `sh' last, and ours is `sh' first -- so
+      reorg's backward scan picks `addiu $a2' here and the `sh' there.  Both
+      stores are `MEM_IN_STRUCT_P' field refs off one base at different
+      offsets, so `true_dependence' lets sched transpose them and the emitted
+      order is NOT the source's.
+      SWAPPING THE SOURCE ORDER IS WORSE, re-measured from this body:
+      `unk_07 = 0' before `unk_04 = func_800BCA68(...)' is 173 words / 34 rows
+      (the parked pass measured the same change at 175/19 against the 176-word
+      body; both say keep `unk_04' first).
+
+   WHAT THIS SWEEP HELD CONSTANT: that the divide's residue is about the
+   DIVIDEND.  It is about the DESTINATION'S MODE.  Three dividend-side
+   spellings were re-priced from this body and all are worse:
+       s16 cost                               185 words / 51
+       u16 cost                               178 / 42
+       s32 b with `b = (u8)(cost / 10)'       177 / 18  (adds an `andi')
+   And three destination widths are IDENTICAL at 174 / 29 -- `u8 b', `s8 b',
+   `u16 b', `s16 b', and `u8 b' declared next to `buf' -- so the fact is
+   "narrower than int", not a particular width, and the declaration's position
+   is free.
+
+   EVERYTHING ELSE IS SETTLED AND AGREES (unchanged from the earlier passes):
+   - this compiler promotes `u16' UNSIGNED, so `u16 x; x / 10' is a `multu'
+     (re-confirmed: a u16-returning callee divided by 10 gives
+     `multu'/`mfhi'/`srl 3');
    - the budget band is an if/else-if chain and `D_8008146C * 200' comes out
-     as the target's `sll 1'/`addu'/`sll 3'/`addu'/`sll 3' by itself.
-   - the +/- jitter is a two-arm `if/else' on `(rand() & 1) != 0', with the
-     shared `addu $a0, $zero, $zero' in the gate's own delay slot, and
-     `n / 2' as a SIGNED divide by two, so `n' is `s32'.
-   - `slot = (s16)func_800A71F4()' -- the cast is the `sll 16'/`sra 16'.
+     as the target's `sll 1'/`addu'/`sll 3'/`addu'/`sll 3' by itself;
+   - the +/- jitter is a two-arm `if/else' on `(rand() & 1) != 0' and `n / 2'
+     is a SIGNED divide by two, so `n' is `s32' (the target's
+     `srl $a1,$s3,31' / `addu' / `sra $a1,$a1,1' at 8001ECF0 is exactly that);
+   - `slot = (s16)func_800A71F4()' -- the cast is the `sll 16'/`sra 16';
    - the spot scan is `for (j = 0; j < 0x40; j++) { if (...) break; }' and
-     then `if (j == 0x40)'.
+     then `if (j == 0x40)';
    - UnkDungeonSpotA needs `u8 unk_07' and `u32 unk_08' carved out of its
-     `pad_06[0x6]'; layout unchanged, so func_lo16_8001D328 re-verifies at 0.
-   - THIS BODY ADDRESSES A CONSTANT BASE: `*(s32 *)0x80012090', same as
+     `pad_06[0x6]'; layout unchanged, so func_lo16_8001D328 re-verifies at 0;
+   - this body addresses a constant base, `*(s32 *)0x80012090', the same as
      func_lo16_8001E660 and func_lo16_8001784C in this unit.
-
-   PARK ROT: parksplice dropped 5 declarations the unit already has.
 
    DECLARATIONS
    s16 func_800A4E2C(u8 *, u8 *);
@@ -130,9 +163,9 @@ void func_lo16_8001EC54(void)
     u8 buf[2];
     s32 n;
     s32 slot;
-    u32 cost;
+    s32 cost;
     s32 a;
-    s32 b;
+    u8 b;
     s32 kind;
     s32 j;
 

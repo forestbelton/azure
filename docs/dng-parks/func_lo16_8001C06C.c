@@ -1,143 +1,145 @@
 /* func_lo16_8001C06C -- ovl_dng_lo16, 350 target words.
 
-   BEST: 350 words / 16 ALIGNED DIFFERENCES.  ADVANCED by agent-h394,
-   batch 37, 2026-11-26, from 350/21.  The parked 350/21 was REPRODUCED
-   first, in the real unit and in a `onefunc' standalone (both 350/21), and
-   the final 350/16 is confirmed in the REAL UNIT, not only the standalone.
+   BEST, UNCHANGED: 350 words / 16 ALIGNED DIFFERENCES (98 differing under
+   ovlverify -- positional inflation, `aligndiff' is the number).  The body
+   below is agent-h394's, reproduced by agent-h335 (batch 38, 2026-11-27) in
+   the real unit with all 63 of ovl_dng_lo16's defined bodies at 0 differing
+   afterwards; relcand ok (4 data symbols, 4 calls).  Nothing in this pass beat
+   it: 25 cells over two namings, eight pair positions, two devices, two
+   pair-splits and a declaration permutation, and 350/16 is the floor of all
+   of them.
 
-   THE $s7/$fp EXCHANGE IS CLOSED.  It was 12 of the parked 21 rows and it
-   was this park's entire stated mechanism.  The body now has ONE
-   register-only row and that row is a branch displacement, i.e. derivative.
+   WHAT THE 16 ROWS ARE -- re-read off the residue and unchanged from the
+   earlier pass's reading: SIX for the `dir' pair's POSITION (built has
+   `lhu s7,6(a0)' at word 70 and `sh s7,32(sp)' at 73, target has them at 16
+   and 26) and TEN around the GATE, where built reads the SLOT at loop 1's
+   preheader (`lhu t4,32(sp)' word 159 + `sll v1,t4,0x10' word 162) and the
+   REGISTER at the gate (`sll v0,s7,0x10' word 203) while the target does the
+   opposite (`sll $v1,$s7,16' at 159; `lhu $t4,0x20($sp)' at 208).
 
-   HOW, AND THE ARITHMETIC IS EXACT.  `allocno_compare' (global.c:587-608) is
-   `(double)(floor_log2(n_refs) * n_refs) / live_length * 10000 * size',
-   truncated to int, ties on ascending pseudo number.  From `-da' on a
-   `onefunc' probe of the parked body:
+   THE PARK'S RETRACTION IS CONFIRMED BY A SECOND, INDEPENDENT WITNESS.  The
+   earlier pass retracted "the memory read is chosen by the source NAME" from
+   one pair of cells at the LATE pair position.  I built the fully opposite
+   naming at the EARLY position -- loop 1 reading `dir', the gate reading
+   `dir2[0]', the two arms reading `dir' -- and the EMITTED SPLIT IS
+   IDENTICAL: still `lhu' of the slot at word 159 and `sll' of the register at
+   word 203, i.e. the exact inverse of what the source says at both sites.  So
+   the split is naming-invariant at BOTH pair positions, in four cells.
 
-       87 = `g'    13 refs / 528 insns   ->  3*13/528 * 10000 = 738
-       90 = `dir'   5 refs / 149 insns   ->  2* 5/149 * 10000 = 671
+   AND BOTH LOCALS ARE LOAD-BEARING: loop 1 and the gate must name DIFFERENT
+   variables or the body loses TWO WORDS.  Measured:
+       loop 1 = dir2[0], gate = dir     350w / 16   <- KEPT
+       loop 1 = dir,     gate = dir2[0] 350w / 31   (pair early)
+       loop 1 = dir,     gate = dir     348w / 48 and 58
+       loop 1 = dir2[0], gate = dir2[0] 348w / 58
+   When both sites name one variable the other is written and never read, the
+   store dies, and two words go with it.  The parked assignment is the only
+   word-correct one.
 
-   738 > 671 so 87 sorts first, and 87 and 90 are ADJACENT at positions 35
-   and 36 of the `;; 45 regs to allocate' list.  For a clique of callee-saved
-   allocnos the sort order IS the register numbering, so swapping just those
-   two swaps $s7/$fp and moves nothing else.  Checked by computing all nine
-   clique scores: 95(.389) 89(.352) 88(.348) 94(.286) 97(.219) 96(.204)
-   98(.151) 87(.0739) 90(.0671) -- the printed order exactly.
+   MEASURED AND FREE -- BYTE-IDENTICAL under `tools/cdkgcc -S', so NOT the
+   reason this body is where it is:
+   * all EIGHT `D_8006CCD8/E8[dir2[0]]' sites inside the two `if (f != 0)'
+     arms spelled `dir' instead.  350/16, byte for byte.  Those sites are
+     cse-unified into one sign-extend per arm and carry no naming evidence.
+   * `s16 dir2[1];' moved to the END of the declaration block.  Byte-identical
+     in the kept body, and it reproduces 350/21 and 350/31 exactly in the two
+     pair-early bodies as well.  **DECLARATION ORDER IS INERT HERE**, which by
+     the standing rule rules allocation priority out as the cause of the slot
+     permutation described below.
+   * `if (1) { dir2[0] = dir; }' -- byte-identical apart from gcc's internal
+     label numbers, and the SAME 16 rows (I diffed the two residues line by
+     line rather than comparing counts).
 
-   SO THE REQUIREMENT IS A NUMBER, NOT A SPELLING: make `dir' score above
-   738.  Two ways only:
-       dir at 6 refs          2*6/149 = 805  ok
-       dir live_length <=135  2*5/135 = 740  ok
-   NOTE THE floor_log2 CLIFF, which the earlier arithmetic here missed: `g'
-   at 12 refs is 3*12/528 = 681, STILL ABOVE 671, so 12 refs is NOT enough
-   and 11 (625) is.  Any "drop one reference" remedy has to drop two.
+   MEASURED AND WORSE: `do { dir2[0] = dir; } while (0);' is 350 words / 18
+   rows.  A reference bump on the STORE moves the wrong way, which is
+   consistent with the earlier pass's finding that the device adds no
+   reference to `dir' at all.
 
-   WHAT CLOSED IT: MOVE `dir = (u16)p[3]; dir2[0] = dir;' DOWN, to just after
-   the `sy' clamp (`if (sy > 4) sy = 4;') and before `ry = ry - sy;'.  That
-   cuts dir's live_length 149 -> 123 and gives `87 in 30' ($fp) and
-   `90 in 23' ($s7) -- the target's assignment.  The position is not free to
-   choose; the measured curve is
+   THE PARK'S OWN NAMED NEXT AXIS IS NOW CLOSED, and it was the right axis to
+   name.  "Vary what makes the stored copy unavailable to cse at the
+   preheader."  The productive form of that is to move the STORE down to just
+   before loop 1, leaving the birth early, so that the store and loop 1's
+   preheader sit in ONE cse block (cse.c:8086 -- a block ends only at a
+   CODE_LABEL) and cse forwards the register there while the gate, past the
+   loop's labels, has to reload.  That is exactly the target's split.  IT DOES
+   NOT WORK:
+       birth after `g = ...', store before loop 1, parked naming   347w / 56
+       birth after the `sy' clamp, store before loop 1, parked     347w / 61
+       the same two with the opposite naming                  349w / 49 and 50
+   One to three words short every time.
 
-       pair left where parked (after `y = (u16)p[1]')     350w / 21
-       pair after `tx[0] = (u16)q[0]'                     350w / 21
-       pair after the `rx' clamp                          348w / 31
-       pair after `ry = abs(ty[0]-y)-4; if (ry<=0)'       349w / 16
-       pair after the `sy' clamp  <- KEPT                 350w / 16
-       pair after the `ry = ry - sy' clamp                351w / 19
-       pair just before `if (f != 0)'                     351w / 19
+   AN EIGHT-SLOT POSITION CURVE UNDER THE OPPOSITE NAMING, which nobody had
+   run (the earlier curve was run under the parked naming):
+       after `rx = abs(q[0] - x) - 4;'            350w / 31
+       after `b = (u8 *)&D_80083160;'             350w / 43
+       after `g = (UnkDngLo16Grid *)(b + 0x1DC);' 350w / 31
+       after `tx[0] = (u16)q[0];'                 350w / 31
+       after the `sx' clamp                       349w / 25
+       after the `rx = rx - sx' clamp             348w / 40
+       after the `ry' clamp                       349w / 26
+       after the `sy' clamp (the kept position)   350w / 26
+   Minimum 350/26 at the kept position -- so the opposite naming is uniformly
+   worse and no position rescues it.  Compare the parked naming's curve, whose
+   minimum is the kept 350/16.
 
-   The two 16-row cells are the only ones that clear the threshold; the kept
-   one is the 350-word member of that pair.  `-da' for the kept body:
-   87 = 13 refs/532 insns, 90 = 5 refs/123 insns.
+   WHY THE PAIR CANNOT SIMPLY MOVE EARLY, which is new and is a HARD
+   constraint rather than a price.  Moving the pair to the target's own
+   position does fix its six position rows, and it breaks two other things at
+   once:
+   1. it RE-OPENS the $s7/$fp exchange the earlier pass closed.  `-da' on the
+      pair-early body: `g' = pseudo 87, 13 refs / 530 insns -> 3*13/530 =
+      .0736; `dir' = pseudo 93, 5 refs / 146 -> 2*5/146 = .0685.  `g' wins by
+      7% and takes $s7; the target has `dir' in $s7 and `g' in $fp.
+   2. it PERMUTES THE THREE 2-BYTE STACK SLOTS.  Built becomes
+      dir2@0x10, tx@0x18, ty@0x20 against the target's tx@0x10, ty@0x18,
+      dir2@0x20 -- and the earlier pass established that the parked mapping IS
+      the target's.  Six rows.
+   The kept (late) position is the only one that gets both right, so its six
+   position rows are the price of a correct register map AND a correct slot
+   map, not a free choice.
 
-   LIVE LENGTH IS THE AXIS THIS PARK NEVER CONSIDERED.  Every cell in the
-   earlier table varies a REFERENCE COUNT (and the `do { } while (0)' device
-   adds no reference at all -- it is a loop note, which is why every such
-   cell priced flat).  `live_length' is movable by statement position and it
-   is the cheaper side of the same fraction.
+   AND THE `g' SIDE OF THE FRACTION IS NOW CLOSED TOO.  The earlier pass left
+   a door open: "`g' needs 11 refs, not 12", i.e. dropping two of `g''s
+   weighted references would flip the comparison.  IT CANNOT BE DONE -- the
+   TARGET EMITS SIX `lh $v1, 0x14($fp)' LOADS (8001C314, 8001C338, 8001C440,
+   8001C464, 8001C53C, 8001C560), two per loop in all three loops.  So the two
+   `g->unk_14' reads per loop are real in the ROM, cse does not unify them,
+   and hoisting one into a local would delete a load the target has.  13
+   references are forced.  The only movable term left is `dir''s live_length,
+   and the position curve is the only thing that moves it.
 
-   RETRACTED -- THE dir/dir2 SPLIT DOES NOT CONTROL WHICH SITE READS MEMORY.
-   The earlier section "THE dir/dir2 CHOICE IS A TWO-SITE QUESTION" states
-   that `loop 1 = dir2, gate = dir' makes the preheader read the slot and the
-   gate the register, and that swapping them buys the target's split at the
-   price of permuting the stack slots.  THE FIRST HALF IS WRONG.  I built
-   `loop 1 = dir, gate = dir2[0]' and measured 350w / 31 -- reproducing the
-   figure -- but its residue STILL shows `lhu t4,16(sp)' in the preheader and
-   `sll v0,s8,0x10' at the gate.  The emitted split is IDENTICAL to the kept
-   body's; only the slot NUMBERS moved.  `-da' says why: the two spellings
-   merely EXCHANGE THE IDENTITIES of two pseudos --
+   WHAT THIS SWEEP HELD CONSTANT: that the loop-1/gate memory-register split
+   is reachable from the SOURCE AT ALL.  Twenty-five cells -- two namings x
+   eight positions, two devices, two pair-splits, a declaration permutation --
+   all leave the `lhu' at loop 1's preheader and the register at the gate.
+   The one thing not varied is **the number of CSE BASIC BLOCKS between
+   `dir2[0] = dir' and loop 1**, which is what cse's store-forwarding
+   actually depends on.  The two-armed `if (f != 0)' puts at least one
+   CODE_LABEL between them in every cell above, so cse's equivalence is dead
+   at the preheader in every cell above.  The untried shape is one with NO
+   label there -- the arms merged, or `f' tested so that the fall-through
+   carries the store.  That is a SHAPE change, not a naming or position one,
+   and it is the next thing to try.
 
-       parked   90 = 5 refs/149 (register role)   93 = 2 refs/104 (slot role)
-       swapped  93 = 5 refs/149 (register role)   90 = 2 refs/104 (slot role)
-
-   -- so the arithmetic is unchanged and so is the exchange.  The slots moved
-   because the three spilled 2-byte pseudos are {91,92,93} parked and
-   {90,91,92} swapped, and reload hands slots out in ASCENDING PSEUDO NUMBER
-   (reload1.c:759).  The parked mapping 91=tx@0x10, 92=ty@0x18, 93=dir2@0x20
-   is ALREADY the target's.  So the four distinct scores in the 16-cell sweep
-   are four pseudo-identity permutations, not four emitted splits.
-   PROOF LEFT STANDING: all four figures re-measure exactly as recorded.
-
-   ALSO RETRACTED: the gate's TWO `lui %hi(D_8006CCD8)' (8001C394 and
-   8001C3A8) are not a cse2 or `(high)'-lifetime question.  THEY ARE BOTH
-   DELAY-SLOT FILLS -- 8001C390 is `bne', 8001C3A4 is `beq', and the `lui' is
-   duplicated into both slots of that short-circuit pair because both paths
-   reach .Llo16_8001C3AC.  No lifetime spelling touches it.
-
-   WHAT THE REMAINING 15 INDEPENDENT ROWS ARE, in two clusters:
-
-     (a) THE PRICE OF THE FIX.  The moved pair emits `lhu s7,6(a0)' at word
-         70 and `sh s7,32(sp)' at 73 where the target has them at 16 and 26.
-         5 rows.  The target reaches a SHORT live range with an EARLY birth;
-         this body buys the short range by moving the birth.
-     (b) THE PREHEADER/GATE SPLIT, unchanged, and now the only real fault:
-         built reads the slot at loop 1's preheader (`lhu t4,32(sp)' +
-         `sll v1,t4,0x10') and the register at the gate; the target reads
-         `sll $v1,$s7,16' at the preheader and `lhu $t4,0x20($sp)' at the
-         gate.  Word-neutral (2+3 against 1+4).  About 8 rows.
-
-   (a) AND (b) ARE PROBABLY ONE PROBLEM, and that is the next agent's axis:
-   if the GATE read memory, `dir' would die at the preheader, which shortens
-   the live range WITHOUT moving the birth -- buying the allocation for free
-   and leaving the loads in place.  Measured on top of the kept body, all
-   worse, so it is not the source name:
-       kept + loop 1 reads `dir'                        348w / 48
-       kept + gate reads `dir2[0]'                      348w / 48
-       kept + both                                      349w / 26
-   WHAT THAT SWEEP HELD CONSTANT: that the memory read at either site is
-   chosen by the source NAME.  It is not -- see the retraction.  The thing to
-   vary is what makes the stored copy UNAVAILABLE to cse at the preheader (a
-   barrier between `dir2[0] = dir' and loop 1 that cse cannot see through),
-   not which name is written where.
-
-   RE-PRICED FROM THE 350/21 BODY AND UNCHANGED, so the park's table is sound
-   where it is about figures: `b' dropped with `g' off the symbol directly
-   349w/33; `do { } while (0)' around `dir = (u16)p[3]' 351w/20; `dir' as
-   `s32' 349w/22; as `u16' 349w/22.  PAIRS of those, which were never priced:
-       `b' dropped + the do-while(0) bump           350w / 33
-       `dir' s32 + the do-while(0) bump             350w / 21
-       `dir' u16 + the do-while(0) bump             350w / 21
-   All three fix the word count and none fixes the exchange.  `-da' on the
-   `b'-dropped cell gives 86 = 13/528 and 89 = 5/148: the same 738-vs-676
-   inversion with every pseudo renumbered by one.  So dropping `b' is NOT the
-   local-set lever it looks like, and the one-word deficit there is unrelated.
-
-   THE UNIT'S OWN IDIOM FOR THE GRID POINTER IS `(UnkDngLo16Grid *)D_8008333C'
-   (three landed bodies: func_lo16_80017EBC, func_lo16_80019A84 and the
-   183-word tile pass), and 0x80083160 + 0x1DC == 0x8008333C, so that is the
-   same address spelled without `b'.  It is still 349w/33 here, i.e. this
-   body wants the two-pointer form; worth knowing before trying it again.
-
-   ASSUMPTION, MARKED AS ONE: that the target's `dir' also has 5 refs and a
-   ~149 live_length.  If it does, no reference or live-length spelling can
-   explain the target and the cause is upstream of global-alloc.  NOT
-   ESTABLISHED: which pass places the preheader's memory read.  cse2 and
-   loop.c are both candidates and I read neither dump for it.
+   ASSUMPTION, MARKED AS ONE AND STILL UNTESTED: that the target's `dir' also
+   has 5 references.  If it does, no reference or live-length spelling can
+   explain the target and the cause is upstream of global-alloc.
+   NOT ESTABLISHED: which pass places the preheader's memory read.  I read
+   `.greg' and `.lreg' for the pair-early body but not `.loop' or `.cse2', and
+   loop.c's invariant motion is as good a candidate as cse2.
+   NOTE THAT EVERY FIGURE IN THIS FILE IS A MID-FIGHT FIGURE: this body is at
+   16 rows, not 0, so by the standing rule each price is of its spelling AND
+   whatever else is still wrong.  The three FREE verdicts above are the
+   exception, because they are byte-identity under a standalone compile.
 
    UNCHANGED AND STILL TRUE from the earlier passes: the three `[1]' arrays
    are reload spills and plain scalars measure byte-identical; the struct
-   reconciliation for `p'/`q' is free; `g' needs 11 refs, not 12; the
-   goto-back-edge lever is shut; the body needs no return-type alias.
+   reconciliation for `p'/`q' is free; the goto-back-edge lever is shut; the
+   body needs no return-type alias; the gate's two `lui %hi(D_8006CCD8)' at
+   8001C394 and 8001C3A8 are DELAY-SLOT FILLS for a short-circuit pair, not a
+   `(high)' lifetime question; and `(UnkDngLo16Grid *)D_8008333C' -- this
+   unit's own idiom for the grid pointer, which is the same address without
+   `b' -- is still 349w/33 here, so this body wants the two-pointer form.
 
    DECLARATIONS
    s16 func_800A07D0(s16, s16, s16, s16);
