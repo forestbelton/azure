@@ -89,6 +89,19 @@ extern s16 D_8006CCD8[];
 extern s16 D_8006CCE8[];
 extern u8 *D_800E3D18;
 extern u8 D_80082E80[];
+typedef struct UnkDng24EF4SP
+{
+    u8 pad_00[0x18];
+    u8 *unk_18;
+    u8 pad_1C[0x4];
+    u8 *unk_20;
+    u8 pad_24[0x4C];
+    SVECTOR unk_70[4];
+    s32 unk_90;
+    s32 unk_94;
+    u8 pad_98[0x28];
+    s32 unk_C0;
+} UnkDng24EF4SP;
 extern u8 D_80083780[];
 extern s16 D_80083228;
 void func_800B8D64(s16, s16, s16);
@@ -1359,7 +1372,59 @@ void func_s56_800264D4(u8 *p, UnkVec *v, UnkSlot *s)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s56", func_s56_800269CC);
+s32 func_s56_800269CC(u8 *p, UnkVec *v, u8 *s)
+{
+    UnkDng24EF4SP *sp = (UnkDng24EF4SP *)0x1F800000;
+    Unk80083160 *g = &D_80083160;
+    POLY_FT4 *t;
+    UnkNode *n;
+    u8 *c;
+    u32 w3;
+
+    t = (POLY_FT4 *)*(u32 *)(D_80083160.unk_00 + 0x8D0);
+    sp->unk_20 = D_80083160.unk_00 + 0xB0;
+    for (;;)
+    {
+        *(u32 *)&sp->unk_70[0] = *(u32 *)(p + 0x10);
+        *(u32 *)&sp->unk_70[1] = *(u32 *)(p + 0x18);
+        *(u32 *)&sp->unk_70[2] = *(u32 *)(p + 0x20);
+        c = *(u8 **)(s + 0x8);
+        w3 = *(u32 *)(p + 0x28);
+        sp->unk_70[0].vz = *(u16 *)(p + 0x14);
+        sp->unk_70[1].vz = *(u16 *)(p + 0x1C);
+        sp->unk_70[2].vz = *(u16 *)(p + 0x24);
+        *(u32 *)&sp->unk_70[3] = w3;
+        sp->unk_70[3].vz = *(u16 *)(p + 0x2C);
+        sp->unk_C0 = RotTransPers4(&sp->unk_70[0], &sp->unk_70[1], &sp->unk_70[2],
+                                   &sp->unk_70[3], (s32 *)&t->x0, (s32 *)&t->x1,
+                                   (s32 *)&t->x2, (s32 *)&t->x3, &sp->unk_90,
+                                   &sp->unk_94) -
+                     0x8;
+        if ((u32)sp->unk_C0 < 0x1E0)
+        {
+            t->u0 = t->u2 = c[0x8];
+            t->u1 = t->u3 = c[0x8] + c[0xA];
+            t->v0 = t->v1 = c[0x9];
+            t->v2 = t->v3 = c[0x9] + c[0xB];
+            t->tpage = *(u16 *)(c + 0x4);
+            *(u32 *)&t->r0 = *(u32 *)(s + 0xC);
+            SetPolyFT4(t);
+            setSemiTrans(t, 1);
+            AddPrim(sp->unk_20 + sp->unk_C0 * 4, t);
+            t++;
+        }
+        n = *(UnkNode **)(p - 8);
+        if (n == NULL)
+        {
+            break;
+        }
+        p = (u8 *)n + 0x20;
+        s = (u8 *)n->unk_0C;
+    }
+    *(u32 *)(g->unk_00 + 0x8D0) = (u32)t;
+    return 0;
+}
+
 
 /* The debris spawner func_s56_800248BC calls per cell on the second pass: a
    0x202 node with func_s56_800264D4 as its step and func_s56_800269CC as its
