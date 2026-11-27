@@ -1369,3 +1369,62 @@ than assumed.
 > **This needs `make splat` plus a container gate, so it waits for an empty
 > board.** Nothing else blocks it: the body is finished and the words are right,
 > and the park says so in capitals at the top.
+
+### b57, ATTEMPTED: the pool CAN be placed, and three of the four routes are now closed by measurement
+
+Tried on an empty board. **Reverted to green** — check and containers rc=0, four
+artefacts byte-identical, 6748 of 6838. What was established:
+
+**1. The pool can be made to land correctly.** With
+
+    - [0x12c5000, data]                    the function pointer
+    - [0x12c5004, .rodata, ovl_dng_b57]    the compiled pool
+    - [0x12c5014, data]                    the trailing zero word
+    - [0x12c5018, .rodata, ovl_dng_b57]    the unit's existing rodata
+
+the **size difference disappeared entirely** and the container's first difference
+moved to **0x12c5014** — i.e. `0x12c5004..0x12c5014` matched, so **gcc's 16-byte
+`$LC0` landed exactly where the ROM has the array.** 0x45 bytes differ from the
+trailing word onward. That is the thing the park said was unknown, and it is now
+known.
+
+**2. The interleaved form is mechanically impossible, which is the risk I had
+written down.** splat *accepts* it and emits the right files, but **the link
+merges sections**: the two `.rodata` runs become adjacent and the `data` word
+between them lands elsewhere. No yaml spelling fixes that, because it is the
+linker script's doing, not splat's.
+
+**3. The `.align 3` padding idea is wrong, measured.** Collapsing to a single
+`.rodata` run from 0x12c5004 and hoping cc1psx's own alignment would pad
+0x12c5014 to 0x12c5018 made it **worse** — 0x46de bytes differing from
+0x12c5000 — so the next rodata object does **not** need 8-byte alignment and no
+padding is emitted.
+
+**4. The `u16 t[10]` fallback is closed by measurement, not by argument.**
+Writing the array as ten elements with two trailing zeros gives a 20-byte pool
+that would line up perfectly — and the body goes to **1369 words / 1332
+differing**. It is a plain local initialiser, so the extra four bytes move the
+frame and the copy length, exactly as the earlier note predicted. **Do not
+retry it.**
+
+### What is left to try
+
+The problem reduces to one sentence: **supply four zero bytes inside the unit's
+`.rodata`, between the compiled pool and the next rodata object.** The one
+untried avenue is an `INCLUDE_RODATA` of a 4-byte object placed in the C file
+after the function, so it lands in the same output section rather than in
+`.data`:
+
+    - [0x12c5000, data]
+    - [0x12c5004, .rodata, ovl_dng_b57]   pool, then a 4-byte rodata object,
+                                          then the unit's existing rodata
+
+with the zero word emitted as a rodata listing and pulled in by
+`INCLUDE_RODATA("asm/nonmatchings/ovl_dng_b57", D_b57_80170814)` positioned
+after the function. Ordering within `.rodata` follows position in the object, and
+the compiler's pool is emitted with the function, so an `INCLUDE_RODATA` after it
+should follow it. **Untested.**
+
+> The body itself has never been in doubt: **1366 words / 0 differing / 0 aligned
+> differences**, all 33 bodies of the unit verifying with it in place. Everything
+> above is about four bytes of zero in a different section.
