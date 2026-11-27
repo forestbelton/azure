@@ -91,6 +91,17 @@ extern s16 D_8006CCE8[];
 extern s16 D_8006CD00[];
 extern u16 D_80082EA4;
 extern u8 D_80082E80[];
+extern u8 D_b31f_80174B38[];
+extern u8 D_b31f_80174C58[];
+typedef struct UnkDngB31fName4
+{
+    u8 bb[0x4];
+} UnkDngB31fName4;
+void func_b31f_801712C4(void);
+extern u16 D_800834E2;
+extern s32 D_b31f_801748C8[];
+extern u8 *D_b31f_801749E0[];
+void func_b31f_8016DF94(void);
 extern u8 D_b31f_80174A64[];
 extern u8 D_b31f_80174C6C[];
 void func_b31f_8016FA84(u8 *p, UnkVec *b, u8 *c, u8 *d);
@@ -2897,7 +2908,96 @@ void func_b31f_8016DF50(void)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b31f", func_b31f_8016DF94);
+/* func_b31f_8016DF94: 99 words / 0 differing.  Was a PARK at 15 aligned rows
+   (agents h173, h308); landed by h339 (batch 37).
+
+   THE LANDING IS A FOUR-SITE CONJUNCTION, AND NO SINGLE MEMBER IS WORTH
+   ANYTHING ALONE.  Four MEMs in the entry block must be ARRAY REFS through a
+   cast pointer rather than plain `*(T *)(g + K)' casts, and the 0x371C publish
+   must read the table INLINE rather than through a hoisted `s32 *t'.  Priced
+   one at a time FROM THIS BODY AT 0, each member flipped back alone:
+       the 0x371C publish through `t' instead of inline        8 rows
+       the 0x371C store as `*(s32 *)(g + 0x371C)'              7 rows
+       the three zero stores as `*(s16 *)(g + 0x371x)'        14 rows
+       the 0x3714 read-modify-write as `*(u16 *)(g + 0x3714)' 23 rows
+   The park's 24-spelling sweep held all four constant, which is why it read
+   15 as a floor.  Only the whole conjunction reaches 0: with the hoisted `t'
+   and all three array refs the residue is 8 rows, all of them the park's
+   fault C; with the inline table and plain casts it is 25.
+
+   MECHANISM: NAMED FOR THE SIBLING, NOT ESTABLISHED FOR THIS BODY.  The
+   array-ref form sets MEM_IN_STRUCT_P, and true/anti/output_dependence
+   (sched.c:854-911, cdk-gcc-b18) all excuse a conflict when one MEM is a
+   non-struct FIXED address and the other an in_struct VARYING one.  That is
+   the proved mechanism on func_b31f_801712C4 in this unit.  HERE IT IS NOT
+   THE CAUSE OF THE PARK'S FAULT B: measured from the sched1 dump, the
+   `lw %lo(D_b31f_80174704)' reload has LOG_LINKS {the (high), the +0xD2 `sb'}
+   in BOTH the parked and the landed body -- byte for byte the same -- so the
+   constant-base stores never aliased it either way.  That half of the park's
+   reading STANDS (re-taken after the 2026-11-27 dump-directory fix).  What
+   the flags do to this body's schedule is NOT established.
+
+   RE-PRICED FROM THIS BODY AT 0 -- park facts that HELD:
+     `i' must be `s16': `s32' is 98 words / 28 rows (the park's fact C).
+     the RMW as `(x & ~0x10) | 9' instead of `(x | 9) & ~0x10': 2 rows
+       (the park priced the same fact at 17 against a body with live faults).
+     statement order: D_800DCF4D raised before the slot read 13; the `r'/`q'
+       block early 28; `D_80083460h[5]' last 31.  The kept order is the floor.
+   RE-PRICED AND NOW FREE (measured 0, so NOT A WITNESS about the original):
+     the three zero stores written ASCENDING instead of descending -- 0.
+       The descending requirement inherited from func_b31f_8016DC8C does not
+       reach this body once the stores are array refs.
+     the index as `(u16)m >> 9'; the loop as `i = 0; do { } while (i < 2)'.
+     `D_b31f_80174704[0xD2] = 1' as `*(u8 *)(D_b31f_80174704 + 0xD2) = 1' -- 0,
+       because the excusing side must not be QImode (sched.c:856) so a `sb'
+       can never carry this lever.
+     `*(s16 *)(q + 0x2A) = m' as `((s16 *)q)[0x15] = m' -- 0.
+   RETRACTED: the park's three-line DELTA (one pointer `p' SET TWICE, an
+     in-place `p += 0x20') is NOT needed and is now HARMFUL -- 20 rows added
+     to this body.  Its stated gain was closing fault A, and the array refs
+     close A, B and C together.  `D_80083460h[5] -= 1' through a pointer cast
+     is 98 words / 25, so that array ref IS load-bearing.
+
+   The constant base is a bare `lui' (raw word 3C058001 on both sides) and
+   every displacement -- 0xD2, 0xA, 0x371A, 0x3718, 0x3716, 0x3714, 0x371C --
+   was read against the listing with `ovlverify --raw': all identical.
+   Owns no jump table (jtcheck: 0 tables).  One-member family. */
+void func_b31f_8016DF94(void)
+{
+    u8 *g;
+    u8 *q;
+    u8 *r;
+    u8 *e;
+    u16 m;
+    u16 x;
+    s16 i;
+
+    g = (u8 *)0x80010000;
+    D_b31f_80174704[0xD2] = 1;
+    ((s16 *)g)[0x1B8D] = 0;
+    ((s16 *)g)[0x1B8C] = 0;
+    ((s16 *)g)[0x1B8B] = 0;
+    D_80083460h[5] -= 1;
+    ((u16 *)g)[0x1B8A] = (((u16 *)g)[0x1B8A] | 9) & ~0x10;
+    ((s32 *)g)[0xDC7] = D_b31f_801748C8[(D_800834E2 >> 9) & 7];
+    r = *(u8 **)(D_b31f_80174704 + 0xC);
+    q = D_b31f_80174704 + 0x20;
+    D_800DCF4D = -1;
+    m = func_800A0818(r[0x24], r[0x25], D_80082E80[0x24], D_80082E80[0x25], &x);
+    *(s16 *)(q + 0x2A) = m;
+    D_b31f_80174CD0 = 0;
+    D_b31f_80174CCC = D_b31f_801749E0[(m >> 9) & 7];
+    for (i = 0; i < 2; i++)
+    {
+        if (*(u8 **)(D_800E3D7C + i * 4 + 0xAC) != NULL)
+        {
+            func_b31f_8016A908(*(u8 **)(D_800E3D7C + i * 4 + 0xAC));
+            func_8009A028(*(u8 **)(D_800E3D7C + i * 4 + 0xAC));
+            e = *(u8 **)(D_800E3D7C + i * 4 + 0xAC) - 0x20;
+            *(s32 *)(e + 0x10) |= 0x80000000;
+        }
+    }
+}
 
 /* Is the actor record's +0xD2 byte zero? 6 words, 0 differing, first compile.
    `sltiu $v0, $v0, 0x1' is the `== 0'. */
@@ -5116,7 +5216,93 @@ void func_b31f_80171168(s32 i)
     func_8009A21C(r[0x24], r[0x25], (*(s32 *)(q + 0x1C) & 0x2000) ? 0x300 : 0x3000);
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b31f", func_b31f_801712C4);
+/* func_b31f_801712C4: 82 words / 0 differing.  Was a PARK at 16 aligned rows
+   (agents h173, h308); landed by h339 (batch 37).
+
+   THE LANDING IS A FOUR-SITE CONJUNCTION AND THE MECHANISM IS
+   `fixed_scalar_and_varying_struct' ALIAS ESCAPE.  All four of the +0xB2/+0xB0
+   pair, the 0x3714 read-modify-write, the three zero stores and the 0x371C
+   publish must be ARRAY REFS through a cast pointer, not plain
+   `*(T *)(p + K)' casts.  Priced one at a time FROM THIS BODY AT 0, flipping
+   one member back:
+       the +0xB2/+0xB0 pair as `*(s16 *)(q + 0xB2)'            16 rows
+       the three zero stores as `*(s16 *)(g + 0x371x)'         19 rows
+       the 0x371C publish as `*(s32 *)(g + 0x371C)'            36 rows
+       the 0x3714 RMW as `*(u16 *)(g + 0x3714)'                26 rows
+   And on the way up from the parked body: the +0xB2 pair alone is 35 -- WORSE
+   than the park's 16 -- so a one-at-a-time sweep discards the one member that
+   matters at step one.  The park's 30-order sweep held all four constant.
+
+   WHY, from the compiler source.  `true_dependence', `anti_dependence' and
+   `output_dependence' (sched.c:854-911, cdk-gcc-b18) each drop a conflict when
+   one MEM has MEM_IN_STRUCT_P set with a VARYING address and the other has it
+   clear with a FIXED one.  `rtx_varies_p' treats a LO_SUM's operand 0 as
+   constant (rtlanal.c:104), so `D_800E296C's load and store are FIXED
+   non-struct scalars, while the +0xB2/+0xB0 stores go through a pointer loaded
+   from D_b31f_80174CD8 and so VARY.  Making that pair array refs therefore
+   excuses the `D_800E296C' group against them -- the park's whole residue --
+   and the witness is direct: with only that one change, F's source position
+   becomes NOT MEASURABLE, 35 rows in all eight slots.  The g-block has to be
+   flagged too because its base is a PSEUDO, so it varies as well; left as
+   plain casts it is the `fixed non-struct scalar' the pair gets excused
+   against, and the whole 0x3714/0x371A/0x371C block floats to the top of the
+   function.  The excusing side must not be QImode (sched.c:856), so no `sb'
+   site can ever carry this lever.
+
+   RE-PRICED FROM THIS BODY AT 0:
+     `i' must be `s32' here: `s16' is 83 words / 24 rows (the park's fact 4,
+       HELD).  func_b31f_8016DF94's otherwise identical walk wants `s16'.
+     the RMW as `(x & ~0x10) | 9' instead of `(x | 9) & ~0x10': 3 rows, HELD.
+     `q = D_b31f_80174CD8; q += 0x20' (the pointer SET TWICE): 7 rows, so the
+       park's rejection HELD in direction; it priced the same change at 22.
+   RETRACTED -- the park's "F's position swept across all nine slots:
+     16, 16, 16, 16, 28, 28, 23, 23, 23 ... 16 is the floor".  First, the
+     re-measured sweep is TEN slots and reads 16, 16, 16, 16, 16, 28, 28, 23,
+     23, 23: F before the 0x3714 RMW is also 16 and F AFTER THE COPY is 28,
+     not 23.  Second, and the point: from THIS body the same sweep is
+     0, 0, 0, 0, 0, 0, 0, 0, 16, 28 -- F's position is FREE anywhere up to the
+     zero stores, so the park's whole order table was pricing one live fault
+     and not a shape.  The body below is therefore the PLAIN SOURCE READING,
+     which the park priced at 28.
+   RE-PRICED AND NOW FREE (so NOT A WITNESS about the original): the three
+     zero stores written ASCENDING -- 0 rows.  The descending requirement
+     inherited from func_b31f_8016DC8C does not reach this body.
+
+   The constant base is a bare `lui' and 0x80013720 a separate lui/ori pair,
+   both raw-identical; every displacement -- 0xB2, 0xB0, 0x3720, 0x3714,
+   0x371A, 0x3718, 0x3716, 0x371C -- was read with `ovlverify --raw'.
+   Owns no jump table (jtcheck: 0 tables).  One-member family. */
+void func_b31f_801712C4(void)
+{
+    u8 *g;
+    u8 *q;
+    u8 *e;
+    s32 i;
+
+    g = (u8 *)0x80010000;
+    D_b31f_80174AB4 = (s32)D_b31f_80174B38;
+    q = D_b31f_80174CD8 + 0x20;
+    D_b31f_80174AB8 = 0;
+    ((s16 *)q)[0x59] = 1;
+    ((s16 *)q)[0x58] = 1;
+    *(UnkDngB31fName4 *)0x80013720 = *(UnkDngB31fName4 *)D_b31f_80174C58;
+    D_800E296C |= 0x8000000;
+    ((u16 *)g)[0x1B8A] = (((u16 *)g)[0x1B8A] | 9) & ~0x10;
+    ((s16 *)g)[0x1B8D] = 0;
+    ((s16 *)g)[0x1B8C] = 0;
+    ((s16 *)g)[0x1B8B] = 0;
+    ((s32 *)g)[0xDC7] = (s32)D_b31f_80174C58;
+    for (i = 0; i < 2; i++)
+    {
+        if (*(u8 **)(D_800E3D7C + i * 4 + 0xAC) != NULL)
+        {
+            func_b31f_8016F140(*(u8 **)(D_800E3D7C + i * 4 + 0xAC));
+            func_8009A028(*(u8 **)(D_800E3D7C + i * 4 + 0xAC));
+            e = *(u8 **)(D_800E3D7C + i * 4 + 0xAC) - 0x20;
+            *(s32 *)(e + 0x10) |= 0x80000000;
+        }
+    }
+}
 
 /* 25 words, 0 differing. D_800DCE60 IS READ THROUGH A `u16' ARRAY ALIAS:
    as the declared `extern u8 D_800DCE60[]' with `*(u16 *)D_800DCE60' and
