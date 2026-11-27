@@ -8,16 +8,66 @@ Numbers here rot. Run the tools; they are the authority.
     python3 tools/decomp/parkstats.py --check      # park headers current?
     python3 tools/decomp/triage.py --easy --fresh  # what to work next
 
-## AS OF 2026-11-26: THE DUNGEON.BIN SWEEP IS AT 90.5%
+## AS OF 2026-11-26 (late): THE DUNGEON.BIN SWEEP IS AT 93.9%
 
-**6,634 of 6,824 functions, 491,889 of 543,606 words, 190 stubs, five
-containers byte-identical, 87 parks clean.** Everything below this section
-predates the carve and describes a denominator that no longer exists -- read it
-for mechanism, not for position.
+**6,749 of 6,838 functions, 510,194 of 543,606 words, 89 stubs, FOUR artefacts
+byte-identical, 88 parks clean.** Everything below the next few sections predates
+the carve and describes a denominator that no longer exists -- read it for
+mechanism, not for position.
 
-    python3 tools/decomp/progress.py                      # the only authority on position
-    python3 tools/decomp/provision_batch.py --dry-run     # the only authority on what is LEFT
-    python3 tools/decomp/parkcheck.py                     # park headers current?
+    uv run python tools/decomp/progress.py          # the only authority on position
+    uv run python tools/decomp/provision_batch.py   # bare run = what is LEFT; there is NO --dry-run
+    uv run python tools/decomp/parkresidue.py       # measures every park against the CURRENT unit
+    uv run python tools/decomp/parkcheck.py --splice
+    uv run python tools/decomp/ordercheck.py        # every emitted item ascending by address
+
+**FOUR artefacts, not five.** `make containers` depends on `slus_006.14`,
+`town.bin`, `main.bin` and `dungeon.bin`. A log holding both `make check` and
+`make containers` shows the executable twice, which is how "five" got repeated
+all day. Prefer `rc=0` from both targets over any line count.
+
+### What the remaining 89 stubs are
+
+* **88 parks.** This is the whole remaining backlog and it is much closer than
+  the count suggests: `parkresidue.py` measured 1 park at 0 differing, five at 2-3,
+  and a dozen under 6. **A park's table is evidence about what was TRIED, never
+  proof about what is possible** -- five parks closed on 2026-11-26 and four of
+  them had a wrong stated mechanism or had kept the wrong side of an unpriced
+  trade. Ask what each sweep held constant.
+* **One container-blocked body**, `func_b57_80170A4C`, finished at 1366 words /
+  0 differing. **Four routes are closed by measurement** and the recommendation
+  is to leave it parked; see `docs/dng-endgame.md`.
+* **Two data blobs are no longer counted**, because they are not functions:
+  `func_lo20_8001E814` and `func_b31f_80174674` are declared as data in
+  `extra_syms` and `progress.py` now excludes them. That is worth 8,750 words of
+  denominator nobody could ever write.
+
+### ovl_dng_lo20 is DONE, and its carve damage ran four ways
+
+That unit opened the day looking like 32 stubs and 8,679 words. It is finished,
+and the symbol table in `splat/dungeon.bin_symbol_addrs.txt` records the four
+distinct kinds of damage with the fix for each:
+
+    spurious interior symbol      type:label          (NOT ignore:True -- see below)
+    merged adjacent functions     shrink head, promote inner with type:func
+    missing entry point           create with type:func
+    one function across symbols   grow head, label the rest
+
+**Every entry needs `segment:ovl_dng_lo20`**: the overlays share one VRAM window,
+so an address alone does not say which object owns it, and without the attribute
+splat loads the file, discards the symbols and reports success.
+
+**`type:label`, not `ignore:True`.** Removing an interior symbol also deletes its
+listing's LABELS, which other overlays reference because those addresses are
+inside this unit's code and another object's data when that object is resident.
+Patching them back into `extra_syms` by hand is treating a symptom -- five lines
+went in that way before the right classification removed the need for all of
+them.
+
+**Before promoting an inner entry, grep for `D_lo20_<addr>`.** If anything
+references it, leave the symbol merged and put several C definitions under it;
+these are handler tables whose functions are stored rather than called, which is
+why the carve merged them. That test is four for four at predicting the link.
 
 **Ask the dry-run, not a stub count.** On 2026-11-26 I told three consecutive
 agents there was no fresh code left, from a stub count and two units completing
