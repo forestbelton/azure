@@ -41,7 +41,7 @@ Every row below is a real closure from 2026-11-26, not a guess:
 | Exactly 2 **adjacent** rows, one of them touching memory, and the word multiset already matches | a store/ALU transposition. **DEAD END** -- a store beats an ALU insn every time and they cannot be split into priority groups | `schedule_select` |
 | One word short, and the body computes an absolute value anywhere | `abs` spelled as a conditional is ONE insn that emits its own delay slot; spelled as an `if` it emits three through a real label whose slot gets filled. **Sweep every abs triple, not just the first** | `abssi2` |
 | A length fault **and** several branch rows | **no grep -- run `aligndiff --breakdown`.** Branch displacements are derivative of the length fault, so your real count is smaller; two parks read 8 and 10 and were really 3 and 4 | -- |
-| Register rows where the target **reloads** a field your body keeps cached | a missing RELOAD, not allocation: `COMPONENT_REF` sets `MEM_IN_STRUCT_P` unconditionally, a cast deref of a constant base does not | `MEM_IN_STRUCT_P` |
+| Register rows where the target **reloads** a field your body keeps cached | a missing RELOAD, not allocation: `MEM_IN_STRUCT_P`. **But read the next section before choosing a spelling -- "a cast deref does not set the flag" is only half true.** | `MEM_IN_STRUCT_P` |
 | A `lui`/symbol-address row, or a `(high)` in the wrong place | **TWO DOORS, and the dump tells you which.** Ask `sched.py --insn N` for its `ref_count` FIRST. **ref_count 0** means nothing in the block uses it: it is a **hole filler**, its position is decided by what else was ready in that cycle, and no lifetime or luid spelling touches it. **ref_count > 0** means the `(high)`'s **lifetime** -- once loop.c hoists it, cse2 rewrites the hoist off any live `(high SYM)` and promotes a local quantity to a block-spanning allocno. An agent went through the cse2 door on a ref_count-0 filler and lost half a run; the park it was working had the same wrong framing, calling it "a luid question", which it was never. | `ref_count`, then `cse2` |
 | A value emitted far EARLIER or LATER than its statement, and its destination is assigned **once** | `adjust_priority`'s boost, gated on `reg_n_sets == 1` and running in **sched1 only**. A single-set value insn is picked the moment it is ready and, the scheduler running backward, **emitted as late as possible**; a pseudo set **twice** loses the boost, lingers, and is emitted **early**. `sched.py --sched1` prints `(7f000001)` beside every boosted insn -- read it instead of reasoning about it. **Giving a pointer a second set as an in-place `+=` costs no words**, because it removes a local rather than adding one. | `birthing` |
 | The park already carries a `do { } while (0)` or an `__asm__` device | **the device may BE the residue.** Twice on 2026-11-26 -- one sat *on a call*, and a loop note attaches to the first insn AFTER it, so the barrier landed on the call's own argument setup | `LOOP_BEG` |
@@ -51,6 +51,36 @@ Every row below is a real closure from 2026-11-26, not a guess:
 **And read the residue's own partition before any of this.** Register-only,
 opcode, and position rows are three different problems, and the split alone
 usually names the family.
+
+## `MEM_IN_STRUCT_P`: THE DISCRIMINATOR IS WHETHER THE CAST CHANGES THE POINTER TYPE
+
+I have been telling agents "a `COMPONENT_REF` sets the flag, `*(T *)(p + K)`
+does not". **That is half true and two agents measured the two halves.** One
+found `*(s16 *)(x3 + 0x2)` leaves the flag CLEAR -- worth 3 words and 33 rows.
+Another found `*(u16 *)(e + 0x4)` has the flag ALREADY SET, and three spellings
+of it are bit-identical. Both are right, and this is the reconciliation:
+
+`expand_expr`'s INDIRECT_REF arm sets the flag when **the address tree's top
+node is a `PLUS_EXPR`**. So the question is whether a `NOP_EXPR` survives
+between the `+` and the `*`:
+
+* **the cast CHANGES the pointer type** (`x3` is `u8 *`, the cast is `s16 *`):
+  the `NOP_EXPR` stays, the top node is not a PLUS, **flag CLEAR**;
+* **the cast is a NO-OP** (`e` is already `u16 *`, the cast is `u16 *`): it
+  folds away, the top node IS the PLUS, **flag SET**;
+* **`((T *)p)->field`** is a `COMPONENT_REF`, **flag SET** regardless, and it is
+  a cast at one site -- no shared type, no prototype, no parameter re-typed.
+
+**So "I used a cast deref, therefore the flag is clear" is not a reading, it is
+a guess.** Check the pointer's declared type against the cast. And note this is
+a reconciliation of two measurements, not a line of source I read myself --
+`expr.c:5340-5351` is the place to settle it if it matters to your body.
+
+**Price it at the load whose PRIORITY you need to lower, not at any load.** A
+load already at priority 1 cannot be demoted, so removing an incoming edge there
+is measurably inert -- which is exactly why one park's byte-identical result was
+read as "the flag reaches nothing here" when it was evidence about one site
+only. Run `sched.py` and read the priorities before choosing the site.
 
 ## SETTLED: sched's LUID TIE-BREAK -- HIGHER LUID IS PICKED FIRST AND EMITTED *LAST*
 

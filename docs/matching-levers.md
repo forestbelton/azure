@@ -66158,3 +66158,217 @@ two use sites.** Two different registers is a refutation, not a cost; and the
 corollary is the batch-34 lever read backwards -- when a row count does not
 move under a change, read the ROWS, because an equal count can be a strictly
 better residue as easily as a worse one.
+
+## MEM_IN_STRUCT_P IS PRICED AT THE LOAD WHOSE *PRIORITY* YOU NEED TO LOWER, NOT AT THE LOAD THAT LOOKS WRONG
+
+Added 2026-11-27 (agent-h326, `func_s56_8002401C`). This closed a position
+residue that three agents and 205,805 permuter iterations had not moved, and
+it RETRACTS a generalisation this file has carried since 2026-11-26.
+
+**RETRACTED:** "No store to a %hi/%lo global can ever be on the clean side of
+`true_dependence`'s escape, whatever the load looks like." The edge DOES come
+off. The measurement that produced that claim stands -- a `COMPONENT_REF` on
+the body's FIRST `p + 0` load is byte-identical, 219 w / 2 rows either way --
+but the claim drawn from it is false, because the two loads in that body are
+not interchangeable:
+
+    the first load's sched2 priority is already 1, so deleting an incoming
+    edge cannot lower it and the schedule cannot move;
+    the second load's is 2 (the `sb' to a global whose VALUE is a load sits
+    upstream of it), so its own store is 3 against the other store's 2 --
+    which IS the swapped-store fault.
+
+One character on the second load -- `D_800273C0 = (u32)((T *)p)->unk_00;`
+through a unit-local one-field typedef -- drops that load to 1, its store to
+2, and **turns 11 aligned rows with 4 POSITION rows into 11 rows that are ALL
+REGISTER**, every instruction in the target's own slot. (A fresh single-set
+carrier for the other value then takes it to 5.)
+
+**The procedure: run `sched.py` FIRST and read the priorities, then put the
+flag on the load you need to demote.** A flag on a load that is already at
+priority 1 is not free and not costly -- it is NOT MEASURABLE, and reading it
+as "MEM_IN_STRUCT_P does not help on this body" is how the generalisation got
+written.
+
+Caveat kept open honestly: `rtx_addr_varies_p` (rtlanal.c) returns
+`rtx_varies_p (XEXP (x, 0))` for a MEM, and a global store's address is
+`(lo_sum (reg) (symbol_ref))` whose REG varies -- which should block BOTH of
+`true_dependence`'s escape clauses. The measurement says otherwise, so that
+reading is wrong somewhere and **nobody has found where.**
+
+## A STORE BETWEEN TWO LOADS OF ONE POINTER INHERITS THE FIRST LOAD'S PRIORITY -- SO "A PRIORITY-1 STORE BETWEEN THEM" DOES NOT EXIST
+
+Added 2026-11-27 (agent-h326, `func_s56_8002401C`). A refutation that costs no
+compile, and it retires a cell a dispatcher brief asked for.
+
+A fixed-symbol store placed between two loads off the same pointer takes an
+ANTI-dependence from the first load, because `memrefs_conflict_p` cannot prove
+a varying pointer disjoint from a `%lo` symbol. Read it straight off
+`sched.py`'s RTL: the mid store's `LOG_LINKS` are
+`(insn_list:REG_DEP_ANTI 25 (insn_list 27 (nil)))` and the next one's are
+`(insn_list:REG_DEP_ANTI 33 ...)`, where 25 and 33 are the loads. Anti edges
+cost 0, so **the mid store's priority is at least the first load's.**
+
+Consequence: if the first load is at priority 2, no store you put between the
+two loads can be at priority 1, and therefore none can be emitted below a
+priority-2 store written earlier. The three-way constraint that shape produces
+is unsatisfiable, and the way out is not a sixth statement -- it is to stop the
+first load being priority 2 at all (see the MEM_IN_STRUCT_P entry above).
+
+## `*(T *)(p + K)` ALREADY SETS MEM_IN_STRUCT_P FOR K != 0 -- THE SUBSCRIPT ESCAPE BUYS NOTHING THERE
+
+Added 2026-11-27 (agent-h326, `func_s56_8002616C`). The complement of this
+file's displacement-0 rule, and it explains three bit-identical cells.
+
+expr.c:5340-5351's INDIRECT_REF arm sets `MEM_IN_STRUCT_P` whenever the
+address tree's TOP NODE is a `PLUS_EXPR`. `p + 0x4` is one. So at a NON-ZERO
+displacement the plain cast and the subscript are the SAME tree as far as that
+flag is concerned, and `((u16 *)e)[0x2]` is byte-identical to
+`*(u16 *)(e + 0x4)`; a `*(volatile u16 *)(e + 0x4)` is byte-identical too.
+Three spellings, one residue.
+
+Put beside the existing rule, the pair is complete:
+
+    displacement 0        no spelling can SET the flag (fold removes the PLUS)
+    displacement != 0     no spelling can CLEAR it (the PLUS is already there)
+
+**So MEM_IN_STRUCT_P is only a lever at displacement 0, and only in the
+direction of setting it.** Everywhere else, if a residue looks like an aliasing
+question, the handle is `reg_n_sets` on the BASE -- a pointer with two or more
+sets is refused a `reg_known_value`, so `memrefs_conflict_p` stops folding it
+to a symbol and the dependence returns.
+
+## A THREE-TERM ALL-VARIABLE SUM'S OPERAND ORDER IS SETTLED AT OR BEFORE EXPAND -- NO RTL PASS CAN BE BLAMED FOR IT
+
+Added 2026-11-27 (agent-h326, `func_s56_80025AD8`). A park spent three agents
+naming candidate passes for this; the answer is that every candidate it named
+except one is downstream of the decision.
+
+`*(u8 **)(i * 4 + (j * 0x20 + (s32)tbl)) = e` and
+`*(u8 **)(((s32)tbl + j * 0x20) + i * 4) = e` compiled with `-da`, dumps
+compared per function by md5:
+
+    rtl SAME | jump SAME | cse SAME | loop SAME | cse2 SAME | combine SAME
+
+**They are already identical in `.rtl`, the EXPAND output.** So `loop.c`,
+`cse2` and `combine` are eliminated, and any plan of the form "read the order
+in `.loop` against `.cse2`" answers nothing.
+
+Two source facts that go with it:
+
+* **fold's `associate:` branch cannot fire on an all-variable sum.** Its
+  `split_tree` -- in this tree the older `(in, code, varp, conp, varsignp)`
+  form -- has three success paths and every one needs an operand of the inner
+  PLUS to be `INTEGER_CST` or `TREE_CONSTANT`. Neither is, so it returns 0.
+  fold's only other PLUS reordering (fold-const.c:3677) moves an
+  `INTEGER_CST`/`REAL_CST` operand rightwards and nothing else.
+* **under `EXPAND_SUM` with `mode == ptr_mode`, expr.c emits NOTHING for the
+  address.** The MULT_EXPR arm returns a bare `(mult (reg) (const_int))` and
+  the PLUS_EXPR arm a bare `(plus ...)`, so the whole three-term address is
+  built as one nested rtx and only materialised by `memory_address` ->
+  `force_reg` -> `force_operand`. That is where the emission order is fixed,
+  and it is downstream of how you parenthesised the source.
+
+**Practical form: parenthesisation is not a lever on a multi-term address.**
+Fifteen byte-identical spellings across two bodies were measuring a decision
+that had already been taken. To move such an address you have to change the
+STORAGE CLASS of a term or the NUMBER of terms.
+
+## sched2 CAN REORDER RELATIVE TO sched1'S OUTPUT, AND `potential_hazard` OVERRIDES LUID
+
+Added 2026-11-27 (agent-h326, `func_s56_8002401C`). Two corrections to how
+this project reads the two scheduler dumps.
+
+* **sched1's output order is not the emitted order.** On one 24-insn block
+  sched1 emits `33,35,38,43,47,50,52,55,40,45` and the final stream is
+  `35,33,52,38,43,55,47,50,40,45`. Something between the two passes reorders
+  the lui/load pairs (WHICH PASS IS NOT ESTABLISHED). So "sched1 decides the
+  slot" and "sched2 decides the slot" are both wrong as blanket claims --
+  compare the two dumps on the body in front of you.
+* **a tie inside one priority group is not settled by LUID alone.** The same
+  block's sched2 trace reads `;; ready list at T-10: 78 (1) 50 (2) 55 (2), now
+  55 50 78` followed by `;; insn 50 has a greater potential hazard, now 50 55
+  78` -- insn 55 was `ready[0]` on LUID and lost anyway. If your LUID
+  arithmetic predicts the wrong winner, look for that line before rewriting
+  the arithmetic.
+* **`adjust_priority`'s n_deaths demotion is DEAD CODE.** Its switch that
+  halves the priority of insns which kill registers is preceded by the
+  compiler's own comment "??? This code has no effect, because REG_DEAD notes
+  are removed before we ever get here". There is no "defer the stores" lever.
+  `birthing_insn_p`'s boost is real and it genuinely requires
+  `reg_n_sets[dest] == 1`, so a multi-set destination loses it with no
+  workaround in that pass.
+
+## A ONE-INSN `(high)` PSEUDO'S REGISTER IS A CONSEQUENCE OF THE PAIR'S POSITION, NOT AN INDEPENDENT FACT
+
+Added 2026-11-27 (agent-h326, `func_s56_8002616C`). Worth knowing before you
+count a `lui $v0`-against-`lui $a0` row as a second fault.
+
+A symbol-address `lui`/`addiu` pair whose `(high)` is a one-insn block-local
+quantity takes **the lowest hard register free over that one insn**. So its
+name is decided by what else is live where the pair lands. In the target the
+pair sits at rows 91/92 where two constant temps are live in `$v0` and `$v1`,
+so the scan reaches `$a0`; three slots earlier, where the candidate puts it,
+`$v0` is free and it takes `$v0`. **Fix the position and the register
+follows** -- a park had been carrying it as "not a pure rotation, the REGISTER
+differs too" and budgeting for two faults.
+
+Two checks that keep this honest: the pseudo will NOT appear in `.greg`'s
+`;; N regs to allocate:` line (it is local-alloc's, so `find_reg` and
+`expand_preferences` are irrelevant to it), and it may carry a
+`REG_EQUIV (high:SI (symbol_ref ...))` note, in which case reload can
+rematerialise it and no allocation lever reaches it either.
+
+## local-alloc's QTY_CMP_PRI, AND A 227-IN-10000 MARGIN THAT DECIDES A REGISTER
+
+Added 2026-11-27 (agent-h326, `func_s56_8002401C`). The local-alloc twin of
+`allocno_compare`, which this file documents only for global-alloc.
+
+    local-alloc.c:1693   QTY_CMP_PRI(q) =
+        floor_log2 (qty_n_refs[q]) * qty_n_refs[q] * qty_size[q]
+        / (qty_death[q] - qty_birth[q]) * 10000
+
+On a body whose whole residue was one `$a0`/`$a1` exchange between a pointer
+carrier and a `D_800814A8` `%hi` temp, counted off the TARGET's row distances:
+
+    carrier   2 refs over rows 32..40   ->  1 * 2 / 8  = 2500
+    %hi temp  3 refs over rows 33..44   ->  1 * 3 / 11 = 2727
+
+The `%hi` wins by 227 parts in 10000, is allocated first, and the ascending
+scan gives it `$a0`; `combine_regs` then ties the second load's destination
+into the same quantity. **Declaration order is NOT the tie-break at that
+margin** -- two permutations measured 5 rows and BIT-IDENTICAL, which is the
+documented test for ruling allocation ORDER out. Three attempts to buy the
+carrier a reference (a second set, a `do { } while (0)` bump, a separate
+pointer local for the competing load) cost 15, 14 and 15 rows against the
+5-row baseline, so **at this margin the cheap reference-bump spellings are all
+net negative** and what is wanted is one slot of live range.
+
+Caveat stated as a caveat: local-alloc measures birth/death in **sched1's
+output order**, not in the final rows, so an arithmetic computed off the
+listing is a proxy. Calibrate it before pricing anything on it.
+
+## TWO BODIES IN ONE UNIT WANT OPPOSITE SPELLINGS OF THE SAME ARRAY -- AND IT IS A SELECTION FACT
+
+Added 2026-11-27 (agent-h326). A fresh witness for "TWO BODIES IN ONE UNIT CAN
+WANT OPPOSITE ANSWERS", and the first one in the SELECTION class, where this
+file's taxonomy says inversions are rare.
+
+`D_800274DC` is a `u8 *[][8]` indexed `[j][i]` by two bodies 40 words apart in
+`ovl_dng_s56`:
+
+    func_s56_8002401C  the ARRAY REF `D_800274DC[j][i] = NULL' is required;
+                       a row-pointer local lets `check_dbra_loop' reverse the
+                       outer loop, 36 rows.
+    func_s56_80025AD8  the array ref is 110 words / 50 rows -- the frame grows
+                       from -0x40 to -0x48, an extra callee-saved register is
+                       saved and the prologue rotates from row 0, because
+                       loop.c hoists the array base out of BOTH loops. A
+                       pointer local plus an explicit `j * 0x20 + i * 4' is
+                       109 / 7.
+
+The discriminator is what the loop does with the index afterwards, not the
+array: one body needs `j` kept inside the address to block a loop reversal,
+the other needs the base kept OUT of a callee-saved register. **Do not carry a
+sibling's array-ref-versus-pointer fact across bodies even inside one unit,
+and do not treat the SELECTION class as inversion-proof.**
