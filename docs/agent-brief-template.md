@@ -2515,6 +2515,30 @@ re-run with literal paths.
 just a name list.** Prefer literal paths per invocation, and make a summary
 assert the file exists before counting it.
 
+## LEVERS CUSTODY GOES IN ITS OWN COMMIT -- A RULE, NOT A RESOLUTION
+
+This is the dispatcher's rule, written after breaking it three times in one day.
+
+Agents write `docs/matching-levers.md` and leave it UNCOMMITTED; I take custody.
+When I folded that custody into a LANDING commit, the landing's message
+described one agent's work and the commit carried two or three agents' lever
+sections as well. Three times. Twice I noticed only because I went looking.
+
+I already had a rule for the near-miss version of this -- never quote a line or
+section count for a shared file, because the count is authored in the same
+command that prints it -- and I followed it. **It was the wrong rule, or rather
+not enough of one: the counts were right and the ATTRIBUTION was wrong.**
+
+So: **`docs/matching-levers.md` is committed ALONE, in a custody commit whose
+message is about nothing else.** Then a landing commit can never silently carry
+prose I did not write, because it never touches the file. If a custody commit
+sweeps several agents' sections -- which is normal and fine -- its message says
+so, and does not claim to enumerate them.
+
+The general form, which is the part worth keeping: **a rule that fixes how you
+DESCRIBE a commit cannot fix what the commit CONTAINS.** When the same mistake
+survives its own rule, change the mechanism, not the wording.
+
 ## COMMITTING: NEVER csrc/ OR splat/, AND NEVER ANOTHER AGENT'S PATH
 
 This was never stated outright and an agent committed to `main` on 2026-11-26.
