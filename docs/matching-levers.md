@@ -68139,3 +68139,197 @@ spelling. The one door the rule leaves is (2) read the other way: a compiler tem
 whose `invariant_p (src)` is FALSE, i.e. a base expression carrying a
 loop-varying term -- which is a different emitted shape and has to be checked
 against the listing before it is priced.
+
+## A CROSS-BLOCK SINGLE-USE CONSTANT LOCAL IS A FREE +1 ON EVERY LIVE RANGE
+
+(agent-h337, 2026-11-27, `func_b24_801717D0` LANDED at 172/0 off this.) When two
+streams agree word for word and differ only in registers, every REFERENCE COUNT
+is pinned by the listing -- so `allocno_compare` can only be moved through a LIVE
+LENGTH, and a live length can only be moved by an insn that is **counted at
+sched1 and deleted after local-alloc**. There is exactly one cheap source shape
+that does that:
+
+    u32 cc2;
+    ...
+    cc2 = 0x4000;                               /* one basic block */
+    ...
+    if ((*(u16 *)(w + 0x46) & cc2) == 0)        /* a LATER block, one use */
+
+`combine` cannot fold a constant into a use in another basic block --
+`update_equiv_regs`' own comment in `local-alloc.c` says "If the register is only
+used in one basic block, this can't succeed or combine would have done it" -- so
+the `addiu $reg, $zero, K` survives cse, combine, regmove and sched1 and is
+counted in the live length of **every** register live at that point. local-alloc
+then folds the constant into the use and deletes the init. Measured ladder on one
+body, all rows at 172 words, `c`'s true length from `.shorten`:
+
+    | both masks written as literals                      | 10 rows | c 113 |
+    | one cross-block constant local                      | 10 rows | c 114 |
+    | two of them                                         |  0 rows | c 115 |
+    | both locals assigned IN THE BLOCK OF THEIR USE      | 10 rows | c 113 |
+    | a different pair of constants                       | 10 rows | c 114 |
+
+The fourth row is the control: same locals, same uses, assignments moved into the
+using block, and the length does not move at all. The fifth says the lever is not
+"one local per constant" -- that pair bought only one insn, so each candidate
+must be measured. **Contrast with MOVING an insn:** hoisting an existing
+`tbl = D_8006DE24` into an earlier block left the length at 113 and cost a word,
+because moving an insn inside the range changes no count. And contrast with the
+`do { } while (0)` reference bump, which is also free in words but moves
+REFERENCES, not lengths: on the same body it took the parameter from 2 refs to 3,
+scoring 652 where the usable window was [442, 531), and simply exchanged a
+different pair of registers.
+
+## `shorten_lifetimes` DOES NOT RUN ON THIS TARGET -- `sched.c:5116` IS WHAT RECOMPUTES THE LENGTHS
+
+(agent-h337, 2026-11-27.) This corrects a pass model several parks and briefs
+carry. `flag_shorten_lifetimes` is 0 and only `config/pa/pa.h:166` sets it, so
+the Cygnus-local `shorten_lifetimes` pass (toplev.c:3568, guarded by
+`optimize && flag_shorten_lifetimes`) never executes for mips-sony-psx. **A
+non-empty `.shorten` dump is not evidence that it ran**, because toplev.c:3570
+guards the dump on `shorten_lifetimes_dump` alone.
+
+What actually recomputes `reg_live_length` between `.flow` and `.lreg` is
+`sched.c:5116` (`reg_live_length[regno] = sched_reg_live_length[regno]`),
+accumulated per basic block at `sched.c:3953` as one count per **scheduled**
+insn while the register is live -- i.e. from the POST-SCHED1 stream. Witness,
+four dumps of one function:
+
+    reg   .flow   .shorten   .lreg      what
+     80    133      113       226       parameter p
+     81     32       23        46       parameter b
+     82    141      113       226       parameter c
+     83    138      118       236       parameter t
+     86    133      116       116       a local (no REG_EQUIV doubling)
+
+Two things follow. **`.shorten` is a free readout of the TRUE pre-doubling
+lengths** -- read it rather than halving `.lreg`. And the requirement for a free
+insn is "survives sched1, deleted after local-alloc", not "pre-combine": a
+spelling `fold` or `combine` removes is never counted, which is why three mask
+respellings on that body were measurably inert.
+
+## `adjust_priority`'s BOOST IS SCHED1-ONLY, SO A SCHED2 ORDER IS NOT A FLAT-CONSTANT TIE
+
+(agent-h337, 2026-11-27, `func_b42_801757E0`.) The entry "sched's tie-break
+ladder has four keys and the first one is a flat constant" is a statement about
+**sched1**, and a park applied it to a residue that sched2 decides. On one block,
+read both ways with `sched.py`:
+
+    sched1: almost every insn prints `(7f000001)`, so they tie exactly
+    sched2: NOTHING prints `(7f000001)`, the cluster's priorities are 1, 2 and 3,
+            and `potential_hazard` fires twice in the block
+
+The discriminator, and it needs no source change: **compare sched1's emitted
+chain to the final listing.** On that body sched1 leaves two `sll`s interleaved
+with two stores and the output has them adjacent, which only sched2 can have
+done. Before spending anything on an INSN_LUID or source-order lever, check which
+pass owns the order -- at sched2 the dependence depth is back in play and the
+flat-constant argument does not apply.
+
+**And a corollary worth having: a store never gets the boost**, because
+`birthing_insn_p` wants a single-set PSEUDO and a store sets a MEM. So in a block
+full of boosted ALU insns the genuine ties are between the STORES, and that is
+where the LUID key actually decides. On that body the one real tie was two `sh`s
+at plain priority 2.
+
+## A `(high)`/`(lo_sum)` PAIR WITH `ref_count 0` IS A HOLE FILLER *AFTER* RELOAD REMATERIALISES IT
+
+(agent-h337, 2026-11-27, `func_b42_801757E0`.) The two-door rule ("ask
+`sched.py --insn N` for the `(high)`'s `ref_count` first") has a third state
+worth recording. On this body `sched.py --sched1 --insn` gives the pair
+`priority 1, ref_count 1` for the `high` and `priority 1, ref_count 0` for the
+`lo_sum`, and they are not in the block the emitted pair appears in at all:
+loop.c hoisted them into the loop PREHEADER, immediately before
+`NOTE_INSN_LOOP_BEG`. reload then REMATERIALISES the pair from its
+`REG_EQUAL (symbol_ref)` note, and the rematerialised insns show up in the loop
+body's **sched2** ready lists as fresh high-numbered insns at priority 1 and 4,
+sitting in the list for eight cycles and losing every comparison to the
+surrounding priority-3 insns until a hole appears. That is the whole explanation
+of a `lui` and its `%lo` emitted eight words apart.
+
+**So the position of such a pair is a consequence of the SURROUNDING cluster's
+priorities, not of its own anything** -- which is why giving the table a pointer
+local in that block cost 14 rows instead of moving it. Look for the pair's set
+insn in the PREHEADER, not in the block where you see the `lui`.
+
+## THE `fixed_scalar_and_varying_struct` ALIAS ESCAPE IS IN ALL THREE DEPENDENCE PREDICATES, AND IT IS AN ALL-OR-NOTHING SET OF SITES
+
+The companion to **`MEM_IN_STRUCT_P` AGAINST `fixed_scalar_and_varying_struct_p`
+-- WHY A CAST LOSES A RELOAD** above, which records the same predicate inside
+cse, in the direction that DELETES a reload. This is the same escape inside
+SCHED, where it moves whole groups instead, and neither entry contradicts the
+other -- read both.
+
+Two parks in `ovl_dng_b31f` landed at 0 on 2026-11-27 off one lever, and both
+had sat at a floor that no one-at-a-time sweep could leave:
+`func_b31f_801712C4` 16 rows -> 0, `func_b31f_8016DF94` 15 rows -> 0.
+
+`true_dependence`, `anti_dependence` AND `output_dependence`
+(`sched.c:854-911`, cdk-gcc-b18) each carry the same three-line escape: a
+conflict that `memrefs_conflict_p` found is DROPPED when one MEM has
+`MEM_IN_STRUCT_P` set with a VARYING address and the other has it CLEAR with a
+FIXED one. Because it is in all three, it excuses load-after-store,
+store-after-load and store-after-store alike -- so flagging one site can move a
+whole read-modify-write group thirty words.
+
+**Two guards decide whether a site can carry it at all, and both are cheap to
+check before compiling:**
+
+* `GET_MODE (mem) != QImode` -- the EXCUSING side must not be a byte. On
+  `func_b31f_8016DF94` the `sb` of `D_b31f_80174704[0xD2] = 1` measures 0 as an
+  array ref and 0 as `*(u8 *)(p + 0xD2)`: the flag is set either way and the
+  guard throws it away. A `sb`/`lb` site is never the lever.
+* `rtx_addr_varies_p` -> `rtx_varies_p`, and **`case LO_SUM:` treats operand 0
+  as CONSTANT** (`rtlanal.c:104`). So `(lo_sum (reg) (symbol_ref SYM))` -- every
+  `%hi`/`%lo` access to a file-scope symbol -- is a FIXED address, while
+  `(plus (reg) K)` off a loaded pointer VARIES. A plain cast off a `u8 *`
+  (`*(s16 *)(q + 0xB2)`) leaves the flag CLEAR; `((s16 *)q)[0x59]` is an
+  ARRAY_REF and sets it.
+
+**WHICH IS WHY THE SITES COME AS A SET.** A pseudo base counts as varying too,
+so a constant-address block reached through `g = (u8 *)0x80010000` is
+`(plus (reg) K)` and varies at sched1. Flag one group and leave the rest plain
+and the plain group becomes the "fixed non-struct scalar" that the flagged one
+gets excused against -- on `func_b31f_801712C4`, flagging only the +0xB2/+0xB0
+pair floats the whole 0x3714/0x371A/0x371C block to the top of the function and
+is **35 rows, WORSE than the 16 the park sat at**. All four sites flagged is 0.
+Priced from the body at 0, one member flipped back at a time:
+
+    the +0xB2/+0xB0 pair as a plain cast      16 rows
+    the three zero stores as plain casts      19
+    the 0x371C publish as a plain cast        36
+    the 0x3714 read-modify-write plain        26
+
+and on the sibling `func_b31f_8016DF94`, where the fourth member is not a cast
+at all but **whether the table row goes through a hoisted `s32 *t` or is read
+inline**: 8 / 7 / 14 / 23 the same way. So this belongs with "a fix can be
+worse alone and necessary in combination", and the search that finds it is a
+SUBSET SWEEP over the candidate sites, not a linear one: 2^4 = 16 cells, and on
+a standalone `onefunc` copy that is two minutes.
+
+**THE DIRECT WITNESS THAT THE ESCAPE FIRED, and it is cheaper than a dump.**
+Flag the varying side alone and the fixed group's SOURCE POSITION becomes NOT
+MEASURABLE. `func_b31f_801712C4`'s `D_800E296C |= 0x8000000` swept across all
+eight source slots reads 35 in every one of them, where before the flag the
+same sweep reads 16/16/16/16/16/28/28/23. A flat sweep after a flag change is
+the dependence being gone; it is not "the position does not matter".
+
+**AND IT INVALIDATES A POSITION TABLE.** Both parks' order tables -- 30 orders
+on one, 24 spellings on the other -- were measured with the flag absent at
+every site, i.e. against the live fault. From the landed body
+`func_b31f_801712C4`'s ten-slot sweep is `0 0 0 0 0 0 0 0 16 28`, so the
+statement whose position the park spent 30 cells pinning is FREE anywhere up to
+the zero stores, and the body that lands is the PLAIN SOURCE READING the park
+had priced at 28.
+
+## A CONSTANT-BASE BLOCK'S STORE ORDER IS NOT LOAD-BEARING ONCE THE STORES ARE ARRAY REFS
+
+`func_b31f_8016DC8C` established that this block's `0x8001xxxx` writes go
+through one `lui` with five displacements, and two parks inherited from it the
+rule that the three zero stores must be written DESCENDING (0x371A, 0x3718,
+0x3716). Re-priced from both bodies AT 0 with the stores as array refs,
+ASCENDING measures **0 rows** on both. The displacement fields are unmasked, so
+`aligndiff` would have seen a different emitted order: sched normalises them.
+That is FREE and therefore **NOT A WITNESS** about what the original wrote --
+the inherited rule is about the spelling of the BASE, which still holds, and
+not about the order of the stores.

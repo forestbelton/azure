@@ -52,6 +52,8 @@ void func_800AAA54(u8 *, UnkVec *, u8 *, u8 *);
 void func_800AD4D0(u8 *);
 
 extern u8 D_80082E80[];
+void func_b24_801717D0(u8 *p, UnkVec *b, u8 *c, u8 *t, void (*h)());
+s32 func_800C77D0(void *, u8 *, s16, s32);
 extern s16 D_800E2468[][2];
 s32 func_800D5F80(u8 *, u8 *);
 extern u8 D_800E2428[];
@@ -815,7 +817,105 @@ void func_b24_801711B0(u8 *p, UnkVec *v, u8 *c)
     *(u16 *)(c + 0x14) |= 0x40;
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b24", func_b24_801717D0);
+void func_b24_801717D0(u8 *p, UnkVec *b, u8 *c, u8 *t, void (*h)())
+{
+    Unk8006DE24 *tbl;
+    u8 *w;
+    u8 *g;
+    u8 *g2;
+    u8 *g3;
+    u8 *m;
+    u8 *e;
+    u8 *q;
+    s32 n;
+    s32 k;
+    u32 cc;
+    u32 cc2;
+    u32 cc3;
+
+    k = 0;
+    w = p;
+    w[0x71] &= 0x7F;
+    if ((*(u32 *)(w + 0x1C) & 0x2000) != 0 && (s16)(*(u16 *)(w + 0x46) & 0x3FFF) >= 5)
+    {
+        k = 1;
+        if (*(u16 *)(D_800E3D7C + 0xA6) == 2)
+        {
+            g = (u8 *)&D_80083460;
+            *(s16 *)(g + 0xA) = *(u16 *)(g + 0xA) - 1;
+        }
+        m = D_800E3D7C;
+        if ((*(u32 *)(m + 0x98) & 0x3000) == 0x2000 && *(u16 *)(m + 0xA6) != k)
+        {
+            *(s16 *)(m + 0xA6) = k;
+            *(u16 *)(m + 0x98) |= 0x1000;
+            g2 = (u8 *)&D_80083460;
+            *(s16 *)(g2 + 0xA) = *(u16 *)(g2 + 0xA) + 1;
+        }
+        else
+        {
+            func_800A4ACC(w);
+            w[0x6D] -= 1;
+            *(u32 *)(p + 0x8C) = (u32)h;
+            return;
+        }
+    }
+    else
+    {
+        if ((D_80083462 & 8) != 0)
+        {
+            return;
+        }
+        if ((s16)func_800A2B5C(w) != 0)
+        {
+            return;
+        }
+        func_800C77D0(w - 0x20, (u8 *)b, 8, 0x300);
+        if ((s16)func_800A2B5C(w) != 0)
+        {
+            return;
+        }
+    }
+    if (k == 0)
+    {
+        cc2 = 0x4000;
+        cc3 = 0x3FFF;
+        if ((*(u32 *)(w + 0x1C) & 0x400) != 0)
+        {
+            cc = 0x80000000;
+            if (*(s32 *)(w + 0x14) >= 0)
+            {
+                do
+                {
+                    *(u32 *)(w + 0x14) |= cc;
+                } while (0);
+                *(s16 *)(w + 0x2A) = *(u16 *)(w + 0x2A) + ((func_800A6D30() & 7) << 9);
+            }
+        }
+        if ((*(volatile u16 *)(w + 0x46) & cc2) == 0)
+        {
+            tbl = D_8006DE24;
+            n = (*(u16 *)(w + 0x46) & cc3) - 1;
+            q = w + n * 3;
+            n = q[8];
+            e = (u8 *)&tbl[n];
+            if (e[0x12] == 2)
+            {
+                *(s32 *)(w + 0x60) = func_800A05A4(w, c[0x24], c[0x25], *(s16 *)(w + 0x2A), e[0x13]);
+            }
+        }
+    }
+    p[0x9A] = 0x12;
+    p[0x9B] = 0;
+    *(s32 *)(p + 0x8C) = 0;
+    if (t != NULL)
+    {
+        *(u8 **)(c + 0x2C) = t;
+        func_80047784(c, t[((D_80083228 + *(s16 *)(w + 0x2A) + 0x100) >> 9) & 7], 0);
+    }
+    g3 = (u8 *)&D_80083460;
+    *(s16 *)(g3 + 0xA) = *(u16 *)(g3 + 0xA) + 1;
+}
 
 /* The banked room script's IDLE handler -- the body parked at the actor's
    p + 0x8C by this unit's func_b24_80170F9C, func_b24_801734AC,
@@ -3377,7 +3477,6 @@ past2:
     *(s16 *)(d + 0x88) = func_800BCB04(*(u16 *)((u8 *)b + 0x2), *(u16 *)((u8 *)b + 0x6),
                                        (s16)(*(u16 *)((u8 *)b + 0xA) - 0x20));
 }
-
 
 /* State 0x17 entry: past the engine's D_80083462 0x2000 gate and the two
    func_800A2B5C tests, publish state 0x17 over the actor's +0x8C..+0xB2

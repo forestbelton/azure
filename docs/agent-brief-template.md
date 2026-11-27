@@ -69,7 +69,7 @@ Every row below is a real closure from 2026-11-26, not a guess:
 | A length fault **and** several branch rows | **no grep -- run `aligndiff --breakdown`.** Branch displacements are derivative of the length fault, so your real count is smaller; two parks read 8 and 10 and were really 3 and 4 | -- |
 | Register rows where the target **reloads** a field your body keeps cached | a missing RELOAD, not allocation: `MEM_IN_STRUCT_P`. **But read the next section before choosing a spelling -- "a cast deref does not set the flag" is only half true.** | `MEM_IN_STRUCT_P` |
 | A `lui`/symbol-address row, or a `(high)` in the wrong place | **TWO DOORS, and the dump tells you which.** Ask `sched.py --insn N` for its `ref_count` FIRST. **ref_count 0** means nothing in the block uses it: it is a **hole filler**, its position is decided by what else was ready in that cycle, and no lifetime or luid spelling touches it. **ref_count > 0** means the `(high)`'s **lifetime** -- once loop.c hoists it, cse2 rewrites the hoist off any live `(high SYM)` and promotes a local quantity to a block-spanning allocno. An agent went through the cse2 door on a ref_count-0 filler and lost half a run; the park it was working had the same wrong framing, calling it "a luid question", which it was never. | `ref_count`, then `cse2` |
-| A value emitted far EARLIER or LATER than its statement, and its destination is assigned **once** | `adjust_priority`'s boost, gated on `reg_n_sets == 1` and running in **sched1 only**. A single-set value insn is picked the moment it is ready and, the scheduler running backward, **emitted as late as possible**; a pseudo set **twice** loses the boost, lingers, and is emitted **early**. `sched.py --sched1` prints `(7f000001)` beside every boosted insn -- read it instead of reasoning about it. **Giving a pointer a second set as an in-place `+=` costs no words**, because it removes a local rather than adding one. | `birthing` |
+| A value emitted far EARLIER or LATER than its statement, and its destination is assigned **once** | `adjust_priority`'s boost, gated on `reg_n_sets == 1` and running in **sched1 only**. A single-set value insn is picked the moment it is ready and, the scheduler running backward, **emitted as late as possible**; a pseudo set **twice** loses the boost, lingers, and is emitted **early**. `sched.py --sched1` prints `(7f000001)` beside every boosted insn -- read it instead of reasoning about it. **THE BOOST IS SCHED1-ONLY, AND ITS VALUE IS A FLAT CONSTANT**, so two boosted insns tie EXACTLY and no dependence-depth change separates them -- but a fault decided at SCHED2 is not a flat-constant tie at all: at sched2 nothing is boosted, priorities are distinct, and the hazard key fires. **Check which pass decides your fault before applying either statement.** I relayed the flat-constant lever into a brief without that qualifier and an agent correctly retracted it as applied. **A STORE NEVER GETS THE BOOST** (it sets no pseudo), so the genuine order ties are between stores. **Giving a pointer a second set as an in-place `+=` costs no words**, because it removes a local rather than adding one. | `birthing` |
 | The park already carries a `do { } while (0)` or an `__asm__` device | **the device may BE the residue.** Twice on 2026-11-26 -- one sat *on a call*, and a loop note attaches to the first insn AFTER it, so the barrier landed on the call's own argument setup | `LOOP_BEG` |
 | **Every** single change prices flat | price **PAIRS**. One park needed two changes each wholly inert alone; 23 cells, a five-slot sweep and 205,805 permuter iterations all returned the same number | `each half` |
 | The park **rejected** a change with a terrible figure | try it **paired anyway**. One park rejected a hoist measured at 223 words / 58 rows; that hoist was half of the change that closed the body at 0 | `rejection` |
@@ -965,10 +965,27 @@ visible.
 
 **AND `.lreg`'s LENGTHS ARE *NOT* FLOW'S, WHICH I GOT WRONG IN AN EARLIER
 BRIEF.** I told an agent they were `REG_LIVE_LENGTH` computed before sched1;
-they are not. `shorten_lifetimes` (toplev.c:3568) is a **Cygnus-local pass
-between sched1 and local_alloc**, with its own `.shorten` dump, and it
-recomputes them -- same compile, two dumps: one pseudo reads `3/8` in `.flow`
-and `3/12` in `.lreg`. So the numbers `.lreg` prints are the ones local-alloc
+they are not. Something between `.flow` and `.lreg` recomputes them -- same
+compile, two dumps: one pseudo reads `3/8` in `.flow` and `3/12` in `.lreg`.
+
+**BUT IT IS NOT `shorten_lifetimes`, WHICH THIS SECTION USED TO NAME AND WHICH
+DOES NOT RUN ON THIS TARGET AT ALL.** `flag_shorten_lifetimes` is 0 here -- the
+only header in the tree that sets it is the PA's. **And a non-empty `.shorten`
+dump is NOT evidence that the pass ran**, because toplev.c guards the DUMP on
+the dump flag alone while guarding the PASS on the feature flag, two different
+variables one line apart. That is a trap of exactly the shape this document
+keeps warning about: an artefact that exists whether or not the thing that
+would have produced it happened.
+
+What actually recomputes the lengths is **the scheduler itself** (`sched.c`),
+from the post-sched1 stream, accumulating one count per scheduled insn while a
+register is live. Witness, four dumps of one body: `.flow` 133/32/141/138/133 ->
+`.shorten` 113/23/113/118/116 -> `.lreg` 226/46/226/236/116, the four parameters
+doubled by `update_equiv_regs` and the local not.
+
+**SO `.shorten` IS A FREE READOUT OF THE TRUE, PRE-DOUBLING LENGTHS** -- which
+is the most useful consequence, because it lets you price a live length without
+untangling the doubling first. So the numbers `.lreg` prints are the ones local-alloc
 actually prices, and the park conclusion built on my wrong version ("the numbers
 reproduce neither observed assignment") fell with it: **they reproduce all three
 bodies** once the quirk below is applied.
