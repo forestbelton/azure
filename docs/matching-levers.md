@@ -68286,11 +68286,34 @@ check before compiling:**
   (`*(s16 *)(q + 0xB2)`) leaves the flag CLEAR; `((s16 *)q)[0x59]` is an
   ARRAY_REF and sets it.
 
-**WHICH IS WHY THE SITES COME AS A SET.** A pseudo base counts as varying too,
-so a constant-address block reached through `g = (u8 *)0x80010000` is
-`(plus (reg) K)` and varies at sched1. Flag one group and leave the rest plain
-and the plain group becomes the "fixed non-struct scalar" that the flagged one
-gets excused against -- on `func_b31f_801712C4`, flagging only the +0xB2/+0xB0
+**WHICH PASS: SCHED1, AND THE FIXED/VARYING ANSWER IS DIFFERENT AT SCHED2 --
+SO ESTABLISH THE PASS BEFORE APPLYING ANY OF THIS.** `true_dependence`
+reassigns `mem` and `x` from `canon_rtx` *before* both `memrefs_conflict_p` and
+`rtx_addr_varies_p`, and `canon_rtx` substitutes `reg_known_value[]` for a REG
+**only when `REGNO >= FIRST_PSEUDO_REGISTER`** (`sched.c:374-381`), that table
+being filled from REG_EQUAL/REG_EQUIV notes by `init_alias_analysis`. So the
+same MEM answers differently in the two passes:
+
+* **at sched1** a constant-address block reached through `g = (u8 *)0x80010000`
+  is `(plus (pseudo carrying REG_EQUAL (const_int ...)) K)`, canon_rtx folds it
+  to a bare CONST_INT, and it is **FIXED**;
+* **at sched2** the same base is a HARD register, canon_rtx skips it, and the
+  identical MEM **VARIES**.
+
+Verified in the sched1 dump of `func_b31f_801712C4`: with the four sites
+flagged the +0xB2 store prints `mem/s` with LOG_LINKS `{its two register
+producers}` and nothing else, where the parked body's had seven memory edges --
+and the F group is already in its target position in the **sched1** output,
+before sched2 ran. The parked body's F group is likewise already displaced at
+sched1, so sched2 only shuffles within what sched1 chose. (sched2 does move
+things in this block -- two insns adjacent at sched1 come out interleaved -- so
+the discriminator is worth running rather than assuming.)
+
+**WHICH IS WHY THE SITES COME AS A SET**, and the reason is the opposite of a
+varying base: at sched1 an unflagged constant-base block is the **FIXED
+NON-STRUCT SCALAR** that a flagged varying group gets excused *against*. Flag
+one group and leave the rest plain and the plain group is what floats
+-- on `func_b31f_801712C4`, flagging only the +0xB2/+0xB0
 pair floats the whole 0x3714/0x371A/0x371C block to the top of the function and
 is **35 rows, WORSE than the 16 the park sat at**. All four sites flagged is 0.
 Priced from the body at 0, one member flipped back at a time:
@@ -68307,12 +68330,45 @@ worse alone and necessary in combination", and the search that finds it is a
 SUBSET SWEEP over the candidate sites, not a linear one: 2^4 = 16 cells, and on
 a standalone `onefunc` copy that is two minutes.
 
+**BUT THE SIBLING IS NOT THIS MECHANISM, AND THAT IS MEASURED, NOT ASSUMED.**
+The identical four-site change takes `func_b31f_8016DF94` from 15 rows to 0 and
+changes **no sched1 dependence edge whatsoever**. Three readings, all from the
+sched1 dump of the parked body against the landed one:
+
+* the `lw %lo(D_b31f_80174704)` reload keeps LOG_LINKS `{the (high), the +0xD2
+  `sb`}` -- byte for byte the same both ways;
+* the table-row load keeps LOG_LINKS `{18, 21, 24, 27, 38, 47, 67}` in the
+  parked body, in the `t`-hoisted cell and in the landed body alike; only
+  `mem` versus `mem/s` differs;
+* **the whole block's PRIORITY MULTISET is identical** -- 59 insns, 16 at 1, 10
+  at 2, 12 at 3, 3 at 4, 3 at 5, 14 at 6, 1 at 7 -- and priority is derived
+  from nothing but the LOG_LINKS graph and the insn costs. (The only moving
+  figure is one `ref_count` 4 -> 3, which is the `s32 *t` local disappearing.)
+
+Every site flagged in that body is a **fixed**-address MEM at sched1 (the
+constant base folds to a CONST_INT by canon_rtx), so the escape has no varying
+partner to fire against -- it is positively **eliminated**, not merely
+unproven. The insn numbering shifts between the two bodies, which says the
+difference is already in the RTL *before* sched1. **The pass I have NOT checked
+is cse**, and the entry above (`MEM_IN_STRUCT_P` AGAINST
+`fixed_scalar_and_varying_struct_p` -- WHY A CAST LOSES A RELOAD) records this
+same flag changing what cse is allowed to prove, so that is the candidate to
+check first. **Do not carry the sched explanation onto a body whose flagged
+sites are all fixed addresses.**
+
 **THE DIRECT WITNESS THAT THE ESCAPE FIRED, and it is cheaper than a dump.**
 Flag the varying side alone and the fixed group's SOURCE POSITION becomes NOT
 MEASURABLE. `func_b31f_801712C4`'s `D_800E296C |= 0x8000000` swept across all
 eight source slots reads 35 in every one of them, where before the flag the
 same sweep reads 16/16/16/16/16/28/28/23. A flat sweep after a flag change is
 the dependence being gone; it is not "the position does not matter".
+
+**AND THE CONVERSE, read off the same dump: FLAGGED-AGAINST-FLAGGED KEEPS THE
+CONFLICT.** With all four sites array refs, the 0x3714 load prints `mem/s` and
+still carries LOG_LINKS on all three of the +0xB2/+0xB0 stores and the record
+copy. The escape needs one side on each polarity; two in_struct MEMs, or two
+plain ones, are compared by address as usual. That is the whole reason the set
+is all-or-nothing rather than "flag everything that can be flagged".
 
 **AND IT INVALIDATES A POSITION TABLE.** Both parks' order tables -- 30 orders
 on one, 24 spellings on the other -- were measured with the flag absent at
