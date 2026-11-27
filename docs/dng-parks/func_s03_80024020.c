@@ -138,7 +138,6 @@
    `s32 func_800A4688h(u16, u16, s16, s16, u32) __asm__("func_800A4688");'
    -- the project's standard remedy, which leaves the landed definition
    alone. */
-
 #include "common.h"
 
 s32 rand(void);

@@ -127,7 +127,6 @@
    void func_lo16_8001CCEC(s16 d, s16 *ox, s16 *oy, s16 *p);
    s32 func_lo16_8001CE14(s16 a, s16 b, s16 c);
    END DECLARATIONS */
-
 /* DRAFT */
 s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
 {

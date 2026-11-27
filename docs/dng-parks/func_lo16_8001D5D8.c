@@ -129,7 +129,6 @@
    void func_lo16_8001DD08(s16 *, s16);
    void func_lo16_8001DD48(s16 *, s16);
    END DECLARATIONS */
-
 void func_lo16_8001D5D8(s16 *p, s16 b)
 {
     UnkDungeonCell *c;

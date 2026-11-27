@@ -159,7 +159,6 @@
    extern u8 D_800DE9D0[];
    extern u8 D_800DEC28[];
    END DECLARATIONS */
-
 void func_s11_80024004(u8 *p, UnkVec *b, u8 *c)
 {
     u8 *s;

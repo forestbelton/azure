@@ -985,7 +985,24 @@ doubled by `update_equiv_regs` and the local not.
 
 **SO `.shorten` IS A FREE READOUT OF THE TRUE, PRE-DOUBLING LENGTHS** -- which
 is the most useful consequence, because it lets you price a live length without
-untangling the doubling first. So the numbers `.lreg` prints are the ones local-alloc
+untangling the doubling first. **But the dump the GLOBAL ALLOCATOR PRICES is
+`.lreg`**, measured against the printed allocation order on two bodies (13
+allocnos and 24, reproduced exactly), where `.flow` and `.shorten` reproduce
+neither. So read `.shorten` to see a true length and `.lreg` to price a change.
+On some bodies the two print the same figures, in which case there is simply no
+second set to read.
+
+**AND THE DOUBLING IS NOT A PARAMETER RULE, WHICH IS HOW I HAD IT HERE.**
+`update_equiv_regs` doubles the live length of **ANY pseudo carrying a
+`REG_EQUIV` note**, not just an incoming parameter. Parameters are merely the
+commonest case, which is why the witness above reads that way.
+
+That correction is load-bearing, not pedantry: on one body it is the whole
+CURE. Hoisting two base loads above a loop gave those pseudos `REG_EQUIV`
+notes, the doubling halved their global priority, they sorted last and got **no
+register at all** -- and reload then rematerialised them at each use, which is
+exactly what the target does. A rule stated as "parameters" hides that lever
+completely. So the numbers `.lreg` prints are the ones local-alloc
 actually prices, and the park conclusion built on my wrong version ("the numbers
 reproduce neither observed assignment") fell with it: **they reproduce all three
 bodies** once the quirk below is applied.

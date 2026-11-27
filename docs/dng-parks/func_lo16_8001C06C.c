@@ -144,7 +144,6 @@
    DECLARATIONS
    s16 func_800A07D0(s16, s16, s16, s16);
    END DECLARATIONS */
-
 s16 func_lo16_8001C06C(s16 *p, s16 *q, s16 f, s16 *ox, s16 *oy)
 {
     u8 *b;

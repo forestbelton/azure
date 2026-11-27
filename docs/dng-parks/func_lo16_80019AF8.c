@@ -219,7 +219,6 @@
    void func_lo16_8001DE2C(void);
    END DECLARATIONS
 */
-
 s32 func_lo16_80019AF8(void)
 {
     s8 fl[0x10];

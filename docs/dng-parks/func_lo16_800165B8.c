@@ -95,7 +95,6 @@
    UnkNode *func_800BC26C(void *, s16, s32, s32);
    void func_lo16_800172A0(UnkVec *, s16);
    END DECLARATIONS */
-
 void func_lo16_800165B8(void)
 {
     UnkNode *n;

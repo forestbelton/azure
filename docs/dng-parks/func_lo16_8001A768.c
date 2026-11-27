@@ -59,7 +59,6 @@
    extern s8 D_8001F66C[];
    s32 func_lo16_8001ABC8(s16, s16);
    END DECLARATIONS */
-
 s32 func_lo16_8001A768(s16 *p, s32 x, s32 y, s8 *map, s32 arg4, s32 n, s32 k)
 {
     u8 lo;

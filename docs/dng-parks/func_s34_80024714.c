@@ -141,7 +141,6 @@
    different path.)
 
    plus the typedef below. */
-
 typedef struct UnkDng24714MinMax
 {
     s32 vx : 16;

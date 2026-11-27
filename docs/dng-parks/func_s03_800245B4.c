@@ -94,7 +94,6 @@
    live range by three insns, without adding a word. A permuter run over this
    body is likely to find it, since the body is already byte-exact apart from
    two register names. */
-
 #include "common.h"
 
 s32 rand(void);

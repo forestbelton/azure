@@ -82,7 +82,6 @@
    DECLARATIONS
    u32 func_800A07D0_u(s16, s16, s16, s16) __asm__("func_800A07D0");
    END DECLARATIONS */
-
 s32 func_lo16_8001C5E4(s16 *p0, s16 *p1, s16 flag, s16 *ox, s16 *oy, s32 *acc, s32 *delta)
 {
     u8 *b;
