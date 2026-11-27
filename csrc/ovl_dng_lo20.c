@@ -304,7 +304,13 @@ void func_lo20_80025480(u8 *p)
     D_800814A0 |= 0x8000;
 }
 
+/* TWO frameless leaves, 4w + 3w. The inner entry at 0x80025524 is referenced
+   nowhere, so it gets a plain function symbol; found with the reachability test
+   (is the address after a return a branch target from inside the listing?) and
+   not by counting returns, which finds early returns too. */
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80025514);
+
+INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80025524);
 
 /* 3 words, 0 differing.  First compile.  A plain accessor; the `nop' in the
    delay slot is the load delay, not something to fill. */

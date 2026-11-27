@@ -195,3 +195,13 @@ func_lo20_80027534 = 0x80027534; // segment:ovl_dng_lo20 type:label
 func_lo20_8002773C = 0x8002773C; // segment:ovl_dng_lo20 type:label
 func_lo20_800277A8 = 0x800277A8; // segment:ovl_dng_lo20 type:func size:0x278
 func_lo20_800277F4 = 0x800277F4; // segment:ovl_dng_lo20 type:label
+
+// Two more hidden entries, found with the reachability test rather than by
+// counting returns. func_lo20_80025514 is 7w = 4w + 3w, two frameless leaves;
+// its inner address 0x80025524 is referenced NOWHERE, so it is promoted.
+//
+// func_lo20_8002553C (23w = 3w + 20w) is NOT promoted: D_lo20_80025548 is
+// referenced from csrc, so that symbol keeps splat's data-label spelling and
+// the symbol stays merged, with two C definitions under it.
+func_lo20_80025514 = 0x80025514; // segment:ovl_dng_lo20 type:func size:0x10
+func_lo20_80025524 = 0x80025524; // segment:ovl_dng_lo20 type:func size:0xC
