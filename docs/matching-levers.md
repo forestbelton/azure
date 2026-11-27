@@ -68485,3 +68485,157 @@ own -- the ascending scan reuses a register freely -- but it costs one compile
 to test, it cannot lengthen the body if the ranges really are disjoint, and the
 failure mode is informative either way because it tells you what the merged
 pseudo conflicts with.
+
+## `global_alloc` PRICES THE NUMBERS `.lreg` PRINTS, NOT `.flow`'s AND NOT `.shorten`'s -- CALIBRATED ON TWO BODIES
+
+*(agent-h341, batch 35, from `func_s66_800242D4` and `func_s51_80024B38`.)*
+
+Three dumps print `Register N used R times across L insns` for the same pseudo
+and they disagree. For `func_s66_800242D4`'s parameter `p`:
+
+    .flow      51 refs / 244 insns
+    .shorten   51 refs / 198 insns
+    .lreg      51 refs / 396 insns
+
+Only the LAST reproduces the printed `;; 13 regs to allocate:` order. Scored as
+
+    pri = (int)(((double)(floor_log2(R) * R) / L) * 10000 * allocno_size)
+
+over `.lreg`'s figures, the descending order is
+`87 84 269 80 81 83 105 82 88 89 90 85 86` -- byte for byte what the dump
+printed, all thirteen. Repeated on `func_s51_80024B38`: twenty-four allocnos,
+`96 95 540 83 91 92 93 97 180 84 80 562 589 269 393 85 86 87 81 82 90 218 344
+466`, again an exact match. `.flow`'s and `.shorten`'s numbers reproduce
+neither.
+
+**And the PARAMETER DOUBLING is visible as a dump-to-dump delta.** In `.lreg`
+the two parameters' lengths are exactly twice `.shorten`'s (`p` 198 -> 396,
+`b` 169 -> 338) while every non-parameter is unchanged (`sl` 19 -> 19, `i`
+112 -> 112). So you do not have to reason about which side of the equivalence
+pass you are on: diff the two dumps and the doubled rows are the parameters.
+
+**Why this is worth a heading of its own: the brief's "use `-da` for the
+MECHANISM and the printed order for the FACTS" leaves you no way to price a
+CHANGE.** With `.lreg` calibrated you can compute what a change has to achieve
+before you make it, and both bodies above landed on a crossing predicted to
+the digit.
+
+## A PARK THAT PRICES A LIVE LENGTH FROM AN RTL-LINE SPAN WILL RULE OUT THE AXIS THAT CLOSES IT
+
+*(agent-h341, batch 35. This is the second recorded instance; the first is the
+park that computed bare `refs/length` and got the sign inverted.)*
+
+`func_s66_800242D4` was parked at 264/264 with 70 rows, every one a
+three-register rotation, and its header said:
+
+> sl has 5 references over roughly 130 RTL lines while p has around 40 over
+> roughly 680, which is a factor of four the wrong way. ... Whatever gives the
+> target's `$s0` to sl is therefore NOT priority, and the next agent should not
+> spend measurements on reference bumps.
+
+`allocno_live_length` is not a span. It is flow's count of **insns the value is
+live for**, summed, and it is what `.lreg` prints. The real figures are
+`p 51/396 -> 6439` and `sl 5/19 -> 5263`: an **18% margin**, not a factor of
+four, and the park's named axis was the only one that could move. Two
+`do { } while (0)` levels on the existing `sl = ...` statement took sl to 7
+references and the body to **0**.
+
+**The generalisable rule: a park's "X cannot be the cause" sentence is only as
+good as its denominator, and a denominator read off the listing or off an RTL
+line count is not `allocno_live_length`.** Before you accept a ruled-out axis,
+re-derive the two priorities from `.lreg` -- it is one two-second compile -- and
+check the margin. Both recorded failures of this kind understated the mover's
+chances by a factor of several.
+
+## REFERENCE-BUMP ARITHMETIC: HOW MANY `do { } while (0)` LEVELS, AND WHERE THEY MAY NOT SIT
+
+*(agent-h341, batch 35, from both bodies above. This is the quantitative half
+of the existing `LOOP_BEG`/`loop_depth` levers.)*
+
+`flow.c:2122` adds `loop_depth` per reference and depth starts at 1, so a
+reference at top level counts 1 and **each nesting level adds exactly 1 per
+reference inside it**. That makes the device countable:
+
+    levels needed = ceil( (R_target - R_now) / (references inside the wrapper) )
+
+where `R_target` is the smallest R with `floor_log2(R) * R / L` above the
+competitor's priority. Worked twice:
+
+* `func_s66_800242D4`: sl at 5 refs / length 19 needs
+  `floor_log2(R)*R > 12.23`; R=6 gives 12 and **misses**, R=7 gives 14 and
+  clears. One wrapper on a statement holding one sl reference measured 43 rows
+  (sl passed `b` but not `p`, a two-thirds rotation); two measured **0**.
+* `func_s51_80024B38`: q needs R >= 16 at length 52; after splitting the 0xB
+  block q had 6 weighted references and the only wrappable reference away from
+  the call was a single store, so **ten levels** were needed and ten reached 0.
+
+**AND THE PLACEMENT IS A SECOND, INDEPENDENT DECISION.** The loop note attaches
+to the first insn AFTER it, so a wrapper that abuts a call puts a barrier on the
+call's own argument setup. On `func_s51_80024B38`, with the register residue
+already closed, the same ten levels measured:
+
+    wrappers immediately before the `n->unk_10 = ...; func_8004491C(...)` pair   8 rows
+    wrappers after the `n->unk_10` store, still before the call                  7 rows
+    the wrapped store moved to AFTER the call                                    4 rows
+    wrappers on the FAR reference, inside a nested `if` arm                       0 rows
+
+So **choose the reference to wrap by its distance from the nearest call, not by
+convenience**, and if a reference-bump body is stuck a few position rows short,
+move the device before you touch a statement order.
+
+**A corollary worth stating: a body whose only residue is a reference WEIGHT is
+telling you the original had a macro.** Both bodies above had 0 opcode and 0
+immediate rows at the exact word count before any device; nothing in the emitted
+stream can distinguish a `do { } while (0)` from its absence, so the weight is
+the one thing the listing cannot show you and the one thing you must supply.
+
+## RE-PRICE A PARK'S *REJECTED* ROWS AFTER EVERY DECISION YOU CLOSE, INCLUDING THE ONES IT PRICED AS COSTING A WORD
+
+*(agent-h341, batch 35, `func_s51_80024B38`. The existing "try a rejected change
+PAIRED anyway" lever is about a change rejected on ROWS; this is the stronger
+case, where it was rejected on WORDS.)*
+
+The park's table had, measured from its own 94-row body:
+
+    a separate local for the 0xB block's -0x18 pointer      746 / 179
+    g1/g2 and e1/e2 merged across cases 3 and 4             747 / 107   <- a word long
+
+Re-priced from the 31-row body that one rank change produced:
+
+    the 0xB-block local                                     746 /  27
+    the g/e merge (both halves)                             746 /   8   <- NOT a word long
+
+The word cost was an artefact of the wrong base, and a word count is exactly the
+figure an agent treats as a hard rejection. Measured the other way for
+completeness: those two device-free changes applied to the parked body **with no
+rank change at all** give 746 / 160 -- sixty-six rows WORSE than the park. All
+three numbers are correct and only the last base reaches 0.
+
+**So the ordering rule is: close the decision that has arithmetic attached
+FIRST, then re-run the park's whole rejected list against the new base.** A
+park's table is a record of what was tried from one base, and a word count in it
+is not more durable than a row count.
+
+## A POSITION ROW IS NOT EVIDENCE OF A SOURCE-ORDER FAULT WHEN THE BODY CARRIES A LOOP NOTE ANYWHERE
+
+*(agent-h341, batch 35, `func_s51_80024B38`, and it answers an open question
+that park posed.)*
+
+That park had one insert/delete pair and reasoned: `sched1` runs before
+`local-alloc` (`toplev.c`), therefore this schedule cannot be a consequence of
+the register residue and **could be a cause of it**. The second half is wrong
+and the measurement that shows it is cheap: the body with the park's two
+device-free changes and **no rank lift** has 158 register rows and **zero**
+position rows, while the body with the rank lift and a badly placed device has
+zero register rows and **eight** position rows.
+
+**The position rows tracked the loop-note placement and nothing else.** The
+register residue closed with no statement reorder whatsoever, and three
+statement orders around the insn in question had already been swept to no
+effect.
+
+**The rule: before you read a position row as a statement-order fault, measure
+the body with every loop note removed.** If the position rows vanish, they
+belong to the device, not to the source. Not established here, and flagged as
+such: which pass actually places the group -- `sched1`, `sched2` and the
+delay-slot filler were not separated, only the note placement was.
