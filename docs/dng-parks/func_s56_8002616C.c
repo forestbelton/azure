@@ -1,5 +1,130 @@
 /* func_s56_8002616C -- ovl_dng_s56, 218 words.
 
+   ==== THE agent-h336 RESULT, 2026-11-27.  BODY UNCHANGED AT 218 / 4.
+   **(E)'s ASSUMPTION IS ANSWERED AND IT IS FALSE -- THE TARGET'S ARM-2 UV BASE
+   AND THE SetPolyFT4 ARGUMENT ARE TWO PSEUDOS -- AND THE CONTRADICTION SURVIVES
+   ANYWAY, NOW ON TWO PSEUDOS AND WITH ITS MECHANISM NAILED TO ONE LINE OF
+   `memrefs_conflict_p'.**  (D)'s named axis is measured and it is FREE, not
+   merely negative.  Three cells, all negative; nothing improved on 4.
+
+   (A) (E) IS SETTLED FROM THE LISTING ALONE, NO COMPILE.  Two witnesses:
+     * the target TIES the `(high)' and the `lo_sum' into ONE register --
+       `lui $a0, %hi(D_80027374)' / `addiu $a0, $a0, %lo(...)' at rows 91/92.
+       `combine_regs' only ties a destination whose quantity is eligible, and
+       `local_alloc' marks a pseudo eligible (`reg_qty[i] = -2') only for
+       `reg_basic_block[i] >= 0 && reg_n_deaths[i] == 1' -- confined to ONE
+       basic block, dying once.  `d' has three sets across three blocks and
+       cannot be that pseudo.  (This park's own section (2) already states the
+       rule; it did not notice that the TARGET's single register is evidence
+       the rule was satisfied there.)
+     * `$a0' demonstrably carries THREE pseudos inside arm 2: D_80027374 at
+       rows 91..125, the divide's magic multiplier 0x88888889 (`lui $a0' at row
+       126, `ori' at 132), and `t' (`addu $a0, $s0, $zero' at row 135).  So
+       pseudo-sharing in this very register in this very arm is a fact.
+   **So "a listing cannot tell one multi-set pseudo from two pseudos sharing a
+   register" was the right caution and the answer is TWO.**  (E)'s conclusion --
+   "if they are two pseudos the contradiction is an artefact" -- is RETRACTED:
+   the contradiction is between a pseudo's set count and a DIFFERENT pseudo's
+   known value, and it is still real.  (E)'s proof -- the three $a0 rows it
+   cites -- stands and is what made the question answerable.
+
+   (B) WHY THE SINGLE-SET FORM LOSES THE 218th WORD, FROM THE SOURCE, END TO
+   END.  (D) had the shape of this right and no mechanism.  cc1psx links
+   `sched.c', not `haifa-sched.c', and the chain is:
+     1. `*(u32 *)&sp->unk_70[k] = C' emits `(mem:SI (plus (reg sp) (const_int
+        0x70)))' -- the base stays a PSEUDO, which is why all four stores are
+        `offset($s1)'.
+     2. `(set (reg sp) (const_int 0x1F800000))' carries a `REG_EQUAL' note.
+        **cc1psx attaches these to plain constant loads -- insns 183 and 188 of
+        THIS body's own `.sched' print `(expr_list:REG_EQUAL (const_int 64))'
+        and `(const_int 4194304)'.**
+     3. `init_alias_analysis' (sched.c) fills `reg_known_value' ONLY from
+        `REG_EQUAL' (gated on `reg_n_sets == 1') or `REG_EQUIV' (NOT gated).
+        `sp' has one set, so `reg_known_value[sp]' is the CONST_INT.
+     4. `canon_rtx' recurses through `reg_known_value' and `plus_constant', so
+        the store's address canonicalises to `CONST_INT 0x1F800070'.
+     5. `memrefs_conflict_p' STRIPS a `LO_SUM' to its operand 1 at the top, so
+        the load's `(plus (lo_sum (reg) (symbol_ref)) 4)' reduces to the bare
+        `(symbol_ref "D_80027374")', and the function falls to its last arm:
+        `if (CONSTANT_P (x)) ... if (CONSTANT_P (y)) return
+        rtx_equal_for_memref_p (x, y) && ...' -- **0.**
+   **A CONST_INT ADDRESS AND A SYMBOL_REF ADDRESS ARE PROVEN DISJOINT.**  That
+   is the whole of (D), and it says which three things can reach the verdict:
+   the LOAD base's known value, the STORE base's known value, and
+   `MEM_VOLATILE_P' on BOTH mems (true_dependence returns 1 only when both are
+   volatile -- which is why the park's `volatile' on the load alone was inert).
+
+   The dependence is visible in the park body, not inferred: insn 201,
+   `(set (reg:HI 129) (mem:HI (plus (reg/v:SI 89) (const_int 4))))', has
+   LOG_LINKS `180 185 190 195 198' -- all four corner stores plus the lo_sum.
+
+   (C) THREE CELLS.
+
+   | cell                                                       | w   | rows |
+   |------------------------------------------------------------|-----|------|
+   | the park body                                              | 218 |  4   |
+   | single-set `e' for the arm-2 UV loads, `d = t' both arms    | 217 |  11  |
+   | ... + the 4 corner stores through a 2-set `u32 *v' set in   |     |      |
+   |     BOTH arms (the store-base route)                       | 219 |  52  |
+   | ... + the 3 scratchpad args as `(MATRIX *)((u8 *)sp+0x50)'  | 217 |  11  |
+
+   * THE SINGLE-SET CELL REPRODUCES THE OLD ROW 2 EXACTLY AND ITS RESIDUE IS
+     NOW READ, WHICH THE OLD TABLE DID NOT DO.  The pair is byte-exact at
+     91/92; the first `lhu' is emitted at ROW 93, between `sw 0x70' and
+     `sw 0x80', so a corner store cannot fill its delay slot and the target's
+     `nop' at 97 is gone -- one word.  Its result lands in `$v1', which pushes
+     the 0x400040 constant out of `$v1' into `$a1' (rows 86, 87, 96).  **So the
+     11 rows are 1 missing word plus ONE displaced constant, not 11 faults, and
+     every one of them is downstream of the lost dependence.**
+   * **THE STORE-BASE ROUTE IS NEGATIVE AND INSTRUCTIVE.**  A `u32 *v' set to
+     `&sp->unk_70[0]' in BOTH arms does become a real allocated pseudo -- it is
+     materialised with its own `lui'/`ori' pair (+2 words) and the stores come
+     out `0(a2)/8(a2)/16(a2)/24(a2)' instead of off `$s1' -- and **the `lhu'
+     still hoists above two stores**, in exactly the c1 pattern.  So two sets on
+     a base that is not `sp' do not restore the verdict, and the +2 words make
+     it unusable regardless.
+   * **(D)'s NAMED UNTRIED AXIS IS *FREE*, AND THAT IS A STRONGER VERDICT THAN
+     NEGATIVE.**  Writing the three scratchpad-address arguments
+     sp-RELATIVE -- `(MATRIX *)((u8 *)sp + 0x50)' for all three -- is
+     BYTE-IDENTICAL to the constant spelling: `tools/cdkgcc -O2 -G0 -S' emits
+     the identical 267 lines, **md5 1379459a1c0803d6774a8259741480a3 both
+     ways**.  `sp' is a known constant, so `(u8 *)sp + 0x50' folds to
+     0x1F800050 in the TREE; the spelling gives `sp' no extra set, no extra
+     reference and no extra insn.  **A CONSTANT-POINTER LOCAL'S ARITHMETIC IS
+     NOT A SPELLING.**  Do not try it again, here or elsewhere.
+
+   (D) WHERE I JUDGE IT, AND WHAT WOULD HAVE TO BE TRUE FOR THAT TO BE WRONG.
+   By (B) the 218th word needs `memrefs_conflict_p' to fail on (corner store,
+   UV load), and only three things reach it.  The load base's known value is
+   denied only by a second set, which is the park body and costs the pair's
+   `adjust_priority' boost.  The store base's is denied only by a second set on
+   `sp' -- and `sp' is used BEFORE the gate (unk_64/68/6C, unk_28, the four vz
+   seeds), so no arm-local set can be its only set and any extra set is a `lui'
+   that the target does not have.  `MEM_VOLATILE_P' on both is a device and
+   changes cse and combine as well.  **So 4 rows is a floor unless there is a
+   FOURTH participant in `true_dependence' I have not found, or a free second
+   set on a pointer whose every use lies after the gate.**  I did NOT read
+   `anti_dependence'/`read_dependence' for a route that pins the load without a
+   true dependence, and I did not read reorg's delay-slot filler to ask whether
+   the `nop' can be forced from that side instead.  Both are open.
+
+   (E) STILL TRUE AND NOT OPTIONAL: csrc/ovl_dng_s56.c:64 must change from
+   `s32' to `s16' at landing time.  I did not touch csrc/.
+
+   GATE (agent-h336, 2026-11-27): `ovlverify' over all 21 definitions this unit
+   has, named literally on the command line, on a fresh `parksplice' of this
+   park -- cfuncs reports 21 names and 2 stubs (func_s56_8002401C,
+   func_s56_80025AD8), disjoint, so 21 real bodies; `func_s56_8002616C'
+   asserted present in that list BY NAME; 20 of 21 at 0 differing, including
+   func_s56_80026064 at 66/66/0; this body 218/218 and 5 differing masked,
+   4 aligned.  csrc/ and splat/ UNCHANGED.  relocheck and relcand NOT RUN.
+   This body owns no jump table.
+
+   DO NOT RE-MEASURE (added by h336): the sp-relative spelling of the three
+   scratchpad-address arguments (BYTE-IDENTICAL); a two-set corner-store base
+   that is not `sp' (219 words); `volatile' on the load alone (both mems must
+   be volatile for `true_dependence' to short-circuit).
+
    ==== THE agent-h326 RESULT, 2026-11-27.  BODY UNCHANGED AT 218 / 4.
    **THE 4 ROWS ARE ONE FAULT, NOT TWO: THE REGISTER IS DOWNSTREAM OF THE
    POSITION.**  Five cells, four of them new, all negative; the park's named

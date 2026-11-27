@@ -1,5 +1,107 @@
 /* func_s56_80025AD8 -- ovl_dng_s56, 109 words.
 
+   ==== THE agent-h336 RESULT, 2026-11-27.  PARK BODY UNCHANGED AT 109 / 7.
+   **h326'S NAMED UNTOUCHED AXIS -- `e' ITSELF -- IS NOW VARIED IN ALL THREE
+   DIRECTIONS AND ALL THREE ARE NEGATIVE.  AND THE PARK'S OWN OPEN STRUCTURAL
+   QUESTION IS NOT MERELY UNANSWERED, IT IS IMPOSSIBLE: loop.c's MOVABLE TEST
+   MAKES "LOCAL TO THE JOIN BLOCK" AND "NOT HOISTED" MUTUALLY EXCLUSIVE.**
+   Four cells, all negative; the park body and the two-arm cell both reproduce.
+
+   (1) FOUR CELLS.
+
+   | cell                                                       | w   | rows |
+   |------------------------------------------------------------|-----|------|
+   | the park body                                              | 109 |  7   |
+   | the two-arm `tbl' cell (h311's), reproduced again           | 109 |  10  |
+   | two-arm cell + `do { } while (0)' round the store           | 109 |  10  |
+   | the store DUPLICATED into both arms, single-set `tbl',       |     |      |
+   |   no `e' at all                                            | 110 |  68  |
+   | ... the same + the two-arm `tbl'                            | 120 |  92  |
+   | `tbl =' as its own statement in the JOIN BLOCK, between     |     |      |
+   |   the if/else and the store                                | 109 |  7   |
+
+   * **THE REFERENCE BUMP ON `e' IS INERT ON TOP OF THE TWO-ARM CELL, AND IT IS
+     THE SAME 10 ROWS, not merely the same count** -- the first rows printed are
+     identical (row 60 `beqz', row 61 `move a1,zero' where the target has a
+     `nop').  h326's device sweep was run on the 7-row body; this is the
+     conjunction with h311's cell, which the one-at-a-time rule says to try, and
+     it buys nothing.
+   * **"WHETHER DUPLICATING THE STORE INTO BOTH ARMS STOPS `e' BEING A GLOBAL
+     ALLOCNO" IS ANSWERED: IT DOES, AND IT COSTS THE FRAME.**  With no `e' the
+     address computation is duplicated, `jump2' does NOT cross-join the two
+     stores (their values differ), the frame grows from -0x40 to -0x48 and then
+     to -0x50, an extra callee-saved register is saved and the prologue rotates
+     from ROW 0.  That is the same failure shape as h326's 2-D array-ref cell.
+     **So `e' must exist as a value, and that is now three independent cells
+     saying so.**
+   * THE JOIN-BLOCK CELL IS **BYTE-IDENTICAL** to the park body (109 / 7, same
+     rows).  Its value is the reason, below.
+
+   (2) WHY EVERY "MAKE THE BASE NOT A SINGLE-SET INVARIANT" CELL IN THIS PARK
+   FAILS BY ONE CLAUSE, AND WHY THE TWO-ARM CELL IS THE ONLY SHAPE THAT WORKS.
+   `scan_loop' (loop.c:787-800) admits a SET as a movable if ANY of three hold:
+
+       (1) ! maybe_never && ! loop_reg_used_before_p (...)
+       (2) ! REG_USERVAR_P (SET_DEST) && ! REG_LOOP_TEST_P (SET_DEST)
+       (3) reg_in_basic_block_p (p, SET_DEST)
+
+   For `tbl = (u8 *)D_800274DC;' in the JOIN BLOCK: (1) fails, because
+   `maybe_never' is already 1 -- loop.c:1029 sets it at the first conditional
+   jump in the body and BOTH gates precede the store; (2) fails, because `tbl'
+   is a declared C variable and so carries `REG_USERVAR_P'; but **(3) HOLDS --
+   the set and the use are both in the join block** -- so it is a movable and
+   `move_movables' hoists it straight back out.  Byte-identical, as measured.
+   The two-arm cell works on fault (A) for exactly one reason: putting the sets
+   in the ARMS and the use in the JOIN BLOCK is what breaks (3).  h326's 2-D
+   array-ref cell fails on (2) instead, because an array ref's base is a
+   compiler temp, not a user variable -- which is why that one is hoisted out of
+   BOTH loops.
+
+   **SO THE PARK'S OWN OPEN STRUCTURAL QUESTION IS RETRACTED AS POSED.**  The
+   old header asks for "anything that would make the base local to the join
+   block while keeping it a real pseudo", and calls its five inert cells
+   attempts at it.  Local to the join block IS clause (3); clause (3) holding IS
+   being hoisted.  **The two requirements are not independent -- they are the
+   same clause read twice** -- which is also why fixing fault (A) always costs
+   `e' its register: a pseudo that satisfies !(1) && !(2) && !(3) is live across
+   a block edge, i.e. a GLOBAL allocno by construction.
+
+   (3) WHAT MY SWEEP HELD CONSTANT.  The gate shape, the two loop counters,
+   `m', `row', the parameter widths, and the number of TERMS in the address.  I
+   varied `e''s existence (both polarities), the base's set POSITION (the join
+   block), and the reference bump in conjunction with the two-arm cell.  I did
+   NOT vary `e''s declared TYPE -- the third item on h326's list -- and I did
+   not try anything that makes the base a COMPILER TEMP.
+
+   (4) WHERE I JUDGE IT, AND WHAT WOULD HAVE TO BE TRUE FOR THAT TO BE WRONG.
+   By (2) the target's base must satisfy !(1) && !(2) && !(3), and the only
+   source shape reaching that is the two-arm one, which is 10.  **The one door
+   left is clause (2) read the other way: a COMPILER TEMP whose `invariant_p
+   (src)' is FALSE** -- i.e. a base expression carrying a loop-varying term, so
+   the symbol never appears as a loop-invariant SET at all.  **But the listing
+   argues against the only spelling of that I can name:** folding `j * 0x20'
+   into the base makes it invariant in the INNER loop, so `move_movables' lifts
+   it to the inner preheader and the `sll $v1, $s4, 5' leaves the inner loop --
+   and the target recomputes that `sll' inside the inner loop, at
+   .Ls56_80025C14, in every iteration.  So for 7 not to be the floor there must
+   be an expression that makes the SYMBOL's set non-invariant while leaving
+   `j * 0x20' inside the inner loop, and I could not name one.  **NOT
+   ESTABLISHED: whether `invariant_p' can be defeated at all without adding a
+   term, and whether global-alloc would then rank the temp below `e'.**
+
+   GATE (agent-h336, 2026-11-27): `ovlverify' over all 21 definitions this unit
+   has, named literally on the command line, on a fresh `parksplice' of this
+   park -- cfuncs reports 21 names and 2 stubs (func_s56_8002401C,
+   func_s56_8002616C), disjoint, so 21 real bodies; `func_s56_80025AD8'
+   asserted present in that list BY NAME; 20 of 21 at 0 differing; this body
+   109/109 and 5 differing masked, 7 aligned.  The unit's other two parks were
+   NOT touched and are still INCLUDE_ASM stubs in that copy.  csrc/ and splat/
+   UNCHANGED.  relocheck NOT RUN.  This body owns no jump table.
+
+   DO NOT RE-MEASURE (added by h336): a reference bump on `e' on top of the
+   two-arm cell; the store duplicated into either arm shape; a `tbl' assignment
+   placed in the join block.
+
    ==== THE agent-h326 RESULT, 2026-11-27.  PARK BODY UNCHANGED AT 109 / 7.
    **THE PARK'S NAMED NOT-ESTABLISHED IS NOW ESTABLISHED: THE SUM IS
    CANONICALISED AT OR BEFORE EXPAND, AND BOTH OF THE PARK'S PROPOSED

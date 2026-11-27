@@ -1,5 +1,160 @@
 /* func_s56_8002401C -- ovl_dng_s56, 219 words.  THE UNIT'S JUMP-TABLE OWNER.
 
+   ==== THE agent-h336 RESULT, 2026-11-27.  BODY UNCHANGED AT 219 / 5.
+   **h326'S HONEST LOOSE END IS CLOSED: `rtx_varies_p' HAS AN EXPLICIT `LO_SUM'
+   CASE THAT NEVER REACHES THE REGISTER, SO A `%hi'/`%lo' GLOBAL STORE IS A
+   FIXED-ADDRESS MEM AND ESCAPE CLAUSE 2 FIRES.  AND THE REMAINING 5 ROWS'
+   ARITHMETIC IS IN THE WRONG UNITS WITH ITS LENGTH COMPARISON INVERTED -- read
+   off the dump, two of (F)'s three named levers are CLOSED BY ARITHMETIC.**
+   Two cells, both negative; nothing improved on 5.
+
+   (A) **CLOSED: WHICH ESCAPE CLAUSE FIRES, AND WHY h326'S READING OF
+   `rtx_addr_varies_p' CAME OUT WRONG.**  (B) above says "`rtx_addr_varies_p'
+   returns 1 for the store's `(lo_sum (reg) (symbol_ref))' by my reading of
+   rtlanal.c, which should have blocked BOTH clauses, and the measurement says
+   otherwise.  That reading is therefore wrong somewhere and I did not find
+   where."  **Here is where.**  `rtx_addr_varies_p' (rtlanal.c) on a MEM returns
+   `GET_MODE (x) == BLKmode || rtx_varies_p (XEXP (x, 0))', and `rtx_varies_p'
+   carries, ABOVE its generic `fmt[i] == 'e'' operand loop:
+
+       case LO_SUM:
+         ... its own comment says "The operand 0 of a LO_SUM is considered
+         constant (in fact is it related specifically to operand 1)" ...
+         return rtx_varies_p (XEXP (x, 1));
+
+   Operand 0 -- the register -- is never looked at.  Operand 1 is the
+   `symbol_ref', which returns 0.  **So `rtx_addr_varies_p' of a
+   `(mem (lo_sum (reg) (symbol_ref)))' is 0: the store's address DOES NOT
+   VARY.**  The earlier reading went through the generic loop, hit the REG and
+   got 1; the `LO_SUM' case is the step that is skipped.
+
+   With that, `true_dependence' (sched.c:835 -- and **cc1psx links `sched.c',
+   not `haifa-sched.c'**; only sched.c prints `has a greater potential hazard')
+   has all four conjuncts of its SECOND escape clause true for (global store,
+   p+0 COMPONENT_REF load): the load is `MEM_IN_STRUCT_P', its address
+   `(reg p)' varies, its mode is SImode and not QImode, its address is not an
+   AND, and the store is not `MEM_IN_STRUCT_P' and does not vary.  The argument
+   order is confirmed at the call site, sched.c:1954 --
+   `true_dependence (XEXP (pending_mem, 0), x)' -- so `mem' is the STORE and
+   `x' is the LOAD.
+   **h285's generalisation is now disproved WITH its mechanism, and the lever
+   is bigger than this park: `MEM_IN_STRUCT_P' on a varying-address non-QI load
+   removes its dependence edge to EVERY `%hi'/`%lo' global store in the block.**
+   h326's measurement and its priority argument both stand unchanged; only the
+   "mechanism open" caveat is retracted.
+
+   (B) **THE 5-ROW ARITHMETIC: WRONG UNITS, AND THE LENGTH COMPARISON IS
+   INVERTED.**  (F) prices `z' at 2 refs over rows 32..40 and the D_800814A8
+   `%hi' temp at 3 refs over rows 33..44, "counting refs and the TARGET's row
+   distances", for a margin of 227 in 10000, and flags the units as an
+   assumption.  The assumption is the fault.  From the source:
+     * `qty_n_refs[qty] = reg_n_refs[regno]' (local-alloc.c:297) -- flow's
+       LOOP-WEIGHTED count.  `flow.c' starts `depth = 1' (flow.c:441) and
+       `reg_n_refs[regno] += loop_depth' (flow.c:2122), so at loop depth 0 each
+       reference counts **1**.  Block 3 is not in a loop: `z' = 2, `%hi' = 3.
+     * `qty_birth'/`qty_death' are `2 * insn_number +- 1' (local-alloc.c:382-383
+       and :2126) in `block_alloc''s own forward walk -- i.e. **SCHED1's OUTPUT
+       ORDER**, which is NOT the final row order.
+   Read off this body's `.sched', block 3 is 24 insns and sched1 emits them in
+   this order (the pick order reversed; `nop'-free uids):
+
+       78 17 20 22 25 27 [33] 35 38 43 40 45 [52] 55 47 [50] 57 66 659 [71]
+       73 660 75
+
+   with 33 = the first `p + 0' load (`z' = reg84), 52 = `(high D_800814A8)'
+   (= reg110), 55 and 71 = the two 814A8 loads, 50 = the 2732C store.  So
+
+       z     born index  7, dies index 16  ->  qty_death - qty_birth ~ 17
+       %hi   born index 13, dies index 20  ->  qty_death - qty_birth ~ 13
+
+   **`z''s quantity is the LONGER-lived one, not the shorter.**  QTY_CMP_PRI:
+   `z' = 1*2/17 = **1176**, `%hi' = 1*3/13 = **2307** -- a margin of about
+   1130 in 10000, five times (F)'s figure and in a direction (F) did not have.
+   `combine_regs' then merges the second 814A8 load's destination into the
+   `%hi' quantity (`qty_n_refs[sqty] += reg_n_refs[sreg]', local-alloc.c:1939),
+   widening it further, which is the `lw a0,0(a0)' at row 44 that (F) already
+   identified.
+
+   (C) **THAT CLOSES TWO OF (F)'s THREE LEVERS WITH NO COMPILE.**
+     * "lengthen the `%hi''s range past 12 so the two TIE at 2500":
+       **IMPOSSIBLE.**  For `3/dh < 2/17' we need `dh > 25.5'; the `%hi' is born
+       at index 13 of a 24-insn block, so its greatest reachable span is
+       `2*23 - 27 = 19'.  The tie does not exist at any reachable length.
+     * "take the `%hi' temp to 2 refs": **WRONG SIGN.**  The formula rewards
+       SHORT-lived quantities, so 2 refs over its 13 is `1*2/13 = 1538', still
+       above `z''s 1176 -- and splitting the two 814A8 loads onto separate
+       `%hi's costs a word anyway.
+     * "give `z' 4 references": the only reachable one.  `2*4/17 = 4705' against
+       2307, with margin.  **THREE references is NOT enough** (`1*3/17 = 1764'),
+       which is why the single `do { } while (0)' on the 2732C store in the
+       table above could never have worked -- a prediction the park's own 14-row
+       row now confirms rather than a story.
+   And the tie-break, if one were ever reached, is settled from source:
+   `qty_compare_1' returns `q1 - q2' on equal priority, so qsort puts the LOWER
+   quantity number first, and `block_alloc' numbers quantities as it walks the
+   block -- the EARLIER-BORN wins.  `z' is born at index 7 and the `%hi' at 13,
+   so (F)'s guess that "`z' is likely to be the lower" is CORRECT.
+
+   (D) TWO CELLS, both from the 5-row body, both the arithmetic's reachable
+   levers, both worse:
+
+   | cell                                                       | w   | rows |
+   |------------------------------------------------------------|-----|------|
+   | the park body                                              | 219 |  5   |
+   | nested `do { do { D_s56_8002732C = z; } while (0); }        |     |      |
+   |   while (0)' -- `z' to 4 weighted refs in ONE wrapped stmt  | 219 |  20  |
+   | the +0xF4 statement moved to the TOP of case 0 (maximise    |     |      |
+   |   the `%hi''s span)                                        | 219 |  13  |
+
+   They fail for one reason each and the reason is the same shape: both change
+   **SCHED1's output**, and the emitted store moves with it.  The +0xF4 cell
+   emits `lui a3' at row 24, `lw a2,0(a3)' at 27 and `sw zero,244(a2)' at 29
+   where the target has that store at row 41.  The nested wrapper's `LOOP_BEG'/
+   `LOOP_END' notes act as a scheduling barrier and also triple the 2732C
+   `%hi''s weighted refs, so rows 24..40 all move.
+
+   (E) WHERE I JUDGE IT, AND WHAT WOULD HAVE TO BE TRUE FOR THAT TO BE WRONG.
+   `z' has exactly TWO references in any spelling that emits these instructions
+   -- one set (the `p + 0' load) and one use (the 2732C store) -- so 4 weighted
+   references need either a loop note (measured, 20 rows) or an extra insn (a
+   word).  The `%hi' side is closed by (C).  **So the 5 rows are a floor for
+   any change to these two quantities.**  For that to be wrong, the original's
+   block 3 must come out of SCHED1 in a different insn order from ours: the
+   spans are the only free parameter left and they are set by the whole 24-insn
+   block, not by the two quantities.  Six statement permutations of that window
+   have now been priced across h292, h311, h326 and me, and every one that
+   changed a span also moved an emitted row.  **The right tool for the
+   remaining search is the permuter over the ten statements of case 0's opening,
+   which is the dispatcher's to spend, and the thing to search FOR is now
+   stated numerically: a permutation whose sched1 output gives `z''s quantity a
+   span under 12 insn-units or the 814A8 `%hi' a span over 25, while sched2
+   restores rows 24..47.**
+   **NOT ESTABLISHED:** I did not read the printed quantity table (local-alloc
+   prints only `;; Register N in M'), so the birth/death figures above are
+   computed from the dumped sched1 ORDER and the formula, not read out; and I
+   did not check whether `shorten_lifetimes' (toplev.c:3568, between sched1 and
+   local_alloc) perturbs `block_alloc''s own walk -- it recomputes
+   `reg_live_length', which this formula does not use, but I did not verify it
+   leaves the insn order alone.
+
+   (F') ARM ORDER: the body is UNCHANGED from h326's, so h326's standalone
+   check stands -- `$L23' emits `.word $L3 / $L14 / $L17 / $L19 / $L21' in
+   ascending address order, 5 entries, 5 distinct targets, odd count so no pad.
+   I did not re-run it.
+
+   GATE (agent-h336, 2026-11-27): `ovlverify' over all 21 definitions this unit
+   has, named literally on the command line, on a fresh `parksplice' of this
+   park -- cfuncs reports 21 names and 2 stubs (func_s56_80025AD8,
+   func_s56_8002616C), disjoint, so 21 real bodies; `func_s56_8002401C'
+   asserted present in that list BY NAME; 20 of 21 at 0 differing; this body
+   219/219 and 5 differing masked, 5 aligned, all register-only.  csrc/ and
+   splat/ UNCHANGED.  relocheck and relcand NOT RUN.
+
+   DO NOT RE-MEASURE (added by h336): a nested `do { } while (0)' reference
+   bump on `z'; the +0xF4 statement at the top of case 0; and anything aimed at
+   lengthening the 814A8 `%hi''s live range or cutting its reference count --
+   (C) closes both by arithmetic.
+
    ==== THE agent-h326 RESULT, 2026-11-27.  **THE POSITION RESIDUE IS CLOSED
    AND THE PARK BODY IS REPLACED: 219 WORDS / 5 ALIGNED ROWS, ALL FIVE
    REGISTER-ONLY, ZERO POSITION AND ZERO OPCODE ROWS.**  Every instruction
