@@ -52,6 +52,8 @@ void func_800AAA54(u8 *, UnkVec *, u8 *, u8 *);
 void func_800AD4D0(u8 *);
 
 extern u8 D_80082E80[];
+extern s16 D_800E2468[][2];
+s32 func_800D5F80(u8 *, u8 *);
 extern u8 D_800E2428[];
 extern u8 D_800E2430[];
 s32 func_80042900(s8 *, s8);
@@ -3025,7 +3027,357 @@ void func_b24_80174C2C(u8 *p)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b24", func_b24_80174C64);
+void func_b24_80174C64(u8 *p, UnkVec *b, u8 *c, u8 *d)
+{
+    s16 *t;
+    s16 *t2;
+    s16(*tb)[2];
+    s16(*tb2)[2];
+    u8 *q;
+    u8 *h;
+    u8 *h2;
+    u8 *dst;
+    u8 *r;
+    u8 *g;
+    s32 k;
+    s32 i;
+    s32 ang;
+    s32 e;
+
+    k = (*(u16 *)(d + 0x2A) >> 9) & 7;
+    if (p[0xB3] == 0)
+    {
+        switch (p[0xB1])
+        {
+        case 0:
+            switch (p[0xB2])
+            {
+            case 0:
+                if ((*(u16 *)(c + 0x14) & 0x8000) != 0)
+                {
+                    p[0xB3] = 2;
+                }
+                else if (p[0xB4] >= 7)
+                {
+                    if ((*(u16 *)(d + 0x2A) & 0x3FF) != 0)
+                    {
+                        p[0xB2] = 2;
+                    }
+                    else
+                    {
+                        p[0xB1] = 1;
+                        p[0xB2] = 0;
+                        *(s16 *)(p + 0x96) = 0;
+                    }
+                }
+                else if ((*(u16 *)(d + 0x2A) & 0x3FF) != 0)
+                {
+                    p[0xB2] = 2;
+                }
+                else if ((s16)func_800D5F80((u8 *)b, d) != 0)
+                {
+                    *(s16 *)(p + 0x96) = 0x1E;
+                    p[0xB2] = 0;
+                    p[0xB1] = 0;
+                    p[0xB3] += 1;
+                    if (*(u8 **)(p + 0xAC) != NULL)
+                    {
+                        r = *(u8 **)(p + 0xAC) + 0x20;
+                        *(s16 *)(r + 0x62) = *(u16 *)((u8 *)b + 0x2);
+                        *(s16 *)(r + 0x64) = *(u16 *)((u8 *)b + 0x6);
+                        *(s16 *)(r + 0x68) = 0;
+                        *(s16 *)(r + 0x66) = 0;
+                    }
+                }
+                else
+                {
+                    p[0xB2] = 2;
+                }
+                break;
+            case 1:
+                if ((*(s16 *)(p + 0x96))-- <= 0)
+                {
+                    p[0xB2] = 0;
+                }
+                break;
+            case 2:
+                *(s16 *)(d + 0x2A) = *(u16 *)(d + 0x2A) + 0x200;
+                if (*(s16 *)(d + 0x2A) >= 0x1000)
+                {
+                    *(s16 *)(d + 0x2A) = 0;
+                }
+                p[0xB2] = 1;
+                *(s16 *)(p + 0x96) = 1;
+                p[0xB4] += 1;
+                break;
+            }
+            break;
+        case 1:
+            switch (p[0xB2])
+            {
+            case 0:
+                if ((*(u16 *)(c + 0x14) & 0x8000) != 0)
+                {
+                    p[0xB3] = 2;
+                    break;
+                }
+                if ((s16)func_800D5F80((u8 *)b, d) != 0)
+                {
+                    *(s16 *)(p + 0x96) = 0x1E;
+                    p[0xB2] = 0;
+                    p[0xB1] = 0;
+                    p[0xB3] += 1;
+                    break;
+                }
+                *(s16 *)(p + 0x96) = 3;
+                p[0xB2] += 1;
+                /* fallthrough */
+            case 1:
+                if ((*(s16 *)(p + 0x96))-- <= 0)
+                {
+                    p[0xB2] = 0;
+                }
+                tb = D_800E2468;
+                t = tb[k];
+                *(s16 *)((u8 *)b + 0x2) = *(u16 *)((u8 *)b + 0x2) + t[0] * 16;
+                *(s16 *)((u8 *)b + 0x6) = *(u16 *)((u8 *)b + 0x6) + t[1] * 16;
+                break;
+            }
+            break;
+        }
+    }
+    if (p[0xB3] == 1)
+    {
+        if ((*(u16 *)(c + 0x14) & 0x8000) != 0)
+        {
+            p[0xB3] = 2;
+        }
+        else if ((*(s16 *)(p + 0xA8))++ < 0x12C)
+        {
+            h = *(u8 **)(p + 0xAC);
+            if (h != NULL)
+            {
+                q = h;
+                r = q + 0x20;
+                if ((*(s16 *)(r + 0x66) != 0 || *(s16 *)(r + 0x68) != 0) &&
+                    *(s16 *)(r + 0x62) == *(s16 *)((u8 *)b + 0x2) &&
+                    *(s16 *)(r + 0x64) == *(s16 *)((u8 *)b + 0x6))
+                {
+                    goto hit;
+                }
+                h2 = *(u8 **)(p + 0xAC);
+                if (h2 != NULL)
+                {
+                    q = h2;
+                    r = q + 0x20;
+                    if (*(s16 *)(r + 0x66) != 0 || *(s16 *)(r + 0x68) != 0)
+                    {
+                        for (i = 2; i < 6; i++)
+                        {
+                            if (*(s16 *)(r + 0x66) == *(s16 *)(r + 0x62 + i * 4) &&
+                                *(s16 *)(r + 0x68) == *(s16 *)(r + 0x64 + i * 4))
+                            {
+                                goto hit;
+                            }
+                        }
+                    }
+                }
+            }
+            switch (p[0xB1])
+            {
+            case 0:
+            s0:
+                if ((s16)func_800D5F80((u8 *)b, d) == 0)
+                {
+                    p[0xB1] = 2;
+                    p[0xB2] = 0;
+                    goto s2;
+                }
+                p[0xB1] = 1;
+                p[0xB2] = 0;
+                /* fallthrough */
+            case 1:
+                switch (p[0xB2])
+                {
+                case 0:
+                s1a:
+                    *(s16 *)(d + 0x2A) = *(u16 *)(d + 0x2A) + 0x200;
+                    if (*(s16 *)(d + 0x2A) >= 0x1000)
+                    {
+                        *(s16 *)(d + 0x2A) = 0;
+                    }
+                    *(s16 *)(p + 0x96) = 0;
+                    p[0xB2] += 1;
+                    break;
+                case 1:
+                    if ((*(s16 *)(p + 0x96))-- > 0)
+                    {
+                        break;
+                    }
+                    if ((*(u16 *)(d + 0x2A) & 0x3FF) != 0)
+                    {
+                        p[0xB2] = 0;
+                        goto s1a;
+                    }
+                    p[0xB1] = 0;
+                    p[0xB2] = 0;
+                    goto s0;
+                }
+                break;
+            case 2:
+            s2:
+                switch (p[0xB2])
+                {
+                case 0:
+                    p[0xB2] += 1;
+                    *(s16 *)(p + 0x96) = 3;
+                    /* fallthrough */
+                case 1:
+                    tb2 = D_800E2468;
+                    t2 = tb2[k];
+                    *(s16 *)((u8 *)b + 0x2) = *(u16 *)((u8 *)b + 0x2) + t2[0] * 16;
+                    *(s16 *)((u8 *)b + 0x6) = *(u16 *)((u8 *)b + 0x6) + t2[1] * 16;
+                    if ((*(s16 *)(p + 0x96))-- > 0)
+                    {
+                        break;
+                    }
+                    if (*(u8 **)(p + 0xAC) != NULL)
+                    {
+                        r = *(u8 **)(p + 0xAC) + 0x20;
+                        for (i = 5; i >= 2; i--)
+                        {
+                            dst = r + i * 4;
+                            g = r + (i - 1) * 4;
+                            *(s16 *)(dst + 0x62) = *(u16 *)(g + 0x62);
+                            *(s16 *)(dst + 0x64) = *(u16 *)(g + 0x64);
+                        }
+                        *(s16 *)(r + 0x66) = *(u16 *)((u8 *)b + 0x2);
+                        *(s16 *)(r + 0x68) = *(u16 *)((u8 *)b + 0x6);
+                    }
+                    ang = *(u16 *)(d + 0x2A);
+                    *(s16 *)(d + 0x2A) = ang - 0x400;
+                    if (*(s16 *)(d + 0x2A) < 0)
+                    {
+                        *(s16 *)(d + 0x2A) = ang + 0xC00;
+                    }
+                    if ((s16)func_800D5F80((u8 *)b, d) != 0)
+                    {
+                        p[0xB2] = 0;
+                        p[0xB1] = 0;
+                        *(s16 *)(d + 0x2A) = ang;
+                    }
+                    else
+                    {
+                        p[0xB1] = 3;
+                        p[0xB2] = 0;
+                        *(s16 *)(d + 0x2A) = ang;
+                    }
+                    break;
+                }
+                break;
+            case 3:
+                switch (p[0xB2])
+                {
+                case 0:
+                s3a:
+                    e = *(u16 *)(d + 0x2A);
+                    *(s16 *)(d + 0x2A) = e - 0x200;
+                    if (*(s16 *)(d + 0x2A) < 0)
+                    {
+                        *(s16 *)(d + 0x2A) = e + 0xE00;
+                    }
+                    *(s16 *)(p + 0x96) = 0;
+                    p[0xB2] += 1;
+                    break;
+                case 1:
+                    if ((*(s16 *)(p + 0x96))-- > 0)
+                    {
+                        break;
+                    }
+                    if ((*(u16 *)(d + 0x2A) & 0x3FF) != 0)
+                    {
+                        p[0xB2] = 0;
+                        goto s3a;
+                    }
+                    p[0xB1] = 2;
+                    p[0xB2] = 0;
+                    goto s2;
+                }
+                break;
+            }
+        }
+        else
+        {
+        hit:
+            p[0xB3] = 3;
+            p[0xB1] = 0;
+            goto past2;
+        }
+    }
+    if (p[0xB3] == 2)
+    {
+        *(u16 *)(d + 0x2A) &= 0xFC00;
+        p[0x9B] += 1;
+        *(u16 *)(c + 0x14) |= 0x80;
+        *(s16 *)(p + 0x92) = 0;
+        p[0xB1] = 0;
+        *(s16 *)(p + 0x96) = 0;
+        *(s16 *)(p + 0xA2) = 0;
+        func_8009D8A4();
+        D_800E296C |= 0x800000;
+        func_800A56E0(0x80F);
+    }
+past2:
+    if (p[0xB3] == 3)
+    {
+        switch (p[0xB1])
+        {
+        case 0:
+            *(s16 *)(p + 0x96) = 0xA;
+            p[0xB1] += 1;
+            /* fallthrough */
+        case 1:
+            if ((*(s16 *)(p + 0x96))-- > 0)
+            {
+                break;
+            }
+            p[0xB1] += 1;
+            break;
+        case 2:
+            *(u16 *)(c + 0x14) |= 0x80;
+            *(s16 *)(p + 0x96) = 0x14;
+            p[0xB1] += 1;
+            break;
+        case 3:
+            if ((*(s16 *)(p + 0x96))-- > 0)
+            {
+                break;
+            }
+            *(s16 *)(p + 0x96) = 0x14;
+            p[0xB1] += 1;
+            break;
+        case 4:
+            if ((*(s16 *)(p + 0x96))-- > 0)
+            {
+                break;
+            }
+            *(u16 *)(d + 0x2A) &= 0xFC00;
+            p[0x9B] += 1;
+            *(u16 *)(c + 0x14) |= 0x80;
+            *(s16 *)(p + 0x92) = 0;
+            p[0xB1] = 0;
+            *(s16 *)(p + 0x96) = 0;
+            *(s16 *)(p + 0xA2) = 0;
+            func_8009D8A4();
+            D_800E296C |= 0x800000;
+            func_800A56E0(0x80F);
+            break;
+        }
+    }
+    *(s16 *)(d + 0x88) = func_800BCB04(*(u16 *)((u8 *)b + 0x2), *(u16 *)((u8 *)b + 0x6),
+                                       (s16)(*(u16 *)((u8 *)b + 0xA) - 0x20));
+}
+
 
 /* State 0x17 entry: past the engine's D_80083462 0x2000 gate and the two
    func_800A2B5C tests, publish state 0x17 over the actor's +0x8C..+0xB2
