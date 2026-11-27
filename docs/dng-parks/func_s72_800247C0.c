@@ -1,153 +1,183 @@
-/* PARK: func_s72_800247C0, ovl_dng_s72. agent h178 (batch 35), REWORKED by
-   agent-h295 on 2026-11-26.
+/* PARK: func_s72_800247C0, ovl_dng_s72.  agent h178 (batch 35), REWORKED by
+   agent-h295 and again by agent-h300, both 2026-11-26.
 
-   BEST: 202 words / 4 ALIGNED DIFFERENCES with the body below.
-   h178's own body re-measured 202/7 against today's unit, so this is -3.
-   ovlverify on the same body: 202/202, 24 differing (masked).
+   BEST: 202 words / **2 ALIGNED DIFFERENCES**, `ovlverify' 2 differing
+   (masked), with the body below.  h295's body was 202/4 and h178's 202/7.
+   **THE DEVICE IS GONE** -- there is no `do { } while (0)' in this body at
+   all, which is what h295's header asked for.
    dngfam: 1 member, 202 words, so nothing replicates off it.
 
    WHAT IT DOES.  The 0x27 flash's own driver.  Poke D_8002992E, draw three
    `(rand() & 0x3F) - 0x20' offsets, copy the owning node's vector into the
    caller's, decay the owning slot's +0x1C and +0x1E scales by 0x50 with a
-   0x800 floor, and -- while the payload's +0x28 fuse is 0xB or more -- spawn
-   FOUR 0x212 sparks driven by func_s72_800246B0, each at the caller's point
-   plus the offsets (0x10 lower in z), each with the offsets negated and
-   scaled by 0x200 as its velocity, each with one of three colour bytes set to
-   0x10 on a func_s72_8002458C(3) draw, 0x7DCF at +0x12 and 0x100 raised in
-   +0x14, registered with func_8003DB94 against D_800DE870.  Then decrement
-   the fuse and, at zero, restore it, publish the owning node in
+   0x800 floor, and -- while the payload's +0x28 fuse is 0xB or more --
+   spawn FOUR 0x212 sparks driven by func_s72_800246B0, each at the caller's
+   point plus the offsets (0x10 lower in z), each with the offsets negated
+   and scaled by 0x200 as its velocity, each with one of three colour bytes
+   set to 0x10 on a func_s72_8002458C(3) draw, 0x7DCF at +0x12 and 0x100
+   raised in +0x14, registered with func_8003DB94 against D_800DE870.  Then
+   decrement the fuse and, at zero, restore it, publish the owning node in
    D_80083460 +0x10 if that slot is empty, hand the payload to
    func_800A48F0(..., 0x18, 0x14), clear its +0x28, write -1 at +0x64 and
    D_800E3D7C at +0x60, and retire the actor.
 
-   RETRACTED, AND THE PROOF THAT REPLACES IT
-   -----------------------------------------
-   h178 closed with: "No reordering of source statements moves an insn the
-   compiler emits as part of a call's argument setup, because the scheduler
-   fixes it relative to its own call ... the next agent should read sched.c's
-   treatment of CALL_INSN operand setup instead of permuting statements."
+   ===================================================================
+   agent-h300, 2026-11-26.  THE PASS IS NAMED, THE DEVICE IS OUT, AND THE
+   REMAINING FAULT IS ONE INSN'S SLOT.
 
-   THAT IS WRONG, and h178's own table is what disproves it: with no device
-   the same `addiu $a0, $zero, 0x3' hoists 23 rows, to the `lw $s1' load-delay
-   slot.  It is an ordinary insn and sched2 moves it freely.  What pinned it
-   beside the call was H178'S OWN DEVICE.
+   THE ONE CHANGE, AND THE WORDS IT MOVED
+   --------------------------------------
+       u8 *b1;                                   // new local
+       ...
+       s = (u8 *)n->unk_0C;
+       b1 = (u8 *)n->unk_08;                     // NEW: own statement,
+                                                 // BEFORE the two $s1 stores
+       *(s16 *)(s + 0x10) = 0x20;
+       *(u16 *)(s + 0x14) |= 0xC;
+       *(s16 *)(b1 + 0x2) = *(u16 *)((u8 *)v + 0x2) + dx;
+   -- and the `do { s = (u8 *)n->unk_0C; } while (0);' device DELETED.
 
-   THE MECHANISM.  sched.c's `sched_analyze_insn' ends with
+   That took 202/4 to 202/2 and closed BOTH of h295's register rows and
+   BOTH of its position rows:
+     word  96  `lw v1,8(s2)'  -> the target's `lw $a0, 0x8($s2)'
+     word  98  `sh v0,2(v1)'  -> the target's `sh $v0, 0x2($a0)'
+     word  99  `addiu $a0, $zero, 0x3' now PRESENT, as the target has it
+     word 120  the stray `li a0,3' GONE
+   h295's reading of the mechanism is confirmed exactly: once the first
+   vector store's base holds $a0, the `li a0,3' for func_s72_8002458C has
+   an OUTPUT dependence on it, cannot be scheduled above word 98, and --
+   being a high-priority insn that with no device at all hoists 23 rows --
+   is then taken at the first legal slot, 99.  **THE DEVICE EXISTED ONLY TO
+   SUBSTITUTE FOR THAT REGISTER** and must come out with it; keeping both
+   puts `li a0,3' back at 120.
 
-       if (loop_notes)
-         {
-           for (i = 0; i < max_reg; i++)
-             { anti-dep on every reg_last_uses[i]; dep on every
-               reg_last_sets[i]; }
-           reg_pending_sets_all = 1;
-           flush_pending_lists (insn, 0);
-         }
+   THE PASS, NOW ESTABLISHED (h295 marked this NOT ESTABLISHED and guessed
+   reload)
+   ---------------------------------------------------------------------
+   Read off the `-da' dumps of this body:
+     * in `.lreg' the three base pseudos are STILL PSEUDOS -- `(reg:SI
+       148)', `(reg:SI 151)', `(reg:SI 154)', each reported "used 4 times
+       across 6 insns in block 9".  Local-alloc does not touch them.
+     * in `.greg' all three read `(reg:SI 3 v1)'.
+   So they are assigned by **GLOBAL-ALLOC, `find_reg' in global.c** --
+   neither local-alloc's scan nor reload's spill scan.  h295's ASSUMPTION
+   that they "may be spilled and re-loaded by reload" is DISPROVED for the
+   base pseudos.  Reload IS present in that window, but for something else:
+   `dx' is spilled, and `.greg' carries reload's own insn
 
-   so a NOTE_INSN_LOOP_BEG or NOTE_INSN_LOOP_END sitting inside a basic block
-   makes the insn it attaches to depend on EVERY preceding insn, and
-   `reg_pending_sets_all' makes every following insn depend on IT.  A
-   `do { } while (0)' is therefore a TOTAL, TWO-SIDED SCHEDULING BARRIER at
-   each of its ends, and the barrier lands on the first insn AFTER each note.
+       (insn 536 (set (reg:HI 7 a3) (mem:HI (plus (reg:SI 29 sp) 24))))
 
-   h178's device wrapped the call, so its LOOP_BEG note attached to
-   `(set (reg:SI 4 a0) (const_int 3))' itself.  Read straight off the sched2
-   dump of that body, insn 301 is that set and its LOG_LINKS hold 43 entries --
-   every insn in the block -- including REG_DEP_ANTI on both 0x1000 stores.
-   The device was the residue.
+   which is word 95's `lhu $a3, 0x18($sp)' -- and the target has exactly the
+   same spill in the same register, so that part is already right.
 
-   WHAT THE SWEEP HELD CONSTANT.  h178's 17-row table varies which STATEMENTS
-   a device wraps and in what order they are written.  Every row of it wraps a
-   real statement, and 14 of the 17 wrap the call or something adjacent to it.
-   Two axes never varied:
-     * AN EMPTY `do { } while (0);' as a PURE BARRIER with no statement
-       attached.  devsweep.py does not generate one either -- its two forms
-       are `do { stmt } while (0)' and the duplicated `if (v)' arms -- so no
-       tool had ever placed a bare barrier in this body.
-     * WHICH SIDE OF THE CALL THE TWO 0x1000 STORES SIT ON, as a pair.  The
-       32-minute permuter run moved the +0x1C store to AFTER the call for one
-       aligned row, and that one row is what forced 0x1000 into a
-       CALLEE-SAVED register.  The target keeps both stores before the call,
-       holds 0x1000 in $v0, and spends the jal's delay slot on
-       `sh $v0, 0x1C($s1)'.  THE PERMUTER'S WIN WAS THE RESIDUE.
+   WHY $v1 AND NOT $a0, precisely.  `find_reg' runs two passes:
 
-   WHICH WORDS MOVED WITH WHICH CHANGE (all at 202/202, aligndiff rows):
+       COPY_HARD_REG_SET (used, used1);
+       IOR_COMPL_HARD_REG_SET (used, regs_used_so_far);
+       IOR_HARD_REG_SET (used, regs_someone_prefers[allocno]);
 
-   | change                                                        | rows |
-   | h178's body as committed (1E, dev(call), 1C)                  |   7  |
-   | + 0x1C store moved back BEFORE the call (1C, 1E, call+dev)    |   7  |
-   | + both stores before the call, device still on the call       |   8  |
-   | + device REMOVED from the call, no device at all              |  10  |
-   |   (201 words: `li a0,3' fills the `lw $s1' load-delay slot)   |      |
-   | + empty barrier after the dz velocity store                   |   4  |
-   | = do { s = (u8 *)n->unk_0C; } while (0)  -- BYTE-IDENTICAL    |   4  |
+   and with no REG_ALLOC_ORDER on MIPS the inner scan is `for (i = 0; i <
+   FIRST_PSEUDO_REGISTER; i++)`, so it takes the LOWEST free number.
+   `regs_used_so_far' does NOT discriminate here: global.c:352 seeds it with
+   every `call_used_regs[i]' ("as if they were already used since there is
+   no cost in using them"), and $v1 and $a0 are both call-used.  So the only
+   two things that can deny $v1 to that allocno are
+   `hard_reg_conflicts[allocno]' and `regs_someone_prefers[allocno]' (built
+   by `prune_preferences' from the full preferences of LOWER-priority
+   CONFLICTING allocnos).
 
-   Moving the 0x1C store back before the call removed three register rows:
-   rows 119/120/123 went from `li s0,4096' / `sh s0,30(s1)' / `sh s0,28(s1)'
-   to the target's `addiu $v0,$zero,0x1000' / `sh $v0,0x1E($s1)' /
-   `sh $v0,0x1C($s1)'.  Relocating the barrier from the call to the second
-   `s = n->unk_0C' read moved `li a0,3' out of the jal's delay slot and let
-   `sh $v0,0x1C($s1)' take it, which is 2 more rows.
-
-   BARRIER POSITION, swept at EVERY statement in the spawn block (27
-   positions, empty `do { } while (0);'), words/rows:
-     after the +0x14 flag store            202 /  4
-     after the first vector store          202 /  6
-     after the second vector store         202 /  6
-     after the dy velocity store           202 /  6
-     after the dz velocity store           202 /  4   <- the body below
-     after the second s = n->unk_0C        202 /  4
-     after the 0x1E store                  202 /  6
-     after the 0x1C store                  202 /  6
-     anywhere at or before the 0x10 store  201 / 10..18
-     after the call or later               198-202 / 10..47
-   The three 4-row positions differ in WHERE `li a0,3' lands: 97 (barrier
-   before the first vector store), 119 and 120.  The target has it at 99.
-
-   THE REMAINING 4 ROWS, AND WHY A BARRIER CANNOT CLOSE THEM
+   THE CONFLICT ROUTE IS WHAT THE BODY BELOW USES, AND IT IS NOT WHAT THE
+   TARGET DID
+   ----------------------------------------------------------------------
+   Giving the base its own local ahead of the two `$s1' stores makes its
+   live range span the `li v0,0x20' value ($v0) and the `0x14 |= 0xC' value
+   ($v1), so both are in `hard_reg_conflicts' and `find_reg' falls through
+   to $a0.  That is the 202/2 body.  The residue it leaves is this, and
+   nothing else:
 
        built                       target
-    96 lw   $v1, 0x8($s2)          lw    $a0, 0x8($s2)
-    98 sh   $v0, 0x2($v1)          sh    $v0, 0x2($a0)
-    99 --                          addiu $a0, $zero, 0x3
-   120 li   $a0, 3                 --
+    88 lw   $a0, 0x8($s2)          nop
+    96 nop                         lw   $a0, 0x8($s2)
 
-   Two register rows and two position rows, and they are ONE fault.  In the
-   target the first vector store's base pseudo holds $a0; `li $a0,3' then has
-   an output dependence on it and CANNOT be scheduled above row 99, which is
-   exactly where it sits -- and the `lw $s1' load-delay nop at row 88 survives
-   without any device at all.  So the target needs no device here: the whole
-   202nd word and the whole position are side effects of that one register.
+   i.e. ONE insn's slot: freed of the memory dependence on the two `$s1'
+   stores, the base load is ready at word 88 and fills the `lw $s1, 0xC($s2)'
+   load-delay nop.  That nop is a nop in the target.
 
-   A loop-note barrier cannot reproduce it.  The barrier always lands on the
-   first insn after its note, so `li a0,3' can be forced to just before the
-   first vector store's group (row 97) or to just after it (row 101), never to
-   row 99 -- row 99 IS `li a0,3', and a barrier on that insn pins it to its
-   source position next to the call, which is h178's 7-row state.
+   AND THE TARGET CANNOT HAVE REACHED $a0 BY A CONFLICT.  In the target the
+   base load sits at word 96, i.e. AFTER `sh $v1, 0x14($s1)' at 93 -- which
+   is a memory dependence the baseline's own `.sched' dump shows (insn 226's
+   LOG_LINKS are `(insn_list 217 (insn_list 223 ...))', the +0x10 and +0x14
+   stores).  A pseudo born at 96 cannot conflict with a value that died at
+   93.  So in the target `$v1 in regs_someone_prefers[base#1]': a
+   lower-priority allocno that conflicts with it prefers $v1.  **THAT
+   PREFERENCE'S ORIGIN IS NOT ESTABLISHED.**  The allocnos that conflict
+   with base#1 are the `lhu 0x2($s4)' value and the sum, both in $v0, plus
+   the spilled `dx' in $a3 and the callee-saved longs; the sum DIES IN A
+   MEMORY STORE and so inherits nothing through `expand_preferences'
+   (which merges only into a register destination), and the `lhu' value
+   inherits only from the sum.  The next step is a `prune_preferences' /
+   `hard_reg_full_preferences' trace, not another statement sweep.
 
-   WHAT IS NOT ESTABLISHED.  I have NOT established the pass that gives the
-   target's base pseudo $a0.  MIPS REG_ALLOC_ORDER is $v0, $v1, $a0, ..., and
-   $v1 is free at rows 96-98 in both (its last use is row 93), so $v1 must be
-   unavailable in the target for a reason I did not find.  I did not read the
-   .lreg/.greg dumps for this body; that is the next step, and the question is
-   narrow: WHY DOES THE FIRST VECTOR STORE'S BASE PSEUDO NOT GET $v1?
-   Note the second and third vector stores DO get $v1 in the target, so it is
-   specific to the first.  ASSUMPTION, not measured: the three base pseudos
-   may be spilled and re-loaded by reload rather than allocated, in which case
-   the question is reload's spill-register scan and not local-alloc's.
+   WHAT MY OWN SWEEP HELD CONSTANT
+   -------------------------------
+   I varied WHERE the base's local is assigned and WHETHER the device is
+   present.  I did NOT vary: the three velocity stores, the colour-byte
+   block, the two 0x1000 stores' side of the call (h295 priced that), the
+   prologue, or the tail.  Measured (all 202 words unless stated):
 
-   MEASURED INERT ON THIS BODY (all byte-identical to the body below):
-     * array-ref vs cast-deref spelling -- 10 spellings across the +0x10
-       store, the +0x14 flag store, all three vector stores' LHS, all three
-       RHS, the two 0x1000 stores and the three velocity stores.  So
-       MEM_IN_STRUCT_P reaches NOTHING in this body, which is worth knowing
-       because fact (3) below is a MEM_IN_STRUCT_P fact and still holds.
-     * the +0x10 store and the +0x14 flag store in either order.
-     * `do { stmt } while (0)' vs an empty `do { } while (0);' immediately
-       before the same statement, at the dz-velocity and 0x1E positions.
+   | change                                                        | rows |
+   | h295's body (device at the dz-velocity store)                 |   4  |
+   | b1 assigned before the two $s1 stores, device REMOVED         |   2  | <-
+   | b1 assigned before the two $s1 stores, device KEPT            |  ~4  |
+   |   (`li a0,3' goes back to 120 -- the device defeats the point) |      |
+   | b1 assigned BETWEEN the 0x10 and the 0x14 store, no device     |   8  |
+   |   (b1 is allocated before the `0x14' value and takes $v1       |      |
+   |    itself; the ori/sh pair then lands in $v0)                  |      |
+   | b1 REUSING loop 1's `p'-equivalent... n/a in this body         |      |
+   | `0x14 |= 0xC' SPLIT read/write around the first vector store   |   4  |
+   |   with a new `u16 f14' local and no device: base#1 DOES get    |      |
+   |   $a0 and `li a0,3' does land at 99, but the ori/sh pair sinks |      |
+   |   to 96/99 because its LUIDs are now high and nothing depends  |      |
+   |   on it, so sched2 will not lift it back to 92/93             |      |
+   | `0x14 |= 0xC' moved AFTER the first vector store, no device    |  10  |
 
-   STILL TRUE, MEASURED BY h178 AND NOT RE-SWEPT BY ME (do not undo):
+   THE LAST TWO ROWS ARE A NEW AXIS h295's TABLE DID NOT HAVE: its "MEASURED
+   INERT" list covers "the +0x10 store and the +0x14 flag store in either
+   order" but never the +0x14 store against the FIRST VECTOR STORE.  It is
+   not inert in either direction: the +0x14 read/modify/write must complete
+   BEFORE the first vector store in the source.
+
+   STILL TRUE FROM h295 (do not undo, not re-swept by me)
+   ------------------------------------------------------
+   * h178's "no reordering of source statements moves an insn the compiler
+     emits as part of a call's argument setup" is RETRACTED and the proof
+     stands: with no device the same `addiu $a0,$zero,0x3' hoists 23 rows to
+     the `lw $s1' load-delay slot, so it is an ordinary insn.
+   * a `do { } while (0)' is a TOTAL TWO-SIDED SCHEDULING BARRIER, because
+     `sched_analyze_insn' ends with a `loop_notes' block that anti-depends
+     the note's insn on every `reg_last_uses[i]' and depends it on every
+     `reg_last_sets[i]', then sets `reg_pending_sets_all' and flushes.  The
+     barrier lands on the first insn AFTER each note, which is why h178's
+     device -- wrapped round the call -- pinned `(set (reg:SI 4 a0)
+     (const_int 3))' itself with 43 LOG_LINKS.
+   * both 0x1000 stores stay BEFORE the call; the permuter's one-row win
+     from moving the +0x1C store after it was itself the residue.
+   * BARRIER POSITION was swept at all 27 statement positions in the spawn
+     block; the two best (after the +0x14 flag store, after the dz velocity
+     store) straddle the target by one insn each and none reaches row 99.
+     That sweep is now moot -- the barrier was never the lever -- but do not
+     redo it.
+   * MEM_IN_STRUCT_P reaches NOTHING in this body: 10 array-ref vs
+     cast-deref spellings across the +0x10 store, the +0x14 flag store, all
+     three vector stores' LHS and RHS, the two 0x1000 stores and the three
+     velocity stores are byte-identical.
+
+   STILL TRUE FROM h178 (measured by h178, not re-swept)
+   -----------------------------------------------------
    (1) THE PROLOGUE NODE AND SLOT MUST BE THE SAME LOCALS THE LOOP USES --
    separate prologue locals put them in $a1/$a2 and cost 30 aligned rows.
+   NOTE that `b1' is NOT a counter-example: it is a NEW local used only by
+   the first vector store, and the prologue's `m' is untouched.
    (2) THE TAIL RE-READS `*(UnkNode **)(p + 0x20)' INTO THE SAME `n'; inline
    at the func_800A48F0 argument it is 2 rows.
    (3) `*(s16 *)(g + 0x64) = -1' MUST BE AN ARRAY REF, `((s16 *)g)[0x32]',
@@ -157,10 +187,12 @@
    AND THE THREE WIDTHS: dx, dy, dz are `u16'; `i' and `k' are `s16'; the
    three parameters are the handler triple.
 
-   GATE, 2026-11-26: ovlverify over all 20 bodies this unit already defines,
-   named explicitly, run on committed csrc/ovl_dng_s72.c and on the working
-   copy -- rows == names on both, the changed-row set is EMPTY, and all 20
-   read 0 differing.  relocheck NOT RUN (it needs a build).
+   GATE, agent-h300, 2026-11-26: `ovlverify' over all 21 bodies this unit
+   defines once the park is spliced, named explicitly, asserted that
+   func_s72_800247C0 is in the named set (21 names, 21 rows) -- 20 at
+   `0 differing' and only this body at 2.  The same 20 names on committed
+   csrc/ovl_dng_s72.c are also all `0 differing', so the changed-row set is
+   empty.  relocheck NOT RUN (it needs a build).
 
 DECLARATIONS
 void func_s72_800247C0(u8 *p, UnkVec *v, u8 *c);
@@ -177,13 +209,6 @@ END DECLARATIONS
 
    `func_8004491C', `D_80083460', `D_800814A0', `rand' and `UnkNode' all come
    from include/structs.h and common.h and need nothing.
-
-   THE DEVICE BELOW is a `do { } while (0)' round the second
-   `s = (u8 *)n->unk_0C;' read.  Its only job is the loop-note barrier: it
-   stops `li a0,3' from reaching the `lw $s1' load-delay slot, which is the
-   202nd word.  It is NOT what the author wrote -- see WHAT IS NOT
-   ESTABLISHED -- and it should come out the moment the $a0 question is
-   answered.
 */
 void func_s72_800247C0(u8 *p, UnkVec *v, u8 *c)
 {
@@ -193,6 +218,7 @@ void func_s72_800247C0(u8 *p, UnkVec *v, u8 *c)
     u8 *s;
     u8 *q;
     u8 *w;
+    u8 *b1;
     u16 dx;
     u16 dy;
     u16 dz;
@@ -238,18 +264,16 @@ void func_s72_800247C0(u8 *p, UnkVec *v, u8 *c)
                 n->unk_10 = (u32)func_s72_800246B0;
                 func_8004491C(n, (u32)D_80045340);
                 s = (u8 *)n->unk_0C;
+                b1 = (u8 *)n->unk_08;
                 *(s16 *)(s + 0x10) = 0x20;
                 *(u16 *)(s + 0x14) |= 0xC;
-                *(s16 *)((u8 *)n->unk_08 + 0x2) = *(u16 *)((u8 *)v + 0x2) + dx;
+                *(s16 *)(b1 + 0x2) = *(u16 *)((u8 *)v + 0x2) + dx;
                 *(s16 *)((u8 *)n->unk_08 + 0x6) = *(u16 *)((u8 *)v + 0x6) + dy;
                 *(s16 *)((u8 *)n->unk_08 + 0xA) = *(u16 *)((u8 *)v + 0xA) + dz - 0x10;
                 *(s32 *)(q + 0x88) = -((s16)dx * 0x200);
                 *(s32 *)(q + 0x8C) = -((s16)dy * 0x200);
                 *(s32 *)(q + 0x90) = -((s16)dz * 0x200);
-                do
-                {
-                    s = (u8 *)n->unk_0C;
-                } while (0);
+                s = (u8 *)n->unk_0C;
                 *(s16 *)(s + 0x1E) = 0x1000;
                 *(s16 *)(s + 0x1C) = 0x1000;
                 k = func_s72_8002458C(3);
