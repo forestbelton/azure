@@ -141,10 +141,17 @@ print("built %d words, target %d words, %d aligned differences" % (len(got), len
 # moved or missing word makes every branch that spans it differ too. Those
 # rows are DERIVATIVE -- they disappear when the real fault does -- but the
 # headline counts them the same as a wrong register or a wrong opcode, so a
-# park's row count OVERSTATES its distance in proportion to how many branches
-# it has. Two parks reported as 8 and 10 rows on 2026-11-26 were really 3 and
-# 4, and I had been RANKING PARKS BY THE INFLATED NUMBER, which is how the
-# wrong ones got dispatched first.
+# park's row count can OVERSTATE its distance. Two parks reported as 8 and 10
+# rows on 2026-11-26 were really 3 and 4.
+#
+# BUT THE EFFECT IS PARK-SPECIFIC, NOT SYSTEMATIC, and I overstated it when I
+# first wrote this comment -- I said I had been ranking the whole queue by an
+# inflated number. Then I measured six more length-fault parks and they came
+# back with 0, 2, 0, 1, 1 and 1 derivative rows, so their ranking was already
+# right. What the two inflated parks have in common is a missing word EARLY in
+# a body with many branches spanning it; a word missing late, or a body with
+# few branches, costs nothing. So this is worth checking on a park you are
+# about to work, and not worth re-measuring a queue over.
 #
 # A row counts as a branch displacement only when both sides are present, the
 # mnemonic is the same branch, and every operand BUT the target matches -- so
