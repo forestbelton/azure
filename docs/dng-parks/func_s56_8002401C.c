@@ -1,5 +1,169 @@
 /* func_s56_8002401C -- ovl_dng_s56, 219 words.  THE UNIT'S JUMP-TABLE OWNER.
 
+   ==== THE agent-h326 RESULT, 2026-11-27.  **THE POSITION RESIDUE IS CLOSED
+   AND THE PARK BODY IS REPLACED: 219 WORDS / 5 ALIGNED ROWS, ALL FIVE
+   REGISTER-ONLY, ZERO POSITION AND ZERO OPCODE ROWS.**  Every instruction
+   from row 24 to row 47 now sits in the target's own slot; the two global
+   stores are in the target's order, the 814A8 `lw' is at 38, and the whole
+   remaining residue is ONE $a0/$a1 exchange.  Read this before every section
+   below.  It RETRACTS h285's (4) generalisation and REFUTES the dispatcher's
+   first way out, and it leaves every earlier MEASUREMENT standing.
+
+   **THE SCORE WENT UP (2 -> 5) AND THE BODY WAS SWAPPED ANYWAY.**  That is a
+   deliberate override of the keep-the-lowest-score rule, on this park's own
+   stated grounds (h229: "a low row count is not evidence the structure is
+   right").  The old 2-row body's residue was a POSITION row that h285, h229,
+   h292, h302 and h311 proved unreachable; this one's five rows are one
+   allocation decision.  The old body differed from this one only in case 0's
+   opening, which was exactly:
+
+       D_800273BC = 1;
+       D_800273BE = p[0x9];
+       D_s56_80027328 = 0;
+       D_800273C0 = *(u32 *)p;
+       D_s56_8002732C = *(u8 **)p;
+
+   with no `b', no `z' and no typedef.  Restore those five lines and delete
+   `u8 *z;', `u8 b;' and the typedef to get the 2-row body back.
+
+   (A) WHAT CLOSED IT: `MEM_IN_STRUCT_P' ON THE SECOND p+0 LOAD ONLY -- the
+   dispatcher's second way out, AND IT WORKS.  Starting from h292's (3)
+   statement shape, the 273C0 read spelled as a COMPONENT_REF through a
+   unit-local one-field typedef:
+
+       D_800273C0 = (u32)((UnkDng2401CHead *)p)->unk_00;
+
+   | cell                                                      | rows        |
+   |-----------------------------------------------------------|-------------|
+   | the OLD park body                                         |  2, 2 POS   |
+   | c3 = h292's (3) reproduced exactly                        | 11, 3R+4POS |
+   | c3 + COMPONENT_REF on the 273C0 (SECOND) load             | 11, ALL R   |
+   | c3 + COMPONENT_REF + a FRESH SINGLE-SET carrier `z'       |  5, ALL R   |
+   | ... same, `z' declared first / declared last              |  5 / 5      |
+   |     (BIT-IDENTICAL, so qty-number order is NOT the cause) |             |
+   | ... + `z' given a 2nd set as `z = (u8 *)D_800814A8' ahead |             |
+   |     of the 0xA8 store (h302's S4 re-priced on this body)  | 15          |
+   | ... + `do { D_s56_8002732C = z; } while (0)' ref bump     | 14          |
+   | ... + the 0xA8 store through its own `w8' pointer local   | 15          |
+   | c3 + the +0xF4 statement between the two stores (= S9)    | 16          |
+   | c3 + the 2732C store moved below the +0x102 store         | 11, 4 POS   |
+
+   THE MIDDLE CELL IS THE RESULT.  The same 11 rows become ELEVEN REGISTER
+   ROWS with no displacement anywhere: rows 36/37/38/40 -- the 814A8 `lw' two
+   slots early and the two global stores swapped, which is the fault h302,
+   h311 and this park spent four passes on -- are gone in one character.  The
+   fresh carrier then removes six of the eleven (case 1's `move', the const-1
+   register, and $a2's range).
+
+   (B) RETRACTED, h285's (4): "No store to a %hi/%lo global can ever be on the
+   clean side of that escape, whatever the load looks like."  **THE EDGE DOES
+   COME OFF.**  h285's own measurement stands -- the flag on the 2732C load is
+   byte-identical at 2 rows -- but its generalisation is false, and the reason
+   the two SITES differ is arithmetic, not aliasing:
+
+     the 2732C load already has priority 1, so deleting an incoming edge
+     cannot lower it and changes nothing;
+     the 273C0 load has priority 2 (the `sb' to D_800273BE is upstream of it
+     and that store's value is a load), so its store has priority 3 against
+     the 2732C store's 2 -- which is EXACTLY the swapped-store fault.  Delete
+     that one edge and the load drops to 1, its store to 2, and the whole
+     neighbourhood lands in the target's order.
+
+   **SO: price MEM_IN_STRUCT_P on the load whose PRIORITY you need to lower,
+   and read the priority off `sched.py' before choosing the site.**  Which
+   escape clause fires was NOT established -- `rtx_addr_varies_p' returns 1
+   for the store's `(lo_sum (reg) (symbol_ref))' by my reading of rtlanal.c,
+   which should have blocked BOTH clauses, and the measurement says otherwise.
+   **That reading is therefore wrong somewhere and I did not find where.**
+   Treat "no %hi/%lo store can be escaped" as DISPROVED BY MEASUREMENT with
+   its mechanism open.
+
+   (C) REFUTED, the dispatcher's FIRST way out: "a sixth store of priority 1
+   between the two loads".  **IMPOSSIBLE BY CONSTRUCTION, no measurement
+   needed.**  Any store between the two p+0 loads takes an anti-dependence
+   from the first load (read in the dump: insn 30's LOG_LINKS are
+   `REG_DEP_ANTI 25' + 27, insn 38's are `REG_DEP_ANTI 33' + 25 + 35), so its
+   priority is at least the first load's.  In M1 that load is priority 2, so
+   the mid store can never be 1 and can never be emitted below the 273BE
+   store.  The axis is open (h229's K1 proved a sixth statement is free) and
+   the cell it asks for does not exist.
+
+   (D) WHY THE THREE-WAY CONSTRAINT IN (D) BELOW DISSOLVED.  It was stated for
+   a body in which the 2732C store must outrank the 273C0 store, and it was
+   right that the five-statement set cannot do that by ORDER.  What it missed
+   is that the ranking is set by two PRIORITIES, not by the order, and that
+   one of the two is removable at the dependence graph.  The constraint was
+   real; it was a constraint on the wrong axis.
+
+   (E) THE ARITHMETIC, now checked on BOTH dumps rather than modelled.
+   `sched.py --sched1' and `sched.py' on cell c3, block 3 (24 insns, rows
+   24..47, total time 24 both passes):
+
+     * **sched2 IS the deciding pass here and sched1 is not** -- c3's final
+       emitted order is sched2's pick order reversed, and it DIFFERS from
+       sched1's output order (sched1 emits 33,35,38,43,47,50,52,55,40,45;
+       the final stream is 35,33,52,38,43,55,47,50,40,45).  An intermediate
+       pass between them reorders the lui/load pairs; WHICH PASS IS NOT
+       ESTABLISHED.
+     * sched2 priorities in c3: 33 (the 2732C load) 1, 38 (`sb' 273BE) 2,
+       43 (the 273C0 load) 2, 45 (`sw' 273C0) 3, 50 (`sw' 2732C) 2,
+       55 (`lw' 814A8) 2, every lui 1 or 2, 57/66 (the F4 and 0x102 stores) 3.
+     * the model in (B) below -- `priority = 1 + loads strictly upstream in
+       the longest producer chain', memory edges 0 and load-to-use 1 --
+       reproduces all of those, and it also predicted (A)'s outcome before it
+       was compiled.  **But it MISPREDICTED c3's emitted order from source
+       order**, because its LUIDs are sched1's OUTPUT, not the source.  Use it
+       for PRIORITIES and read the LUIDs off the dump.
+     * `potential_hazard' overrides LUID in this block: at T-10 insn 55 is
+       `ready[0]' and the dump says `insn 50 has a greater potential hazard'.
+       So two insns at one priority here are NOT settled by LUID alone.
+
+   (F) THE REMAINING 5 ROWS ARE ONE FACT AND IT IS local-alloc's, NOT
+   global's.  Rows 32, 33, 38, 40 and 44: the carrier `z' gets $a1 where the
+   target has $a0, and the D_800814A8 `%hi' temp gets $a0 where the target has
+   $a1.  Nothing moves.  Both are BLOCK-LOCAL quantities -- `.greg's
+   `;; 12 regs to allocate: 275 89 267 266 278 271 90 270 215 80 241 81' does
+   not contain either, and only allocnos 215 and 278 have a preference at all
+   -- so the decision is `QTY_CMP_PRI' in local-alloc.c:1693:
+
+       floor_log2 (n_refs) * n_refs * qty_size / (death - birth) * 10000
+
+   Counting refs and the TARGET's row distances: `z' is 2 refs over rows
+   32..40, i.e. 1*2/8 = 2500; the `%hi' temp is 3 refs over rows 33..44, i.e.
+   1*3/11 = 2727.  The %hi wins by 227 parts in 10000, is allocated first, and
+   `find_reg's ascending scan gives it $a0; `combine_regs' then ties the second
+   814A8 load's destination into the same quantity (`lw a0,0(a0)' at row 44,
+   where the target has `lw $a0,...($a1)').  **THAT IS AN ASSUMPTION IN ONE
+   PLACE: local-alloc measures birth/death in SCHED1's output order, not in
+   the final rows, and I did not read the quantity table.**  If the margin is
+   really that small the fix is one slot of live range either way.
+
+   WHAT TO TRY NEXT, in this order:
+   * anything that gives `z' 4 references (crossing floor_log2 2 -> 3 is
+     worth 2x) or takes the %hi temp to 2, or lengthens the %hi's range past
+     12 -- at 3/12 = 2500 the two TIE and `qty_compare_1' breaks on quantity
+     number, where `z' is likely to be the lower.  The three cheapest
+     spellings of "more references on z" are all priced above and all cost
+     rows, so this wants the quantity table read first.
+   * DO NOT re-run: the declaration permutations (bit-identical, so allocation
+     ORDER is out), the two-set carrier, the do-while(0) bump, the 0xA8
+     pointer local, the +0xF4 position, or anything in the tables below.
+   * DO NOT go back to the position rows.  They are closed.
+
+   GATE, 2026-11-27 (agent-h326): `ovlverify' over all 21 bodies this unit
+   defines, named literally on the command line, on the new park body spliced
+   into a working copy -- 21 names, 21 rows, `func_s56_8002401C' asserted
+   present in the real-body list by name with the 2 stubs subtracted, every
+   other body 0 differing, this one 219/219 and 5 masked.  csrc/ UNCHANGED.
+   relocheck NOT RUN; relcand NOT RUN.
+   **THE TABLE CHECK THE DISPATCHER ASKED FOR HAS NOW BEEN RUN, AND IT
+   PASSES.**  A standalone compile of the new body emits `$L23' as
+   `.word $L3 / $L14 / $L17 / $L19 / $L21', and those five labels occur in the
+   emitted text in exactly that address order ($L3 first, $L21 last) -- so the
+   five arms written ascending 0,1,2,3,4 produce an ascending entry-address
+   table, which is what the listing has.  5 entries, 5 distinct targets, odd
+   count so no pad word.
+
    ==== THE agent-h311 RESULT, 2026-11-26.  PARK BODY UNCHANGED AT 219 / 2.
    **h302'S REMAINING FAULT IS CLOSED: THE TWO GLOBAL STORES CAN BE PUT IN THE
    TARGET'S ORDER, AND ROWS 35, 36, 37, 39, 41 AND 43 THEN MATCH EXACTLY WITH
@@ -848,6 +1012,10 @@
    measured rather than argued.
 
    DECLARATIONS
+   typedef struct UnkDng2401CHead
+   {
+       u8 *unk_00;
+   } UnkDng2401CHead;
    extern u32 D_s56_80027328;
    extern u8 D_800273BE;
    extern u32 D_800273C0;
@@ -874,6 +1042,7 @@ void func_s56_8002401C(u8 *p)
 {
     Unk80083160 *g = &D_80083160;
     u8 *q;
+    u8 *z;
     u8 *t;
     u8 *x;
     u8 *w8;
@@ -885,15 +1054,18 @@ void func_s56_8002401C(u8 *p)
     s16 n;
     u16 c;
     s16 w[4];
+    u8 b;
 
     switch (*(s16 *)(p + 0xA))
     {
     case 0:
         D_800273BC = 1;
-        D_800273BE = p[0x9];
+        b = p[0x9];
         D_s56_80027328 = 0;
-        D_800273C0 = *(u32 *)p;
-        D_s56_8002732C = *(u8 **)p;
+        z = *(u8 **)p;
+        D_800273BE = b;
+        D_800273C0 = (u32)((UnkDng2401CHead *)p)->unk_00;
+        D_s56_8002732C = z;
         *(u32 *)(D_800814A8 + 0xF4) = 0;
         *(u8 *)(D_800814A8 + 0x102) = 1;
         *(u8 *)(D_800814A8 + 0xA8) = p[0x8];

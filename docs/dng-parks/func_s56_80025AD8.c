@@ -1,5 +1,102 @@
 /* func_s56_80025AD8 -- ovl_dng_s56, 109 words.
 
+   ==== THE agent-h326 RESULT, 2026-11-27.  PARK BODY UNCHANGED AT 109 / 7.
+   **THE PARK'S NAMED NOT-ESTABLISHED IS NOW ESTABLISHED: THE SUM IS
+   CANONICALISED AT OR BEFORE EXPAND, AND BOTH OF THE PARK'S PROPOSED
+   DIAGNOSTICS WOULD HAVE ANSWERED THE WRONG QUESTION.**  Four new cells, all
+   negative; the two-arm cell and the park body both reproduce exactly.
+
+   (1) WHICH PASS CANONICALISES THE THREE-TERM ALL-VARIABLE SUM: **NOT AN RTL
+   PASS AT ALL.**  Compiled `*(u8 **)(i * 4 + (j * 0x20 + (s32)tbl)) = e' and
+   `*(u8 **)(((s32)tbl + j * 0x20) + i * 4) = e' with `-da' and compared the
+   per-function section of every dump by md5:
+
+       rtl   SAME      loop   SAME
+       jump  SAME      cse2   SAME
+       cse   SAME      combine SAME
+
+   **They are already identical in `.rtl', which is the EXPAND output.**  So
+   `loop.c' is ELIMINATED, and so are cse2 and combine; this park's own next
+   step -- "read the order in `.loop' against `.cse2' against `.combine'" --
+   could not have distinguished anything, because there is nothing left to
+   see by then.  The surviving candidate is the park's second one, expr.c, and
+   here is the mechanism:
+
+     * under `EXPAND_SUM' with `mode == ptr_mode', expr.c's MULT_EXPR arm
+       returns a bare `(mult (reg) (const_int))' rtx and its PLUS_EXPR arm a
+       bare `(plus ...)' rtx, **EMITTING NOTHING**; so the whole three-term
+       address is built as ONE nested rtx and only then materialised, by
+       `memory_address' -> `force_reg' -> `force_operand'.  That is where the
+       emission order is fixed, and it is downstream of the source's
+       parenthesisation.
+     * the `.rtl' order for BOTH spellings is: `ashift 2' (i * 4),
+       `ashift 5' (j * 0x20), `plus' (j*0x20 + tbl), `plus' (i*4 + that),
+       `sw' -- i.e. the CANDIDATE's order, so the normalisation is already
+       complete at expand.
+     * **fold's `associate:' branch is ruled out FROM THE SOURCE, not merely
+       by elimination.**  This tree's `split_tree' takes
+       `(in, code, varp, conp, varsignp)' -- an older signature than the one
+       the park quotes -- and every one of its three success paths requires
+       an operand of the inner PLUS to be `INTEGER_CST' or `TREE_CONSTANT'.
+       In the all-variable case neither is, so it returns 0 and the branch
+       never runs.  The park's reading was right; this is its proof.
+     * fold's only other PLUS reordering (fold-const.c:3677) moves an
+       `INTEGER_CST'/`REAL_CST' operand to the right and nothing else.
+
+   **WHAT THIS MEANS FOR (ii): it is unreachable by parenthesisation, and that
+   is now a statement about a pass rather than an induction over fifteen
+   byte-identical spellings.**  Any route to (ii) has to change the rtx the
+   address builds -- i.e. the STORAGE CLASS of a term or the number of terms,
+   not their text.  **NOT ESTABLISHED: the exact line in explow.c/expr.c that
+   fixes `force_operand's order.**  I did not read `force_operand' or
+   `memory_address' themselves, and the two obvious hypotheses (left-to-right
+   vs right-to-left evaluation of `expand_binop's two `force_operand'
+   arguments) predict DIFFERENT orders for the two spellings, so neither can
+   be the whole story on its own.
+
+   (2) FOUR NEW CELLS, ALL NEGATIVE.
+
+   | cell                                                      | w   | rows |
+   |-----------------------------------------------------------|-----|------|
+   | the park body                                             | 109 |  7   |
+   | the two-arm `tbl' cell (h311's), reproduced               | 109 | 10   |
+   | `D_800274DC[j][i] = e;' -- 2-D ARRAY REF, no `tbl' local   | 110 | 50   |
+   | two-arm cell + `tbl =' FIRST in BOTH arms                  | 112 | 72   |
+   | two-arm cell + `tbl =' first in the e=NULL arm ONLY        | 111 | 15   |
+
+   * **THE 2-D ARRAY REF IS AN INVERSION OF THE SIBLING PARK'S FACT AND IT IS
+     EXPENSIVE.**  `docs/dng-parks/func_s56_8002401C.c' states that
+     `D_800274DC' must be an ARRAY REF (`D_800274DC[j][i] = NULL') in its
+     zeroing loop, priced at 36 rows the other way.  Here the same spelling is
+     **110 words / 50 rows**: the frame grows (`-0x48' against the target's
+     `-0x40'), an extra callee-saved register is saved, and the prologue
+     rotates from row 0 -- loop.c hoists the array base out of both loops,
+     which is exactly what this body must NOT do.  The two bodies index the
+     same array in the same shape and want OPPOSITE spellings; this is the
+     "TWO BODIES IN ONE UNIT CAN WANT OPPOSITE ANSWERS" case, 40 words apart,
+     on a SELECTION fact.  **Do not carry the sibling's array-ref fact here.**
+   * **THE PARK'S OWN NAMED UN-VARIED AXIS IS NOW VARIED AND IT IS WORSE BOTH
+     WAYS.**  h311 wrote "I did NOT vary ... the position of the `tbl'
+     assignments WITHIN each arm".  Moving `tbl =' ahead of `e =' in both arms
+     makes `tbl' live ACROSS the `jal' in the else arm, so
+     `allocno_calls_crossed' goes positive, it demands a callee-saved register
+     the frame has not got, the frame grows to -0x48 and it is 112 / 72.
+     Doing it in the call-free arm only is 111 / 15 -- the base is then
+     materialised in that arm too (`lui $v0' lands in the `beqz' delay slot at
+     row 61).  **So "lengthen the base's live range" is closed in the only
+     direction the source can reach it, and the remaining half of h311's
+     next step -- SHORTEN `e''s -- is not reachable either: `e''s only use is
+     the store and the store is the block's last insn, so its live length is
+     fixed by the target's own instruction order.**
+
+   (3) WHAT MY SWEEP HELD CONSTANT.  The number of TERMS in the address and
+   the storage class of `e'.  Everything I varied was the base's storage class
+   (again), the base's position within the arms, and the address's text
+   (again).  **The axis nobody has touched on this body is `e' itself** -- its
+   type, whether the call result goes through it at all, and whether the store
+   could be duplicated into the two arms so that `e' never becomes a global
+   allocno.  The last of those changes the shape and I did not price it.
+
    ==== THE agent-h311 RESULT, 2026-11-26.  PARK BODY UNCHANGED AT 109 / 7.
    I re-ran this park's own named-but-unrun axis and its rejected cell.  Both
    REPRODUCE EXACTLY, the byte-identical verdict on the sum's operand order

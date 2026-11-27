@@ -1,4 +1,109 @@
 /* func_s56_8002616C -- ovl_dng_s56, 218 words.
+
+   ==== THE agent-h326 RESULT, 2026-11-27.  BODY UNCHANGED AT 218 / 4.
+   **THE 4 ROWS ARE ONE FAULT, NOT TWO: THE REGISTER IS DOWNSTREAM OF THE
+   POSITION.**  Five cells, four of them new, all negative; the park's named
+   open assumption is answered (global-alloc is not involved); and the
+   remaining axis is narrowed to one thing nobody has priced.  Every figure
+   below is from a fresh `parksplice' of this park, which reproduces 218 / 4.
+
+   (A) RETRACTED, this header's own "it is NOT a pure rotation (the REGISTER
+   differs too -- `lui $v0' against `lui $a0')".  **IT IS ONE FAULT.**  Read
+   the target's own neighbourhood:
+
+       row 86/87  lui $v1 / ori $v1, 0x400040   <- $v1 live until row 95
+       row 88     addiu $v0, $zero, 0x40
+       row 89     sw $v0, 0x78($s1)
+       row 90     lui $v0, (0x400000 >> 16)     <- $v0 live until row 94
+       row 91/92  lui $a0 / addiu $a0, %lo(D_80027374)
+       row 93/94/95  sw 0x70 / sw 0x80 / sw 0x88
+       row 96/97  lhu $v0, 0x4($a0) / nop
+
+   At rows 91-92 BOTH $v0 and $v1 are live, so the lowest free register for a
+   one-insn `(high)' is $a0 -- which is also `d's, and the pair reads as
+   tied.  At the candidate's position (88/89) $v0 is free and the ascending
+   scan takes it.  **So there is no separate register fact to fix: put the
+   pair at 91/92 and the register follows.**  The `(high)' pseudo (reg 128 in
+   this body's dumps) is NOT in `.greg's `;; 9 regs to allocate: 88 89 147 85
+   83 90 82 80 86', so **global.c's `find_reg' CANNOT be the lever and the
+   open assumption at the end of the next section is ANSWERED IN THE
+   NEGATIVE** -- it is a block-local quantity, and it also carries a
+   `REG_EQUIV (high:SI (symbol_ref "D_80027374"))' note, so reload can
+   rematerialise it.  I did not need to read `expand_preferences' and neither
+   does the next agent.
+
+   (B) THE BOOST CONTRADICTION IS REAL, CONFIRMED FROM SOURCE.
+   `birthing_insn_p' (sched.c) ends `if (bb_live_regs[offset] & bit) return
+   (reg_n_sets[i] == 1);' -- so the launch boost on the `lo_sum' insn genuinely
+   requires its destination to have exactly one set, and the park's named
+   contradiction on one pseudo is not a misreading.  **AND THE ONE OTHER
+   PRIORITY LEVER IN `adjust_priority' IS DEAD CODE:** its `n_deaths' switch
+   that demotes insns which kill registers is preceded by the compiler's own
+   comment "??? This code has no effect, because REG_DEAD notes are removed
+   before we ever get here", so there is no "defer the stores" route either.
+   Within one priority group `potential_hazard' decides, and nothing in C
+   reaches it.
+
+   (C) FOUR NEW CELLS, ALL NEGATIVE, AND TWO OF THEM CLOSE AXES.
+
+   | cell                                                      | w   | rows |
+   |-----------------------------------------------------------|-----|------|
+   | the park body                                             | 218 |  4   |
+   | `d = D_80027374;' FIRST in arm 2 (before all four stores)  | 218 |  4   |
+   | ... after the unk_70[0] store                             | 218 |  4   |
+   | ... after the unk_70[1] store                             | 218 |  4   |
+   | ... after the unk_70[2] store                             | 218 |  4   |
+   | arm 2's unk_70[1] store written BEFORE unk_70[0]          | 218 |  4   |
+   | single-set `e' + 1st UV load as `((u16 *)e)[0x2]'         | 217 | 11   |
+   | single-set `e' + 1st UV load `*(volatile u16 *)(e + 0x4)' | 217 | 11   |
+
+   * **THE STATEMENT'S POSITION IN ARM 2 IS EXHAUSTED AND THE PARK BODY
+     ALREADY HAS THE BEST SLOT.**  All four earlier slots are 4 rows and
+     BIT-IDENTICAL TO EACH OTHER, with the pair at rows 86/87 -- i.e. two
+     slots WORSE than the park body's 88/89, which is the last slot.  A flat
+     sweep with the kept slot strictly best: do not re-run it.
+   * **THE CORNER-STORE TRANSPOSITION IS BIT-IDENTICAL TO THE PARK BODY**, and
+     that is worth knowing because the TARGET EMITS 0x78 BEFORE 0x70 while the
+     park body writes 0x70 first.  sched1 transposes independent adjacent
+     stores, so the emitted order there is not evidence about the source order
+     in either direction.  This confirms the old "DO NOT RE-MEASURE the arm-2
+     corner-store order" and supplies its reason.
+   * **BOTH LOAD SPELLINGS ARE BIT-IDENTICAL TO THE PLAIN CAST on the
+     single-set body -- three spellings, one residue.**  And the reason
+     MEM_IN_STRUCT_P was never the handle is better than "memrefs_conflict_p
+     decides first": **the flag is ALREADY SET on `*(u16 *)(e + 0x4)'.**
+     expand_expr's INDIRECT_REF arm sets `MEM_IN_STRUCT_P' whenever the
+     address tree's top node is a PLUS_EXPR (expr.c:5340-5351), and
+     `e + 0x4' is one, so the subscript escape adds nothing at a NON-ZERO
+     displacement.  (That is the complement of func_s56_8002401C's finding
+     that at displacement ZERO no subscript spelling can set it.)  A
+     `volatile' on the load does not pin it either.
+   * So the 217-word cell's hoist is NOT reachable from the load's side at
+     all, which leaves only the STORES' side.
+
+   (D) THE ONE AXIS LEFT, AND I DID NOT PRICE IT EITHER.  With `e' single-set
+   the pair is byte-exact at 91/92 and the only missing word is the
+   load-delay `nop' at row 97, because the `lhu' hoists to 93 above two of the
+   corner stores.  To keep it down with `e' single-set, the CORNER STORES must
+   stop being provably disjoint from the symbol -- i.e. `sp' must lose its
+   `reg_known_value', i.e. `sp' needs two sets.  **I could not find a spelling
+   of a second set on `sp' that cse does not delete** (a repeat of the same
+   constant goes; a dead set goes), and I did not try restructuring the three
+   `(MATRIX *)0x1F800050' arguments through it, which is the obvious candidate
+   because the target materialises 0x1F800028 and 0x1F800050 with their OWN
+   `lui'/`ori' pairs rather than off $s1.  That is where the next pass should
+   go, and it is a change to the SCRATCHPAD BASE, not to `d'.
+
+   (E) AN ASSUMPTION I DID NOT ESTABLISH.  That the target's arm-2 UV base is
+   the same pseudo as the SetPolyFT4 argument.  The listing is consistent with
+   it ($a0 at row 92 is the `lo_sum' destination, $a0 at row 96 is the `lhu'
+   base, and the call's argument is $a0) but **a listing cannot tell one
+   multi-set pseudo from two pseudos sharing a register**, and the whole
+   "contradiction on one pseudo" rests on it.  If they are two pseudos in the
+   original, the contradiction is an artefact and the cell to write is the one
+   in (D).
+
+   ==== THE agent-h318 RESULT, 2026-11-27.
    NOW 218 WORDS / 4 ALIGNED DIFFERENCES (agent-h318, 2026-11-27).  Was
    218 / 9 (agent-h311) and 216 / 21 before that.  **CLUSTER (1), THE
    PROLOGUE PARAMETER-COPY ORDER, IS CLOSED -- all five rows, zero words.**
