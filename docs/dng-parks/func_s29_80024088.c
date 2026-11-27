@@ -496,7 +496,121 @@
    ovl_dng_s29, 0 differing outside this one, and the changed-row set
    against committed csrc/ empty.
 
-   what stays parked. */
+   ==== h320, 2026-11-27.  ***CLOSED AT 81 / 81 / 0.***  THE SECOND OPEN
+   QUESTION WAS THE WHOLE PARK, AND ITS ANSWER IS NOT A SPELLING OF THE
+   MERGE BLOCK -- IT IS MOVING THE SHIFT OUT OF IT.
+
+   THE BODY THAT MATCHES.  One change from h362's 80 / 11 one-expression
+   body: the `>> 16' goes INSIDE BOTH ARMS.
+
+       if (*(s16 *)(p + 0x4) >= 0x20)
+           t = (u32)((0x40 - *(s16 *)(p + 0x4)) * w) >> 16;
+       else
+           t = (u32)(*(s16 *)(p + 0x4) * w) >> 16;
+       *(s16 *)(p + 0x8) = t;
+
+   81 words, 0 aligned differences, 0/0/0/0 partition.  Gate: ovlverify over
+   all 13 defined bodies of ovl_dng_s29 (describe_stubs reports none, so
+   nothing is subtracted), 13 names and 13 rows, func_s29_80024088 IS in the
+   named set, every row 0 differing and every word count plausible; the
+   changed-row set against committed csrc/ is EMPTY over the 12 shared
+   bodies.  dngland --dry-run in the real csrc/: `OK ... 0 differing', 12
+   others re-verified 0 failing, 0 new declarations.  Nothing was written to
+   csrc/.
+
+   WHICH WORDS MOVED, AND WITH WHAT.  Exactly the three the park had left:
+   word 20 `mflo $v0' -> `mflo $a2' and the `srl'/`lh' pair at 21-22.  The
+   `mflo' half is h286's LO_REG reload spill and came free with h362's
+   one-expression arms; the `srl'/`lh' half is this change.
+
+   THE MECHANISM, and it is derived from sched.c rather than swept.
+
+   (1) THE QUEUEING RULE IS NOT ABOUT THE PREDECESSOR'S KIND.  h362 recorded
+   "a candidate LOAD is queued for one cycle when a STORE occupies the
+   immediately preceding clock; a LOAD after a LOAD is NOT queued either".
+   RETRACT THE SECOND HALF AND THE EXPLANATION OF THE FIRST; the measured
+   one-cycle block stands.  From sched.c:1231-1290 (`schedule_unit' and
+   `actual_hazard_this_instance'):
+
+       schedule_unit:  unit_tick[u] = clock + function_units[u].max_blockage
+       actual_hazard:  if (tick - clock > cost)
+                          tick += MAX_BLOCKAGE_COST (blockage_range (u, insn))
+                                  - function_units[u].max_blockage
+
+   `blockage_range' takes ONE insn and it is the CANDIDATE, so the whole cost
+   collapses to
+
+       cost = (clock of the last memory insn) + (candidate's own ready delay)
+              - (candidate's clock),    floored at 0
+
+   with the ready delays from mips.md:148-160 -- load 2 on r3000, store 1,
+   xfer 2 -- and `max_blockage' 3, which is the NON-r3000 load entry and is
+   why the first `if' is ever entered at all.  So the identity of the
+   previous memory insn is irrelevant; only the GAP is.  A LOAD is queued
+   exactly when it sits ONE clock after any memory insn, load or store.  A
+   STORE is never queued because its own ready delay is 1 and the gap is
+   always at least 1 -- which is the park's measured asymmetry, now with its
+   cause, and it is a property of the CANDIDATE, not of what came before.
+
+   Checked against the dumps: `.sched2' of the 80-word body blocks the `lh'
+   for 1 cycle at T-4 (store at clock 3, 3 + 2 - 4 = 1) and does NOT block
+   it at T-5 (3 + 2 - 5 = 0, and the `srl' at clock 4 is not a memory insn
+   so it never touches unit_tick).  Both lines are printed.
+
+   (2) THE 6-INSN MERGE BLOCK CANNOT EMIT THE TARGET'S ORDER, which closes
+   h362's "either the original's merge block carries an insn this reduction
+   does not have, or the queueing rule has a case I did not isolate" -- the
+   second half is now ruled out, the first is now proved.  In the
+   one-expression family the merge block is SIX insns, the `mflo' among them
+   as a reload copy (`.sched2' prints `insn[255]: priority = 1', and 1 not 2
+   is itself the proof that `mflo' is type `hilo' on imuldiv at ready-delay
+   1, not a memory insn).  Backward, the clocks are forced: bnez 1, slti 2,
+   sh 3; the `lh' cannot issue before clock 4 (its consumer the slti is at
+   2, load delay 2) and at clock 4 it is queued by the rule above; the `srl'
+   becomes ready at clock 4 because its consumer the `sh' is at 3 and a
+   shift's `insn_cost' is 1.  **THE SHIFT ALWAYS TAKES THE SLOT THE LOAD
+   NEEDS.**  For `mflo / srl / lh / sh' the `lh' must sit at clock 5 with
+   clock 4 EMPTY, and clock 4 can only be empty if nothing is ready there.
+
+   (3) CONFIRMED BY CONSTRUCTION BEFORE IT WAS BELIEVED.  Adding one ALU
+   insn between the shift and the store -- `*(s16 *)(p + 0x8) =
+   ((u32)t >> 16) + 1;', a probe, not a candidate -- makes the merge block
+   seven insns and total time 7, and the emitted order becomes
+   `mflo / srl / lh / addu / sh': the target's first three words, with the
+   probe's `addu' at clock 4.  `.sched2' shows the predicted trace
+   (T-7 mflo, T-6 srl, T-5 lh unblocked, T-4 addu, T-3 sh).  That is the
+   mechanism verified, and it also says the 7-insn shape CANNOT be the
+   original, because emission is strictly decreasing clock and the clock-4
+   insn always lands between the `lh' and the `sh', where the target has
+   nothing.
+
+   (4) SO THE SHIFT MUST LEAVE THE BLOCK, and then it comes BACK IN behind
+   the scheduler's back.  With the `>> 16' inside both arms, each arm ends
+   `mult / mflo / srl' and the merge block sched2 sees is only
+   `lh / sh / slti / bnez'; CROSS-JUMPING IN jump2 -- which runs AFTER both
+   schedulers, the same pass that was already putting this park's `mflo' at
+   the merge label -- then merges the two arms' common `mflo'/`srl' tail
+   into the merge block, ahead of the `lh'.  The `lh' is still queued one
+   cycle behind the `sh', so clock 4 is empty and it is emitted BEFORE the
+   `sh' rather than before the `srl'.  Result: `mflo / srl / lh / sh', and
+   the arms keep arm A's `j' and the 81st word.
+
+   WHAT THIS RETRACTS FROM THIS PARK'S OWN TABLE.  "a separate local for the
+   shifted value (81 / 3)" and the whole flat-at-3 block are NOT the same
+   cell as this one and the park's reading of them as "a fault no source
+   spelling in this family can move" was right about the FAMILY and wrong
+   about the body: the family was the one where the shift stays in the merge
+   block.  Nothing in the measured table is withdrawn -- every figure in it
+   reproduced today, including the 81 / 3 and the 80 / 11 harness check.
+
+   WHAT WAS NOT ESTABLISHED.  I did not read genattrtab's generated
+   `blockage_range' function; the arithmetic above is read off sched.c plus
+   mips.md's ready delays and CHECKED against every `blocking insn' and
+   non-blocking line in two `.sched2' dumps of this function, which is
+   agreement, not derivation of the generated code.  I also did not price
+   the closed body against any other member: dngfam says 1 member.
+
+   what was parked, now matched. */
 void func_s29_80024088(u8 *p, UnkVec *b, u8 *c)
 {
     s32 w;
@@ -507,14 +621,13 @@ void func_s29_80024088(u8 *p, UnkVec *b, u8 *c)
     w = *(s16 *)(p + 0xA) << 11;
     if (*(s16 *)(p + 0x4) >= 0x20)
     {
-        t = 0x40 - *(s16 *)(p + 0x4);
-        t = t * w;
+        t = (u32)((0x40 - *(s16 *)(p + 0x4)) * w) >> 16;
     }
     else
     {
-        t = *(s16 *)(p + 0x4) * w;
+        t = (u32)(*(s16 *)(p + 0x4) * w) >> 16;
     }
-    *(s16 *)(p + 0x8) = (u32)t >> 16;
+    *(s16 *)(p + 0x8) = t;
     if (*(s16 *)(p + 0x4) >= 0x40)
     {
         *(u16 *)(p - 0x2) |= 0x8000;
