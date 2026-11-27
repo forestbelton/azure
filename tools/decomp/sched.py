@@ -22,11 +22,33 @@ actually apply in -- with gcc 2.7.2's sched.c line numbers -- is in section 8
 of docs/matching-levers.md. Two things that dump reading settles immediately:
 
   * which insns share a priority, because `schedule_select` only ever chooses
-    WITHIN a priority group -- and priority is the longest path from the block
-    START, so the whole top-of-function region is priority 1 and the choice
-    there is `potential_hazard`, never the dependence graph (func_8005947C is
+    WITHIN a priority group. **Priority is NOT the longest path from the block
+    start, which is what this docstring used to say, and reading it that way
+    makes a tie INVISIBLE.** `priority()` accumulates
+    `priority(x) + insn_cost(x) - 1` over LOG_LINKS, so an edge of latency 1
+    contributes NOTHING -- sched.c's own comment says the subtraction is there
+    precisely "so that in such cases all instructions will end up with a
+    priority of one, and hence no scheduling will be done". So:
+
+        priority = 1 + (LOADS strictly upstream in the longest producer chain)
+
+    at a load latency of 2, and A CHAIN OF ALU INSNS DOES NOT RAISE IT AT ALL.
+    An agent verified that against all 20 printed priorities in two blocks on
+    2026-11-26, and the compiler's comment says the same thing independently.
+    That is why so much of a function sits at priority 1 and the choice there
+    is `potential_hazard` rather than the dependence graph (func_8005947C is
     priority 1 throughout; func_8003719C runs 1 to 11, all of its entry region
-    at 1);
+    at 1).
+
+    **And within a group the load wins, always.** `potential_hazard` is a
+    per-UNIT constant -- 2 load, 1 store, 0 ALU -- and some patterns declare no
+    `type` attribute at all (`abssi2` is one), so they match no
+    `define_function_unit` and score 0. `schedule_select` also guards its swap
+    with `if (best_insn != 0)`, so a load already at `ready[0]` wins without
+    the comparison. **The `INSN_LUID` tie-break is then unreachable, and only
+    `adjust_priority`'s boost breaks such a tie** -- which is why one park's 21
+    priced spellings all returned the same number: not one of them changed a
+    priority or a unit;
   * which insn number is which instruction, via `--insn`.
 
 Scheduling runs BACKWARD: `T-N` counts cycles from the block end, so the insn
