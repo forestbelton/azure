@@ -2234,3 +2234,33 @@ re-run with literal paths.
 **So: any parameter expansion you are relying on to split is the hazard, not
 just a name list.** Prefer literal paths per invocation, and make a summary
 assert the file exists before counting it.
+
+## COMMITTING: NEVER csrc/ OR splat/, AND NEVER ANOTHER AGENT'S PATH
+
+This was never stated outright and an agent committed to `main` on 2026-11-26.
+Its commit was clean -- two park files it owned plus the levers file, no `csrc/`,
+and it had excluded a concurrent agent's park by path, which it reported. So the
+rule is not "never commit"; it is narrower and the reason matters.
+
+**Never commit anything under `csrc/` or `splat/`.** A landing is only proved by
+`make check` plus `make containers`, and you cannot run either. A committed
+`csrc/` change that has not been gated looks finished and is not, and the next
+reader has no way to tell. The dispatcher gates and lands; that is the whole
+division of work.
+
+**Committing docs you own is acceptable** -- your park, your witness in
+`docs/matching-levers.md` -- and it makes your work durable the moment you finish
+rather than waiting on a hand-back. If you do it, **say so in the hand-back with
+the commit's short hash**, so the dispatcher is not surprised by a commit it did
+not make.
+
+**Stage by explicit path, never `git add -A` or `git add .`** Several agents run
+at once and the tree routinely holds three or four other agents' files. Before
+staging, `git status` and account for every path you are about to include; if one
+is not yours, exclude it by path and **report that you saw it**. Two agents did
+exactly that today and both were right -- one flagged a park another agent was
+closing, the other flagged a file that was mine.
+
+**And `docs/matching-levers.md` is shared.** Appending is safe; regenerating the
+index rewrites ~1,900 lines, so if you do that, verify it removed **zero**
+non-index lines before you commit it. One agent checked exactly that and said so.
