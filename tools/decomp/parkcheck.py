@@ -115,8 +115,28 @@ def check(path):
     return None
 
 
+def _figure(out):
+    """`N words, M aligned differences' as parksplice prints it, or None."""
+    m = re.search(r"(\d+) words, (\d+) aligned difference", out)
+    return "%s words / %s aligned" % (m.group(1), m.group(2)) if m else None
+
+
 def splices(path):
-    """None if the park still splices and compiles, else the reason."""
+    """(reason_or_None, measured_figure_or_None) for one park.
+
+    THE FIGURE IS RETURNED BECAUSE "0 bad" HAS NEVER MEANT "THE HEADER'S
+    NUMBER IS RIGHT". An agent hit that on 2026-11-27: a park's header claimed
+    108 words / 54 aligned, its COMMITTED BODY measures 108/58, and this check
+    passed -- because the header described a body that was never committed (its
+    own recorded fact named a local the committed body does not use, and
+    restoring it is exactly the missing 4 rows).
+
+    So FIGURE ROT AND BODY ROT ARE DIFFERENT CHECKS. `--splice' proves the
+    declarations build and the body compiles; only the figure parksplice prints
+    proves the body is the one the header measured. Printing it here means the
+    comparison is one glance instead of a second tool run -- and parkresidue
+    remains the authority on the number itself.
+    """
     import subprocess
     import tempfile
     func = os.path.basename(path)[:-2]
@@ -129,17 +149,20 @@ def splices(path):
         out = r.stdout + r.stderr
         m = re.search(r"must be ([A-Za-z0-9_.]+\.c)", out)
         if not m:
-            return None if r.returncode == 0 else (out.strip().split("\n")[0] or
-                                                   "parksplice failed")
+            if r.returncode == 0:
+                return None, _figure(out)
+            return (out.strip().split("\n")[0] or "parksplice failed"), None
         r = subprocess.run(
             [sys.executable, os.path.join(HERE, "parksplice.py"), func,
              os.path.join(d, m.group(1))],
             capture_output=True, text=True)
+        out = r.stdout + r.stderr
         if r.returncode == 0:
-            return None
-        out = (r.stdout + r.stderr).strip().split("\n")
-        return next((l.strip() for l in out if "rror" in l or "NO placement" in l),
-                    out[0] if out else "parksplice failed")
+            return None, _figure(out)
+        lines = out.strip().split("\n")
+        return next((l.strip() for l in lines
+                     if "rror" in l or "NO placement" in l),
+                    lines[0] if lines else "parksplice failed"), None
 
 
 def main():
@@ -176,11 +199,15 @@ def main():
                 bad += 1
                 continue
         if do_splice:
-            why = splices(p)
+            why, figure = splices(p)
             if why:
                 print("%s: STRUCTURALLY OK BUT WILL NOT SPLICE -- %s"
                       % (os.path.relpath(p, PROJ), why))
                 bad += 1
+            elif figure:
+                # Not a verdict -- the MEASUREMENT, so that a header claiming a
+                # different number is visible without a second tool run.
+                print("%-46s %s" % (os.path.basename(p)[:-2], figure))
     print("%d park%s checked%s, %d bad"
           % (len(files), "" if len(files) == 1 else "s",
              " (incl. splice)" if do_splice else "", bad))

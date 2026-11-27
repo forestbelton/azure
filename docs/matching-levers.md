@@ -66828,3 +66828,644 @@ identical blocks; the adjacent switch is a compare tree, not a table, because
 it has four cases. So a fall-through `case 7: k = 1; case 3: g = ...; break;`
 source produces a table whose entries nobody would write by hand. Read the
 stub lengths before concluding the arms are in the wrong order.
+
+## cse's SKIP_BLOCKS PATH EXTENSION IS WHY A LOOP-INVARIANT POINTER LOCAL MUST BE SET IN THE PREHEADER, AND A LOOP NOTE DOES NOT BREAK IT
+
+New 2026-11-27 from `func_lo16_8001EAA4` (ovl_dng_lo16). The body reads one
+address twice -- once through the `D_80073414[i]` subscript at the top of a
+loop and once through a `q = &D_80073414[i]` pointer local inside a gate -- and
+the target keeps both reads. Setting `q` INSIDE the loop (so that loop.c hoists
+the set to `loop_start`, which is the only RTL position AFTER the rotation
+guard) collapses the second read entirely: **103 words against the target's
+108, the whole `lw 0xC($t5)` / `nop` / `addu` / `lhu` / `nop` sequence gone and
+replaced by the first read's value.** Three spellings, identical figure:
+
+    q set first in the loop body                          103 / 32
+    q set at its use site, after the `||` gate            103 / 32
+    q set at its use site + `do { } while (0)` round it   103 / 32
+    q set in the PREHEADER (the landing shape)            108 / 51
+
+The cause is `cse_end_of_basic_block`'s SKIP_BLOCKS arm, `cse.c` around line
+8196 in `scratch/gcc-src/cdk-gcc-b18` (`-fcse-skip-blocks` is on at -O2). An
+`if (A || B) { ... }` lowers to a forward conditional branch to the body label;
+that label has `LABEL_NUSES == 1` and the insn before it is a JUMP_INSN rather
+than a CODE_LABEL, which is exactly the "branch around a block of code"
+shape -- so **cse extends its path across the gate and the body block inherits
+the loop-top block's equivalences.** `q`'s in-loop address computation then
+unifies with the first read's base, the two `lw`s become one MEM, and the
+second `lhu` is replaced by the first read's register. With `q` set in the
+preheader there is no in-loop computation to unify and cse knows nothing about
+`q`'s value inside the loop, so both reads survive.
+
+**TWO THINGS THAT FOLLOW, and the second cost half a session:**
+
+* **The `do { } while (0)` is INERT against this walk** -- 103 / 32,
+  bit-identical. The `NOTE_INSN_LOOP_END` break is in the `! after_loop` scan
+  loop near `cse.c:8101`, NOT in the skip-blocks path, so the existing lever
+  "a `do { } while (0)` round the gate supplies the note the walk breaks on"
+  applies to `cse_end_of_basic_block`'s *scan*, not to its *path*. Do not reach
+  for it here.
+* **A SHORTER BODY'S ROW COUNT IS NOT COMPARABLE.** Those 103-word cells read
+  **32 aligned rows against the 108-word body's 51**, and the register map in
+  them looks far closer to the target (`i`, `w`, `q`, the base copy and the
+  constant all land on the target's registers). It is an artefact: five fewer
+  words is five fewer rows plus the branch displacements that resynchronise.
+  **Rule out a length fault before ranking two cells by rows** -- an agent spent
+  five cells chasing the 32.
+
+## REORG STEALS THE JOIN BLOCK'S FIRST INSN INTO A LOOP EXIT'S DELAY SLOT, SO A COUNTER INIT AFTER THE LOOP IS WORTH 3 ROWS
+
+`func_lo16_8001EAA4` again, and it is a one-line source change. The target
+emits `addiu $t0, $zero, 0x1` TWICE -- once in the band loop's `beqz` delay
+slot and once on the loop's fall-out path -- because reorg filled the slot with
+the first insn of the loop-exit JOIN BLOCK and retargeted the branch one insn
+further on. It can only do that when the counter init IS that first insn:
+
+    `j = 1` as the following loop's `for` init      108 / 58, slot = `nop`
+    `j = 1` as a statement before the other
+      preheader statements                         108 / 55, both copies
+
+**Diagnostic: an emitted insn that appears TWICE in the target and once in the
+candidate, with the candidate's branch delay slot a `nop`.** That is a position
+fault, not a duplicated statement, and the fix is to move the statement to the
+head of the join block. It is additive with unrelated fixes (3 rows here plus 4
+for an unrelated local, 58 -> 51 together).
+
+## A `bltz` DELAY SLOT CAN BE A REGISTER FAULT -- READ THE DESTINATIONS, NOT THE POSITIONS
+
+Retracted-and-replaced diagnosis on `func_lo16_80017BEC` (ovl_dng_lo16), where
+a park had spent its run on "get the `sll` into the `bltz` delay slot" framed
+as a sched1 `INSN_LUID` tie. The two rows:
+
+    target     94  sll $v0, $v0, 1        IN PLACE, dest == source
+    candidate  96  sll $a0, $v0, 1        a DIFFERENT destination
+
+reorg fills a branch's slot with the FIRST INSN OF THE FALL-THROUGH BLOCK, so
+the slot follows from which insn leads the block, and that follows from which
+register the value gets. The target's `best * 2` takes $v0 -- the register the
+sign-extended `best` has just vacated -- and therefore leads. The candidate's
+two `la` temps are allocated first, take $v1 and $v0, push `best * 2` out to
+$a0, and the `lui` leads and lands in the slot. **Six source reorderings of the
+two statements around it measure 51 / 70 / 77 / 79 / 83 / 87 and none moves the
+slot**, which is what this diagnosis predicts and the LUID one does not.
+
+**So when a delay slot holds the wrong insn, compare the two candidates'
+DESTINATION registers before touching statement order.** Dest == source means
+the target tied the value to a dying input's register; a different dest means
+your source lost that register to something allocated earlier, and no
+reordering reaches it.
+
+**The cheap corroboration is a quantity count, not `-da`.** Count the DISTINCT
+caller-saved registers the target uses across the block against your own: eight
+($v0 $v1 $a0 $a1 $a2 $a3 $t0 $t1) against seven here. **One quantity short is
+why a short-lived `la` temp reaches $v1 instead of $t1**, and it explains four
+separate row groups in that body at once (13 + 6 + 11 + 19). `.greg` agrees --
+`;; 16 regs to allocate: 100 83 172 ...` with `100 in 3`, `83 in 4`, `172 in 2`
+and both 100 and 83 conflicting with hard register 2 -- but the count is
+readable off the listing with no compile.
+
+## PERMUTING AN EXPRESSION'S OPERAND ORDER MOVES A THREE-QUANTITY ROTATION WITHOUT SHRINKING IT, AND THE ROW COUNT HIDES IT
+
+`func_lo16_80017BEC`'s `(ox + (oy << g->unk_14)) * 6 + cb`, measured at two
+sites that share the shape:
+
+    target                               oy $v0   g->unk_14 $v1   ox $a0
+    `(ox + (oy << g->unk_14))`           oy $v0   ox $v1          g->unk_14 $a0
+    `((oy << g->unk_14) + ox)`           oy $v1   g->unk_14 $v0   ox $a0
+
+**Both source orders measure 180 / 51 and they are NOT the same 51 rows:** the
+shift-first form makes both sites' `lh $a0, 0x10($sp)` (ox) rows disappear and
+two `lh $v0, 0x12($sp)` (oy) rows appear instead. Priced at site 1 alone 51, at
+site 2 alone 51, at both 51, and at a third site with an extra addend 55.
+
+The target's permutation is reachable from NEITHER order, which is
+`local-alloc.c:1593-1618` -- the hand-rolled three-quantity comparison, where
+only three of six orders exist. **So when an operand-order flip moves a
+rotation and does not shrink it, stop permuting: you are short a quantity, not
+mis-ordered.** And this is another witness for "if a row count does not move
+under an edit, read the ROWS before calling it free" -- the count was identical
+and the fault had moved to a different pair.
+
+## DECLARATION-ORDER INERTNESS RULES OUT `allocno_compare`, AND IT IS FOUR CHEAP MEASUREMENTS
+
+Confirmed again on `func_lo16_8001EAA4`: four permutations of a ten-local
+declaration list -- including one that puts every `s32` before every `u16` and
+one that reverses the whole list -- all measure **108 / 51**, on a body whose
+residue is a 48-row whole-body register rotation. That is the brief's test and
+it fired cleanly: the rotation is not a priority fault, and no reference bump
+or `do { } while (0)` can touch it. **Spend the four measurements before any
+`-da` reading** -- they cost 0.09 s each on a `onefunc` probe and they close the
+largest wrong door in this corpus.
+
+**The corollary that made it actionable:** with priority ruled out, the
+rotation has to be seeded somewhere, and the seed is the FIRST value in the
+chain. Here that is the loop counter `i` ($a2 in the target, $a3 in the
+candidate), born in a loop whose shape no cell in that park had ever varied.
+**Find the head of the rotation and sweep the construct that BIRTHS it, not the
+construct where the rows are.**
+
+## A PARK'S FIGURE AND A PARK'S BODY ROT SEPARATELY
+
+`docs/dng-parks/func_lo16_8001EAA4.c` carried a header stating 108 / 54 and a
+committed body that measures 108 / **58**. The header's own fact 2 says a
+separate `s32 m` for a masked value is "what the kept body uses"; the committed
+body assigns the same local twice instead. Restoring `m` is worth exactly the
+missing 4 rows. So the 54 was a real measurement of a body that was never
+committed.
+
+**Both halves of the standard rot check are needed and they are different
+checks:** `parkcheck --splice` proves the DECLARATIONS still build, and only
+re-running `parksplice` and comparing its printed figure to the header proves
+the BODY is the one that was measured. `parksplice` prints `-- N words, M
+aligned differences` on every run, so this costs nothing. A park whose figure
+and header disagree is evidence about which fact was dropped, so **diff the
+header's facts against the body before re-measuring anything.**
+
+## A FRAME 8 BYTES TOO SMALL WITH NO `($sp)` REFERENCE AT ALL IS `var_size`, NOT `args_size` -- AND AN ADDRESSABLE LOCAL IS A ZERO-WORD LEVER
+
+ovl_dng_b31f, 2026-11-27, `func_b31f_8016F78C`, agent h330. **190 words / 22
+aligned differences -> 190 / 0**, the whole residue being `addiu $sp, $sp, -0x28`
+against `-0x30` plus the six save/restore displacements.
+
+`compute_frame_size` (`config/mips/mips.c:4844`, scratch/gcc-src/cdk-gcc-b18) is
+
+    total = MIPS_STACK_ALIGN (var_size) + MIPS_STACK_ALIGN (args_size)
+            + gp_reg_rounded
+
+so a frame 8 bytes short with the SAME save list has exactly two causes, and
+**the diagnostic that distinguishes them is a word count, not a dump:**
+
+* `args_size` 16 -> 24 means a 5- or 6-argument call, and the fifth argument's
+  `sw ..., 0x10($sp)` **costs a word** (measured on this body: 191 words / 3
+  rows). So if the target's word count is already exact, args_size is NOT the
+  answer.
+* `var_size` 0 -> 8 means **one addressable local of 1..8 bytes**, and it costs
+  **no word at all** if its address-take emits nothing.
+
+The lever: `u16 x;` plus `(void)&x;`. `mark_addressable` on the ADDR_EXPR makes
+`expand_decl` hand `x` a frame slot through `assign_stack_local`;
+`get_frame_size` counts it and no pass ever gives it back; and an expression
+statement with no side effects emits no insn.
+
+| spelling                                               | words | aligned |
+|---|---|---|
+| `u16 x;` + `(void)&x;`                                 |  190  |    0    |
+| `u16 x; u16 *xp; xp = &x;`                             |  190  |    0    |
+| `u16 x;` + `if (&x == NULL) { return; }`               |  190  |    0    |
+| no addressable local                                   |  190  |   22    |
+| an UNUSED `u16 x[1]`, address NEVER taken              |  190  |   22    |
+| `s32 x[4]` (16 bytes) + `(void)&x;`                    |  190  |   22    |
+
+**The last two rows are the mechanism, and both are counter-intuitive.** A
+declared-but-never-addressed aggregate gets **no slot** -- addressability is the
+trigger, not the declaration -- and at 16 bytes `MIPS_STACK_ALIGN` rounds
+`var_size` to 16, the frame becomes `-0x38`, and all 22 rows come back. So the
+local's SIZE is load-bearing (1..8 bytes) and within that band its WIDTH is
+**NOT MEASURABLE**.
+
+**WHERE IT COMES FROM, which is why it is macro residue and not a device.** This
+body's resident twin `func_800D8C64` (csrc/ovl_dungeon_800D50FC.c:2162) and the
+landed `func_b31f_8016B778` (csrc/ovl_dng_b31f.c:1016) both declare `u16 x` and
+pass `&x` to `func_800A0818` as a FIFTH argument. 8016B778's frame is `-0x38` =
+24 saves + 24 args (its five-argument `func_800AAF00`) + 8 var (its addressed
+`x`) -- **both mechanisms in one body, which is what makes the arithmetic
+legible.** The relink has neither construct, so the declaration survived into a
+bank whose arms do not use it. **A donor whose frame shows BOTH causes is worth
+more than either figure.**
+
+## A CALL SITE THAT SETS UP NO ARGUMENTS SAYS NOTHING ABOUT ARITY -- `reload_cse_regs` DELETES ALL FOUR COPIES
+
+Same body, 2026-11-27, and it is **a fifth way the listing lies**, alongside the
+four in the brief. `func_b31f_8016F78C`'s first call is
+
+    addiu $v0, $zero, 0xE
+    jal   func_b31f_8016FA84
+     sb   $v0, 0x9A($s2)
+
+with **nothing set up**, and the park read that as a zero-argument call and
+carried a unit-local `void func_b31f_8016FA84_0(void) __asm__(...)` alias to
+express it, leaving the landed four-parameter prototype as an open question for
+the dispatcher.
+
+It is called with its real **four**: `func_b31f_8016FA84(p, b, c, d)` measures
+**190 words / 0 aligned differences**, bit-identical to the alias form.
+
+**Why:** the call sits before anything has spent `$a0..$a3`. The prologue copies
+them into `$s2/$s3/$s1/$s0` *without clobbering the argument registers*, so at
+the call `$a0..$a3` still hold `p, b, c, d`, and gcc's post-reload
+`reload_cse_regs` deletes all four `addu $aN, $sN, $zero` copies as redundant.
+
+**The precondition, and it is cheap to check:** the call must precede any other
+use of the argument registers, and the arguments must be the parameters in
+order. Count the insns between `glabel` and the `jal`; if they are only the
+prologue's saves and parameter copies, a bare call site is consistent with full
+arity and **an alias is not warranted.** This closed a prototype question that
+had been left open for the dispatcher.
+
+## A REG-REG COPY SURVIVES cse WHEN IT IS PLACED IN THE *ENTRY* BLOCK -- `make_regs_eqv`'s FIRST DISJUNCT, AND IT IS FREE THERE
+
+ovl_dng_b31f, 2026-11-27, `func_b31f_80172610`, agent h330. **152 words / 36
+aligned differences -> 153 / 0**, and it is the companion to `A DEAD INITIALISER
+MAKES cse KEEP A REG-REG COPY` above -- the same predicate, the other disjunct.
+
+`make_regs_eqv` (`cse.c:838`) makes the copy's destination the new
+`qty_first_reg` when
+
+    (uid_cuid[regno_last_uid[new]]  > cse_basic_block_end
+     || uid_cuid[regno_first_uid[new]] < cse_basic_block_start)
+    && uid_cuid[regno_last_uid[new]] > uid_cuid[regno_last_uid[firstr]]
+
+The dead-initialiser entry attacks the **second** disjunct (born before the
+block) and needs a consumer between the two assignments. **The first disjunct --
+live past the block's end -- is free for any copy written in the ENTRY block of
+a body whose other end is read near the exit**, and needs no initialiser and no
+consumer.
+
+    q = n + 0x20;
+    q2 = q;              /* 3rd statement of the function */
+    ... many blocks, many calls ...
+    if (q2[0x9A] == 0x13) { ... }
+
+| spelling                                               | words | aligned |
+|---|---|---|
+| `q2 = q;` in the ENTRY block                           |  153  |    0    |
+| `q2 = q;` just before the late gate                    |  152  |   36    |
+| `q2 = NULL;` first + `q2 = q` before the late gate     |  152  |   24    |
+
+`q2` becomes canonical, `q`'s uses sit in LATER cse basic blocks where the
+equivalence table has been reset and therefore keep `q`, and two pseudos
+survive with no device at all. reorg then puts the copy in the early return's
+delay slot, which is where the target has it.
+
+**THE PARK THIS CLOSED HAD PRICED SIX PLACEMENTS OF THAT COPY AND CALLED THE
+AXIS FLAT.** All six were at or after the early return -- i.e. inside one cse
+block with both ends -- so all six collapsed. **When a placement sweep of a
+copy is flat, check whether every cell was in the same basic block as both
+ends**; "every spelling that could produce this was measured" was true of the
+spellings tried and false of the axis.
+
+**And the dead initialiser is worth exactly 0 here**, measured rather than
+assumed: with the copy placed late there is no consumer between the two
+assignments, which is that entry's own stated precondition.
+
+## WHICH MEMBER OF A COPY PAIR IS THE SHORTER-LIVED ONE DECIDES WHETHER *PLACEMENT* OR *NARROWNESS* IS THE TOOL
+
+Same body, the second of its three faults, and it is why the entry-block trick
+cannot be applied twice. **Read which end of the copy the COMPUTING insn
+writes.**
+
+    andi $s0, $v0, 0x7       # the computed pseudo: callee-saved, used AFTER the call
+    addu $v1, $s0, $zero     # the copy: dies before the call
+
+Here the copy's destination is the **shorter-lived** member, so
+`make_regs_eqv`'s second conjunct (`last_uid[new] > last_uid[firstr]`) can
+**never** be satisfied and **no placement of a plain same-mode copy survives.**
+What works is a destination whose MODE differs, which stops the equivalence one
+step earlier in `insert_regs` (`cse.c:1030`) -- it calls `make_regs_eqv` only
+for a class member whose `GET_MODE` equals the destination's. combine's
+`significant_bits` then proves the `& 7` value is already in range and folds the
+truncation to a bare `addu`, one word.
+
+| spelling                                               | words | aligned |
+|---|---|---|
+| `u8 k2 = k;`                                           |  153  |    0    |
+| `s16 k2 = k;`                                          |  153  |    0    |
+| `s32 k2 = k;`                                          |  152  |    6    |
+| no second local at all                                 |  152  |    6    |
+
+**`s32` is BIT-IDENTICAL to having no second local**, so the extra local buys
+nothing and the narrowness is the whole lever; `u8` and `s16` are FREE against
+each other, so the width is **not a witness** -- only "narrower than int" is.
+This extends `AN s16 DESTINATION KEEPS A REG-REG COPY cse WOULD DELETE` with the
+rule for choosing between the two tools:
+
+> copy destination is the LONGER-lived member -> put the copy in the entry
+> block (placement).
+> copy destination is the SHORTER-lived member -> narrow the destination
+> (mode). Placement cannot reach it.
+
+## `MEM_IN_STRUCT_P` AGAINST A FIXED-ADDRESS SCALAR, AND WHY A POSITION SWEEP CANNOT FIND IT
+
+Same body, the third fault. The target has
+
+    lw   $v0, %lo(D_800814A0)($v1)
+    sh   $zero, 0x96($s1)          <- in the load-delay shadow
+    ori  $v0, $v0, 0x8000
+
+and a `nop` in the preceding branch's delay slot. Written as the plain cast
+`*(s16 *)(p + 0x96) = 0` the body is **154 words / 4 rows** -- the store cannot
+enter the `lw`'s shadow, because `D_800814A0` is a fixed-address scalar, the
+cast leaves `MEM_IN_STRUCT_P` CLEAR, and `true_dependence` refuses to excuse the
+two against each other. Written as the array ref `((s16 *)p)[0x4B] = 0` the flag
+is SET, the store sinks, and the `nop` the body was paying elsewhere goes with
+it: **153 / 0**.
+
+**THE DISCRIMINATOR IS THE BRIEF'S AND IT IS CONFIRMED LIVE ON ONE BODY, BOTH
+WAYS.** `*(s16 *)(p + 0x96)` is `INDIRECT_REF(NOP_EXPR(PLUS(p, 0x96)))`: the
+cast CHANGES the pointer type (`u8 *` -> `s16 *`), the `NOP_EXPR` survives, the
+top node is not a PLUS, **flag CLEAR**. `((s16 *)p)[0x4B]` puts the cast INSIDE
+the index expression, so the tree is `INDIRECT_REF(PLUS(NOP_EXPR(p), 0x4B))`,
+the top node IS a PLUS, **flag SET**. Same byte offset, same width, opposite
+flag -- so the two spellings are a switch and not a style.
+
+**AND A POSITION SWEEP IS THE WRONG TOOL, which is how this stayed hidden.**
+All four source positions of the plain cast inside its block price **152 / 24**,
+because what pins the store is the DEPENDENCE and not the order. The signature:
+a flat positional sweep where the target has the store in a load-delay or branch
+shadow that your body leaves as a `nop`. Reach for the flag before the sweep.
+
+## AN ALIAS-SPLIT NAMING FAULT IS OUTSIDE THE ALLOCATION SEARCH SPACE -- 47 OF 49 ROWS WERE DERIVATIVE OF ONE
+
+ovl_dng_b31f, 2026-11-27, `func_b31f_8016AEDC`, agent h330. **131 words / 49
+aligned differences -> 131 / 0** on moving four stores from one pointer local to
+another.
+
+The park's residue was textbook: exact word count, nothing misplaced, all 49
+rows a uniform rotation of the nine callee-saved registers. It then searched the
+rotation -- **twelve declaration-order permutations, six parameter-width
+combinations, three positions for the alias assignment, every cell 131/49.**
+
+    the trailing +0x48..+0x4B quad written through `p'   131 w /  0 rows
+    the same quad written through `w'   (the park's)     131 w / 49 rows
+
+**MECHANISM, and it is a conflict edge rather than a priority.** With the quad on
+`w`, `w` lives to the end of the `if` and therefore CONFLICTS with the register
+the spilled parameter `d` occupies, so `r` cannot reuse that register and takes
+one of its own; with the quad on `p`, `w` dies at the preceding call, `r` takes
+`d`'s freed register and `w` gets its own. One edge, nine names.
+
+**HOW IT WAS FOUND: READ WHICH ROWS AGREE.** The target addresses one group of
+stores off `$a0` (loaded from `w`, the first argument of the call just above)
+and the quad off `$s1`, which is also that call's FOURTH argument, i.e. `p`.
+A listing's argument registers tell you the alias split for free wherever a
+store's base register is also an argument register.
+
+**THE FLAT SWEEP WAS THE SIGNATURE, NOT A FLOOR** -- and this is the rule worth
+carrying: *a declaration-order sweep that is flat across all permutations rules
+out allocation PRIORITY and says nothing about the conflict GRAPH.* A naming
+change is not in that search space at all, and 21 cells of it cost a park its
+whole run.
+
+## A PARK'S "ZERO POSITION ROWS" CAN HIDE A POSITION FAULT, WHEN THE TWO BLOCKS ARE THE SAME LENGTH
+
+`func_b31f_80172610`, 2026-11-27. Its park's partition read **24 rows, 15
+register, 3 immediate, 3 opcode, 3 position** and its prose said the residue was
+"TWO MISSING PSEUDOS". One of its three faults was a store emitted seven words
+early, with a compensating `nop`.
+
+`aligndiff` scored that as ONE stray insert plus ONE substitution, because the
+two blocks are the SAME LENGTH -- the store moved and a `nop` moved the other
+way. **A position fault only shows as an insert/delete pair when it changes a
+block's length.** So:
+
+> **A `nop` in your output where the target has a real insn, or the reverse, is
+> a POSITION row however `aligndiff` labelled it.** Count those before trusting
+> a partition that says "register-only".
+
+Grep your own output for `#nop` against the target's non-`nop` at the same
+index; on this body that was the only sign, and the partition had sent the park
+looking at registers.
+
+## A SECOND CALLEE-SAVED REGISTER HOLDING A PARAMETER IS NOT EVIDENCE OF A SOURCE ALIAS
+
+`func_b31f_8016AEDC`, 2026-11-27, a retraction with its proof intact. The park
+observed, correctly, that the target copies `$a0` into a SECOND callee-saved
+register and uses that at the two sites needing a sign-extended halfword
+(`sll $a3, $s6, 16` / `sra`), and concluded "THERE IS AN ALIAS LOCAL FOR THE
+FIRST PARAMETER AND IT IS WORTH TWO WORDS", pricing the no-alias spelling at
+**133 words / 83 rows**.
+
+From the body at 0 there is **no alias local at all**: naming the parameter
+directly at both call sites is **131 words / 0 aligned differences**, and the
+landed body has no such local. gcc makes that second register itself. The
+133/83 was the body's naming fault speaking.
+
+**The observation stands, the inference does not** -- and that is the general
+shape: *a register the target creates is not a local the source wrote.* Price
+the no-local spelling from a body at 0 before adding a local for it; both
+spellings here are bit-identical, so the alias is FREE and **NOT A WITNESS**.
+
+## A SPANNING VALUE CANNOT WIN A LOCAL-ALLOC RACE AT EQUAL REFS AND SIZE -- THE INEQUALITY, WITH THE TABLE
+
+The standard remedy for "my value got `$v1` where the target has `$a0`, and
+`$v0` is already taken" is to put another value live across its range so the
+ascending scan in `find_free_reg` has to skip `$v1`. **That remedy is usually
+impossible, and `QTY_CMP_PRI` says so before you compile anything.**
+`local-alloc.c:1693` ranks block-local quantities on
+
+    floor_log2 (qty_n_refs) * qty_n_refs * qty_size / (qty_death - qty_birth)
+
+and `find_free_reg` only excludes a register that is in `regs_live_at[i]` for
+some `i` in the candidate's own `[born, dead)` -- i.e. the blocker must have
+been **allocated first**, which means a strictly higher score (a tie goes to the
+lower quantity number, the earlier-born). A value that is born before yours and
+dies after yours **necessarily has the longer live range**, so at equal refs and
+equal size its score is strictly lower and it is allocated *second*. It then
+takes the register your value left behind, which is the direction that looks
+like success and is not.
+
+**The qualitative half needs no dump at all and is where the strength is:**
+containment makes the ratio strictly smaller whatever units the denominator is
+counted in, so it survives the correction recorded under "`QTY_CMP_PRI`'s
+DENOMINATOR IS NOT THE NUMBER `.lreg` PRINTS" -- which applies here, because a
+block-local quantity's `qty_death - qty_birth` is local-alloc's own
+`2 * insn_number` scan and the dump does not print it.
+
+Worked on `func_s72_800247C0` (`ovl_dng_s72`), where the base pointer is a
+BLOCK-LOCAL quantity (`Register 89 used 4 times across 6 insns in block 9`,
+`;; Register 89 in 3.`) -- so **the table below is computed from the PRINTED
+PROXY and is indicative, not exact**; bracket it by measurement before paying
+for a cell on a one-step margin. Taking the proxy, `2*4*4/6 = 5.333` (the refs
+are 2 source references doubled by `flow`'s loop weighting), a blocker must
+satisfy `floor_log2(R)*R*S/L > 16/3`:
+
+    R=4 (2 source refs), S=4 (s32/pointer):  L <= 5   (L=6 ties)
+    R=4,                 S=2 (u16/s16):      L <= 2   (L=3 ties)
+    R=6 (3 source refs), S=4:                L <= 8   (L=9 ties)
+    R=6,                 S=2:                L <= 4
+    R=8 (4 source refs), S=4:                L <= 17
+    R=8,                 S=2:                L <= 8
+
+Eleven cells on that body, every one measured in the real unit, every one
+losing: a second base pointer read before the blocking stores and used for a
+later store (refs 4, size 4, length 14 -> 2.29) is **202 / 7** with the blocker
+in `$a0` and the value you wanted there still in `$v1`; the same idea as a
+hoisted `u16` or `u32` load-into-a-local is **201 / 8** both ways.
+
+**The practical rule: a blocker is only worth building if it has THREE OR MORE
+source references** (so `floor_log2` crosses from 2 to 3) **or a live range that
+starts inside your value's range.** Count that on your source, not on a dump.
+And note that "its last use is not a memory op" -- a plausible-sounding
+precondition, because a value dying in a store inherits nothing through
+`expand_preferences` -- is **not** the binding constraint for a local quantity:
+two cells whose hoisted local dies in an `addu` (a REG destination) lost the
+race anyway, on length.
+
+## `find_reg` HAS THREE PREFERENCE SETS, CONSULTS THE COPY SET FIRST, AND `.greg` PRINTS NEITHER IT NOR THE FULL SET
+
+Read from `global.c`. After the ascending two-pass scan picks `best_reg`,
+`find_reg` does
+
+    AND_COMPL_HARD_REG_SET (hard_reg_copy_preferences[allocno], used);
+    GO_IF_HARD_REG_SUBSET (hard_reg_copy_preferences[allocno], ... NO_REGS,
+                           no_copy_prefs);
+
+and **replaces `best_reg` with a copy-preferred register of the same class**,
+jumping to `no_prefs` on a hit -- i.e. before `hard_reg_preferences` is ever
+looked at. There are three sets (`hard_reg_copy_preferences`,
+`hard_reg_preferences`, `hard_reg_full_preferences`) and `dump_conflicts`
+prints only the middle one, so **a copy preference is invisible in `.greg` and
+so is the full set.** Two further facts worth having together with it:
+
+* `set_preference` seeds the COPY set only when `src` survives as a bare REG --
+  `copy = 1` is cleared the instant the one-level `GET_RTX_FORMAT(...)[0] == 'e'`
+  unwrap fires -- and it converts **either** side through `reg_renumber`, so a
+  copy to or from a pseudo that **local-alloc** has already numbered into the
+  register you want seeds it, not only a hard-register copy.
+* `prune_preferences` strips `call_used_reg_set` from **all three** sets for any
+  allocno with `allocno_calls_crossed != 0`, and only `fixed_reg_set` for one
+  that crosses no call. So "there is no preference printed" is never evidence
+  that none exists; it is evidence about one of three sets, after pruning.
+
+**But it is a global-alloc mechanism.** If `.lreg` prints `;; Register N in M.`
+for your pseudo, it is a LOCAL quantity, `find_reg` never sees it, and the
+local-alloc analogue is `qty_phys_copy_sugg` -- which `block_alloc` only ever
+offers operands of an insn whose `recog_operand[0]` is a REG or SUBREG
+(`local-alloc.c:1392`), so a pseudo used **only as a MEM's address** can never
+carry one. Check which allocator owns your pseudo before going through this
+door: `.lreg`'s `;; Register N in M.` lines are local-alloc's result, `.greg`'s
+`;; N regs to allocate:` line is global-alloc's.
+
+## `;; N regs to allocate:` IS THE ALLOCATION ORDER, AND ONE ALLOCNO'S POSITION IN IT CAN BE A WHOLE RESIDUE
+
+`global_alloc` qsorts `allocno_order` on `allocno_compare`
+(`floor_log2(n_refs)*n_refs/live_length`) and `find_reg` then takes the lowest
+free register for each in turn, so **the printed order plus the conflict lines
+reproduce every register in the output arithmetically.** Do that before you call
+a multi-register residue a permutation: it is often ONE allocno in the wrong
+slot.
+
+**And for a GLOBAL allocno the printed length IS the right denominator** --
+`global.c:422` sets `allocno_live_length` to the max of the constituent
+pseudos' `reg_live_length`, which is what `dump_flow_info` prints -- so this
+arithmetic is exact here, unlike the block-local case the correction above
+covers. Confirm which kind you have off `;; N regs to allocate:` first.
+
+`func_s72_800251F4` (`ovl_dng_s72`) is the worked case -- 16 register-only rows
+across two arithmetic blocks, six scratch registers apparently permuted. The
+order is
+
+    ;; 23 regs to allocate: 99 157 102 100 88 172 ...
+
+with (from `.lreg`'s own `used R times across L insns` lines)
+
+    99  b         24 / 17 -> 4*24/17   = 5.647
+    157 divisor1  10 /  7 -> 3*10/7    = 4.286
+    102 jp         8 /  6 -> 3*8/6     = 4.000
+    100 j         12 / 10 -> 3*12/10   = 3.600
+    88  q        102 /193 -> 6*102/193 = 3.171
+    172 divisor2  10 / 13 -> 3*10/13   = 2.308
+
+-- descending, exactly as printed. The ascending scan then forces
+`99->$v1, 157->$v1, 102->$a0, 100->$a1, 172->$a2, k2->$a3`, which is all six of
+the candidate's registers. **Drop 157 below 100 and the same scan gives
+`99->$v1, 102->$v1, 100->$a0, 157->$a1, 172->$a1, k2->$a2` -- all six of the
+target's, including the target's sharing of one register between two
+dividends.** So sixteen rows are one requirement: `3*10/L < 3.600`, i.e. live
+length 9 where it is 7.
+
+**And read the TIES, because a one-insn change can break one.** On the same body
+the four long-lived values tie in pairs: `hi2` at `2*6/17 = 0.70588` and `lo2`
+at `3*8/34 = 0.70588`, broken on allocno number, which is the only reason
+`$s4`/`$s5` come out right. Adding one insn inside `hi2`'s range takes it to
+`2*6/18 = 0.6667`, it falls below `lo2`, and three callee-saved registers rotate
+for six rows. **Before adding any statement, check whether a tie you depend on
+has one insn of slack.**
+
+## A SIGNED POWER-OF-TWO DIVIDE'S TEMP HAS FIVE IRREMOVABLE REFERENCES, AND STEALING ANY OF THEM COSTS A WORD
+
+`expand_divmod` (`expmed.c:3021-3029`) emits, for `x / 4` on a signed `x` with
+`BRANCH_COST < 3`:
+
+    t1 = copy_to_mode_reg (op0);      /* set        */
+    emit_cmp_insn (t1, 0, GE); bge L; /* use        */
+    expand_inc (t1, abs_d - 1);       /* use + set  */
+    L: quotient = t1 >> lgup;         /* use        */
+
+so `t1` has **five references** -- doubled by loop weighting -- and `reg_n_sets`
+is 2, which is why `adjust_priority`'s `birthing_insn_p` boost can never fire on
+a divide's dividend temp (already in this file). The new part is the other
+consequence: **that reference count is what ranks the temp in
+`allocno_compare`, and the only way to lower it is to give the dividend a named
+MULTI-SET local, which cse then propagates into the compare and the increment --
+and that is exactly what keeps the local live past `copy_to_mode_reg`, so the
+copy survives as a word.**
+
+Measured on `func_s72_800251F4`: a shared multi-set dividend local takes the
+temp from `10 refs / 7 insns` to `6 refs / 7 insns`, drops it from second to
+ninth in `allocno_order`, fixes four scratch registers and 14 of 16 rows -- and
+costs exactly one word (`move a1,v1`, the surviving `copy_to_mode_reg`), 278/14
+against 277/18. **The same local used for ONE axis only is single-set, combine
+substitutes the `minus` straight into the copy, nothing is stolen, and the body
+is byte-identical to the unnamed form** (two cells, both 277/18, both
+byte-identical). So **the ref-steal family's floor is one word above the
+target** and a 277-word answer has to come from the live LENGTH instead.
+
+**The pairing that falls out of it, and it is the batch-34 lesson again:** that
+one extra word can be paid for by dropping one of two `volatile` devices
+elsewhere in the body, which also costs one word. Cell B plus exactly one gate
+plain is **277 / 15** where each half alone is 278/14 and 276/23 -- the first
+cell in that park's history at the target's word count with fewer than 18 rows.
+It is two wrong things paying for each other, so it is a measurement and not a
+fact; but a one-word surplus and a one-word deficit in the same body are worth
+crossing before either is discarded.
+
+## THE sched1 TIE AT EQUAL PRIORITY HAS THREE EXITS AND TWO OF THEM ARE USUALLY SHUT
+
+When two adjacent insns come out transposed and `.sched` shows them both in the
+ready list at the same `T-n` with `priority = 1`, the pick is decided by
+`rank_for_schedule` in this order: priority, then class against
+`last_scheduled_insn`, then `INSN_LUID`. Read all three before sweeping, because
+only one is normally reachable from source:
+
+* **PRIORITY.** `priority` (`sched.c`) is the longest dependence path **into**
+  an insn -- `prev_priority = priority (x) + insn_cost (x, prev, insn) - 1` over
+  `LOG_LINKS` -- so an insn whose operands are all set OUTSIDE the block reads
+  1. Giving one of the pair an in-block predecessor raises it and it is then
+  picked earlier, hence (the scheduler building the block from its end)
+  **emitted later**. A DATA dependence propagates `priority(x) + cost - 1`; an
+  anti- or output dependence propagates `priority(x) - 1`, because MIPS'
+  `ADJUST_COST` zeroes the cost of a non-data link -- so **an anti-dependence on
+  a priority-1 insn buys nothing at all.**
+* **CLASS.** `tmp_class` is 3 unless the insn is in `LOG_LINKS
+  (last_scheduled_insn)` **with `insn_cost > 1`**, and the higher class sorts
+  first. 3 is the maximum, so an insn already at 3 cannot be out-classed; and a
+  reg-reg move is always cost 1, so a copy in the ready list is always class 3
+  however it is linked. **This exit is shut whenever the insn you want picked is
+  already class 3** -- which, for a copy, it always is.
+* **LUID.** `rank_for_schedule` takes its arguments swapped and returns
+  `LUID(*y) - LUID(*x)`, so the HIGHER LUID is picked first and emitted last
+  (settled elsewhere in this file). Reaching it means reordering the source --
+  and if the insn whose LUID you need to lower is a divide's dividend
+  subtraction, **you must move the DIVISION statement, not the dividend's
+  assignment**, because `expand_divmod` re-sites the `minus` down into its
+  `copy_to_mode_reg`. Moving a division statement drags its `bgez` and its
+  `CODE_LABEL` with it, which usually changes the block structure and is
+  therefore visible as a large row count: measured 273/76 and 278/47 on the two
+  placements that look most natural.
+
+## `do { } while (0)` DOES NOT END A cse1 BASIC BLOCK -- MEASURED, AND IT IS A REFERENCE BUMP INSTEAD
+
+This file records that a `do { } while (0)` round the LAST gate supplies the
+`NOTE_INSN_LOOP_END` that `cse_end_of_basic_block`'s follow-jumps arm breaks on
+(`cse.c:8054`). **Do not generalise that to "a do-while stops cse forwarding a
+load into a fall-through arm".** Measured on `func_s72_800251F4`: wrapping each
+of two whole min/max gates (gate plus both arms) in `do { } while (0)` with
+plain reads is **275 / 54** -- the same 275 words as plain reads with no wrapper
+at all, so no forwarding was prevented -- while the wrappers' reference bump
+rotated the node pointer out of `$s2` into `$s6` across the whole body.
+`volatile` on the two gate reads is the spelling that works there (277 words
+against 275), and it is worth **one word per gate**, symmetric: one gate
+volatile and one plain is 276/23 either way. Moving the `volatile` from the gate
+reads to the ARM reads is 280/51 -- **the device has to sit on the read cse
+records, not on the read that would reuse it.**
