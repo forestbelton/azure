@@ -10,7 +10,7 @@ s32 func_800AC010();
 s32 func_800AC82C();
 s32 func_800AD9B4();
 
-void func_b31f_8016F78C();
+void func_b31f_8016F78C(u8 *p, UnkVec *b, u8 *c, u8 *d);
 
 s32 func_800AC7EC();
 
@@ -91,6 +91,15 @@ extern s16 D_8006CCE8[];
 extern s16 D_8006CD00[];
 extern u16 D_80082EA4;
 extern u8 D_80082E80[];
+extern u8 D_b31f_80174A64[];
+extern u8 D_b31f_80174C6C[];
+void func_b31f_8016FA84(u8 *p, UnkVec *b, u8 *c, u8 *d);
+void func_b31f_8017092C(u8 *p, UnkVec *b, u8 *c, u8 *d);
+s32 func_b31f_80170224(u8 *a, void *b, void *c, s32 d);
+void func_b31f_8016B0E8(u8 *p, UnkVec *b, u8 *c);
+u8 *func_b31f_8016F160_s(s16, s16, s16, s16) __asm__("func_b31f_8016F160");
+s32 func_800A6DA4(u32 lo, u32 hi);
+void func_80042640(Unk42710 *, s16);
 extern u8 D_b31f_80174AA4[];
 extern u8 D_b31f_80174AAC[];
 extern u8 D_b31f_80174A9C[];
@@ -705,7 +714,64 @@ s32 func_b31f_8016ADB8(s32 n)
     return r;
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b31f", func_b31f_8016AEDC);
+u8 *func_b31f_8016AEDC(s16 a, u16 b, u16 c, s16 d)
+{
+    UnkNode *n;
+    UnkVec *m;
+    UnkSlot *r;
+    u8 *p;
+    u8 *w;
+    u8 *e;
+    s32 k;
+
+    p = NULL;
+    n = func_8003FD64(0x112, D_80083498);
+    if (n != NULL)
+    {
+        p = (u8 *)n + 0x20;
+        D_b31f_80174704 = (u8 *)n;
+        n->unk_10 = (u32)func_b31f_8016B0E8;
+        p[0x13] = 0x31;
+        func_8004491C(n, (u32)D_80045340);
+        m = n->unk_08;
+        w = p;
+        *(s16 *)((u8 *)m + 0xA) = d;
+        r = (UnkSlot *)n->unk_0C;
+        k = a & 3;
+        *(u8 **)((u8 *)r + 0x2C) = D_b31f_8017467C;
+        *((u8 *)r + 0x24) = b;
+        *((u8 *)r + 0x25) = c;
+        if (k == 1)
+        {
+            *(u32 *)(p + 0x14) |= 0x6000;
+            *(u32 *)(p + 0x1C) |= 0x6000;
+        }
+        else if (k >= 2)
+        {
+            *(u32 *)(p + 0x14) |= 0x2000;
+            *(u32 *)(p + 0x1C) |= 0x2000;
+        }
+        func_800A9C18(n, m, r, a);
+        w[0x9A] = 0xFF;
+        *(s8 *)(w + 0x9C) = -1;
+        *(u32 *)(w + 0x8C) = (u32)func_b31f_8016B778;
+        *(s16 *)(w + 0xAE) = 0;
+        w[0xB4] = 0;
+        w[0xB0] = 0;
+        r->unk_14 |= 0x80;
+        func_800AA36C(w, m, r, p);
+        p[0x49] = 0xE;
+        p[0x48] = 3;
+        p[0x4A] = func_800A6DA4(0x10, 0x18);
+        p[0x4B] = 1;
+    }
+    e = func_b31f_8016F160_s(a, b + 1, c, d);
+    func_800A152C(e[0x13], 1);
+    func_80042640((Unk42710 *)e, e[0x13]);
+    e[0x43] = 0xFF;
+    e[0x12] = 0;
+    return p;
+}
 
 /* The PRIMARY actor's per-frame driver (func_b31f_8016AEDC installs it as the
    node's +0x10 step), 420 words, 0 differing, 0 aligned differences.
@@ -3861,7 +3927,91 @@ void func_b31f_8016F2E0(u8 *p, UnkVec *b, u8 *c)
     *(u16 *)(c + 0x14) |= 0x40;
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b31f", func_b31f_8016F78C);
+void func_b31f_8016F78C(u8 *p, UnkVec *b, u8 *c, u8 *d)
+{
+    s32 k;
+    u16 x;
+
+    (void)&x;
+    if ((D_80083462 & 0x1000) != 0)
+    {
+        p[0x9A] = 0xE;
+        func_b31f_8016FA84(p, b, c, d);
+        return;
+    }
+    if ((D_80083462 & 0x2000) == 0)
+    {
+        if ((*(s32 *)(d + 0x1C) & 0x100) != 0)
+        {
+            func_800AA258(p, b, c, d);
+            return;
+        }
+        k = 0xE;
+        if (p[0x9A] != k)
+        {
+            if (*(u8 **)(c + 0x2C) != D_b31f_80174A2C)
+            {
+                *(u8 **)(c + 0x2C) = D_b31f_80174A2C;
+                func_80047784(c, *(u8 *)((((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7) + (s32)D_b31f_80174A2C), 0);
+            }
+            p[0x9A] = k;
+        }
+        *(u16 *)(p + 0x98) &= 0xFFF3;
+        if (*(s16 *)(d + 0x64) != 0)
+        {
+            if (func_800AA6B4(p, b, c, D_b31f_80174A64) != 0)
+            {
+                return;
+            }
+        }
+        if ((*(s32 *)(d + 0x1C) & 0x80000) != 0)
+        {
+            func_800AA888(p, b, c, d);
+            func_b31f_8017092C(p, b, c, d);
+            *(u8 **)(c + 0x2C) = D_b31f_80174A2C;
+            func_80047784(c, *(u8 *)((((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7) + (s32)D_b31f_80174A2C), 0);
+            *(s32 *)(p + 0x90) = 0;
+            return;
+        }
+    }
+    c[0x26] = func_8009FB34(c[0x24], c[0x25]);
+    if (*(s8 *)(d + 0x6D) <= 0)
+    {
+        return;
+    }
+    if ((*(s32 *)(d + 0x1C) & 0x20) != 0)
+    {
+        func_800A9A0C(d);
+        return;
+    }
+    if ((*(u16 *)(d + 0x46) & 0x8000) == 0)
+    {
+        if ((D_80083462 & 0x2000) != 0)
+        {
+            if ((s16)func_8009A180(d, *(u8 **)(D_800814A8 + 0x58) + 0x20) != 0)
+            {
+                return;
+            }
+        }
+        if ((*(u16 *)0x80013714 & 8) != 0)
+        {
+            func_b31f_80174320(p, b, c);
+            d[0x71] &= 0x7F;
+            func_800A9A0C(d);
+            *(u16 *)(d + 0x46) &= 0x7FFF;
+            return;
+        }
+        if ((s16)func_b31f_80170224(p, b, c, 0) == 0)
+        {
+            return;
+        }
+        *(u16 *)(d + 0x46) |= 0x4000;
+    }
+    *(u16 *)(d + 0x46) &= 0x7FFF;
+    d[0x71] &= 0x7F;
+    func_800A9A0C(d);
+    func_b31f_8016FCE4(p, b, c, d);
+}
 
 /* Advance the record one step along its stored 0x74/0x7C trail: the 0.956
    relink of the landed func_b25_801724B0 (csrc/ovl_dng_b25.c, 143 words).
@@ -5766,7 +5916,74 @@ s32 func_b31f_801725F0(s32 n)
     return D_b31f_80174CE0[0xBA] >= n;
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b31f", func_b31f_80172610);
+void func_b31f_80172610(u8 *p, UnkVec *b, u8 *c)
+{
+    u8 *n;
+    u8 *q;
+    u8 *q2;
+    u8 *r;
+    UnkVec *m;
+    u8 *g;
+    s32 k;
+    u8 k2;
+    s32 j;
+    s32 i2;
+
+    n = *(u8 **)(p + 0xAC);
+    q = n + 0x20;
+    q2 = q;
+    r = *(u8 **)(n + 0xC);
+    m = *(UnkVec **)(n + 0x8);
+    if (p[0x9A] != 0)
+    {
+        return;
+    }
+    func_800A020C(*(s32 *)(q + 0x1C), c + 0xC);
+    if (!(*(s32 *)(q + 0x1C) & 0x20))
+    {
+        func_800478B8(c);
+    }
+    if (*(u8 **)(r + 0x2C) == D_b31f_80174C6C)
+    {
+        func_800478B8(c);
+        func_800478B8(c);
+    }
+    i2 = *(s16 *)(p + 0x2A);
+    j = *(s16 *)(q + 0x2A);
+    if (i2 != j)
+    {
+        *(s16 *)(p + 0x2A) = *(u16 *)(q + 0x2A);
+        func_80047784(c, (*(u8 **)(c + 0x2C))[((D_80083228 + j + 0x100) >> 9) & 7], 0);
+    }
+    g = (u8 *)&D_80083160;
+    k = ((*(s16 *)(g + 0xC8) + *(s16 *)(p + 0x2A) + 0x100) >> 9) & 7;
+    k2 = k;
+    if (*(s16 *)(p + 0x94) != k2)
+    {
+        func_80047784(c, (*(u8 **)(c + 0x2C))[k2], 0);
+        *(s16 *)(p + 0x94) = k;
+    }
+    *(s16 *)(c + 0x14) = *(u16 *)(r + 0x14);
+    *(s16 *)((u8 *)b + 0x2) = *(u16 *)((u8 *)m + 0x2);
+    *(s16 *)((u8 *)b + 0x6) = *(u16 *)((u8 *)m + 0x6);
+    *(s16 *)((u8 *)b + 0xA) = *(u16 *)((u8 *)m + 0xA);
+    *(s16 *)(c + 0x6) = *(s8 *)((((*(s16 *)(g + 0xC8) + *(s16 *)(p + 0x2A) + 0x100) >> 9) & 7) + (s32)D_800DCECC) * 4;
+    *(s16 *)(c + 0x1C) = *(u16 *)(r + 0x1C);
+    *(s16 *)(c + 0x1E) = *(u16 *)(r + 0x1E);
+    *(s16 *)(c + 0x12) = *(u16 *)(r + 0x12);
+    if (*(u16 *)(n + 0x1E) & 0x8000)
+    {
+        *(u16 *)(p - 0x2) |= 0x8000;
+        D_800814A0 |= 0x8000;
+    }
+    if (q2[0x9A] == 0x13)
+    {
+        p[0x9A] += 1;
+        *(u16 *)(p - 0x2) |= 0x8000;
+        ((s16 *)p)[0x4B] = 0;
+        D_800814A0 |= 0x8000;
+    }
+}
 
 /* csrc/ovl_dng_b24.c's func_b24_80170A84 relinked into this bank, with
    three states instead of six: a LEAF per-frame driver that eases the
@@ -6713,6 +6930,5 @@ s32 func_b31f_80174320(u8 *p, UnkVec *b, u8 *c)
     func_800A9A0C(q);
     return 0;
 }
-
 
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_b31f", func_b31f_80174674);
