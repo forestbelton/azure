@@ -19,6 +19,8 @@ extern u8 D_80083498[];
 extern s16 D_8006CCD8[];
 extern s16 D_8006CCE8[];
 extern u8 D_80082E80[];
+extern u8 D_800DEA68[];
+s32 func_800644B8(s32);
 extern u16 D_80082E94;
 extern u8 D_80083780[];
 extern u8 D_800DE9D0[];
@@ -283,7 +285,130 @@ void func_s61_8002401C(u8 *p, UnkVec *b)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s61", func_s61_800246C0);
+void func_s61_800246C0(u8 *p, UnkVec *b, u8 *c, u8 *d)
+{
+    UnkNode *n;
+    u8 *q;
+    u8 *e;
+    u8 *r;
+    u8 *t;
+    u8 *r2;
+    u8 *t2;
+    s32 cnt;
+    s32 i;
+    s32 w;
+    s32 k;
+    s16 out[4];
+    s16 base[3];
+
+    *(s16 *)(p + 0x48) = *(u16 *)(p + 0x48) + 1;
+    *(u16 *)(*(u8 **)p + 0x52) |= 0x8000;
+    func_800478B8(c);
+    base[0] = *(u16 *)((u8 *)b + 0x2);
+    base[1] = *(u16 *)((u8 *)b + 0x6);
+    base[2] = *(u16 *)((u8 *)b + 0xA);
+    switch (*(s16 *)(p + 0x4C))
+    {
+    case 0:
+        if (*(s16 *)(p + 0x48) < 8)
+        {
+            *(s16 *)(c + 0x1C) = *(s16 *)(c + 0x1E) = *(u16 *)(c + 0x1E) + 0x78;
+        }
+        r = D_80082E80;
+        if (func_8003DE58(*(u8 **)(r + 0x8), (UnkSlot *)r, out, 0) != 0)
+        {
+            t = D_80083780;
+            b->unk_00 += (out[0] + *(s16 *)(t + 0x2) - *(s16 *)((u8 *)b + 0x2)) << 14;
+            b->unk_04 += (out[1] + *(s16 *)(t + 0x6) - *(s16 *)((u8 *)b + 0x6)) << 14;
+            b->unk_08 += (out[2] + *(s16 *)(t + 0xA) - *(s16 *)((u8 *)b + 0xA)) << 14;
+            b->unk_08 -= func_800644B8((*(s16 *)(p + 0x48) << 11) / 10) << 9;
+        }
+        if (*(s16 *)(p + 0x48) >= 0xA)
+        {
+            *(u16 *)(c + 0x14) |= 0x800;
+            *(s16 *)(p + 0x4C) = *(u16 *)(p + 0x4C) + 1;
+        }
+        break;
+    case 1:
+        r2 = D_80082E80;
+        if (func_8003DE58(*(u8 **)(r2 + 0x8), (UnkSlot *)r2, out, 0) != 0)
+        {
+            t2 = D_80083780;
+            b->unk_00 += (out[0] + *(s16 *)(t2 + 0x2) - *(s16 *)((u8 *)b + 0x2)) << 15;
+            b->unk_04 += (out[1] + *(s16 *)(t2 + 0x6) - *(s16 *)((u8 *)b + 0x6)) << 15;
+            b->unk_08 += (out[2] + *(s16 *)(t2 + 0xA) - *(s16 *)((u8 *)b + 0xA)) << 15;
+        }
+        if (*(s16 *)(p + 0x48) >= 0x12)
+        {
+            *(u16 *)(c + 0x14) &= 0xF7FF;
+            *(s16 *)(c + 0x1C) = *(s16 *)(c + 0x1E) = *(u16 *)(c + 0x1E) + 0x50;
+        }
+        if (*(s16 *)(p + 0x48) >= 0x1C)
+        {
+            *(u16 *)(p - 0x2) |= 0x8000;
+            ((s16 *)p)[0x26] = ((u16 *)p)[0x26] + 1;
+            D_800814A0 |= 0x8000;
+        }
+        break;
+    }
+    *(s16 *)(p + 0x40) = ((*(u16 *)(p + 0x48) & 3) << 5) + 0x80;
+    *(s16 *)(p + 0x42) = (((s16) * (u16 *)(p + 0x48) >> 2) << 5) + 0x80;
+    if (*(s16 *)(p + 0x48) < 8)
+    {
+        w = 4;
+    }
+    else if (*(u16 *)(p + 0x48) >= 8 && *(u16 *)(p + 0x48) <= 0xC)
+    {
+        w = 0xC;
+    }
+    else
+    {
+        w = 3;
+    }
+    for (i = w; i >= 0; i--)
+    {
+        n = func_8003FD64(0x312, D_80083498);
+        if (n != NULL)
+        {
+            n->unk_10 = (u32)func_s61_80024BB8;
+            func_8004491C(n, (u32)D_80045340);
+            q = (u8 *)n->unk_0C;
+            e = (u8 *)n + 0x20;
+            w = __builtin_abs(*(s16 *)((u8 *)b + 0x2) - base[0]);
+            if (w == 0)
+            {
+                w = 1;
+            }
+            k = rand() % w;
+            *(s16 *)((u8 *)n->unk_08 + 0x2) =
+                ((*(s16 *)((u8 *)b + 0x2) + base[0]) >> 1) + k - (w >> 1);
+            w = __builtin_abs(*(s16 *)((u8 *)b + 0x6) + base[1]);
+            if (w == 0)
+            {
+                *(s32 *)((u8 *)n->unk_08 + 0x4) = b->unk_04;
+            }
+            else
+            {
+                *(s16 *)((u8 *)n->unk_08 + 0x6) =
+                    *(u16 *)&base[1] + (*(s16 *)((u8 *)b + 0x6) - base[1]) * k / w;
+            }
+            *(s32 *)((u8 *)n->unk_08 + 0x0) += ((rand() & 0x3FF) - 0x1FF) << 10;
+            *(s32 *)((u8 *)n->unk_08 + 0x4) += ((rand() & 0x3FF) - 0x1FF) << 10;
+            *(s32 *)((u8 *)n->unk_08 + 0x8) = b->unk_08 + (((rand() & 0x3FF) - 0x1FF) << 10);
+            *(s16 *)(q + 0x1C) = *(s16 *)(q + 0x1E) = 0x1800;
+            *(s16 *)(q + 0x10) = 0x60;
+            *(u8 **)(q + 0x0) = D_800DEA68;
+            *(u16 *)(q + 0x14) |= 0xC;
+            *(s32 *)(q + 0x8) = *(s32 *)(D_800DEA68 + 0x4);
+            *(u8 *)(q + 0x4) = 0;
+            *(u8 *)(q + 0x5) = 0;
+            *(s32 *)(q + 0xC) = 0xC06060;
+            *(u8 **)e = *(u8 **)p;
+            *(s16 *)(e + 0x4C) = 0;
+        }
+    }
+}
+
 
 /* The 0x312 node step func_s61_8002401C's state 3 spawns two of and
    func_s61_80024C68's state 2 spawns five of: advance the mover by its own

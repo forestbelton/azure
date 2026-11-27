@@ -40,6 +40,9 @@ extern s16 D_8006CCD8[];
 extern s16 D_8006CCE8[];
 extern s16 D_8006CD00[];
 extern u8 D_80082E80[];
+extern const u8 D_b39_8017089C[];
+void func_800DBA90(u8 *);
+s32 func_b39_80174B98(u8 *p, UnkVec *b, u8 *c);
 extern u16 D_80082EA4;
 typedef struct UnkDngRoom2970
 {
@@ -2731,7 +2734,193 @@ void func_b39_80174B20(u8 *p, UnkVec *b, u8 *c, u8 *d)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b39", func_b39_80174B98);
+s32 func_b39_80174B98(u8 *p, UnkVec *b, u8 *c)
+{
+    Unk80083160 *g;
+    u16 rc[4];
+    u8 oct[8];
+    SVECTOR sv[4];
+    u8 rec[0x20];
+    s32 xy;
+    s32 w;
+    POLY_FT4 *t;
+    UnkNode *n;
+    u8 *e;
+    u8 *s;
+    s32 mn;
+    s32 mx;
+    s32 i;
+    s16 j;
+    s32 k;
+    s32 m;
+    s32 y;
+    s32 y2;
+    s16 my;
+    s32 ax;
+    u16 ux;
+    s32 ay;
+    u16 uy;
+    s32 ang;
+    s32 bot;
+    s32 top;
+    s32 start;
+    s32 z;
+    SVECTOR *svp;
+
+    s = (u8 *)D_b39_8017089C;
+    memcpy(oct, s, 8);
+    g = &D_80083160;
+    z = 0;
+    while (1)
+    {
+        e = p;
+        w = 0x30;
+        for (i = 3; i >= 0; i--)
+        {
+            svp = sv;
+            svp[i].vx = w;
+            if (i < 2)
+            {
+                svp[i].vx = -w;
+            }
+            svp[i].vy = 0;
+            if ((i & 1) != 0)
+            {
+                svp[i].vz = -0xA0;
+            }
+            else
+            {
+                svp[i].vz = 0x10;
+            }
+        }
+        *(s16 *)(rec + 0x8) = *(s16 *)(rec + 0xA) = 0;
+        *(u8 **)rec = (u8 *)svp;
+        *(u8 **)(rec + 0x4) = (u8 *)svp;
+        *(s16 *)(rec + 0xC) = -*(u16 *)((u8 *)g + 0xC8);
+        memcpy(rec + 0x10, e + 0xA2, 8);
+        *(s16 *)(rec + 0x18) = 4;
+        *(s16 *)(rec + 0x1A) = 0;
+        func_800DBA90(rec);
+        mn &= 0xFFFF;
+        mn |= 0x75300000;
+        mn &= 0xFFFF0000;
+        mn |= 0x7530;
+        mx &= 0xFFFF;
+        mx |= 0x8AD00000;
+        mx &= 0xFFFF0000;
+        mx |= 0x8AD0;
+        for (i = 3; i >= 0; i--)
+        {
+            z += RotTransPers(&svp[i], (long *)&xy, (long *)&w, (long *)&w) - 8;
+            ux = *(u16 *)&xy;
+            ax = *(s16 *)&xy;
+            if ((s16)mx < ax)
+            {
+                mx &= 0xFFFF0000;
+                mx = ux | mx;
+            }
+            else if (ax < (s16)mn)
+            {
+                mn &= 0xFFFF0000;
+                mn = ux | mn;
+            }
+            ay = *(s16 *)((u8 *)&xy + 0x2);
+            uy = *(u16 *)((u8 *)&xy + 0x2);
+            if ((mx >> 16) < ay)
+            {
+                mx &= 0xFFFF;
+                mx |= uy << 16;
+            }
+            else if (ay < (mn >> 16))
+            {
+                mn &= 0xFFFF;
+                mn |= uy << 16;
+            }
+        }
+        my = mn >> 16;
+        rc[0] = mn;
+        rc[2] = mx - mn;
+        z >>= 2;
+        y = my;
+        if (g->unk_00 != D_801C9E40)
+        {
+            y += 0xE0;
+        }
+        rc[1] = y;
+        rc[3] = (mx >> 16) - my;
+        if ((u32)z < 0x1E0)
+        {
+            k = *(s16 *)(e + 0x96) - 0x34;
+            if (k < 0)
+            {
+                k = 0;
+            }
+            k = *(s16 *)&rc[3] * k / 8;
+            bot = *(s16 *)&rc[1] + *(s16 *)&rc[3];
+            top = bot;
+            if (*(s16 *)&rc[1] / 224 != bot / 224)
+            {
+                top = bot / 224 * 224;
+            }
+            for (w = 4; w > 0; w--)
+            {
+                ang = (*(s16 *)(e + 0x96) + w) * 128;
+                if ((w & 1) == 0)
+                {
+                    ang += 0x800;
+                }
+                start = *(s16 *)&rc[1] + k;
+                for (i = start; i <= top; i++)
+                {
+                    ang += 0x50 + w * 4;
+                    t = (POLY_FT4 *)*(u32 *)(g->unk_00 + 0x8D0);
+                    *(u32 *)(g->unk_00 + 0x8D0) = (u32)t + 0x28;
+                    *(u32 *)&t->r0 = *(s32 *)(c + 0xC);
+                    SetPolyFT4(t);
+                    SetSemiTrans((u8 *)t, 1);
+                    t->tpage = GetTPage(2, (c[0xC] ^ 0x80) != 0, 0x340, 0x100);
+                    t->u0 = t->u1 = 0;
+                    t->u2 = t->u3 = oct[4];
+                    t->x0 = bot - start;
+                    if (t->x0 == 0)
+                    {
+                        t->x0 = bot - start + 1;
+                    }
+                    t->v0 = t->v2 = *(s16 *)(oct + 0x6) * (i - start) / t->x0;
+                    t->v3 = *(s16 *)(oct + 0x6) / t->x0;
+                    y2 = t->v0;
+                    if (t->v3 >= 2)
+                    {
+                        m = y2 + t->v3;
+                    }
+                    else
+                    {
+                        m = y2 + 2;
+                    }
+                    t->v1 = t->v3 = m;
+                    j = rc[0] + (func_800644B8(ang) >> 9);
+                    t->x0 = t->x1 = j;
+                    j += rc[2];
+                    t->x2 = t->x3 = j;
+                    j = i % 224 - w;
+                    t->y0 = t->y2 = j;
+                    j += 2;
+                    t->y1 = t->y3 = j;
+                    addPrim((u32 *)(g->unk_00 + 0xB0) + z, t);
+                }
+            }
+        }
+        n = *(UnkNode **)(p - 0x8);
+        if (n == NULL)
+        {
+            break;
+        }
+        p = (u8 *)n + 0x20;
+        c = (u8 *)n->unk_0C;
+    }
+    return 0;
+}
+
 
 /* 27 words, 0 differing. */
 /* The 0x312 spark's own step function: hand the renderable to func_800478B8,
