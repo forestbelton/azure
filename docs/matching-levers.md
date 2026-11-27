@@ -65986,3 +65986,175 @@ the immediately preceding change. A sweep that keeps only changes which lower
 the total row count cannot reach it: the step that fixed the word count was
 the worst figure in the whole table (9 -> 103), and the next single statement
 collected 97 rows back. **Price the pair.**
+
+## A FRESH SINGLE-BLOCK LOCAL AND A REUSED MULTI-BLOCK ONE ARE TWO DIFFERENT DEVICES, AND THE TELL IS A SURVIVING ARGUMENT COPY
+
+Added 2026-11-27 from `func_s53_80024B54`, where it was worth **2 words and a
+landing**, and where it had already been written down as a dead end.
+
+A park recorded "naming this symbol in a local costs 2 words -- every variant
+is 508 w, measured three ways". It had used an EXISTING local (`g2`, which
+another switch arm also uses). Naming the symbol in a **fresh** local, used in
+that one arm only, is **506 w** -- the same source shape, two words cheaper.
+
+The mechanism is `local-alloc.c`'s `combine_regs`, and it is the FIRST of its
+refusal conditions:
+
+    /* If UREG is a pseudo-register that hasn't already been assigned a
+       quantity number, it means that it is not local to this block or dies
+       more than once.  In either event, we can't do anything with it.  */
+
+For an argument setup `(set (reg:SI 6 a2) (reg Y))` the used reg is the pseudo
+and the set reg is the hard register, so `combine_regs` does not tie them --
+it records `qty_phys_copy_sugg[reg_qty[Y]] |= $a2` and returns 0, and
+`find_free_reg` tries copy suggestions **before** anything else. Y then gets
+`$a2`, the `lo_sum` writes `$a2` directly, and the copy is a no-op that
+disappears. But `reg_qty[Y]` only exists if Y is **local to one basic block**:
+reuse a local another arm writes and Y becomes a global allocno, `reg_qty` is
+-1, the first refusal fires, there is no copy suggestion, and the
+`addu $a2, $Y, $zero` survives into the output.
+
+**So price a "name it in a local" fact as TWO facts: fresh and reused.** The
+diagnostic is a surviving register-to-register copy into an argument register
+where the target has none -- that is `reg_qty == -1`, not pressure, and no
+amount of repositioning the assignment fixes it. The same body gives a third
+witness on the other side of the same rule: a fresh `s32 u` for a split read
+is 0 rows where reusing another arm's `s32 t` for it is 6.
+
+## `schedule_select` BREAKS A TWO-LOAD TIE ON THE POST-SORT ORDER, SO LUID DECIDES IT *INDIRECTLY* -- AND THAT IS HOW TO TURN AN EMITTED ORDER INTO SOURCE CONSTRAINTS
+
+Added 2026-11-27, measured on `func_s53_80024B54` from `sched.py --sched1`,
+and it refines the settled LUID rule rather than contradicting it.
+
+`sched.c`'s `schedule_select` works down the ready list in groups of EQUAL
+priority and, within a group, picks the insn with the **largest
+`potential_hazard`**. `potential_hazard` is computed from the FUNCTION UNIT
+and its blockage range only -- nothing about the insn's own dependences -- so
+on this target **two loads score exactly equal** and the scan's `> best_cost`
+is strict, which means **the one that is EARLIER in the post-sort list wins**.
+The post-sort order is `rank_for_schedule`'s, i.e. priority, then class
+against `last_scheduled_insn`, then **descending LUID**. The trace shows both
+halves on one block:
+
+    ready list at T-10: 50 31 37, now 50 37 31
+    insn 37 has a greater potential hazard, now 37 50 31     <- load beats load
+    ready list at T-11: 50 31, now 50 31
+    insn 31 has a greater potential hazard, now 31 50        <- load beats high
+    ready list at T-12: 50 28, now 50 28                     <- high vs high: LUID
+
+So a `high` loses to a load outright (real hazard difference), and a load
+against a load is settled by LUID after all. **The practical procedure**, which
+turned a 5-row residue into a landing:
+
+1. name the insns in the differing words from `sched.py --insn N`;
+2. write the ROM's emitted order, reverse it to get the pick order, and read
+   off which insn must be `ready[0]` at each cycle;
+3. convert each pick into a constraint. Load-against-load and
+   high-against-high both reduce to `LUID(winner) > LUID(loser)`, and LUID is
+   RTL order, which is **source statement order**;
+4. find the statement order satisfying all of them.
+
+The constraint set here was `LUID(high A) < LUID(high B) < LUID(lw B)` **and**
+`LUID(lhu p+0xA) < LUID(lw B)`. A `high` and its own `lw` come from ONE C
+statement and cannot be separated, so the only way to get a third insn
+*between* them is to **split a DIFFERENT statement** so that its load falls in
+the gap -- here the `p+0xA` read-modify-write, load above and store below.
+That is why a previous agent's exhaustive sweep of all 60 orders of FOUR
+statements could not reach it: the answer is SIX statements. **A statement-order
+sweep is searching the wrong space whenever the constraint set needs an insn
+between two insns of one statement.**
+And note `sched2` reproduced `sched1`'s order on this block exactly (same
+picks, LUIDs renumbered to sched1's output), so sched1 was the deciding pass
+and sched2 was a fixpoint -- check that before attributing an order to sched2.
+
+## `.greg`'s `preferences` LINE IS THE PASS THAT PICKS THE REGISTER, NOT THE CONFLICT SET -- AND THE COPY SET THAT OVERRIDES IT IS IN NO DUMP
+
+Added 2026-11-27 from `func_s36_8002401C`, where three agents in a row have
+framed a 7-row residue as "it needs one more conflict". It does not, and the
+arithmetic is in `global.c`.
+
+`find_reg` picks in two steps. The main loop walks `reg_alloc_order` -- which
+the MIPS back end does **not** define, so it is plain ascending register
+number -- and takes the lowest register not in `used`. It then **re-scans
+`hard_reg_preferences` ASCENDING and overwrites `best_reg` with the FIRST
+preferred register that is not in `used`.** So on an allocno with any
+preferences at all, the preference set is what decides, and the conflict set
+only matters through what it removes:
+
+    conflicts {$v0},  prefs {$v1,$a0}      -> $v1
+    conflicts {},     prefs {$v0,$v1,$a0}  -> $v0
+    conflicts {$v1},  prefs {$v0,$a0}      -> $v0     (a $v1 conflict alone
+                                                       buys NOTHING)
+    conflicts {$v0,$v1}, prefs {$a0}       -> $a0
+
+All four read off one body's `.greg` under two source spellings. **"It needs a
+hard conflict" is therefore not even the right shape of requirement: what is
+needed is for every preferred register BELOW the target one to be excluded.**
+
+Where the preferences come from, and both halves matter:
+
+* `set_preference` is called with `SET_SRC` of the insn and **strips the
+  operator**: `GET_RTX_FORMAT (MINUS)[0] == 'e'`, so for
+  `(set (reg n) (minus (reg K) (reg v)))` the donor is `reg K` and `copy` is
+  set to **0**. So `n = 0x14 - x` gives `n` a PLAIN preference on whatever
+  register local-alloc gave the 0x14 constant. A plain preference, not a copy
+  one.
+* `expand_preferences` merges all three preference sets **both ways** at any
+  insn where an allocno dies and another is set without conflicting, so a
+  loop counter's preferences flow back into the value copied into it. This is
+  why `.greg` can print a preference line on the allocno that does not own the
+  preference and NO line on the one that does -- the donor's copy is pruned
+  later by `prune_preferences`, the inheritor's is not.
+
+**AND THE DOOR THAT IS IN NO DUMP.** `find_reg` masks
+`hard_reg_copy_preferences` and scans it **before** the plain set, and on a hit
+it does `goto no_prefs` -- the plain loop never runs. `dump_global_regs` prints
+only `hard_reg_preferences`. So a COPY preference on the target register wins
+outright even with a lower plain preference still present, and nothing in
+`-da` will ever show you that it is there. A copy preference needs
+`set_preference` with `copy == 1`, i.e. SET_SRC a bare `REG`/`SUBREG`: a
+register-to-register copy to or from a hard register, or from a pseudo
+local-alloc has already renumbered.
+
+TWO NEGATIVE RESULTS WORTH THE SAME AS THE POSITIVE ONE:
+
+* **`regs_someone_prefers` cannot evict a register the allocno itself
+  prefers.** `prune_preferences` unions the full preferences of every
+  lower-priority CONFLICTING allocno into it, but subtracts
+  `hard_reg_full_preferences[allocno]` whenever the donor's `allocno_size` is
+  `<=` this allocno's. Every SImode allocno is size 1, so on an all-SImode
+  body the subtraction always applies and the allocno's own preferred
+  registers are **protected**. Only a size-2 (DImode/DFmode) conflicting
+  allocno could inject one.
+* **A LITERAL CONSTANT CANNOT BE MADE A MULTI-BLOCK PSEUDO FROM C**, so you
+  cannot kill the preference by denying its donor a `reg_renumber`. Measured
+  four ways on one arm, with `;; 91 preferences: 3 4` UNCHANGED in the dump
+  every time: as two statements (`n = 0x14; n -= x;`) combine refolds it;
+  through a fresh in-arm local, 10 rows; and -- the decisive one -- **through
+  a fresh local assigned in a DIFFERENT BASIC BLOCK before the switch, which
+  is byte-identical to doing nothing**, because cse/loop rematerialise the
+  constant in the block that uses it.
+
+## ONE ALLOCNO IS ONE REGISTER, SO THE LISTING *PROVES* WHETHER TWO USES CAN SHARE A LOCAL
+
+Added 2026-11-27. The cheapest proof in this project and it needs no compile.
+
+If your source carries two unrelated values in one local and the ROM holds
+them in **different** hard registers, that spelling cannot reach 0 -- an
+allocno gets one hard register. On `func_s36_8002401C` a park had the spawn
+count and a `loc[2]` value in one `s32 n` at 479 w / 7 rows, beating 10 rows
+for every alternative it tried, and kept it. The ROM holds `loc[2]`'s value in
+`$v1` (`addu $v1,$zero,$zero` / `addiu $v1,$zero,-0x30` / `sh $v1,0x1C($sp)`)
+and the spawn count in `$a0`. So the sharing was a **local minimum that could
+not reach 0**: it was 7 rather than 10 only because it happened to give the
+`loc[2]` half the right register while giving the other half the wrong one.
+Splitting it into a fresh local is **also 479 w / 7 rows** -- and a different,
+strictly better residue: the `loc[2]` block becomes byte-correct and the whole
+remaining fault collapses to one destination register (`subu $v0,$v1,$v0`
+against `subu $a0,$v1,$v0`, where the shared spelling had two operands wrong).
+
+**So before pricing a shared local at all, check the ROM's registers at the
+two use sites.** Two different registers is a refutation, not a cost; and the
+corollary is the batch-34 lever read backwards -- when a row count does not
+move under a change, read the ROWS, because an equal count can be a strictly
+better residue as easily as a worse one.
