@@ -26,6 +26,20 @@ extern s16 D_8006CCD8[];
 extern s16 D_8006CCE8[];
 extern s16 D_8006CD00[];
 extern u8 D_80082E80[];
+typedef union UnkDngB38XY
+{
+s32 w;
+struct
+{
+s32 vx : 16;
+s32 vy : 16;
+} h;
+struct
+{
+u16 vx;
+u16 vy;
+} u;
+} UnkDngB38XY;
 extern u16 D_80082EA4;
 typedef struct UnkDngRoom2970
 {
@@ -2733,7 +2747,109 @@ void func_b38_801745E0(u8 *p)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b38", func_b38_80174688);
+s32 func_b38_80174688(u8 *p)
+{
+    Unk80083160 *g = &D_80083160;
+    SVECTOR v[2];
+    u8 rec[0x20];
+    UnkDngB38XY xy;
+    s32 w;
+    u8 *q;
+    UnkNode *n;
+    POLY_G4 *t;
+    DR_MODE *dm;
+    UnkDngB38XY mn;
+    UnkDngB38XY mx;
+    s32 hy;
+    s32 dep;
+    s32 i;
+
+    while (1)
+    {
+        q = p;
+        w = 8;
+        for (i = 1; i >= 0; i--)
+        {
+            v[i].vx = w;
+            if (i != 0)
+            {
+                v[i].vx = -w;
+            }
+            v[i].vy = v[i].vz = 0;
+        }
+        *(s16 *)(rec + 0x8) = *(s16 *)(rec + 0xA) = 0;
+        *(u8 **)(rec + 0x4) = *(u8 **)rec = (u8 *)v;
+        *(s16 *)(rec + 0xC) = -g->unk_C8;
+        memcpy(rec + 0x10, q + 0xC, 8);
+        *(s16 *)(rec + 0x18) = 2;
+        *(s16 *)(rec + 0x1A) = 0;
+        func_800DBA90(rec);
+        mn.h.vx = mn.h.vy = 30000;
+        mx.h.vx = mx.h.vy = -30000;
+        for (i = 1; i >= 0; i--)
+        {
+            dep = RotTransPers(&v[i], (long *)&xy, (long *)&w, (long *)&w) - 4;
+            if (mx.h.vx < xy.h.vx)
+            {
+                mx.h.vx = xy.h.vx;
+            }
+            if (xy.h.vx < mn.h.vx)
+            {
+                mn.h.vx = xy.h.vx;
+            }
+            if (mx.h.vy < xy.h.vy)
+            {
+                mx.h.vy = xy.u.vy;
+            }
+            if (xy.h.vy < mn.h.vy)
+            {
+                mn.h.vy = xy.u.vy;
+            }
+        }
+        if ((u32)dep < 0x1E0)
+        {
+            w = (mx.h.vx + mn.h.vx) >> 1;
+            i = 1;
+            hy = mx.h.vy;
+            for (; i >= 0; i--)
+            {
+                t = (POLY_G4 *)*(u32 *)(g->unk_00 + 0x8D0);
+                *(u32 *)(g->unk_00 + 0x8D0) = (u32)t + 0x24;
+                if (i != 0)
+                {
+                    *(u32 *)&t->r0 = *(u32 *)&t->r1 = *(u32 *)(q + 0x58);
+                    *(u32 *)&t->r2 = *(u32 *)&t->r3 = 0;
+                    t->x2 = t->x3 = mx.w;
+                    t->x0 = t->x1 = w;
+                }
+                else
+                {
+                    *(u32 *)&t->r0 = *(u32 *)&t->r1 = 0;
+                    *(u32 *)&t->r2 = *(u32 *)&t->r3 = *(u32 *)(q + 0x58);
+                    t->x0 = t->x1 = mn.w;
+                    t->x2 = t->x3 = w;
+                }
+                SetPolyG4(t);
+                SetSemiTrans((u8 *)t, 1);
+                t->y0 = t->y2 = 0;
+                t->y1 = t->y3 = hy;
+                addPrim((u32 *)(g->unk_00 + 0xB0) + dep, t);
+            }
+            dm = (DR_MODE *)*(u32 *)(g->unk_00 + 0x8D0);
+            *(u32 *)(g->unk_00 + 0x8D0) = (u32)dm + 0xC;
+            func_80067F20((u32 *)dm, 0, 0, GetTPage(0, 1, 0, 0), 0);
+            addPrim((u32 *)(g->unk_00 + 0xB0) + dep, dm);
+        }
+        n = *(UnkNode **)(p - 0x8);
+        if (n == NULL)
+        {
+            break;
+        }
+        p = (u8 *)n + 0x20;
+    }
+    return 0;
+}
+
 
 /* 14 words, 0 differing. */
 void func_b38_80174A5C(u8 *p)

@@ -98,9 +98,29 @@ between the `+` and the `*`:
   a cast at one site -- no shared type, no prototype, no parameter re-typed.
 
 **So "I used a cast deref, therefore the flag is clear" is not a reading, it is
-a guess.** Check the pointer's declared type against the cast. And note this is
-a reconciliation of two measurements, not a line of source I read myself --
-`expr.c:5340-5351` is the place to settle it if it matters to your body.
+a guess.** Check the pointer's declared type against the cast.
+
+**AND NONE OF THE ABOVE REACHES AN AGGREGATE. THIS IS THE THIRD REFINEMENT OF
+THIS RULE AND IT IS A GAP IN WHAT I WROTE.** `expr.c:5343-5351` sets the flag on
+an INDIRECT_REF when the address's top node is a `PLUS_EXPR` **OR** when
+`AGGREGATE_TYPE_P (TREE_TYPE (exp))`. So for a WHOLE-STRUCT assignment --
+`*(SVECTOR *)(a + K) = *(SVECTOR *)(b + J);` -- the flag is set on **both** MEMs
+however the cast is spelled, and the cast-versus-pointer-type discriminator
+above is about SCALARS ONLY.
+
+That is worth 25 rows on one body, because with the flag set on the copy's
+SOURCE the dependence escape fires against every nearby store and the move
+floats to the top of its block; `memcpy` of the same 8 bytes emits the **same
+eight-instruction unaligned move** but its MEMs are not flagged, so the ordinary
+address comparison decides and the copy is pinned. **If you need a struct copy
+PINNED, write `memcpy`; if you need it FLOATED, write the assignment.**
+
+And the generalisable half: **with no dependence, stores and the copy are ranked
+by PRIORITY, which statement order does not change; with the dependence they all
+feed the copy, priorities tie, and SOURCE ORDER becomes load-bearing.** So a flat
+statement-order sweep over such a block is evidence that the dependence is
+absent -- and the target's own emitted store order being exact source order is
+the tell that it is present.
 
 **Price it at the load whose PRIORITY you need to lower, not at any load.** A
 load already at priority 1 cannot be demoted, so removing an incoming edge there
