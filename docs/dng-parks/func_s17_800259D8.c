@@ -265,7 +265,13 @@
    WHAT THIS SESSION ADDS: h328's open question is ILL-POSED, the quantity that
    decides arm 1 is one NO agent has named, the proof is free off the listing,
    and the residue is now a SINGLE requirement that is provably self-cancelling
-   in C.  Also: ARM 2 IS AT ZERO ROWS and all 13 rows are arm 1.
+   in C.  Also, and nobody has said it: ARM 2 IS AT ZERO ROWS.  Grouped by
+   address the 13 rows are ELEVEN in arm 1 (80025D40..80025D50 plus the three
+   inserted and three deleted abs words) and TWO in the SHARED JOIN -- rows 247
+   and 249, `mflo v0' / `sh v0,0x7C($s4)' against `mflo $v1' / `sh $v1', which
+   are the QUOTIENT's register.  Those two are NOT purely arm-1 derivative:
+   they survive the per-arm-local cell below, so the quotient is a third thing
+   to account for and this park has never separated it from the arms.
 
    ==== THE SENTENCE THAT RULES THE AXIS OUT, AND IT IS h328's OWN
 
