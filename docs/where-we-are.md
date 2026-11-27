@@ -11,12 +11,43 @@ Numbers here rot. Run the tools; they are the authority.
     # and exited 0, which read as `nothing stale'. Fixed to say so loudly.
     python3 tools/decomp/triage.py --easy --fresh  # what to work next
 
-## AS OF 2026-11-26 (late): THE DUNGEON.BIN SWEEP IS AT 93.9%
+## AS OF 2026-11-26 (end of day): THE DUNGEON.BIN SWEEP IS AT 94.9%
 
-**6,749 of 6,838 functions, 510,194 of 543,606 words, 89 stubs, FOUR artefacts
-byte-identical, 88 parks clean.** Everything below the next few sections predates
-the carve and describes a denominator that no longer exists -- read it for
-mechanism, not for position.
+**6,769 of 6,838 functions, 515,683 of 543,606 words, 69 stubs, FOUR artefacts
+byte-identical, 68 parks clean.** The day started at 92.7%. Everything below the
+next few sections predates the carve and describes a denominator that no longer
+exists -- read it for mechanism, not for position.
+
+**THE AGENT BOARD IS EMPTY OF UNPARKED WORK.** `provision_batch.py` with no
+arguments reports **0 unparked stubs**. Every remaining stub is either a park or
+the one item it lists separately as not-agent-work.
+
+**WHAT IS ACTUALLY LEFT, in three categories:**
+
+1. **68 parks.** Four of them are HELD with a proof rather than an exhausted
+   sweep (`func_s30_800241D4`, `func_b55_80170F84`, `func_b57_80170A4C`,
+   `func_b29_8017088C`); `parkresidue` flags those so they drop out of the
+   queue, and each marker carries its SCOPE and what a re-opening would have to
+   bring. The rest are ordinary work.
+2. **`func_lo16_8001D4AC`, 75 words -- MINE, not an agent's.** It needs
+   `splat/dungeon.bin.yaml`'s `0x2a3000` re-attributed from `data` to
+   `.rodata, ovl_dng_lo16` and then a build. `ovl_dng_b01` in the same yaml
+   already has a `.rodata` subsegment ahead of its `c` subsegment, so the shape
+   is supported and in use. **The safety gate goes first:** make that change,
+   `make splat`, and confirm the four artefacts are STILL byte-identical with
+   BOTH table owners still `INCLUDE_ASM`. Do not run it while agents are live --
+   `make splat` does `rm -rf asm build/asm` and they measure against those
+   listings.
+3. **`func_lo16_8001E824`, 82 words -- possibly never landable as C.** Its jump
+   table must sit at 4 mod 8 and cc1psx always 8-aligns its rodata items. Two
+   docs disagree; the park now records both readings, which evidence each rests
+   on, and why the mechanical one is the stronger. Settle it after (2).
+
+**RANK PARKS BY THE PARTITION, NOT THE ROW COUNT.** `parkresidue` now prints
+`Nr Ni No Np` per park and flags a body that is at the right word count with no
+opcode and no position rows as **STRUCTURALLY COMPLETE -- residue is ALL
+allocation**. One body went from 7 rows to 10 deliberately by trading a mixed
+residue for a pure one; it is closer than it was and a rank by rows buries it.
 
     uv run python tools/decomp/progress.py          # the only authority on position
     uv run python tools/decomp/provision_batch.py   # bare run = what is LEFT; there is NO --dry-run
