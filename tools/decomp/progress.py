@@ -96,10 +96,34 @@ def units():
     one park. Both times the headline percentage went UP. It recurses now, so
     there is no third time. guard.py had the identical bug, same day.
     """
+    # A STUB WHOSE ADDRESS IS DECLARED AS DATA IS NOT A FUNCTION, and two of
+    # them were inflating this total. `func_lo20_8001E814' (6,667 words) and
+    # `func_b31f_80174674' (2,083) are a data blob inside lo20's `c' subsegment
+    # and b31f's recovered table block -- splat emits nothing for either, which
+    # is why their listings live in docs/recovered-listings/, and
+    # splat/dungeon.bin_extra_syms.txt declares each one as DATA
+    # (`D_lo20_8001E814', `D_b31f_80174674').
+    #
+    # Their INCLUDE_ASM lines are load-bearing: that macro is what emits the
+    # bytes at those addresses, so the stubs cannot simply go. But counting
+    # them as unfinished FUNCTIONS says the project owes 8,750 words of
+    # decompilation that nobody can ever write. The pair has been quietly
+    # overstating the denominator and understating the percentage all along.
+    #
+    # The test is the one extra_syms itself records: a `D_<tag>_<addr>' entry at
+    # the same tag and address as a `func_<tag>_<addr>' stub.
+    data_syms = set()
+    try:
+        _es = open(PROJ + '/splat/dungeon.bin_extra_syms.txt').read()
+        for _m in re.finditer(r'^D_([a-z0-9]+)_([0-9A-Fa-f]{8})\s*=', _es, re.M):
+            data_syms.add('func_%s_%s' % (_m.group(1), _m.group(2)))
+    except OSError:
+        pass
+
     out = {}
     for f in sorted(glob.glob(PROJ + '/csrc/**/*.c', recursive=True)):
         t = open(f).read()
-        stubs = STUB_RE.findall(t)
+        stubs = [s for s in STUB_RE.findall(t) if s not in data_syms]
         found = DEF_RE.findall(t) + knr_defs(t)
         done = [n for n in dict.fromkeys(found) if n not in stubs]
         # A definition may be emitted under an __asm__ label, so its C name is
