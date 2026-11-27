@@ -1,6 +1,15 @@
 /* PARK: func_b12_80173FDC, csrc/ovl_dng_b12.c, agent-h21, 2026-11-23.
 
-   TARGET 364 words. BEST BUILT 358 words, 77 ALIGNED DIFFERENCES
+   CURRENT STATE, agent-h324, 2026-11-27 (working dir
+   scratch/azure-dng/agent-h409): 364 WORDS AGAINST A 364-WORD TARGET, 55
+   ALIGNED DIFFERENCES, partition 11 register-only / 13 immediate / 5 opcode /
+   26 position, of which 1 is a branch displacement. THE FRAME IS 0x280 AND
+   THE SPILL-SLOT SET IS THE TARGET'S. The body below is REPLACED; read the
+   "AGENT h324" section near the end of this comment first, then h149's, then
+   the author's. The two earlier figures (h21's 358/77 and h149's 359/49) were
+   both SHORT of the word count; this one is not.
+
+   TARGET 364 words. h21's BEST BUILT 358 words, 77 ALIGNED DIFFERENCES
    (tools/decomp/aligndiff.py); ovlverify reports 344 differing unaligned,
    which is the transposition inflation the brief warns about.
    1 member, 364 words, 364 words total (tools/decomp/dngfam.py:
@@ -326,6 +335,130 @@
         from THIS body, not from the 77-row one, and rank by aligned
         differences -- the author's warning (a) above still applies.
 
+   ===== AGENT h324, 2026-11-27 =====
+   NOW 364 WORDS / 55 ALIGNED DIFFERENCES, WORD-EXACT, AND THE FRAME AND
+   SPILL-SLOT SET MATCH. The body below is REPLACED. h149's analysis stands
+   except where marked RETRACTED.
+
+   h149's NEXT STEP 2 IS RETRACTED, WITH THE MEASUREMENT. h149 proposed, as
+   the one +1 reference that costs no insn, hoisting the loop-B `[jj]' address
+   out as its own statement. Measured from h149's own 359/49 body:
+   | `xw2 = xw + jj;' then `*(s32 *)(ln + 0x10) = *xw2;'       | 359 | 50 |
+   | ... with `xw2 = xw + jj;' up beside `jj = (j + 1) & 7;'   | 358 | 69 |
+   | the same device on the `[j]' side instead                 | 359 | 49 |
+   So it is one row WORSE where it was placed, 20 rows worse hoisted higher,
+   and FREE on the other side. It does not move the allocno race. h149's
+   arithmetic for WHY pseudo 93 loses is not in question; the proposed remedy
+   is dead and the next agent should not spend the compile.
+
+   h149's NEXT STEP 1 IS DONE, AND IT WAS ONE DECLARATION. h149 wrote: "THE
+   364-WORD SHAPE MINUS TWO SPILL SLOTS IS THE WHOLE REMAINING JOB and it is
+   worth about 20 rows". It is worth 31, and the way in is `.greg's spill
+   count rather than its dispositions:
+
+   | loop-B shape and the `fl' local                    | words | frame | rows |
+   | h149's body: separate zr2/xr2, xw copy only        |  359  | 0x280 |  49  |
+   | + the `zw' copy restored (h149's 364/87 row)       |  364  | 0x288 |  86  |
+   | + the `fl' LOCAL DROPPED, the 0x1F800180 constant  |  364  | 0x280 |  55  |
+   |   written inline at both argument positions        |       |       |      |
+   | + `fl' kept but assigned immediately BEFORE the    |  364  | 0x280 |  55  |
+   |   func_80065770 call (BYTE-IDENTICAL to the above) |       |       |      |
+   | + `fl' assigned at the top of the `while (1)' body |  364  | 0x288 |  86  |
+   | + `sz' AND `fl' both dropped, zr/zr2 off the       |  363  | ----- |  73  |
+   |   inline constant                                  |       |       |      |
+   | + `zw'/`xw' declared INSIDE loop B's outer block    |  364  | 0x288 |  88  |
+
+   SO THE LEVER IS `fl's LIVE RANGE, NOT ITS EXISTENCE. Restoring the `zw'
+   copy adds one spilled allocno and that costs TWO stack slots, because it
+   conflicts with enough of the others that no slot can be shared --
+   `.greg' counts 29 allocnos / 12 spilled at 359 words and 30 / 13 at 364.
+   Shortening `fl' to the one statement before its call takes it off the
+   spill list and the frame returns to 0x280, which deletes the whole
+   prologue/epilogue group (ten saves and ten restores whose offsets had all
+   shifted by 8) and the register rows with it: 25 register rows -> 11.
+   `fl' assigned at the loop top is NOT the same thing: it is loop-invariant
+   there, loop.c hoists it, and it spills again -- 86 rows, i.e. identical to
+   not having done this at all.
+
+   THE `.greg' PROCEDURE, since the dispositions line does not answer this.
+   Parse `;; N regs to allocate:' and the `Register dispositions:' block, and
+   subtract: the allocnos with NO disposition are the spilled ones. At 359
+   words that set is {80, 82, 87, 89, 90, 91, 93, 94, 95, 96, 101, 196} and at
+   364 it is {80, 82, 87, 89, 90, 91, 93, 94, 95, 96, 97, 102, 197}. ONE extra
+   member, TWO extra slots. Counting the set, not reading the dispositions,
+   is what located this.
+
+   WHAT IS STILL WRONG AT 364 / 55, in target order and grouped:
+
+     * GROUP 1, the `fl' constant, 4 body-only words against 2 target-only
+       and the biggest group left. The target materialises 0x1F800180 ONCE in
+       the prologue (`lui $t0, (0x1F800180 >> 16)' / `ori $t0, $t0, 0x180' at
+       words 4 and 5), SPILLS it (`sw $t0, 0x240($sp)' at 19), and RELOADS it
+       once (`lw $a3, 0x240($sp)' at 105) to serve both argument 4 ($a3) and
+       argument 5 (`sw $a3, 0x10($sp)'). This body materialises it twice, as
+       `lui v0,0x1f80 / ori v0,v0,0x180' and `lui a1,0x1f80 / move a3,a1 /
+       ori a3,a3,0x180'. So the target DOES have an `fl' local and it IS
+       spilled -- the same spelling that costs 31 rows here. THE TWO
+       REQUIREMENTS ARE IN CONFLICT FROM C and that conflict is now the
+       largest single thing left. The resolution has to be a body with one
+       FEWER other spilled allocno, so that `fl' spilling costs no slot;
+       h149's loop-B pointer set (zr/xr/zr2/xr2/zw/xw, six long-lived
+       pointers) is where to look for the one to remove.
+
+     * GROUP 2, the grid base, 2 body-only against 2 target-only, unchanged
+       from h149: the target keeps `addiu $s4, $sp, 0x38' in $s4 across the
+       whole body (`addu $a0, $s4, $zero' at target word 100) and this body
+       spills it at 0x240 and reloads. h149 measured a `u8 *gr = (u8 *)grid'
+       pointer local at 65 rows on the 359 body; NOT re-priced on this one.
+
+     * GROUP 3, the q=p cluster at 0x80174050..0x80174060, 4 target-only
+       (`sw $t0, 0x238', `lw $t0, 0x280', `addiu $a1, $zero, 0x40', the `jal')
+       against 3 body-only: the target stores q to 0x238, reloads p from
+       0x280, THEN sets `$a1 = 0x40' and calls; this body hoists the `li a1,64'
+       above the record stores and sinks the q store past the jal. Unchanged.
+
+     * GROUP 4, the `sh $v0, 0x30($sp)' transposition (target word 87 against
+       body 95) -- the author's 2-row group, unchanged, and the author's note
+       that all three source orders give the same figure still holds.
+
+     * GROUP 5, loop B's dv giv: target `addiu $fp, $t0, 0x1C' (word 227) as
+       one word against this body's `nop / addiu s8,t0,28 / lw t0,588(sp)'.
+       New shape since h149 (it was the zw-copy group).
+
+     * GROUP 6, the two latch decrements still transposed: `addiu $t0,-0x10'
+       and `addiu $t0,-0x20' emitted in the opposite order. Unchanged.
+
+     * GROUP 7, the unexplained pair at 0x80174544/0x80174548 -- `sw $t0,
+       0x280($sp)' plus `lw $a1, 0x8($a1)'. STILL unexplained, now by three
+       agents. What is NEW is a negative: it is the LAST TWO of the five words
+       h149 was missing (the other three were the `zw' copy), so closing it is
+       worth exactly 2 words and it is no longer entangled with the length.
+       `b = n->unk_08;' on an unused parameter is deleted by flow, as h21
+       recorded. NOT ESTABLISHED, stated as a question for the next agent:
+       whether `$a1' there is a value read on the NEXT iteration rather than
+       this one -- nothing in the 364 words reads $a1 again before
+       `addiu $a1, $zero, 0x40' at the next head, and a loop-carried variable
+       assigned at the bottom and read at the top would look exactly like
+       this. I did not test it.
+
+   MEASURED ON THIS BODY AND FREE (so NOT reasons it is at 55):
+   | `xw2 = xw + j;' for the `[j]' endpoint                     | 359 | 49 |
+   | `fl' as a named local assigned before its call, versus the |     |    |
+   |   constant written inline twice -- tools/cdkgcc -S of both |     |    |
+   |   emits IDENTICAL BYTES, so this is FREE and not merely    |     |    |
+   |   "both read 55"                                            | 364 | 55 |
+   The named-local spelling is the one kept below, because it is the more
+   natural C and because the target demonstrably has such a local.
+
+   WHAT I DID NOT ESTABLISH, named so it is not mistaken for a result:
+   which allocno to remove to let `fl' spill for free (I read the spill COUNT,
+   not each member's identity in source terms); whether the author's pseudo-93
+   race still exists at 364 words with the correct frame (h149 re-derived it
+   on the 77-row body, nobody has on this one); and the group-7 question
+   above. I did not run the permuter and did not run make.
+
+   ===== END AGENT h324 =====
+
    DECLARATIONS
    typedef struct UnkDngB12Name8
    {
@@ -358,6 +491,7 @@ s32 func_b12_80173FDC(u8 *p, UnkVec *b)
     s16 *zr;
     s32 *xr;
     s32 *xw;
+    s16 *zw;
     s16 *zr2;
     s32 *xr2;
     s32 i;
@@ -367,7 +501,6 @@ s32 func_b12_80173FDC(u8 *p, UnkVec *b)
 
     dv = (s32 *)0x1F800000;
     sz = (s16 *)0x1F800100;
-    fl = (s16 *)0x1F800180;
     while (1)
     {
         *(u8 **)rec = (u8 *)grid;
@@ -395,6 +528,7 @@ s32 func_b12_80173FDC(u8 *p, UnkVec *b)
         *(UnkDngB12Name8 *)(rec + 0x10) = *(UnkDngB12Name8 *)q;
         *(s16 *)(rec + 0x1A) = 1;
         func_800DBA90(rec);
+        fl = (s16 *)0x1F800180;
         func_80065770(grid, dv, sz, fl, fl, *(s16 *)(rec + 0x18));
         xr = dv + 56;
         zr = sz + 56;
@@ -428,10 +562,11 @@ s32 func_b12_80173FDC(u8 *p, UnkVec *b)
         for (i = 48; i > 0; i -= 8)
         {
             xw = xr2;
+            zw = zr2;
             for (j = 7; j >= 0; j--)
             {
                 jj = (j + 1) & 7;
-                z = (zr2[j] + zr2[jj]) >> 3;
+                z = (zw[j] + zw[jj]) >> 3;
                 if ((u32)z < 0x1E0)
                 {
                     ln = *(u8 **)(g->unk_00 + 0x8D0);
