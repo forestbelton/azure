@@ -1,4 +1,10 @@
 /*
+   HELD: 1366 words at 0 differing, and the container refuses it anyway. Four
+   routes were opened and closed, and the dispatcher's recorded recommendation
+   is to LEAVE THIS PARKED. It is not a words problem, so no residue measurement
+   can move it -- re-open it only with a new idea about why the container
+   rejects a body its own verifier passes at 0.
+
    *** THE BODY IS FINISHED AND THE CONTAINER STILL REFUSES IT. 2026-11-26.
    *** DO NOT SPEND ANOTHER MEASUREMENT ON THE WORDS -- THEY ARE RIGHT.
 

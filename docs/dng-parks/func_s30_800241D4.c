@@ -1,6 +1,22 @@
 /* PARK: func_s30_800241D4, the ovl_dng_s30 slot renderer registered by
    func_s30_80024640 through func_8004491C.
 
+   HELD: no source route reaches 0, and the reason is a PROOF rather than an
+   exhausted sweep. sched1 places the bump by adjust_priority's boost, and the
+   boost puts the insn in a priority group of its own, so there are exactly two
+   positions available to it: boosted, one slot before its first consumer;
+   unboosted, the head of the block. NOTHING IN BETWEEN -- two witnesses on this
+   very function, and that is why all 24 tail permutations bottom out at 2 and
+   why every minimum writes v2 before u2. The target needs the bump TWO slots
+   before its consumer, which is neither position.
+
+   SCOPE, as the measuring agent stated it: the argument covers the ten-insn
+   group, and nothing was proved about changes OUTSIDE it. The one axis it could
+   name and not reach is raising the bump's potential_hazard or its LUID above
+   the preheader's constant loads, and potential_hazard is a function of
+   insn_unit, which no source spelling chooses. So re-open this only with a new
+   idea about THE BLOCK'S INSN SET -- never with another statement order.
+
    ==== THE h292 RESULT, 2026-11-26.  STILL 283 WORDS / 2 ALIGNED, BODY
    UNCHANGED -- AND THE LAST WORD IS NOW PROVED UNREACHABLE BY ANY ORDER OF
    THESE STATEMENTS, for a reason that is NEITHER `w's reference count NOR its

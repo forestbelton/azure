@@ -1,6 +1,21 @@
 /* PARKED: func_b55_80170F84 -- ovl_dng_b55, 106 target words, 106 candidate
    words (SEE THE 2026-11-26 UPDATE -- the length is now RIGHT and the whole
    residue is ONE ADJACENT TRANSPOSITION, 2 aligned rows).
+
+   HELD: those two rows are one adjacent store/ALU transposition, and that is a
+   dead end. rank_for_schedule already ranks the ALU insn first; schedule_select
+   overrides it, and for this pair the override is unconditional -- a store's
+   potential_hazard is nonzero where a unitless insn's is 0; every "memory" unit
+   has issue-delay 0, so actual_hazard never queues the store; and the two
+   cannot be split into different priority groups, because both hang off the
+   same lhu through a data edge of the same cost and neither edge can be moved.
+   Ten in-unit spellings are 106/2 with a bit-identical residue.
+
+   SCOPE: the measuring agent marked this a PROOF SKETCH -- it read insn_unit
+   and blockage_range off mips.md, not off a dump of this unit's own
+   potential_hazard values. It also recorded that dropping the first store gives
+   105 words / 2 rows with the move at the target's OWN index, so the move's
+   position is already right and only the store's is wrong.
    The figures in the body of this header are h?'s 105-word measurements and
    are kept because their table is what bracketed the answer.
    1 copy (dngfam.py: one-member family).
