@@ -128,6 +128,17 @@
      s32 func_800644B8(s32);
      void func_80067EF4(void *, s32, s32);
      extern u8 D_801C9E40[];
+   END DECLARATIONS
+
+   (The `END DECLARATIONS' line was MISSING until 2026-11-27.  parkresidue's
+   block regex needs BOTH markers, so with only the opener it fell back to
+   harvesting declaration-shaped lines out of the whole header prose.  Here
+   that happened to collect exactly these five, so the set was already right
+   and nothing was wrong with the figure -- but it was right by luck, and any
+   future prose edit could have changed what gets spliced.  Closing the block
+   pins it.  NOTE the sentence below: the typedef is NOT in this block,
+   because it lives outside the header comment and reaches the splice by a
+   different path.)
 
    plus the typedef below. */
 

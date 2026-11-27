@@ -232,6 +232,18 @@
        extern u8 D_b31f_80174C7C[];
        extern u8 D_b31f_80174C94[];
        void func_b31f_80171A10(u8 *, s16, s32, s32, s32);
+   END DECLARATIONS
+
+   (That `END DECLARATIONS' line was MISSING until 2026-11-27, and the effect
+   was silent: parkresidue's block regex needs both markers, so with only the
+   opener it fell back to HARVESTING THE WHOLE HEADER PROSE and spliced 24
+   declarations into the unit instead of these five -- i.e. it spliced the
+   STANDALONE set listed just below, including a typedef and some nineteen
+   prototypes already in scope there.  Measured before fixing it: 134 of the
+   unit's 135 bodies still came out at 0, so the bug was INERT here and no
+   landed function was being corrupted.  It was still worth closing, because
+   a foreign prototype spliced into a unit CAN change a landed function's
+   codegen and nobody would look for the fault here.)
 
    For a STANDALONE compile of this park the full set is:
 

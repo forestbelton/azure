@@ -264,6 +264,27 @@ def decls_of(path):
     # more than a handful of declarations should name them in an explicit
     # DECLARATIONS block, which is what the block is for.
     if out and not explicit:
+        # AN OPENER WITH NO CLOSER IS A DIFFERENT FAULT AND DESERVES ITS OWN
+        # MESSAGE. DECL_RE needs BOTH markers, so a park that writes
+        # `DECLARATIONS ...' and never writes `END DECLARATIONS' falls silently
+        # into the prose harvest -- and the generic message above then says the
+        # park has NO block at all, which is the opposite of true and sends the
+        # reader looking for the wrong thing. Two parks were in exactly this
+        # state on 2026-11-27. On func_b31f_801730AC it mattered: its block
+        # names FIVE declarations and says so, and the fallback was splicing
+        # TWENTY-FOUR -- the standalone set listed further down its own header,
+        # typedef and all. (Measured before fixing: 134 of that unit's 135
+        # bodies still came out at 0, so it was inert. Inert is not safe; a
+        # foreign prototype spliced into a unit can change a LANDED function's
+        # codegen, and nobody would look for the fault in a park header.)
+        if re.search(r"^\s*DECLARATIONS\b", header, re.M):
+            print("parkresidue: %s HAS a `DECLARATIONS' opener but NO "
+                  "`END DECLARATIONS' closer, so the block was ignored and %d "
+                  "declaration-shaped line(s) were harvested from the whole "
+                  "header prose instead. ADD THE CLOSER -- the block may name "
+                  "a different, smaller set than the harvest found."
+                  % (os.path.basename(path), len(out)), file=sys.stderr)
+            return "\n".join(out)
         print("parkresidue: %s has NO `DECLARATIONS' block, so %d "
               "declaration-shaped line(s) were harvested from its header prose."
               % (os.path.basename(path), len(out)), file=sys.stderr)
