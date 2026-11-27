@@ -272,10 +272,15 @@
    `UnkDngB09A28 []'), D_801760A4, D_b42_8017609C, D_80083228, D_8008346C and
    rand.
 
-   UNIT GATE (agent h333) is recorded in the hand-back: 37 definitions and
-   this one INCLUDE_ASM stub in csrc/ovl_dng_b42.c, the stub NOT spliced into
-   the committed unit, and ovlverify over every definition at 0 differing
-   with this body spliced into a working copy. */
+   UNIT GATE (agent h333): csrc/ovl_dng_b42.c has 40 definitions and exactly
+   ONE INCLUDE_ASM stub, this function (cfuncs describe_functions /
+   describe_stubs, the two sets disjoint).  With this body spliced into a
+   working copy there are 41 definitions; ovlverify over all 41 names written
+   literally on the command line gives 41 rows, 40 at `0 differing' with
+   candidate words == target words, and the ONE non-zero row is this body
+   (529 target / 528 candidate; its 414 word-against-word differences are
+   ovlverify's positional inflation, and `aligndiff's 29 is the figure).  The
+   stub is NOT spliced into the committed unit and csrc/ is unmodified. */
 void func_b42_801757E0(u8 *p, UnkVec *b, u8 *c, u8 *d)
 {
     SVECTOR out;
