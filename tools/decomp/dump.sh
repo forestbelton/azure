@@ -111,9 +111,26 @@ case "$1" in
     *)  in_abs="$AZURE_ROOT/$1" ;;
 esac
 
-rm -rf "$SP/dumps/$b"
-mkdir -p "$SP/dumps/$b"
-cd "$SP/dumps/$b"
+# THE DUMP DIRECTORY IS KEYED ON PATH **AND CONTENT**, NOT ON THE BASENAME.
+# It used to be `dumps/<basename>' alone, and every cell of a sweep keeps the
+# unit's basename on purpose -- so the second cell dumped OVERWROTE the first,
+# and sched.py's --keep then answered from the wrong cell. An agent lost twenty
+# minutes on 2026-11-27 concluding that `-da changes codegen' from a dump that
+# belonged to a different body; it does not (with_da.s and without_da.s from one
+# input are byte-identical). That is the shared-scratchpad clobber hazard living
+# INSIDE the dump tooling, where it yields a PLAUSIBLE WRONG NUMBER rather than
+# an error, and every dump claim made through it was suspect.
+#
+# Hashing the content as well as the path means an EDITED file gets a new
+# directory, so --keep can only ever hit a byte-identical re-run. sched.py
+# computes the same key and FAILS LOUDLY if its answer differs from the line
+# printed below, so the two implementations cannot drift apart in silence.
+key=$( { printf '%s\0' "$in_abs"; cat "$in_abs"; } | sha1sum | cut -c1-12 )
+d="$SP/dumps/$b.$key"
+rm -rf "$d"
+mkdir -p "$d"
+echo "dump.sh: dumps in $d" >&2
+cd "$d"
 # -Icsrc was missing until 2026-11-12, so any source including a header that
 # lives in csrc/ -- main_twin.h, every park in the 0x80400000 block -- failed
 # to compile here and the only symptom was "no dumps collected".

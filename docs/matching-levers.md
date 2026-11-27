@@ -67751,3 +67751,118 @@ from can produce. **A row count that improves on a shape the target's own store
 order excludes is not an improvement** -- the opcode and store-order evidence
 outranks it, which is the same call the file already records for a wrong `s16`
 width beating the correct `s32`.
+
+## A LOAD-DELAY `nop` CANNOT BE PRODUCED INSIDE ONE BASIC BLOCK -- IT IS A BLOCK-BOUNDARY WITNESS
+
+From `func_b31f_8016ECE4` (h334, 2026-11-27), proved from `sched.c` plus the
+sched2 dump and general in the argument.
+
+If the target has a load, then a `nop`, then the load's consumer, the consumer
+is the insn IMMEDIATELY AFTER the load in the emitted stream. Emission is the
+reverse of sched's pick order, so the consumer is picked immediately BEFORE the
+load; `schedule_insn` releases the load `insn_cost` = 2 cycles after the
+consumer's clock; so there is EXACTLY ONE CLOCK between them that must produce
+no insn. `schedule_block` stalls only when the ready list is empty or
+`schedule_select` queued all of it, and a comparison's `li rX, K` is ready from
+the second pick onward (its only in-block successor is the branch, which is
+picked first) and scores 0 on `potential_hazard`, so it can always fill that
+clock. **So a load-delay `nop` inside a block is impossible, and reading one in
+a target listing is evidence of a CODE_LABEL between the load and its consumer,
+not of a scheduling choice you can reach by spelling.**
+
+The corollary that kills the obvious fix: the comparison constant is force_reg'd
+when the BRANCH is generated (`emit_cmp_insn` canonicalises a constant to
+operand 1; the MIPS branch expander forces it), i.e. strictly AFTER the mask in
+the RTL chain, and no pass between RTL generation and sched2 moves an insn
+across a block boundary. So a label between the load and its mask ALWAYS leaves
+the `li` in the second block, where it is emitted first and fills the load-delay
+slot itself -- and the `nop` never appears. The only mechanism that could put
+both the load and the constant above such a label is loop.c's `move_movables`
+hoisting them into a preheader. (Unpriced.)
+
+## WHICH OF TWO `%hi` PSEUDOS GETS THE LOWER HARD REGISTER IS DECIDED BY sched1, AND IT IS COUPLED TO THE LUID TIE-BREAK
+
+Same body, two dumps. Two split addresses live at once (`lui rA`/`lo_sum` and
+`lui rB`/`lo_sum`), and a later constant materialisation reuses one of their
+registers. The rule, measured both ways:
+
+* the `%hi` pseudo whose range ENDS LAST gets `$v1`; the other gets `$v0`,
+  because `$v0` is held from the first `lo_sum`'s destination onward and
+  `find_free_reg` scans the class from register 0 upward;
+* which ends last is which of the two `lo_sum` loads **sched1 emits last**, and
+  sched1 releases each one `insn_cost` cycles after its own last-picked
+  CONSUMER -- so released earlier means picked earlier means emitted LATER;
+* and that same consumer pick order is what sets the two consumers' sched2
+  INSN_LUIDs, because the chain sched2 sees is sched1's output.
+
+**So "which `%hi` gets which register" and "which consumer wins the sched2 LUID
+tie-break" are ONE decision with opposite signs, and a statement-order sweep
+cannot satisfy both.** On `func_b31f_8016ECE4` all SIX orders of the three head
+statements were measured (117/3, 117/5, 117/5, 117/6, 117/6, 117/6): the three
+6-row cells are exactly the ones where the registers exchange, and they are
+recognisable without a dump -- `R` rows on both `lui`s and on the `lo_sum` load
+with the two `%hi` registers swapped, and the second load one position later.
+If a residue needs a LUID change AND a particular `%hi` register, stop sweeping
+statement order and look for a change that removes one of the two competing
+consumers from the block.
+
+## A HARD-REGISTER PREFERENCE SEEDED OFF AN ARGUMENT'S SIGN EXTENSION IS FORCED, NOT A PRESSURE QUESTION
+
+From `func_b31f_8016FCE4` (h334, 2026-11-27), reading `local-alloc.c` after four
+agents had treated this as an open premise.
+
+For `func(..., (s16)x, ...)` cc1psx emits `(set (reg T) (ashift x 16))` then
+`(set (reg:SI 4 a0) (ashiftrt (reg T) 16))`. `block_alloc`'s tying loop
+(local-alloc.c:1310-1410) calls `combine_regs (T, $a0, may_save_copy = 0, ...)`
+on the second insn -- `may_save_copy` is 0 because SET_SRC is the shift, not T,
+and `ashrsi3` has no `0`-matching constraint. `combine_regs`
+(local-alloc.c:1789-1900) takes its `sreg < FIRST_PSEUDO_REGISTER` branch,
+records a PLAIN suggestion bit for `$a0` on T's quantity, and returns 0 **on
+purpose** ("Return failure so that the lifespan of UREG is terminated here ...
+nothing will prevent the pseudo reg from being given this hard reg").
+`block_alloc` then runs a FIRST allocation loop (local-alloc.c:1575-1586) over
+every suggestion-carrying quantity with `find_free_reg (..., just_try_suggested
+= 1, ...)`, **before** the `qty_compare` priority ordering and the general loop.
+
+So T gets `$a0` unless `$a0` is live across its two-insn range -- and it cannot
+be, because `$a0`'s own live range BEGINS at the insn where T dies. T is also
+always block-local (one use, born and dead in one block), so the "not local to
+this block" early-out cannot fire. **`reg_renumber[T] == $a0` is therefore
+forced by the instruction stream**, which means `global.c`'s `set_preference`
+always fires on `(set (reg T) (ashift x 16))` and gives `x`'s allocno an `$a0`
+preference. A body whose residue traces to that preference cannot break it by
+raising register pressure, and it cannot break it by respelling the argument.
+
+The same read gives the converse for a plain local: a quantity with NO
+suggestion goes through the general loop, where `find_free_reg` scans the class
+from register 0 upward, so it lands in `$v0` whenever `$v0` is free in its
+block. On that body `.lreg` prints `Register 273 in 4.` for the shift temp and
+`Register 261 in 2.` / `Register 269 in 2.` for the two table loads, exactly as
+the two paths predict.
+
+## `regs_used_so_far` NEVER RESTRICTS A CALL-USED REGISTER -- CORRECTION
+
+`global.c`'s `find_reg` pass 0 does `IOR_COMPL_HARD_REG_SET (used,
+regs_used_so_far)` under the comment "we never allocate a register for the first
+time in pass 0", and that has been read in this project as "the register the
+pass-0 scan reaches is only reachable because a LOCAL already holds it". It is
+not. `regs_used_so_far` is seeded at global.c:352-354, before any allocation,
+with every register for which `regs_ever_live[i] || call_used_regs[i]` -- "we
+consider registers that do not have to be saved over calls as if they were
+already used since there is no cost in using them". On MIPS that is `$v0`,
+`$v1`, `$a0..$a3` and `$t0..$t9` unconditionally. So pass 0 is restricted only
+for CALLEE-SAVED registers, and the register a pass-0 scan reaches in the
+caller-saved range is simply the lowest-numbered one that is neither fixed nor
+in `hard_reg_conflicts[allocno]`. Do not infer a local allocation from it.
+
+## THE DUMP DIRECTORY IS KEYED ON THE SOURCE BASENAME, SO TWO CELLS OF ONE FUNCTION SHARE IT
+
+`sched.py`/`dump.sh` put the `-da` dumps in `$AZURE_SCRATCH/dumps/<basename>`,
+and every cell of a sweep keeps the unit's basename by design. So measuring a
+second cell OVERWRITES the first cell's dumps, and `--keep` then answers from
+the wrong cell. I read a cell's `out.s` that way and concluded `-da` changes
+codegen; it does not -- `with_da.s` and `without_da.s` from the same input are
+byte-identical. **Give each cell its own `AZURE_SCRATCH` before dumping it, and
+say in any write-up which cell a dump figure came from.** This is the
+shared-scratchpad clobber hazard sitting inside the dump tooling, where it
+produces a plausible wrong number rather than an error.

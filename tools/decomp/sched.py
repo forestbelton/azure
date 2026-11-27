@@ -83,15 +83,44 @@ import sys
 import asmlib
 
 
+def dumpdir(src):
+    """Where dump.sh puts `src`'s dumps: keyed on PATH AND CONTENT.
+
+    This used to be `dumps/<basename>' in both tools, and a sweep's cells all
+    keep the unit basename on purpose -- so cell 2 overwrote cell 1 and --keep
+    answered from the wrong cell. dump.sh carries the full account.
+
+    The key must match dump.sh's `sha1sum' of the NUL-terminated absolute path
+    followed by the file's bytes. `collect' cross-checks against the directory
+    dump.sh prints, so a drift between the two is loud.
+    """
+    import hashlib
+    ab = os.path.abspath(src)
+    h = hashlib.sha1()
+    h.update(ab.encode() + b"\0")
+    with open(src, "rb") as f:
+        h.update(f.read())
+    base = os.path.splitext(os.path.basename(src))[0]
+    return os.path.join(asmlib.SP, 'dumps', '%s.%s' % (base, h.hexdigest()[:12]))
+
+
 def collect(src, keep=False):
     """Run dump.sh for `src` unless --keep; return its dump directory."""
-    d = os.path.join(asmlib.SP, 'dumps', os.path.splitext(os.path.basename(src))[0])
+    d = dumpdir(src)
     if keep and os.path.isdir(d):
         return d
     r = subprocess.run([os.path.join(asmlib.PROJ, 'tools/decomp/dump.sh'), src],
                        cwd=asmlib.PROJ, capture_output=True, text=True)
+    out = r.stdout + r.stderr
+    m = re.search(r"dump\.sh: dumps in (\S+)", out)
+    if m and os.path.abspath(m.group(1)) != os.path.abspath(d):
+        raise asmlib.CompileError(
+            "sched.py and dump.sh disagree about the dump directory:\n"
+            "  sched.py expected %s\n  dump.sh  reported %s\n"
+            "The two key computations have drifted -- fix them before trusting "
+            "any dump figure." % (d, m.group(1)))
     if not os.path.isdir(d):
-        raise asmlib.CompileError(r.stdout + r.stderr)
+        raise asmlib.CompileError(out)
     return d
 
 
