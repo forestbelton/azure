@@ -1,10 +1,120 @@
 /* func_s56_8002401C -- ovl_dng_s56, 219 words.  THE UNIT'S JUMP-TABLE OWNER.
 
+   ==== THE h302 RESULT, 2026-11-26.  STILL 219 / 2, PARK BODY UNCHANGED.
+   **h292's READING OF ITS OWN 11-ROW BODY IS WRONG, AND IT IS WRONG BECAUSE
+   `aligndiff' MASKS THE `%lo' SYMBOL: THE 8 "REGISTER" ROWS AND THE "VALUE
+   NUMBERING CROSSES THE TWO p+0 LOADS" DIAGNOSIS ARE BOTH ARTEFACTS.  THE
+   REAL FAULT IS THAT THE TWO GLOBAL STORES ARE IN THE OPPOSITE ORDER, AND
+   NOTHING ORDERS THEM.**  Read this before h292's section; it replaces
+   h292's (4), (5) and (8) and its "the load is at 32 and its store at 40"
+   claim, and leaves every h292 MEASUREMENT standing.
+
+   (A) I REPRODUCED h292's (3) BODY EXACTLY: 219 words / 11 aligned rows,
+   11 independent and 0 branch displacements.
+
+   (B) **HOW THE MISREADING HAPPENED, and it is a tool fact worth carrying.**
+   `aligndiff.py's `key()' drops the immediate field of any RELOCATED word and
+   `wordeq' compares only the top 16 bits, so `sw $x, %lo(A)($v0)' and
+   `sw $y, %lo(B)($v0)' differ ONLY in the register field as far as the tool
+   can see.  **TWO STORES TO DIFFERENT GLOBALS, SWAPPED, READ AS TWO REGISTER
+   ROWS.**  Read the candidate with `mips64-linux-gnu-objdump -dr' on
+   asmlib's object and the picture changes completely:
+
+     idx | h292's (3) body                     | TARGET
+      32 | lw   $a3, 0x0($s1)         (L1)     | lw   $a0, 0x0($s1)      (L1)
+      33 | lui  $a0, %hi(D_800814A8)           | lui  $a1, %hi(D_800814A8)
+      34 | sb   $v1, %lo(D_800273BE)           | sb   $v1, %lo(D_800273BE)
+      35 | lw   $a1, 0x0($s1)         (L2)     | lw   $v1, 0x0($s1)      (L2)
+      36 | lw   $v1, %lo(D_800814A8)($a0)      | lui  $v0, %hi(D_800273C0)
+      37 | lui  $v0, %hi(D_s56_8002732C)       | **sw $v1, %lo(D_800273C0)**
+      38 | **sw $a3, %lo(D_s56_8002732C)**     | lw   $v1, %lo(D_800814A8)($a1)
+      39 | lui  $v0, %hi(D_800273C0)           | lui  $v0, %hi(D_s56_8002732C)
+      40 | **sw $a1, %lo(D_800273C0)**         | **sw $a0, %lo(D_s56_8002732C)**
+
+   **THE VALUE ROUTING IS ALREADY CORRECT IN BOTH**: L1 feeds the 2732C store
+   and L2 feeds the 273C0 store, on both sides.  So h292's (4) -- "value
+   numbering CROSSES the two `p + 0' loads, so the row-32 load feeds the
+   D_800273C0 store" -- is FALSE, and with it the whole "the residue is now an
+   ALLOCATION one" framing and the five-carrier table's interpretation.  What
+   is actually wrong is that **the 2732C store is TWO SLOTS EARLY (38, not 40)
+   and the 273C0 store THREE SLOTS LATE (40, not 37)**, with the `lw
+   %lo(D_800814A8)' hoisted into the gap at 36.  h292's own "2 rows are ONE
+   displacement: `lw %lo(D_800814A8)' at 36 where the target has it at 38" was
+   the visible corner of this.
+
+   (C) **WHY THE TWO STORES ARE FREE TO SWAP, AND IT GENERALISES.**  They are
+   stores to two DISTINCT `symbol_ref's at fixed addresses, so
+   `memrefs_conflict_p' proves them disjoint and `sched_analyze_insn' records
+   NO dependence between them in either scheduler.  Read sched1's output off
+   `.sched' for the (3) body -- block 3 comes out
+       33 (L1=reg 83) | 35 lui %hi(273BE) | 38 sb 273BE | 43 (L2=reg 104) |
+       47 lui %hi(2732C) | 50 sw 2732C | 52 lui %hi(814A8) | 55 lw 814A8 |
+       40 lui %hi(273C0) | ...
+   -- sched1 has SUNK the `lui %hi(D_800273C0)' and its store below the 2732C
+   store even though the source writes the 273C0 statement FIRST.  So the
+   residue is a `rank_for_schedule' choice between two mutually independent
+   stores, NOT a statement position and NOT an allocation.  The registers
+   follow the store order; they are not a separate problem.
+
+   (D) THE `.lreg'/`.greg' READ h292 ASKED FOR, DONE.  On the (3) body the
+   carrier `q' is **pseudo 83, a GLOBAL allocno** (`;; 13 regs to allocate:
+   274 88 266 265 277 270 83 89 269 214 80 240 81') and its line is
+       ;; 83 conflicts: 80 81 83 89  2 3 4 5 6 29
+   -- `$v0', `$v1', `$a0', `$a1' and `$a2' are ALL hard conflicts, so
+   `find_reg's ascending scan lands on 7 = `$a3'.  That is the whole cause of
+   the case-1 `move $a1, $a3' where the target has a `nop': in the target `q'
+   gets `$a1' from a COPY PREFERENCE on `func_s56_8002453C's second argument
+   (`set_preference' on `(set (reg:SI 5 a1) (reg q))'), which `prune_preferences'
+   can only keep if `$a1' is NOT in `q's conflicts.  **AND ONLY TWO ALLOCNOS
+   IN THE WHOLE FUNCTION HAVE A PREFERENCE AT ALL** -- `;; 214 preferences: 3'
+   and `;; 277 preferences: 3'.
+   **BUT THE CASE-1 MERGE IS NOT WHAT COSTS THE REGISTER** -- see cell S4
+   below, where the carrier never enters case 1 and is STILL `$a3'.
+
+   (E) CELLS MEASURED THIS PASS, all 219 words, all 0 branch displacements:
+
+     | cell                                                        | rows |
+     |-------------------------------------------------------------|------|
+     | h292's (3) body, reproduced                                 |  11  |
+     | S5  (3) with the two `p+0' STATEMENTS swapped               |  18  |
+     | S4  (3) with the carrier a fresh `z' whose SECOND SET is    |  17  |
+     |     `z = (u8 *)D_800814A8' ahead of the +0xA8 store, so the |      |
+     |     carrier never enters case 1 -- carrier STILL `$a3'      |      |
+     | S9  (3) with the +0xF4 statement moved ABOVE the 2732C      |  16  |
+     |     store (to pin the 814A8 `lw' down) -- it hoists FURTHER |      |
+
+   S4 is the informative failure: it was built precisely to test (D)'s merge
+   story, because the target holds BOTH the 2732C value (row 32) and the
+   0xA8 store's 814A8 value (row 44) in `$a0'.  The carrier stayed `$a3' and
+   the 0xA8 base came with it.  So the carrier's `$a3' is not caused by
+   sharing `q' with case 1, and h292's (5) "the carrier's identity is now the
+   whole remaining axis" is not supported.
+
+   (F) WHAT IS LEFT, STATED ON THE RIGHT AXIS.  The 2732C store must sink
+   below the `lw %lo(D_800814A8)' and the 273C0 store must rise to sit
+   immediately after L2.  The two stores have NO dependence on each other, so
+   this is a priority/LUID question between two independent stores in sched1,
+   and the handle is whatever lengthens the 273C0 store's chain or shortens
+   the 2732C store's.  **DO NOT spend another pass on the carrier's identity,
+   on the statement positions of the two `p+0' reads, or on allocation**: (D)
+   and (E) price all three, and (B) shows the allocation rows are downstream
+   of the store order.
+
+   (G) A WARNING FOR EVERY PARK IN THIS TREE.  Whenever `aligndiff' reports a
+   run of `R' rows that include a `%hi'/`%lo' access, **read the candidate with
+   `objdump -dr' before you believe the register diagnosis**: the symbol is
+   masked and a swapped pair of global accesses is indistinguishable from a
+   pair of wrong registers.  h285, h229 and h292 all reasoned about this body
+   for three passes without noticing which global each `sw' was writing.
+
    ==== THE h292 RESULT, 2026-11-26.  **THE PARK'S FAULT IS SOLVED.**  THE
    LOAD LANDS ON TARGET ROW 32 AND ITS STORE ON TARGET ROW 40, AND THE BODY
    THAT DOES IT IS 219 WORDS / 11 ALIGNED ROWS.  Read this before every
    section below; it replaces h285's "WHAT IS LEFT, STATED EXACTLY", retracts
    two of its claims, and leaves its measurements standing.
+   **QUALIFIED BY h302 ABOVE: "the load lands on target row 32 and its store
+   on target row 40" IS WRONG -- the store lands on 38 and the 273C0 store on
+   40.  Read (B) above.**
 
    THE PARK BODY IS STILL THE 2-ROW ONE, because 2 < 11 and the contract says
    keep the best measured score.  **BUT THE 2-ROW BODY IS A DEAD END AND THE

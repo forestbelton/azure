@@ -22,6 +22,135 @@
    D_800E3D7C at +0x60, and retire the actor.
 
    ===================================================================
+   agent-h302, 2026-11-26.  STILL 202 / 2, BODY UNCHANGED.  **h300's PASS IS
+   RETRACTED -- IT IS LOCAL-ALLOC, NOT GLOBAL-ALLOC -- AND THE RESIDUE IS A
+   CONJUNCTION WHOSE TWO HALVES ARE NOW BOTH PRICED.**  Read this before
+   h300's section; it replaces h300's "THE PASS, NOW ESTABLISHED" and its
+   "WHY $v1 AND NOT $a0" paragraph, and leaves every h300 MEASUREMENT standing.
+
+   (1) RETRACTED: "assigned by GLOBAL-ALLOC, `find_reg' in global.c".  The
+   inference was "in `.lreg' the three base pseudos are STILL PSEUDOS, in
+   `.greg' all three read `(reg:SI 3 v1)'".  **THAT TEST CANNOT DISTINGUISH
+   THE TWO ALLOCATORS.**  `local_alloc' only fills `reg_renumber'; the RTL is
+   rewritten by `reload', which toplev.c:3617 runs INSIDE `global_alloc'.  So
+   EVERY locally-allocated pseudo is "still a pseudo in .lreg and a hard
+   register in .greg".  The test that does discriminate is already in the
+   dumps:
+     * `.lreg' carries `dump_local_alloc' (local-alloc.c:2450), i.e. its own
+       `;; Register N in M.' lines -- LOCAL-ALLOC'S RESULT, printed in `.lreg';
+     * `.greg' opens with `;; 17 regs to allocate: ...' -- GLOBAL-ALLOC'S
+       allocno list.
+   For this body the base pseudo is listed in the FIRST and absent from the
+   SECOND.  Local-alloc.
+
+   (2) RETRACTED: the base pseudos are NOT 148 / 151 / 154.  **THE BASE OF THE
+   FIRST VECTOR STORE IS PSEUDO 89.**  Proof: 148, 151 and 154 are `->3' in
+   `.lreg' in the park body AND in every cell below, so they cannot be the
+   value whose register moves; 89 is `89->4' ($a0) in the park body and
+   `89->3' ($v1) in the cell that moves it, and nothing else differs.
+   (148/151/154 are three other $v1 values.)
+
+   (3) THE TWO HALVES, BOTH MEASURED.  **A1 -- the one placement h300's table
+   does not have: `b1 = (u8 *)n->unk_08;' as its own statement AFTER BOTH
+   `$s1' STORES** (h300 priced "before" and "between", never "after"):
+
+       | cell                                                  |  w  | rows |
+       | PARK (b1 before the two $s1 stores)                   | 202 |   2  |
+       | A1  (b1 AFTER both $s1 stores)                        | 201 |  10  |
+       |      -- 7 independent + 3 branch displacements        |     |      |
+       | C8  (the base through the TAIL's `w', ranges merged)  | 202 |  14  |
+       | D2  (A1 + a SECOND set of b1 for the +0x6 store)      | 201 |  10  |
+       |      -- byte-identical to A1                          |     |      |
+
+   A1 puts the base load on **word 96, THE TARGET'S OWN INDEX**, and closes
+   both of the park's rows -- but in `$v1', and then `li a0,3' has no output
+   dependence left, fills the `lhu 0x14($s1)' load-delay slot at word 90, and
+   the target's `nop' at 88 disappears: 201 words.  So:
+
+       the POSITION half  = the statement after both stores (A1)
+       the REGISTER half  = the statement before them       (PARK)
+
+   and no single placement gives both.  h300's and h295's mechanism is
+   confirmed a third time from the other side: with the base in `$v1', `li
+   a0,3' IS free and does hoist.
+
+   (4) WHY A1 CANNOT REACH $a0, read off the dumps rather than argued.
+   In A1's `.sched' (sched1's output, which is what local-alloc reads) the
+   block runs
+       212 lw 86=0xC(83) | 220 lhu 147=0x14(86) | 215 li 146=32 |
+       217 sh 0x10(86)   | 221 ior 148=147|0xC  | 223 sh 0x14(86)=148 |
+       229 lhu 149=0x2(81) | **226 lw 89=0x8(83)** | 231 addu 150=149+90 |
+       233 sh 0x2(89)=150
+   and insn 226's LOG_LINKS are `(insn_list 217 (insn_list 223 ...))' -- it
+   depends on BOTH `$s1' stores, so sched1 cannot lift it and pseudo 89 is
+   born AFTER the ori value (quantity {147,148}, `$v1') has died in insn 223.
+   Over 89's whole range [226,233] the ONLY other quantity is {149,150} --
+   tied by `combine_regs' because 149 dies in the `addu' -- and it holds
+   `$v0'.  `find_free_reg's scan is plain ascending (no `REG_ALLOC_ORDER'), so
+   `$v0' is excluded and `$v1' is taken.
+   **AND THERE IS NO SUGGESTION ROUTE.**  `qty_phys_sugg' /
+   `qty_phys_copy_sugg' are only set by `combine_regs', which block_alloc
+   offers only operands of an insn whose `recog_operand[0]' is a REG or
+   SUBREG (local-alloc.c:1392).  Pseudo 89's only use is the ADDRESS inside
+   insn 233, whose operand 0 is a MEM -- so 89's quantity is never offered to
+   `combine_regs' at all and can never carry a suggestion.
+
+   (5) THE SHARP STATEMENT OF WHAT IS LEFT, and it is a counting argument.
+   `$a0' on the base needs BOTH `$v0' and `$v1' excluded over its range, i.e.
+   THREE values live at once at words 96-98.  **The target's own listing shows
+   TWO**: `$v0' = the `0x2($s4)' sum, `$a0' = the base ($a3 at 95 is reload's
+   `dx' reload, created after local-alloc; `$s1'/`$s2'/`$s4' are callee-saved
+   globals).  So the exclusion CANNOT come from a live value, in either
+   allocator.  What is left is a hard-register PREFERENCE -- and
+   **`.greg' prints NO `;; preferences:' LINE FOR ANY ALLOCNO IN THIS
+   FUNCTION**, so there is no preference anywhere to prune, inherit or
+   exclude with.  Creating one is the only axis left, and it is the one
+   `docs/matching-levers.md' heading "A `$a0' PREFERENCE ON A GLOBAL ALLOCNO
+   IS SEEDED BY *local-alloc*" describes: a copy `(set (reg A) (reg B))' where
+   one side already has a hard number from `reg_renumber'.  This body has no
+   such copy in that block.
+
+   (6) THE GLOBAL-ALLOCNO ROUTE IS MEASURED AND NEGATIVE, so h300's named
+   next step (`prune_preferences' / `hard_reg_full_preferences') is spent.
+   Cell D2 gives b1 a second set, so `local_alloc's `reg_n_deaths[i] == 1'
+   gate (local-alloc.c:472) rejects it and **it becomes a global allocno** --
+   confirmed: `.greg' reads `;; 18 regs to allocate: 89 86 ...' and 89 is
+   absent from `.lreg'.  Its dump line is
+       ;; 89 conflicts: 80 81 83 85 89 90 91 92 93 143 162 178  2 16 29
+   -- hard conflicts `$v0', `$s0', `$sp' only; `$v1' and `$a0' are both FREE,
+   `regs_someone_prefers' is empty (no preferences exist), so `find_reg's
+   ascending scan takes 3 = `$v1' and the stream is BYTE-IDENTICAL to A1.
+   **Globalness alone does not move this register.**
+
+   (7) TWO PASSES CLEARED AS AXES, both by reading the dump rather than
+   guessing.
+     * `shorten_lifetimes' (toplev.c:3568) is a Cygnus-local pass that runs
+       BETWEEN sched1 and local-alloc and is dumped as `.shorten'.  Nobody in
+       this project had established it.  **It does not reorder this block**:
+       `.shorten's insn sequence is identical to `.sched's.
+     * `anti_dependence' (sched.c) has two escape clauses and BOTH require one
+       side to be `! MEM_IN_STRUCT_P (m) && ! rtx_addr_varies_p (m)'.  Every
+       store in this block has a PSEUDO base, so `rtx_addr_varies_p' is 1 and
+       no escape can fire.  Hence **the relative order of every memory
+       operation in the block is fixed by the source chain**, which is why the
+       position half is reachable ONLY by A1's placement and why the base load
+       can never be both above the stores and emitted below them.
+
+   WHAT MY SWEEP HELD CONSTANT.  I varied only WHERE the base's local is
+   assigned (after both stores), WHICH local carries it (`b1', the tail's
+   `w'), and HOW MANY SETS it has (one, two).  I did NOT vary: the `0x14 |=
+   0xC' split (h300 priced it at 4), the three velocity stores, the colour
+   block, the two 0x1000 stores, the prologue or the tail.
+
+   GATE, agent-h302, 2026-11-26: `ovlverify' over all 21 bodies this unit
+   defines with the park spliced, named explicitly, with the body asserted
+   present in the named set and names == rows -- 21 names, 21 rows, 20 at
+   `0 differing' and only func_s72_800247C0 at 2 (masked).  The same 20 names
+   on committed `csrc/ovl_dng_s72.c' are also 20 rows all `0 differing', so
+   the CHANGED-ROW SET IS EMPTY apart from the body under test.  relocheck
+   NOT RUN (it needs a build, and I must not run `make').
+
+   ===================================================================
    agent-h300, 2026-11-26.  THE PASS IS NAMED, THE DEVICE IS OUT, AND THE
    REMAINING FAULT IS ONE INSN'S SLOT.
 
