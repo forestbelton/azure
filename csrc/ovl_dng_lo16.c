@@ -1527,7 +1527,285 @@ INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_80018464);
 
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_80018A70);
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_80018E80);
+void func_lo16_80019648(void);
+void func_lo16_80019A74(void);
+s32 func_lo16_80019684(s16 arg0, s16 arg1, s16 arg2);
+void func_lo16_800194C4(s16 n);
+void func_80048088(s16);
+s32 func_lo16_80018E80(void);
+
+/* 401 words, 0 differing.  Closed by agent-h283 from a park that stood at
+   401 words / ONE differing through three agents and two `-da' dump readings.
+
+   THE ONE WORD was 80018FCC: the target's `bne $a1, $v0' -- the `k == 2' test
+   reading k -- against our `bne $v1, $v0', reading q.  `q = k' is a reg-reg
+   copy, so cse's `insert' (cse.c:1044) calls `make_regs_eqv' (cse.c:838), q
+   wins the canonical slot (its last use is in the `q != 0' arm, past every
+   block end, and later than k's), and cse1 rewrites the `k == 2' test onto q.
+
+   THE CURE IS ON THE COPY'S SOURCE -- not on any test, not on statement
+   order, and not on cse's block reach:
+
+       q = (s16)k;
+
+   k is `(s16)(u16)D_8008146C', so `(s16)k' is a value no-op; but it is a
+   NARROWING cast, so the SET_SRC is an RTL extension and not a REG.  `insert'
+   calls `make_regs_eqv' only for a same-mode REG in the destination's class,
+   so the two pseudos NEVER share a quantity -- `.cse', `.loop' and `.cse2'
+   all still read `(reg/v:SI 84)' at the test.  It costs nothing because
+   combine proves the extension redundant (k already carries 17 sign-bit
+   copies): `.jump' has insn 136 `(set (reg 125) (ashift (reg 84) 16))' and
+   insn 137 `(set (reg 83) (ashiftrt (reg 125) 16))', and `.combine' has insn
+   136 as NOTE_INSN_DELETED and insn 137 as the plain `(set (reg 83)
+   (reg 84))' movsi.  So ONE source token beats BOTH cse passes at zero words.
+
+   `q = (s32)k' measures 401/1 -- flat -- and that near miss is what closed
+   the park's sweep: an identity or widening cast is folded in the front end
+   and leaves a plain copy, and only a NARROWING cast becomes an extension
+   insn.  Same family as `A u8 destination makes a register copy INVISIBLE to
+   cse' in docs/matching-levers.md, from the source side, and it is the form
+   to reach for when the destination has to stay s32 (here `s16 q' would
+   re-extend at every later read: the park measured that shape at 402w/17).
+
+   The park's three earlier findings all stand and are still load-bearing:
+   `s32 k' and NOT `s16 k'; `q = k' ONCE after the `>= 0x28' gate and not one
+   per arm (both-arms is 400w/16, and the target's two `addu $v1, $a1, $zero'
+   copies fall out of reorg); and BOTH 0x80010000 bases as CONSTANT-address
+   `u8 *' locals, NOT the structs.h symbols -- the symbol spelling is 405w/45,
+   so splat's `%hi(D_80012090)' here is its inference and not a relocation,
+   as func_lo16_8001784C and func_lo16_8001E660 already record. */
+s32 func_lo16_80018E80(void)
+{
+    u8 *b;
+    u8 *c;
+    s16 *rp;
+    s32 q;
+    s32 k;
+    s32 m;
+    s32 ret;
+    s32 flag;
+    s32 v;
+    s32 t;
+    s32 i;
+    s32 h;
+
+    ret = 0;
+    flag = 0;
+    b = (u8 *)0x80010000;
+    if (*(s32 *)(b + 0x22C) == 1)
+    {
+        if (D_8008146C < 2)
+        {
+            *(s32 *)(b + 0x2090) = 1;
+            func_lo16_80019648();
+        }
+        else if (*(s32 *)(b + 0x2090) == 1)
+        {
+            *(s32 *)(b + 0x2090) = 0;
+        }
+    }
+    t = D_80082E6B;
+    if (t < 0x16)
+    {
+        if (t >= 0x12)
+        {
+            ret = 0;
+            goto done;
+        }
+    }
+    {
+        c = (u8 *)0x80010000;
+        q = *(s32 *)(c + 0x2090);
+        if (q == 0)
+        {
+            k = (s16)(u16)D_8008146C;
+            m = (s16)(k / 5);
+            if (k >= 0x28)
+            {
+                flag = 1;
+                D_800E296C |= 0x10000000;
+            }
+            q = (s16)k;
+            if (q == 0x28)
+            {
+                ret = 1;
+                if (func_80033BC0(0xA2) != 0)
+                {
+                    m = 7;
+                }
+                else
+                {
+                    m = -1;
+                    func_lo16_80019A74();
+                }
+                flag = 1;
+            }
+            else if (q < 2)
+            {
+                ret = (func_800A6D30() & 3) + 3;
+            }
+            else if (k == 2 && *(s32 *)(c + 0x22C) != 1)
+            {
+                ret = 2;
+                D_800E296C |= 0x10000000;
+            }
+            else if (D_8008146C == 0x1F && func_80033BC0(0x1389) == 0)
+            {
+                D_800E39C8[0].unk_06 = 1;
+                D_800E39C8[0].unk_07 = 1;
+                D_800E3648_s[0].unk_00 = 0x37;
+                D_800E3648_s[0].unk_01 = 0x13;
+                D_800E3648_s[0].unk_03 = 0;
+                D_800E3648_s[0].unk_02 = 0x63;
+                D_800E296C |= 0x10000000;
+            }
+            if (m >= 0)
+            {
+                m = func_lo16_80019684(m + 1, 1, 1);
+                if (m == 0)
+                {
+                    D_80080A88 = 0;
+                }
+                if (D_80080A88 == 0)
+                {
+                    func_80044698();
+                    D_80080A88 = 1;
+                    func_80053DA8(0x200);
+                    func_800542BC();
+                }
+                if (m == 0)
+                {
+                    func_lo16_80019684(0, 1, 0);
+                }
+            }
+            else
+            {
+                func_lo16_80019684(0, 1, 0);
+                func_lo16_80019684(0x29, 1, 1);
+                func_80053DA8(0x200);
+                func_800542BC();
+                func_80048088(0x38);
+            }
+            if (flag == 0)
+            {
+                func_lo16_800194C4(D_8008146C);
+            }
+        }
+        else
+        {
+            flag = 1;
+            if (q == 1)
+            {
+                ret = 9;
+                D_800E296C |= 0x10000000;
+                func_lo16_80019684(1, 1, 1);
+                func_80053DA8(0x200);
+                func_800542BC();
+                func_lo16_80019684(0, 1, 0);
+            }
+            else if (q == 2)
+            {
+                v = func_800A6D30() & 7;
+                if (func_lo16_80019684(v + 1, 1, 1) == 0)
+                {
+                    func_80044698();
+                    func_80053DA8(0x200);
+                    func_800542BC();
+                    func_lo16_80019684(0, 1, 0);
+                }
+                rp = D_80081468h;
+                if (rp[2] == 1)
+                {
+                    {
+                        u8 *bb;
+                        u8 *pa;
+
+                        v = func_800A6DA4(3, 0x2D) & 0xFFFF;
+                        h = rp[2] + (func_800A6D30() & 1);
+                        if (h >= 0x64)
+                        {
+                            h = 0x63;
+                        }
+                        i = 0;
+                        bb = (u8 *)D_80083460h;
+                        for (; i < 4; i++)
+                        {
+                            pa = &D_800DDC9C[i * 2 + 0x0];
+                            *(u8 *)(i * 2 + *(s32 *)(bb + 0x18)) = v;
+                            *(u8 *)(i * 2 + *(s32 *)(bb + 0x18) + 1) = h;
+                            D_800DDC9C[i * 2 + 1] = v;
+                            *pa = v;
+                        }
+                    }
+                    {
+                        u8 *bb;
+                        u8 *pa;
+
+                        v = func_800A6DA4(3, 0x2D) & 0xFFFF;
+                        h = D_8008146C + (func_800A6D30() & 1);
+                        if (h >= 0x64)
+                        {
+                            h = 0x63;
+                        }
+                        i = 0;
+                        bb = (u8 *)D_80083460h;
+                        for (; i < 4; i++)
+                        {
+                            pa = &D_800DDC9C[i * 2 + 0x8];
+                            *(u8 *)(i * 2 + *(s32 *)(bb + 0x18) + 0x8) = v;
+                            *(u8 *)(i * 2 + *(s32 *)(bb + 0x18) + 0x9) = h;
+                            D_800DDC9C[i * 2 + 0x9] = v;
+                            *pa = v;
+                        }
+                    }
+                }
+                else
+                {
+                    memcpy(D_80083478, D_80083478 + 0x10, 0x10);
+                    memcpy(D_800DDC9C, D_800DDC9C + 0x10, 0x10);
+                }
+                {
+                    u8 *bb;
+                    u8 *pa;
+
+                    v = func_800A6DA4(3, 0x2D) & 0xFFFF;
+                    h = D_8008146C + (func_800A6D30() & 1);
+                    i = 0;
+                    bb = (u8 *)D_80083460h;
+                    for (; i < 4; i++)
+                    {
+                        pa = &D_800DDC9C[i * 2 + 0x10];
+                        *(u8 *)(i * 2 + *(s32 *)(bb + 0x18) + 0x10) = v;
+                        *(u8 *)(i * 2 + *(s32 *)(bb + 0x18) + 0x11) = h;
+                        D_800DDC9C[i * 2 + 0x11] = v;
+                        *pa = v;
+                    }
+                }
+                {
+                    u8 *bb;
+                    u8 *pa;
+
+                    v = func_800A6DA4(3, 0x2D) & 0xFFFF;
+                    h = D_8008146C + (func_800A6D30() & 1);
+                    i = 0;
+                    bb = (u8 *)D_80083460h;
+                    for (; i < 4; i++)
+                    {
+                        pa = &D_800DDC9C[i * 2 + 0x18];
+                        *(u8 *)(i * 2 + *(s32 *)(bb + 0x18) + 0x18) = v;
+                        *(u8 *)(i * 2 + *(s32 *)(bb + 0x18) + 0x19) = h;
+                        D_800DDC9C[i * 2 + 0x19] = v;
+                        *pa = v;
+                    }
+                }
+            }
+        }
+    }
+done:
+    *(s32 *)0x80010234 = D_8008146C;
+    return ret;
+}
+
 
 /* 97 words, 0 differing.  FIRST COMPILE.  The two 0x20-byte block copies are
    `memcpy' with `u8 *' pointers, which is where the lwl/lwr/swl/swr pairs come
