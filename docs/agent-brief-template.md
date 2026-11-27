@@ -2515,6 +2515,51 @@ re-run with literal paths.
 just a name list.** Prefer literal paths per invocation, and make a summary
 assert the file exists before counting it.
 
+## TWO REGISTERS FOR ONE SOURCE VARIABLE PROVES IT WAS BLOCK-LOCAL -- FREE, OFF THE LISTING
+
+The cheapest proof technique found this week, and it needs no compile.
+
+**One global allocno gets ONE hard register for its whole range.** So if the
+target loads what is plainly the same source variable into DIFFERENT hard
+registers in two arms --
+
+    80025D48  lh $v0, 0x80($s4)     arm 1
+    80025D78  lh $a0, 0x80($s4)     arm 2
+
+-- then in the original that variable **cannot be one global pseudo**. It was
+**block-local per arm**. A body that declares it at function scope and assigns
+it in both arms has made it global, and no amount of global-side reasoning will
+recover the target's registers.
+
+**Check this before pricing any register residue**, and check it on the TARGET's
+listing rather than on your own. One park had built a whole register budget that
+never listed the quantity actually taking the register in question.
+
+## A PARK THAT ESCALATES A DECISION TO ME MAY BE ESCALATING SOMETHING IT ALREADY DOES
+
+A new failure mode, and it cost a full agent-session.
+
+A park's closing sentence read: *"Everything cheaper has to come from the
+DECLARATION of <symbol> ... and that is a tree-wide prototype-shaped change and
+therefore the dispatcher's call, not an agent's."* It was wrong twice over.
+
+1. **A unit-local `__asm__` alias gives a symbol any declared type you like in
+   one unit, with no tree-wide effect at all** -- and that park's own
+   declared-symbol block **already used that device, two lines from its end**,
+   with three of its numbered facts built on it. It escalated a decision it was
+   already taking.
+2. **And the axis was wrong anyway.** A declared type decides whether the first
+   offset folds into the symbol -- which matters when the symbol is used as an
+   **ADDRESS**. When it is read as a **VALUE** (`*(u8 **)(SYM - 0x14)` offsets
+   the loaded word, not the symbol), no declared type changes the emitted
+   high/low pair.
+
+So: **before writing "this is the dispatcher's call", grep your own park for the
+device you are asking me to authorise.** And distinguish a symbol used as an
+address from a symbol read as a value before reaching for its declaration at
+all. What genuinely needs me is a SHARED struct field, a prototype other units
+see, or an arity change -- not a unit-local alias.
+
 ## LEVERS CUSTODY GOES IN ITS OWN COMMIT -- A RULE, NOT A RESOLUTION
 
 This is the dispatcher's rule, written after breaking it three times in one day.

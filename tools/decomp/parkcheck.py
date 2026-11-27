@@ -140,6 +140,23 @@ def splices(path):
     import subprocess
     import tempfile
     func = os.path.basename(path)[:-2]
+    # SAY SO WHEN THE PATH YOU WERE GIVEN IS NOT THE FILE THAT GETS SPLICED.
+    # Only the NAME is taken from `path'; parksplice then re-reads the
+    # canonical docs/dng-parks/<func>.c. So pointing this at a copy -- an
+    # agent's working version, or an older revision pulled out of git --
+    # measures the COMMITTED park and says nothing about the copy. On
+    # 2026-11-27 an agent used it that way and briefly concluded a breakage
+    # pre-existed at HEAD when it did not. Same family as the park whose
+    # DECLARATIONS opener had no closer: the tool answered a question other
+    # than the one it was asked, and the answer looked fine.
+    canon = os.path.join(PROJ, "docs", "dng-parks", func + ".c")
+    if os.path.abspath(path) != os.path.abspath(canon):
+        print("parkcheck: NOTE -- only the NAME `%s' was taken from the path "
+              "you gave.\n"
+              "parkcheck:   splicing %s\n"
+              "parkcheck:   NOT      %s\n"
+              "parkcheck: so this measures the COMMITTED park, not that file."
+              % (func, canon, path), file=sys.stderr)
     with tempfile.TemporaryDirectory() as d:
         # parksplice insists on the unit's own basename, and derives it itself.
         r = subprocess.run(
