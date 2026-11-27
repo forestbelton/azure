@@ -1,5 +1,7 @@
 /* PARK: func_b31f_8016FCE4 (ovl_dng_b31f) -- 332 words / 332 words /
-   3 ALIGNED DIFFERENCES.  Agent h186, batch 35; agent h230, 2026-11-26.
+   3 ALIGNED DIFFERENCES.  Agent h186, batch 35; h230, h286, h293, h362,
+   2026-11-26; h319, 2026-11-27 (still 3 rows, and the h293/h362 "one-word
+   search" is now CLOSED FROM THE TARGET SIDE -- read the h319 section).
    One-member family.  OWNS NO JUMP TABLE.
 
    THE WORD COUNT IS EXACT AND THE ONLY RESIDUE IS ONE REGISTER, three rows:
@@ -21,8 +23,8 @@
       priority are not levers -- nothing else can take $a0 first.
    2. THE $a0 PREFERENCE IS SEEDED BY LOCAL-ALLOC, NOT BY GLOBAL. `.lreg'
       says `;; Register 273 in 4': 273 is the `sll' temp of `(s16)s', tied
-      to the hard $a0 of `(set (reg:SI 4 a0) (ashiftrt (reg 273) 16))' by
-      combine_regs. global.c:1545 `set_preference' then runs on
+      to the hard $a0 of `(set (reg:SI 4 a0) (ashiftrt (reg 273) 16))'.
+      global.c:1545 `set_preference' then runs on
       `(set (reg 273) (ashift (reg 92) 16))', and because
       `GET_RTX_FORMAT(code)[0] == 'e'' it takes the FIRST OPERAND of the
       expression (`src = XEXP (src, 0)', copy = 0), so `s' (allocno 92) gets
@@ -31,15 +33,15 @@
    3. global.c:783 `expand_preferences' then copies it to `e', because `e'
       dies in the insn that sets `s' (insns 517 and 536,
       `REG_DEAD (reg/v:SI 86)') and the two do not conflict.
-      global.c:836 `prune_preferences' strips bit 4 from `s' (it crosses a
-      call, so $a0 is in its conflicts) and KEEPS it on `e' (which crosses
-      none). global.c:1038 then overrides the scan's $v1 with $a0.
+      `prune_preferences' strips bit 4 from `s' (it crosses a call, so $a0 is
+      in call_used_reg_set) and KEEPS it on `e' (which crosses none).
+      find_reg then overrides the scan's $v1 with $a0.
    4. SO EVERY SPELLING OF THE ARGUMENT RE-SEEDS IT. The target's own
       listing has `sll $a0, $s0, 16 / sra $a0, $a0, 16' at 8016FFC0, so the
-      $a0-tied shift temp exists in the ORIGINAL too and `s' has the
-      preference there as well. The park's "WHAT I WOULD TRY NEXT -- break
-      `s's $a0 preference" axis is therefore CLOSED: the seed is the
-      instruction stream, which is already byte-correct.
+      $a0-tied shift temp exists in the ORIGINAL too.  The park's "break
+      `s's $a0 preference by respelling the argument" axis is CLOSED: the
+      seed is the instruction stream, which is already byte-correct.
+      (h319 narrows what this does and does NOT establish -- see below.)
 
    AND THE `regs_someone_prefers' ROUTE IS CLOSED BY SOURCE. It would let a
    conflicting allocno's preference push $a0 out of `used' in pass 0, but
@@ -48,11 +50,11 @@
    prefers $a0 itself, at the same size, so $a0 can never enter
    regs_someone_prefers[86].
 
-   WHAT IS LEFT IS THE ONE THING THE LANDED TWIN HAS: a hard-register
-   CONFLICT with $a0, which makes prune_preferences delete the preference
-   outright. Measured on the twin func_b31f_8016BF74 (landed, 457 words, 0
-   differing) by compiling it standalone: it emits `lh $3, 42($18)' -- $v1,
-   our target -- and its heading allocno reads
+   WHAT h230 FOUND THE TWIN HAS: a hard-register CONFLICT with $a0, which
+   makes prune_preferences delete the preference outright. Measured on the
+   twin func_b31f_8016BF74 (landed, 457 words, 0 differing) by compiling it
+   standalone: it emits `lh $3, 42($18)' -- $v1, our target -- and its
+   heading allocno reads
    `;; 87 conflicts: 80 82 83 87 91 92 101 499 2 4 5 29' WITH NO
    PREFERENCES LINE AT ALL. The twin gets 4 and 5 into that list because its
    `e' is shared with TWO pre-loop actor lookups whose ranges are live while
@@ -60,9 +62,9 @@
    sharing (visible in its own compile) and its target has that word; this
    body's target has none, which is why the park's e2-sharing row is 333.
 
-   h230's NEW LEVER, AND IT IS THE FIRST THING THAT HAS EVER MOVED THESE
-   THREE ROWS: share `e' with `t' -- the `*(u8 **)(e2 - 0x14)' pointer in the
-   0x400 arm, which is live across func_800A0818's argument setup.
+   h230's LEVER, THE FIRST THING THAT EVER MOVED THESE THREE ROWS: share `e'
+   with `t' -- the `*(u8 **)(e2 - 0x14)' pointer in the 0x400 arm, which is
+   live across func_800A0818's argument setup.
 
        spelling                                            words | aligned
        the body below (separate `e', `e2', `t')              332  |   3
@@ -86,16 +88,6 @@
    merged allocno has to be $v1 for the loop. ONE allocno cannot be both, so
    `t' is not the final partner -- but a partner that conflicts with $a0 and
    whose own range the target ALSO holds in $v1 would land this body.
-
-   SO THE NEXT MOVE IS A PARTNER SEARCH WITH A STATED TEST, not a spelling
-   sweep: a local whose live range (a) overlaps some call's argument setup,
-   so $a0 enters hard_reg_conflicts, and (b) is held in $v1 in the target
-   listing. I read the target listing for $v1 and the only pre-loop locals
-   there are `v' (`lw $v1, 0x1C($s2)', which does NOT overlap an argument
-   setup -- hence the park's 7 rows) and `k' (`lbu $v1, 0x45($s2)' ...
-   `addu $a0, $v1, $a0', which DOES, and is the park's 331/35 row). Neither
-   works as written, which leaves the possibility that the original carries a
-   local this body does not have.
 
    WHAT IT DOES: the bank's walk step -- a 332-word REDUCTION of the landed
    func_b31f_8016BF74 in this same file (457 words; READ THAT COMMENT AND
@@ -123,7 +115,7 @@
    TWO FIXES THIS BODY NEEDED OVER THE TWIN'S TEXT, both measured:
    | spelling                                            | words | aligned |
    | the func_800A02AC result in its OWN `e2' local      |  332  |    3    |
-   | that result reusing `t' (t = ...; t = *(u8 **)(t-0x14)) | 332 |   5    |
+   | that result reusing `t' (t = ...; t = *(u8 **)(t-0x14)) | 332 |   5
    | that result SHARING `e' with the loop heading       |  333  |    7    |
    The twin shares `e' between the actor lookups and the loop heading; here
    that costs a word (`move v1,v0') because this body has only ONE pre-loop
@@ -181,21 +173,17 @@
    s32 func_800BCB04(s32, s32, s16);
    END DECLARATIONS
 
-   ==== THE h286 RESULT, 2026-11-26.  THE SEARCH IS TWO-SIDED, NOT ONE, AND
-   h230 CLOSED ONLY ONE SIDE OF IT.  `e' DOES NOT NEED $a0 TAKEN AWAY; IT
+   ==== THE h286 RESULT, 2026-11-26.  `e' DOES NOT NEED $a0 TAKEN AWAY; IT
    NEEDS $v1 ADDED.
 
-   find_reg's PREFERENCE LOOP (global.c, the block after the two-pass scan,
-   `AND_COMPL_HARD_REG_SET (hard_reg_preferences[allocno], used)' onward)
-   walks `i' from 0 UPWARD over the hard registers and `break's on the FIRST
-   preferred one that fits the class.  $v1 is 3 and $a0 is 4.  So an allocno
-   that prefers BOTH takes $v1, with no conflict needed anywhere.  h230's
-   axis -- make hard $a0 a conflict of `e' so prune_preferences deletes the
-   preference -- is one way to the same place, but it is not the only way,
-   and it is the harder one.
+   find_reg's PREFERENCE LOOP walks `i' from 0 UPWARD over the hard registers
+   and `break's on the FIRST preferred one that fits the class.  $v1 is 3 and
+   $a0 is 4.  So an allocno that prefers BOTH takes $v1, with no conflict
+   needed anywhere.  h230's axis -- make hard $a0 a conflict of `e' so
+   prune_preferences deletes the preference -- is one way to the same place,
+   but not the only way, and it is the harder one.
 
-   Two more facts from the same function, worth having when reading h230's
-   fact 4 and the `regs_someone_prefers' paragraph:
+   Two more facts from the same function:
 
    * THE SCAN'S $v1 IS NOT FREE CHOICE.  find_reg's pass 0 does
      `IOR_COMPL_HARD_REG_SET (used, regs_used_so_far)' -- "we never allocate
@@ -208,9 +196,9 @@
      conflict either.  Nothing in find_reg removes it.
 
    HOW A $v1 PREFERENCE WOULD BE SEEDED, and why the two obvious spellings
-   cannot do it.  set_preference (global.c:1545) takes XEXP (src, 0) of a
-   non-copy, so the seed has to be an insn `(set (reg already in $v1) (op e
-   ...))' or `(set e (op (reg already in $v1) ...))'.  Neither exists today:
+   cannot do it.  set_preference takes XEXP (src, 0) of a non-copy, so the
+   seed has to be an insn `(set (reg already in $v1) (op e ...))' or
+   `(set e (op (reg already in $v1) ...))'.  Neither exists today:
 
    * `e''s only SET is `lh $v1, 0x2A($s2)', i.e.
      `(set e (sign_extend (mem ...)))'.  XEXP (src, 0) is the MEM, not a REG,
@@ -220,27 +208,20 @@
      because it crosses func_8009A66C -- so there is no hard register on that
      side to seed from.
 
-   NEW MEASURED ROW, and it turns one of h230's unexamined spellings into a
-   result rather than a guess:
+   NEW MEASURED ROW:
 
        spelling                                            words | aligned
        `s = D_8006CD00[i] + e' in the plus arm               332  |   3
 
-   FLAT, and the `.greg' says why: the table value is in $v0 (target
-   8016FFA8 `lh $v0, 0x0($s1)'), so the swap seeds `s' with $v0 and
-   `;; 92 conflicts: 80 82 83 89 90 92 98 380 2 4 5 6 7 29' already holds
-   $v0, so prune_preferences strips it before expand_preferences can carry it
-   to `e'.  The swap does change word 182 to `addu $s0, $v0, $a0', so it is
+   FLAT.  The swap does change word 182 to `addu $s0, $v0, $a0', so it is
    not a no-op in the output, only in the count.  THE MINUS ARM CANNOT BE
    SWAPPED, so this closes the operand-order axis.
 
    AND A THIRD AXIS h230 DID NOT NAME.  expand_preferences merges only when
    the two allocnos DO NOT CONFLICT.  `e' dies in the insn that sets `s', so
-   CONFLICTP (86, 92) stops the inheritance outright -- no partner, no $v1
-   seed, nothing else needed.  That wants `e' LIVE PAST the arms' add and
-   sub.  I found no free use of d+0x2A after them (the success path WRITES
-   it, it does not read `e'), so this is recorded as an axis with a stated
-   test, not as a result.
+   CONFLICTP (86, 92) would stop the inheritance outright.  That wants `e'
+   LIVE PAST the arms' add and sub.  No free use of d+0x2A after them was
+   found, so this is recorded as an axis with a stated test.
 
    WHY TO TAKE THE CHAIN SERIOUSLY RATHER THAN AS A CURIOSITY: the same two
    global.c functions, in the same order, were traced end to end on
@@ -248,17 +229,10 @@
    insn order of the two arms DOES break the merge and fix both registers --
    measured, in the `.greg', not argued.  Read that park's h286 section for
    the worked shape; the difference here is that b31f's `e' dies in BOTH
-   arms, so arm order buys nothing and only a conflict or a rival preference
-   will do.
+   arms, so arm order buys nothing.
 
-   SO THE NEXT MOVE IS A LISTING READ, NOT A SWEEP: find every LOCAL the
-   target holds in $v1 inside the loop body, and ask whether any spelling can
-   put one of them either side of an insn that also mentions `e'.  3 beats 4
-   in find_reg's loop, so one seed is the whole fix.
-
-   ==== THE h293 RESULT, 2026-11-26.  THE LISTING READ IS DONE AND THE $v1
-   SEED IS CLOSED -- AND IT DOES NOT MATTER, BECAUSE THE RESIDUE IS NOW
-   MEASURED AT ONE WORD WITH ALL THREE ROWS GONE.
+   ==== THE h293 RESULT, 2026-11-26.  THE $v1 SEED IS CLOSED, AND THE
+   RESIDUE WAS MEASURED AT ONE WORD WITH ALL THREE ROWS GONE.
 
    FIRST, A RETRACTION.  h286's account of why `s = D_8006CD00[i] + e' is
    flat has the pass order backwards.  global_alloc runs expand_preferences
@@ -269,10 +243,10 @@
    because the two locals in `e''s range (the p+0x98 test value and the
    table value) are both in $v0, so prune strips $v0 from `e'.  The
    CONCLUSION stands -- the operand-order axis is closed -- and the swap is
-   re-measured today at 332 / 3, changing word 182 to `addu $s0, $v0, $a0'
-   exactly as h286 recorded.  Only the proof changes.  The same correction
+   re-measured at 332 / 3.  Only the proof changes.  The same correction
    applies anywhere this park reasons "prune strips it before expand can
-   carry it": prune cannot, it runs 25 lines later.
+   carry it": prune cannot, it runs 25 lines later.  (h319 re-read
+   global.c and confirms 523 expand / 548 prune / 551 dump_conflicts.)
 
    THE $v1-SEED AXIS IS CLOSED BY THE LISTING.  set_preference only fires on
    a register LOCAL-ALLOC has renumbered (global.c:1582 `reg_renumber'), so a
@@ -291,7 +265,7 @@
    there.  That is why the twin has to SHARE `e' with a long-lived local --
    and pays the `move $3,$2' this target does not have.
 
-   THE THIRD AXIS IS THE RIGHT ONE, AND IT NEEDS LESS THAN A CONFLICT.
+   THE AXIS THAT WORKED, AND IT NEEDS LESS THAN A CONFLICT.
    expand_preferences (global.c:795-800) skips an insn unless
    `single_set (insn)' is non-nil AND `GET_CODE (SET_DEST (set)) == REG' AND
    `reg_allocno[REGNO (SET_DEST (set))] >= 0'.  So `e' does not have to be
@@ -312,12 +286,11 @@
    `addu $s0, $v1, $v0' all match, and the probe's own extra instruction
    prints `sh $v1, 0x88($s2)' -- `e' IS IN $v1.  The four rows are that one
    extra word plus the three branch displacements it shifts (8016FD4C,
-   8016FEC0, 80170104).  So the whole residue of this park is ONE WORD.
+   8016FEC0, 80170104).
 
-   AND THE MECHANISM EXPLAINS WHY $v1 AND NOT SOMETHING ELSE, so the next
-   agent does not have to re-derive it.  With no preference left, `e' is
-   still allocated FIRST (`;; 23 regs to allocate: 86 134 ...') and
-   find_reg's pass-0 scan walks hard registers from 0 upward over
+   AND THE MECHANISM EXPLAINS WHY $v1 AND NOT SOMETHING ELSE.  With no
+   preference left, `e' is still allocated FIRST and find_reg's pass-0 scan
+   walks hard registers from 0 upward over
    `used' = conflicts U fixed U ~GENERAL_REGS U ~regs_used_so_far U
    regs_someone_prefers[86].  $zero and $at are fixed, $v0 is a conflict,
    $v1 is neither and local-alloc has already used it -- so $v1 is the first
@@ -325,23 +298,9 @@
    conflicts with (80 82 83 89 90 98 380) is a call-crossing $s-register
    global with no preferences line of its own.
 
-   SO THE PARK'S QUESTION IS NOW ONE WORD, NOT THREE ROWS: a use of `e'
-   after the arms, in an insn whose destination is not a register, at zero
-   cost.  I read the loop body of the target listing for exactly that and
-   there is none -- the only `sh' before the call is absent, the success
-   path's `sh $s0, 0x2A($s2)' (8016FFF8) stores `s', and 80170050's
-   `lhu $a0, 0x2A($s2)' is a RELOAD of what was just stored, not `e'.  So
-   either the original's loop body carries a statement this reduction does
-   not have, or the break is on the `s' side after all -- and h230 closed
-   that one from the instruction stream.  NOT ESTABLISHED: I have not read a
-   `.lreg' of the TWIN to see whether its shared-`e' shape is the only thing
-   that ever produced `lh $v1' here, and I have not priced a DImode
-   conflicting allocno, which is the one way global.c:869 lets $a0 into
-   `regs_someone_prefers' (the `allocno_size[j] <= allocno_size[allocno]'
-   guard is skipped when j is wider).  Both are long shots; the one-word
-   ==== h362, 2026-11-26.  THE $a0 PREFERENCE IS NOW PROVED INSN BY INSN,
-   AND ITS CAUSE HAS A NAME: `e' HOLDS A PREFERENCE IT INHERITED FROM A
-   REGISTER ITS DONOR IS FORBIDDEN TO USE.
+   ==== h362, 2026-11-26.  THE $a0 PREFERENCE IS PROVED INSN BY INSN, AND
+   ITS CAUSE HAS A NAME: `e' HOLDS A PREFERENCE IT INHERITED FROM A REGISTER
+   ITS DONOR IS FORBIDDEN TO USE.
 
    Read off the `.greg' and `.lreg' of a standalone onefunc copy of the body
    below, baseline re-confirmed at 332 / 3 first, then the same 3 rows
@@ -375,7 +334,7 @@
    pruning and never the donation, so the donor of an inherited preference
    is invisible in it.
 
-   AND IT OPENS A SECOND BREAK THIS PARK HAD NOT NAMED: kill the DONOR's
+   AND IT OPENS A BREAK THIS PARK HAD NOT NAMED: kill the DONOR's
    preference rather than `e's REG_DEAD note.  Eight cells, aligndiff on the
    standalone copy, and every live one is FLAT -- cse folds each attempt back
    to the same rtl, so the sign-extension that ties `s' to $a0 cannot be
@@ -392,26 +351,142 @@
    | `s = -D_8006CD00[i] + e' in the minus arm                  |  332  |    3    |
    | both arms re-reading `*(s16 *)(d + 0x2A)', no `e' local     |  334  |    7    |
 
-   TWO DOORS ARE NOW CLOSED BY THE PROOF RATHER THAN BY A SWEEP, which is
-   worth as much as the break would be:
+   TWO DOORS CLOSED BY PROOF RATHER THAN BY SWEEP:
 
    * "make `e' CONFLICT with `s'" and "make `e' live past the arms" are THE
      SAME REQUIREMENT, not two axes.  CONFLICTP(86, 92) can only hold if the
      two are simultaneously live, and the only place `e' could still be live
      is past the arms.  So h230's conflict axis and h293's store axis are one
-     axis and they cost the same one word.
+     axis and they cost the same one word.  (h319 confirms the mechanism from
+     sched.c's sibling in global.c: global_conflicts processes REG_DEAD notes
+     BEFORE `note_stores (PATTERN (insn), mark_reg_store)', so a value that
+     dies in an insn NEVER conflicts with what that insn sets.)
    * "make `e' cross a call" would indeed prune $a0 off `e' -- and it would
      prune $v1 too, because $v1 is call-used as well.  The target holds `e'
      in $v1, so `e' does not cross a call in the original either.  Dead.
 
-   SO THE ONE-WORD SEARCH IS STILL THE SEARCH, and it is now known to be the
-   ONLY one: the preference has exactly one donation site and exactly one
-   gate (a `REG_DEAD (reg 86)' in an insn whose SET_DEST is a REG), and both
-   of this park's other axes reduce to it.  NOT ESTABLISHED, unchanged from
-   h293: no `.lreg' of the TWIN has been read, and the DImode-conflicting-
-   allocno route through global.c:869 is still unpriced.
+   ==== h319, 2026-11-27.  THE ONE-WORD SEARCH IS DEAD -- CLOSED FROM THE
+   TARGET LISTING, NOT BY SWEEPING -- AND THE PARK'S LAST PREMISE IS NAMED.
 
-   search is not. */
+   RETRACTED: "SO THE ONE-WORD SEARCH IS STILL THE SEARCH, and it is now
+   known to be the ONLY one" (h362), and h293's "the park's question is now
+   one word, not three rows".  Both rest on there being a use of `e' after
+   the arms that costs nothing.  THERE IS NONE, AND THE TARGET SAYS SO
+   DIRECTLY: the arms region of the listing carries TWO EMPTY DELAY SLOTS --
+
+     8016FFA0 beqz $v0, 8016FFB4
+     8016FFA4 nop                  <- branch delay slot, UNFILLED
+     8016FFA8 lh   $v0, 0x0($s1)
+     8016FFAC j    8016FFC0
+     8016FFB0 subu $s0, $v1, $v0   <- this slot IS filled
+     8016FFB4 lh   $v0, 0x0($s1)
+     8016FFB8 nop                  <- load delay slot, UNFILLED
+     8016FFBC addu $s0, $v1, $v0
+
+   -- so the original emitted NOTHING there that dbr or the scheduler could
+   have used.  Any extra use of `e' after the arms is a real instruction and
+   either fills one of those two slots (changing a `nop' word, an opcode row)
+   or adds a 333rd word.  h293's 333 / 4 cell is therefore the CHEAPEST such
+   cell, not a near miss: the original has no 333rd word and no instruction
+   in either slot, so `e' DOES die in the arms in the original, and the
+   donation h362 proved insn by insn DOES happen there.  The break is on the
+   DONOR side, and nowhere else.
+
+   THE DIMODE ROUTE IS CLOSED BY CONSTRUCTION, so nobody need price it
+   (h293 and h362 both left it open as a long shot).  prune_preferences'
+   merge loop runs `for (j = i + 1; j < max_allocno; j++)' -- LOWER priority
+   only -- and `e' is allocated FIRST, so every conflicting allocno is in
+   range; the guard that is skipped for a wider j is
+   `allocno_size[allocno_order[j]] <= allocno_size[allocno]'.  So the route
+   needs an allocno that (a) conflicts with `e', (b) has allocno_size 2,
+   i.e. DImode, (c) does not cross a call (or prune strips $a0 from it
+   first), and (d) has $a0 in hard_reg_full_preferences -- which at DImode
+   means set_preference saw it in the $a0/$a1 PAIR, i.e. a `long long' first
+   argument.  No call in this body takes one, and adding a DImode local to
+   create one cannot be free.  Closed.
+
+   AND THE COPY-PREFERENCE DOOR IS NOW NAMED (it was never named) AND ALSO
+   CLOSED.  find_reg consults `hard_reg_copy_preferences' BEFORE
+   `hard_reg_preferences', and a hit there does `goto no_prefs' -- it SKIPS
+   the plain-preference loop entirely.  expand_preferences merges copy
+   preferences only when `XEXP (link, 0) == SET_SRC (set)', i.e. when the
+   dying reg is the WHOLE source, and our arms' source is a `minus'/`plus',
+   so `e''s copy set stays empty and the inherited plain $a0 wins by default.
+   A copy preference for any register numbered below 4 would beat it outright
+   -- but $v0 is a conflict (pruned from all three sets) and h293's listing
+   read shows no local-allocated pseudo lands in $v1 inside `e''s range.  So
+   the door exists, it is cheaper than a conflict, and it is shut by the same
+   evidence.
+   AND A WARNING THAT EXPLAINS WHY THIS DOOR WENT UNNOTICED FOR FOUR AGENTS:
+   `dump_conflicts' (global.c:1657) PRINTS ONLY `hard_reg_preferences'.  It
+   never prints hard_reg_copy_preferences -- the set find_reg looks at FIRST
+   -- and never prints hard_reg_full_preferences, the set prune_preferences
+   merges into regs_someone_prefers.  A `.greg' cannot tell you about either.
+
+   SO THE PARK'S ONE REMAINING DOOR IS A PREMISE NOBODY HAS TESTED, AND IT
+   IS NOT ABOUT `e' AT ALL.  h230 fact 2 and h362 both rest on
+   `reg_renumber[273] == 4' -- local-alloc assigning the sign-extension temp
+   of `(s16)s' to hard $a0.  That has only ever been READ FROM OUR OWN
+   PROBE's `.lreg' (`;; Register 273 in 4.', re-confirmed by h319 on a fresh
+   dump, with `Register 273 used 4 times across 2 insns in block 26').  It
+   has NEVER been established for the original, and set_preference cannot
+   fire without it: for `(set (reg 273) (ashift (reg 92) 16))' the function
+   converts each side through `reg_renumber' and then requires one side to be
+   a HARD register and the other a global pseudo.  If local-alloc leaves 273
+   unassigned (reg_renumber < 0) it becomes a global allocno, BOTH sides of
+   that insn are pseudos, NEITHER branch of set_preference fires, `s' never
+   prefers $a0, `e' inherits nothing, and find_reg's first fit gives `e' $v1
+   -- 273 still ends up in $a0 from its own preference off
+   `(set (reg:SI 4 a0) (ashiftrt (reg 273) 16))', and `s' is not its donor
+   because `s' does not die in that insn (it is stored at 8016FFF8).  THE
+   WHOLE THREE-ROW RESIDUE TURNS ON WHETHER ONE TWO-INSN TEMP IS LOCAL OR
+   GLOBAL, which is a REGISTER-PRESSURE question in the join block, not a
+   spelling question about `e'.
+
+   THE TWIN READ IS DONE, AND IT IS NOT A TEST OF THAT PREMISE -- h319
+   RETRACTS HIS OWN "single highest-value read" SENTENCE, WHICH STOOD FOR
+   ABOUT TEN MINUTES.  I built a onefunc probe of the landed
+   func_b31f_8016BF74 from committed csrc/ and dumped it.  The twin emits the
+   IDENTICAL sign extension -- `sll $4,$16,16 / sra $4,$4,16' on `$16' = its
+   `s' -- so h362's fact 4 holds for the twin too and the twin's `s' is in
+   exactly our position.  The twin's `e' nevertheless reads `lh $3,42($18)',
+   and its `.greg' says why: `;; 87 conflicts: 80 82 83 87 91 92 101 499 2 4
+   5 29' -- hard 4 and 5 ARE conflicts of the twin's heading allocno, so
+   prune_preferences deletes the inherited $a0 from all three sets and no
+   `preferences' line is printed.  The twin therefore escapes by h230's
+   CONFLICT route whether or not the donation happened, which makes it
+   silent on whether its `s' ever carried the preference.  Not a test.
+
+   AND THE SAME READ CLOSES h230's CONFLICT AXIS FOR THIS BODY, FROM THE
+   TARGET LISTING.  For hard $a0 to be a conflict of `e', $a0 must be LIVE
+   somewhere in `e''s four-insn range at the loop top.  In the target it is
+   not: every write of $a0 inside the loop -- 8016FFC0 `sll', 80170034
+   `lbu $a0, 0x24($s3)', 80170050 `lhu $a0, 0x2A($s2)', 8017005C `andi',
+   8017007C `addu', 80170088 `lbu', 801700E4 `addu $a0, $s2, $zero' -- is
+   redefined before the back edge, and nothing in $a0 is live into
+   8016FF94.  So the original's `e' does NOT conflict with hard $a0, and the
+   only way to manufacture one is to extend `e''s range back into an
+   argument setup -- which is precisely h186's and h230's share-with-a-
+   pre-loop-local family, every member of which costs words (332/5 at best,
+   and the twin pays a `move $3,$2' our target does not have).  Closed by
+   the listing, not by sweep.
+
+   SO THE LADDER IS NOW: the donation's five gates are single_set,
+   SET_DEST is a REG, reg_allocno[dest] >= 0, no conflict, and a REG_DEAD
+   note on `e'.  The REG_DEAD gate is closed by the two unfilled slots above;
+   the conflict gate is closed by the paragraph above; `s' is in $s0 so
+   reg_allocno[92] >= 0 and the arms are plain single sets.  THAT LEAVES
+   EXACTLY ONE UNCLOSED GATE IN THE WHOLE PARK: whether `s' carries the $a0
+   preference at all, i.e. the 273-locality premise.  Every other door this
+   park has ever listed is now shut with a proof or a listing read.
+
+   NOT ESTABLISHED by h319: the premise itself.  I have priced nothing that
+   raises local-alloc pressure in the join block (every candidate I could
+   think of adds words), and I have NOT read local.c at all -- I read
+   set_preference, expand_preferences, prune_preferences, find_reg and
+   dump_conflicts in full, and global_conflicts' death-before-store order,
+   but the pass that puts 273 in $a0 (block_alloc's suggestion machinery) is
+   unread.  That read is the next move, and it is a READ, not a sweep. */
 void func_b31f_8016FCE4(u8 *p, void *b, void *c, u8 *d)
 {
     s32 cc2;

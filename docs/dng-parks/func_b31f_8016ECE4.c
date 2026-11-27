@@ -1,6 +1,8 @@
 /* PARK: func_b31f_8016ECE4 (ovl_dng_b31f) -- 117 words against a 118-word
    target / 3 ALIGNED DIFFERENCES.  Agent h173 (8 rows), agent h362 batch 35
-   (3 rows).  One-member family.  OWNS NO JUMP TABLE.
+   (3 rows), agent h319 2026-11-27 (still 3 rows; the REQUIREMENT is now
+   derived cycle by cycle and two of this park's own conclusions are
+   retracted).  One-member family.  OWNS NO JUMP TABLE.
 
    WHAT IT DOES: func_b31f_8016EB14's 0x12 helper node again (read THAT
    function's landed comment in csrc/ovl_dng_b31f.c first -- this is the same
@@ -46,7 +48,8 @@
       park table had this cell at 7 rows and declined to bank it because the
       word count did not move.  It is worth 3 rows once the zero stores are
       right, which is the batch-34 "price PAIRS" rule paying off: neither
-      change reaches 3 alone.
+      change reaches 3 alone.  h319 re-confirmed the 117/3 baseline on a
+      fresh splice and on a fresh standalone onefunc copy.
 
    3. FACT 2 IS RE-PRICED AND THE VERDICT IS NOW THE OTHER WAY ROUND, BUT
       THE SYMBOL IS STILL RIGHT AND THE REASON IS NEW.  With both changes
@@ -66,77 +69,197 @@
       that one call site above the body reaches this function through an
       implicit declaration and that the splice adds a real prototype.  The
       unit gate ran ovlverify over all 132 defined bodies of the spliced
-      copy and over the same 132 in committed csrc/: 0 differing everywhere
+      copy and over the same 131 in committed csrc/: 0 differing everywhere
       outside this body and an EMPTY changed-row set.  So the prototype costs
-      that caller nothing.
+      that caller nothing.  RE-RUN BY h319 2026-11-27, same result (132
+      names, 132 rows, target named in the spliced set, only the target
+      nonzero).
 
-   ==== THE MECHANISM, READ OFF sched.c RATHER THAN GUESSED
+   ==== h319, 2026-11-27.  THE T LABELS ARE SETTLED FOR THIS BODY, THE
+   "CLOCK 5 EMPTY" ARITHMETIC IS RETRACTED, AND THE TARGET'S SCHEDULE IS NOW
+   DERIVED CYCLE BY CYCLE.  IT IS A TWO-BLOCK SCHEDULE, NOT A STALL.
 
-   The old park asked only "how to make the gate's `lbu' schedule just
-   before its `andi'", and quoted sched1's ready-list tie-break.  It is
-   sched2, and the decision is `actual_hazard', not a tie:
+   READ THIS BEFORE THE OLDER MECHANISM SECTION BELOW.  Everything here is
+   off the sched2 dump of the body as parked plus the standalone `-S' of it,
+   so the pick order is measured, not reasoned.
 
-   * sched2 schedules a block BACKWARD.  `schedule_block' fills clock 1 (the
-     block's LAST slot) first, and the emitted chain is in DECREASING clock
-     order.  Read the dump's `T-N' labels that way or every conclusion
-     inverts.
-   * `priority' (sched.c:1456) is the distance from the block's START, not
-     to its end: `max over LOG_LINKS of priority(pred) + insn_cost(pred) - 1',
-     floor 1.  The gate `lbu's only predecessor is its own `lui', so its
-     priority is 1 -- THE SAME GROUP AS THE SIX PROLOGUE SAVES.  Its `andi'
-     is 2.  So no spelling that keeps a two-insn address chain can lift the
-     load out of the saves' priority group.
-   * `schedule_select' (sched.c:2663) walks the ready list in groups of EQUAL
-     priority.  Within a group it first QUEUES every insn with
-     `actual_hazard != 0', then picks the FIRST of the rest with the largest
-     `potential_hazard'.
-   * `potential_hazard' is computed PER FUNCTION UNIT and not per insn: for a
-     unit with no blockage_range_function the cost is a constant of the unit.
-     So every memory insn ties at one big value and every unit-less insn
-     (any ALU insn) scores 0 -- A MEMORY INSN ALWAYS BEATS AN ALU INSN INSIDE
-     ONE PRIORITY GROUP, and two memory insns are separated by the ready
-     list's own order, which `rank_for_schedule' resolves on INSN_LUID.  The
-     prologue saves carry the LOWEST LUIDs in the function.
-   * THE HAZARD RULE, MEASURED off the sched2 dumps of three cells of this
-     body rather than derived from mips.md: a candidate LOAD is queued for
-     one cycle when a STORE occupies the immediately preceding clock; a
-     candidate STORE is never queued; and a LOAD after a LOAD is NOT queued
-     either (`lbu' at clock 13 straight after `lw' at clock 12, no block).
-     This REFINES the existing lever "actual_hazard STARVES LOADS BEHIND A
-     RUN OF STORES IN sched1", which says a load can never issue after ANY
-     memory insn; read that entry too, it names the break.  That is the whole residue: the six saves take clocks
-     5..10, the `lbu' is queued at every one of clocks 6..11, and it lands
-     at clock 13 -- emission position 3.
+   THE T MAPPING, SETTLED (the brief says to settle it per body and not to
+   trust a T label from another park).  Block 0 prints `total time = 16' and
+   sixteen insns; pick at T-k is emitted at POSITION 16-k.  Verified against
+   the standalone compile word for word:
 
-   WHY THE TARGET'S LAYOUT NEEDS A HOLE, AND WHY THE HOLE IS NOT REACHABLE
-   FROM ANY SYMBOL SPELLING.  Block 0 holds exactly 16 rtl insns in both
-   bodies (the 118th word is maspsx's load-delay `nop', not an rtl insn).
-   Putting the `lbu' at emission position 11 means clock 6, with the saves
-   at 7..12 and CLOCK 5 EMPTY.  sched2 leaves a clock empty only when the
-   ready list is empty (sched.c:3786, `if (new_ready == 0) ... clock +=
-   stalls'), and at clock 5 the ready list holds the six saves and the
-   `addiu $v1, $zero, 1'.  For the saves to be absent they would have to
-   DEPEND on the gate load, and they cannot: `memrefs_conflict_p' reduces a
-   LO_SUM to its SYMBOL_REF in its first ten lines, and the
-   `x == stack_pointer_rtx' arm then returns 0 because `CONSTANT_P (y)' --
-   a symbol-addressed MEM never conflicts with an `$sp'-relative store in
-   this compiler.  (`true_dependence's two MEM_IN_STRUCT_P escapes are dead
-   here too: both require `GET_MODE (x) != QImode' and the gate load is
-   QImode.  Do not spend a sweep on MEM_IN_STRUCT_P for a byte load.)
+     T-16 265 subu $sp     -> 0      T-8  271 sw $s3   -> 8
+     T-15   8 lui $v1 704  -> 1      T-7  273 sw $s2   -> 9
+     T-14  15 lui $v0 3611 -> 2      T-6  275 sw $s1   -> 10
+     T-13  18 lbu GATE     -> 3      T-5  277 sw $s0   -> 11
+     T-12  11 lw $a0 704   -> 4      T-4   20 andi     -> 12
+     T-11  30 li $v1,1     -> 5      T-3   27 addu $s3 -> 13
+     T-10 267 sw $ra       -> 6      T-2   13 lw $s2   -> 14
+     T-9  269 sw $s4       -> 7      T-1   31 bne      -> 15
 
-   SO THE PARK'S QUESTION IS NOW SHARP AND IT IS A CONTRADICTION TO BREAK,
-   NOT A SPELLING TO FIND.  Under the rule above the target's own schedule is
-   unreachable with 16 insns in block 0.  Either (a) the original's block 0
-   holds a SEVENTEENTH insn that assembles to 0x00000000 and occupies clock
-   5, or (b) the measured hazard rule has a case this park has not isolated
-   -- the asymmetry "blocked after a store, not after a load" does not fall
-   out of mips.md:148-160 (issue delays are all 0 there), so it comes from
-   genattrtab's generated blockage function, which is NOT ESTABLISHED and is
-   the one thing left to read.  A dump of a LANDED body whose gate byte sits
-   after its saves would settle it in one compile.
+   (dbr then lifts 27 into the branch's slot, which is why the assembly reads
+   andi / lw $s2 / bne / addu $s3 in BOTH bodies and the tail aligns.)
 
-   MEASURED AND REJECTED BY h362 (27 cells, aligndiff, standalone onefunc
-   copy with the baseline re-confirmed first, then re-measured in the unit):
+   RETRACTED: "putting the `lbu' at emission position 11 means clock 6, with
+   the saves at 7..12 and CLOCK 5 EMPTY."  Position 11 is clock 5, and the
+   target's saves move with the load -- they sit at positions 5..10, not
+   6..11.  The old sentence held the saves still while moving the load, which
+   double-counts one cycle.  The CONCLUSION that a hole is needed survives,
+   but only in the single-block model, and for the reason below.
+
+   THE DEPENDENCE STRUCTURE, off the dump (`sched.py --insn'):
+
+   * all six saves are LOG_LINKS of insn 13, `lw $s2, 0x8($a0)' -- a load
+     through a REGISTER may-alias the stack, so each `sw' must precede it.
+     That is why the saves are not ready until T-3 and why they end up
+     bunched late;
+   * insn 11, `lw $a0, %lo(D_b31f_80174704)($v1)', is held by a REG_DEP_ANTI
+     from insn 30, `li $v1, 1' -- 11 reads $v1 and 30 writes it.  THIS IS THE
+     ONLY THING IN THE BLOCK THAT PINS `lw $a0' EARLY, and it matters below;
+   * the gate `lbu' (18) has one predecessor, its own `lui', so priority 1 --
+     the same group as the six saves and as `li $v1,1'.  Its consumer `andi'
+     (20) is priority 2 and is picked at T-4, so the load's latency of 2 makes
+     it UNAVAILABLE until T-6.  The dump shows exactly that: `launching 18
+     before 277 ... at T-6'.
+
+   WHY THE CANDIDATE PUTS IT AT POSITION 3: at T-6..T-11 a store was
+   scheduled in the cycle before, so `actual_hazard' queues the load every
+   time (`blocking insn 18 for 1 cycles', six times).  It is picked at T-13.
+   RETRACT the park's "the generated blockage function is the one thing left
+   to read", AND RETRACT ITS STATEMENT OF THE RULE.  agent-h320 settled this
+   from `sched.c:1190-1310' on 2026-11-27 (docs/matching-levers.md, "A LOAD IS
+   QUEUED ONE CLOCK AFTER *ANY* MEMORY INSN"): `blockage_range' takes the
+   CANDIDATE, `max_blockage' cancels, and the whole thing reduces to the GAP
+   -- a load is queued exactly when it sits one clock after any memory insn,
+   load or store alike, and a store is never queued because its own ready
+   delay is 1.  So this park's "queued behind a STORE, never behind a LOAD"
+   is the right measurement with the wrong cause, and nothing in genattrtab
+   needs reading.  It is also not the obstacle: in the two-block model below
+   the load is picked at T-1 of a fresh block, where no memory insn has been
+   scheduled on the unit at all, so there is no gap to be queued by.
+
+   PROVED: THE TARGET IS UNREACHABLE WITH THESE 16 INSNS IN ONE BASIC BLOCK,
+   AND THE PROOF IS ABOUT `li $v1, 1', NOT ABOUT THE LOAD.  In a single block
+   the target's order forces the pick sequence
+   31, 13, 27, 20, STALL, 18, 277..267, 30, 11, 15, 8, 265.
+   So insn 30 (`li $v1, 1') must be picked AFTER all six saves -- it is
+   emitted at position 4, before them -- and the cycle T-5 must produce no
+   insn.  `schedule_block' (sched.c:3789/3812) stalls only when the ready
+   list is empty or `schedule_select' queued all of it, and `actual_hazard'
+   never queues a unit-less insn: `li $v1,1' scores 0 on potential_hazard
+   (the dump proves it -- at T-5 the list is `30 277 275 ...' and the store
+   wins by "greater potential hazard", which can only happen if 30's hazard
+   is smaller).  So insn 30 must be UNREADY at T-5, i.e. it must have an
+   unscheduled successor, and its last successor must be the save picked at
+   T-12.  A save can only depend on `li $v1,1' through $v1, and the six saves
+   read $ra/$s4..$s0 and $sp.  No register and no memory dependence can
+   constrain a constant materialisation to precede a stack store.  THIS IS A
+   PROOF, not a conclusion: the single-block door is shut.
+
+   AND THE TWO-BLOCK MODEL REPRODUCES ALL SEVENTEEN TARGET WORDS WITH NO
+   STALL AND NO SEVENTEENTH INSN.  Put a CODE_LABEL between the gate `lbu'
+   and its `andi'.  Then block 0 is {265, 8, 15, 11, 30, six saves, 18},
+   twelve insns, and block 1 is {20, 27, 13, 31}.  Derived from the same
+   three rules (priority group, then potential_hazard, then INSN_LUID with
+   the higher LUID picked first):
+
+     block 0, T-1 : 18 has no in-block successor -- its `andi' is in block 1
+                    -- so it is ready at once, and it is the only LOAD in a
+                    ready list of six stores and two ALU insns.  Hazard 2
+                    beats 1: PICKED FIRST, EMITTED LAST -> position 11.
+     T-2..T-7     : the six saves (hazard 1 beats 0), highest LUID first, so
+                    277 275 273 271 269 267 -> positions 10..5.
+     T-8          : 30 `li $v1,1' -- highest LUID of {30, 15, 265}
+                    -> position 4.
+     T-9          : 11 `lw $a0' becomes ready only now, because its only
+                    in-block successor is 30.  Load, hazard 2 -> position 3.
+     T-10, T-11   : 15 then 8 (LUID order) -> positions 2 and 1.
+     T-12         : 265 `subu $sp' -> position 0.
+     block 1      : 31 is the tail; 13 (load) at T-2, 27 at T-3, 20 at T-4,
+                    emitted andi / addu $s3 / lw $s2 / bne, and dbr lifts
+                    27 into the slot -> positions 13, 14, 15, 16.
+
+   MARK THIS AS A DERIVATION, NOT A MEASUREMENT.  The pick order of the
+   CANDIDATE above is off the dump; the twelve-insn block 0 has never been
+   compiled, because no spelling produces it.  Its two load-beats-store steps
+   assume `potential_hazard' ranks load over store in that cycle, and
+   agent-h318 showed on 2026-11-27 (docs/matching-levers.md, "`potential_hazard'
+   IS NOT A PER-UNIT CONSTANT") that the same two insns can reverse on the
+   same cycle because the verdict depends on the unit's reservation state.
+   The steps that are NOT at risk are the ones that decide the shape: 18's
+   readiness at T-1 (it has no in-block successor), 11's being held to T-9 by
+   its anti-dependence on 30, and the LUID ordering of the saves -- and those
+   alone put the load last in block 0 and `lw $a0' at position 3.
+
+   The `lbu' at 11 then abuts the `andi' at the head of block 1, so the
+   load-delay `nop' appears at 12.  That is the 118th word, and every one of
+   the other seventeen positions matches the listing.
+
+   SO THE PARK'S QUESTION IS NOW TWO REQUIREMENTS, NOT A CONTRADICTION:
+
+     (a) a surviving CODE_LABEL between the gate load and its mask, and
+     (b) the comparison's `1' materialised BEFORE that label, so that the
+         $v1 anti-dependence still pins `lw $a0' to position 3.
+
+   (b) is the hard half, and it is the whole remaining search: `li $v1,1' is
+   force_reg'd by `emit_cmp_insn' at the comparison, which is after the mask
+   in every spelling tried.  WITHOUT (b) the label alone is not enough and
+   the failure is measurable, not hypothetical: with 30 in block 1, insn 11
+   has no in-block successor, becomes ready at T-1 as a second LOAD, and is
+   picked at T-2 -- `lw $a0' lands next to the `lbu' near the end of block 0
+   instead of at position 3.
+
+   AND THIS RETIRES THE WHOLE BARRIER FAMILY, WITH A MEASURED REASON.  A
+   zero-word barrier INSN (`do { } while (0)', any `__asm__ __volatile__')
+   cannot substitute for a label, because a barrier is an insn and the load
+   then DEPENDS on it: `schedule_insn' releases a predecessor `insn_cost'
+   cycles after the barrier, which is 2 for the load and 1 for a store, so
+   every store becomes ready a cycle earlier, wins the cycle, and the load is
+   queued behind it again -- exactly the candidate's failure.  A CODE_LABEL
+   adds no insn, so the load has NO in-block successor and is ready at T-1.
+   Measured, h319: `__asm__ __volatile__("" :: "r"(1))' between load and mask
+   gives 119 / 14 with the `lbu' still at position 4 and the saves still
+   after it; and the park's own `do { } while (0)' cell was re-dumped and its
+   block 0 still holds all sixteen insns -- the barrier never split the block.
+
+   RETRACTED, AND THIS ONE COST h362 AND h173 THE DIAGNOSIS: "a zero-word
+   barrier between the load and its mask DOES buy the `nop' -- both reach 118
+   WORDS, the right length, which confirms the missing word is the load-delay
+   nop and nothing else."  IT CONFIRMS NOTHING.  h319 compiled the
+   `do { } while (0)' cell and read its assembly: that cell's 118th word is
+   the BRANCH's delay-slot `nop'.  The barrier reorders block 0 so that
+   `addu $s3, $a0, 0x20' is no longer the insn before the `bne', gcc drops
+   its `.set noreorder' block, and the assembler fills the branch slot --
+   while the gate load is still nowhere near its `andi' and still has no
+   load-delay nop.  The right LENGTH from the wrong WORD is the plausible-
+   wrong-number shape; do not read a length agreement as a located word.
+   (The target's own `bne' slot IS filled, with `addiu $s3, $a0, 0x20' at
+   8016ED24, which is how to tell the two 118s apart.)
+
+   STANDING AND UNCHANGED: the saves cannot be made absent at T-5 by aliasing
+   alone -- `memrefs_conflict_p' reduces a LO_SUM to its SYMBOL_REF in its
+   first ten lines and the `x == stack_pointer_rtx' arm then returns 0
+   because `CONSTANT_P (y)', so a symbol-addressed MEM never conflicts with
+   an `$sp'-relative store (re-read from sched.c, confirmed).  And
+   `true_dependence's two MEM_IN_STRUCT_P escapes both require
+   `GET_MODE (x) != QImode', so they are dead for a byte load.  Also
+   confirmed by measurement: `*(volatile u8 *)&D_80013611' changes nothing at
+   all, because `true_dependence' needs MEM_VOLATILE_P on BOTH references and
+   the stack stores are not volatile -- it measures 117 / 3, byte-identical
+   to the body below, and its sched2 dump is identical insn for insn.  (The
+   old table's 117/5 for that cell does not reproduce on a clean splice.)
+
+   NOT ESTABLISHED by h319: no source spelling has been found that leaves a
+   CODE_LABEL between the gate load and its mask -- a bare `goto' to the next
+   statement is deleted with its label by jump.c, and `do { } while (0)' and
+   every `asm' form leave block 0 whole (dumped, not assumed).  And (b) above
+   has no candidate at all.  The two doors nobody has opened are therefore:
+   a source shape that merges control flow at the mask, and a shape in which
+   the comparison constant is live before that merge.
+
+   MEASURED AND REJECTED (h362's 27 cells, aligndiff, standalone onefunc copy
+   with the baseline re-confirmed first, then re-measured in the unit; h319's
+   four marked):
 
    | spelling (on top of changes 1 and 2 unless noted)      | words | aligned |
    |--------------------------------------------------------|-------|---------|
@@ -157,25 +280,19 @@
    | `s32 unused[2] = {0, 0}' (the sched2 prologue lever)     |  121  |   17    |
    | `s32 unused[2] = {0}'                                    |  121  |   17    |
    | `u8 *gp = &D_80013611; t = *gp & 3;'                      |  117  |    5    |
-   | `t = *(volatile u8 *)&D_80013611 & 3;'                    |  117  |    5    |
+   | `t = *(volatile u8 *)&D_80013611 & 3;'  -- h319: 117/3    |  117  |    3    |
    | `q' before `src'                                         |  117  |    5    |
    | the two tests nested instead of `&&'                      |  117  |    5    |
    | `__asm__ __volatile__("nop")' between load and mask       |  119  |   14    |
    | `__asm__("nop")' between load and mask                    |  119  |   14    |
    | `__asm__ __volatile__("nop" ::: "memory")' between them   |  120  |   15    |
    | `__asm__ __volatile__("")' between load and mask          |  118  |   15    |
-   | `do { } while (0)' between load and mask                   |  118  |   15    |
+   | `do { } while (0)' between load and mask (h319 re-ran)     |  118  |   15    |
+   | `__asm__ __volatile__("" :: "r"(1))' between them (h319)   |  119  |   14    |
    | `__asm__ __volatile__("nop")' before the `if'              |  119  |   16    |
 
-   TWO THINGS WORTH CARRYING OUT OF THE REJECTED COLUMN.  A ZERO-WORD
-   BARRIER BETWEEN THE LOAD AND ITS MASK DOES BUY THE `nop' -- both the
-   `do { } while (0)' and the empty volatile `asm' reach 118 WORDS, the right
-   length, which confirms the missing word is the load-delay nop and nothing
-   else.  They cost 15 rows because the same barrier moves `addiu $sp' out of
-   position 0 and pushes the branch's own slot to a `nop'; so the device is
-   the right KIND of change in the wrong PLACE.  And `s32 unused[2]' is
-   load-bearing to within one element in each direction: [1] and [3] are 19
-   and 21 rows.
+   `s32 unused[2]' is load-bearing to within one element in each direction:
+   [1] and [3] are 19 and 21 rows.  Do not touch it.
 
    DECLARATIONS
    extern u8 D_80013611;
