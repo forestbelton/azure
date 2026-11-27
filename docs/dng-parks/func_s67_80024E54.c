@@ -1,4 +1,41 @@
-/* func_s67_80024E54 -- PARKED.  1227 target words, 1224 built, 44 ALIGNED
+/* ===================================================================
+   CLOSED, agent-h395, 2026-11-26.  1227 words / 1227 target, 0 ALIGNED
+   DIFFERENCES.  The landed body and the full write-up are in
+   csrc/ovl_dng_s67.c; this file is superseded and should be deleted with
+   that commit.
+
+   Three changes, each re-priced BACKWARDS from the finished body:
+
+       landed                                         1227 w /  0 rows
+       - the three D_80083780 reads as cast derefs     1224 w / 33  (3 WORDS)
+       - the first term NOT hoisted into `ax'          1227 w / 13
+       - block G sharing `d' with block F              1227 w /  4
+
+   (1) The three missing words were a missing RELOAD and the switch is
+   `MEM_IN_STRUCT_P'.  `*(s16 *)(x3 + 0x2)' puts a CAST between the PLUS and
+   the deref, so expr.c's INDIRECT_REF case leaves the flag clear and the
+   row store's `nonscalar' invalidation cannot kill the load.  `s16 *x3' with
+   `x3[1]/x3[3]/x3[5]' leaves a bare PLUS_EXPR, the flag is set, and all three
+   loads come back.  Proved per access: reinstating the cast on element 1
+   ALONE is 1226 words / 14 rows -- exactly one word.  This RETRACTS the
+   conclusion below that the wanted spelling was not found; it needs no alias
+   and no second base register.
+   (2) The `lui'/`addiu' base pair's position, worth 13 rows, with NINE of the
+   17 intermediate rows derivative of it.
+   (3) `d' split into a second local for block G, worth 4 rows: a pseudo in
+   two basic blocks is a global-alloc quantity, so local-alloc never ties the
+   `addu's output to its death.
+
+   GROUPS 2 and 3 below DO NOT EXIST -- they were BRANCH DISPLACEMENTS of the
+   three-word length fault and vanished with it, untouched.  GROUP 4's stated
+   cause (`lhu' for `lh') is also wrong; the target has `lhu' too and it was a
+   pure register fault, cause (3).  All three errors come from the park never
+   running `aligndiff --breakdown'.  Its figures were sound; three of its four
+   conclusions were not.
+   ===================================================================
+
+   func_s67_80024E54 -- PARKED (superseded, see above).  1227 target words,
+   1224 built, 44 ALIGNED
    differences (ovlverify's unaligned figure is 806; always size this one with
    aligndiff.py).  dngfam.py: 1 MEMBER, 1227 words, so this is not a
    replication representative -- it is simply the largest single function left
