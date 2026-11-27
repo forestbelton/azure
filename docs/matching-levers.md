@@ -23826,6 +23826,30 @@ open the CDK tree for it, and the obvious guess (that local-alloc's
 `combine_regs` declines to tie across a non-copy insn) is not proved by these
 two compiles. Treat it as a spelling to try, not as a rule with a reason.
 
+**MECHANISM SUPPLIED, 2026-11-26, and it is not local-alloc.** ovl_dng_b31f,
+`func_b31f_8016DF94`, agent h308: the two-statement form makes the local's
+pseudo `reg_n_sets == 2`, and `birthing_insn_p` (`sched.c:2512`) ends
+`return (reg_n_sets[i] == 1);`, so the load loses `adjust_priority`'s
+`LAUNCH_PRIORITY` boost **at sched1**. A boosted insn is picked the moment it
+is ready and -- the scheduler running backward -- emitted as late as possible,
+right on top of its consumer; an unboosted one keeps its real priority,
+lingers in the ready list and is emitted early. So this family is a
+**scheduling** lever whose register rename is a *consequence*, which is why
+the residue reads as pure allocation. See `THE CURE FOR A birthing_insn_p
+PRIORITY FAULT ...` and its 2026-11-26 correction for the figures and for the
+part the set count does *not* control (the exact slot).
+
+**AND THE PAIRED COUNTER-EXAMPLE, so the "direction" sentence above is
+bounded.** On the sibling `func_b31f_801712C4` in that same unit, the pointer
+case runs the other way and the one-expression form is already right:
+`q = GLOBAL + 0x20;` **already emits the in-place `addiu $v1, $v1, 0x20`**
+because combine folds it, and splitting it into `q = GLOBAL; ... q += 0x20;`
+is 6 rows WORSE (16 -> 22). So: an in-place `+=` on a **pointer** is not a
+reliable way to buy a second set -- combine may have given you the in-place
+instruction without the second set -- and the device does not even transfer
+between two near-identical bodies in one unit. Check the candidate's
+`addiu` before reaching for the split.
+
 ## A CONSTANT STORED INTO ONE GLOBAL FROM BOTH ARMS BELONGS IN EACH ARM, NOT IN A LOCAL STORED AFTER THE MERGE -- AND IT IS A WORD
 
 Measured on `func_800A64C0`, ovl_town, 2026-11-04, and reproduced by hand
@@ -34296,6 +34320,19 @@ change sched1's inputs -- `INSN_LUID` (source order), the birthing boost
 (`reg_n_sets`), and `adjust_priority`. Nothing about the later passes will
 help, and a candidate whose only fault is such a transposition will not be
 fixed by anything downstream of it.
+
+**CORROBORATED on the `(u8 *)0x80010000` CONSTANT BASE, which is the dungeon
+block's commonest addressing shape.** ovl_dng_b31f, `func_b31f_8016DF94` and
+`func_b31f_801712C4`, 2026-11-26. It is `REG_EQUAL (const_int -2147418112)`
+rather than a `REG_EQUIV` on a symbol's address, and it resolves the same way:
+at sched1 the reload of a `symbol_ref` global lists LOG_LINKS of only
+`{the (high), the one store through a pointer}` -- **not one of the five
+`g + 0x37xx` stores** -- while at sched2 `g` is `$a1` holding
+`lui %hi(D_8001371A)` and every one of them conflicts. So for any body in this
+block that addresses 0x8001xxxx through the constant base, **every load/store
+ordering question is settled at sched1 and sched2 only preserves it.** Read
+`sched.py --sched1`, not `--sched2`, and do not price statement positions that
+only change a dependence sched1 does not have.
 
 ## A SHORT-LIVED VALUE REACHES A CALLEE-SAVED REGISTER ONLY BY SHARING A LOCAL WITH SOMETHING THAT CROSSES CALLS
 
@@ -54597,6 +54634,46 @@ load's destination a named multi-set local, in six different spellings, measured
 > **So do not try to defeat the boost by changing the destination. Change how
 > many insns are competing in that block.**
 
+### CORRECTION, 2026-11-26: THE DESTINATION ROUTE IS FREE WHEN THE SECOND SET IS AN IN-PLACE `+=` ON THE SAME POINTER
+
+`func_b31f_8016DF94`, ovl_dng_b31f, agent h308. The rule above is right about
+*named multi-set locals* and wrong as a blanket ban, and the discriminator is
+cheap to check.
+
+    r = *(u8 **)(GLOBAL + 0xC);      /* pointer read inside one expression */
+    q = GLOBAL + 0x20;               /*  -> two single-set pseudos, BOOSTED  */
+                                     99 words / 15 aligned
+
+    p = GLOBAL;                      /* p is SET TWICE                      */
+    r = *(u8 **)(p + 0xC);           /*  -> the reload is NOT boosted        */
+    p += 0x20;                       99 words / 28 aligned, and the two
+                                     hardest rows in the body CLOSED
+
+**No words, no new quantity, no longer live range** -- because the second set
+is an in-place `+=` on the pointer itself, which is exactly what the target
+emits (`addiu $s0, $s0, 0x20`, in the `jal`'s delay slot) and which
+`combine_regs` ties to the load's register anyway. The six spellings that cost
+392-395 words above all introduced an *extra* local alongside the original;
+this one *removes* one.
+
+**It bought the row nobody could place.** Killing the boost on that reload
+changed which insn fills a load-delay hole thirty words later, and
+`lui $s2, %hi(D_800E3D7C)` -- a `ref_count = 0` loop-invariant filler that
+three agents had chased as an `INSN_LUID` question -- moved from word 31 to
+word 8, where the target has it. A filler's position is never a property of
+the filler; it is "what else was ready in that cycle".
+
+**The remaining caveat, measured, so the two halves of this heading now
+bound each other.** Killing the boost is not a dial: the un-boosted reload
+keeps priority 2, falls in with the store run, is re-blocked by
+`actual_hazard` three cycles running (`blocking insn 77 for 1 cycles` at
+T-51, T-52, T-53) and comes out *six slots too early*. So the destination
+route sets the regime and the block's insn count still sets the slot --
+**use both entries, not one.** And the statement position of such a split
+read is NOT MEASURABLE either way (identical at four positions boosted, and
+28 at three positions un-boosted): at sched1 a `symbol_ref` load has no
+dependence on a constant-base store at all, so it floats.
+
 ## A TWO-VARIABLE PRODUCT: `fold` REASSOCIATES AND YOUR PARENTHESES DO NOT HOLD
 
 The largest single lever on a 293-word body, and it **narrows** this file's
@@ -57531,6 +57608,90 @@ cursor in `$a1`, where the target has `sll $a1, $v1, 1` with the cursor in
 `$a0`). So on that body the lever converts an unreachable `combine_regs` tie
 into an ordinary global-alloc ordering question between two non-block-local
 pseudos, which is the residue class that park's sites 2 and 3 are already in.
+
+### AND THE REST OF THAT SIBLING: 442 / 20 -> 442 / **0**, agent-h309, 2026-11-26
+
+The paragraph above stops at 442/20 with "the cursor and the temp in each
+other's registers". Four more things close it, and each is priced by
+REVERTING it from the body at 0 (the park's own table was cumulative, which is
+why several of its axes read flat):
+
+| revert from the landed body                           | words | rows |
+|---|---|---|
+| THE LANDED BODY                                       |  442  | **0** |
+| `w'/`w2' dropped, `i * 0xC' inline in both loops      |  442  |  13  |
+| the `do { } while (0)' around `w = i * 2' dropped     |  442  |   7  |
+| that do-while put back on the loop-1 TAIL STORE       |  443  |  16  |
+| head order back to `q =' first                        |  441  |   7  |
+| `m' split back into m/m2/m3                           |  442  |   8  |
+| ONE shared `w' instead of per-loop `w'/`w2'           |  442  |  14  |
+
+1. **The temp must be PER LOOP.** One `w` shared by both scan loops is 14
+   rows. Two loops, two locals, each non-block-local only within its own
+   pair of blocks.
+2. **The park's `do { } while (0)` MOVES rather than goes.** It has to wrap
+   the in-loop `w = i * 2` itself, not the tail store -- the wrapped
+   statement must reference `i` INSIDE the loop. That single move is 15 rows
+   -> 8. Left on the tail store it is +1 word and 16 rows.
+3. **Taking it off the tail store costs exactly one word, and the word is a
+   `nop`.** 441/15, which every ranking treats as a loss. The missing word is
+   the target's own `nop` at `0x801738C0`, which the candidate was filling by
+   hoisting `lw $a0, 0x8($s2)`. Reordering the three pre-loop statements to
+   `*(p+0xAE) = ...; i = 0; q = ...;` -- the cursor load LAST -- restores it:
+   442 words, 15 rows, and `--breakdown` then prints **"STRUCTURALLY
+   COMPLETE"** with 0 position and 0 opcode rows. Three of the six
+   permutations reach it; the three with `q =` not last do not.
+4. **The last 8 rows were one local too many.** `m`/`m2`/`m3` -- one dress
+   pointer per site -- merged into ONE `m` is 8 -> 0. b43's "two locals per
+   site" rule governs the `&D_80083460` locals, not this one. The park
+   predicted instead that fixing the loops would put `$a1` into
+   `regs_used_so_far` and that site 1 would follow; **that prediction is
+   false** -- `$a1` went into use and site 1 stayed at `$a0` for all 8 rows.
+
+**WHY NO ARITHMETIC SPELLING COULD EVER HAVE WORKED, which is the part worth
+carrying away.** The `i*2 -> i*3 -> i*12` pseudos are `expand_mult`'s OWN
+temps: `.lreg` shows each carrying a `REG_EQUAL (mult (reg 98) 2/3/12)` note.
+A C local written in the TAIL cannot become one of them -- cse re-forms the
+chain -- so it is inert at 442/22 even though the local genuinely survives as
+a non-block-local pseudo. That is why eleven spellings on the sibling and four
+on this body all priced flat. **Only a definition in another BLOCK reaches
+them.**
+
+### THE DIRECTION OF THIS LEVER IS DECIDED BY `$a0` VERSUS `$a1`, AND THE COUNTER-WITNESS IS MEASURED
+
+Making the chained temp non-block-local hands it to `global_alloc`, and
+`global.c`'s `find_reg` pass 0 skips `regs_someone_prefers`, which contains
+`$a0` whenever a parameter is copied out of `$a0` and conflicts with the
+block -- which is every one of these `(p, b, c, d)` bodies. **So this lever
+can only ever deliver `$a1` and up. If the target has the value in `$a0`, the
+quantity has to stay LOCAL and the problem is `qty_compare`'s ranking
+instead.**
+
+Measured on `func_b32_80174428` (parked at 340/15), whose head has the same
+shape -- a `lhu`, an index chain, and two facing-table bases -- but whose
+target holds the index in `$a0`:
+
+| spelling                                              | words | rows |
+|---|---|---|
+| `kk' shared with case 3's unsigned facing reads       |  339  |  33  |
+| `kk' shared with case 4's `r' (both `sra' sites)      |  340  |  21  |
+
+Both **did** break the tie exactly as this lever predicts -- the emitted head
+becomes `srl $v0,$v0,8` then `andi $a1,$v0,0xE`, a different register from the
+one it reads -- and both put the broken-off pseudo in `$a1`, which is the
+wrong basin. Note that those cells SCORE BETTER than several that are closer
+to the answer, so **rank on which register the `srl` writes, not on rows.**
+
+**And a mode mismatch cannot be used as the escape on this port.**
+`config/mips/mips.h:1462` defines `MODES_TIEABLE_P` as float-class equality
+only, so every pair of INTEGER modes is tieable and no `s16`/`s32` or
+HImode-vs-SImode spelling can make `combine_regs` decline. The two escapes in
+`local-alloc.c:1831-1856` are the only ones: the USED reg having
+`reg_qty < 0`, or the SET reg having `reg_qty == -1`. Eligibility itself is
+`local-alloc.c:472` -- `reg_basic_block[i] >= 0 && reg_n_deaths[i] == 1`.
+**A split assignment cannot buy the second death**, because cse runs before
+flow and folds `kk = x >> 8; kk &= 0xE;` back into one set (five split
+spellings on b32, all 340/15 or 340/17).
 
 ## A POINTER LOCAL VERSUS RE-DEREFERENCING: THE DISCRIMINATOR IS WHETHER A STRUCT ASSIGNMENT SITS BETWEEN THE TWO USES
 

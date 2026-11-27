@@ -248,6 +248,144 @@
         spellings -- and rank the candidates by whether they emit the `srl'
         into a register other than the `lhu's, not by score.
 
+   ===== AGENT h309, 2026-11-26.  STILL 340 WORDS / 15 ROWS, body unchanged.
+   Re-measured live with parkresidue.py: 340/340, 15.  h149's Group A
+   diagnosis is CORRECT and I have the compiler source for it, but its stated
+   NEXT STEP is aimed at the wrong end of the chain, and one thing the park
+   says about Group A is an ALIGNMENT ARTEFACT rather than a fact.
+
+   (0) FIRST, A MASKED SYMBOL MISMATCH THE PARK READS AS A POSITION FAULT.
+   aligndiff --breakdown now reports these.  The park says "the target
+   materialises %hi/%lo(D_8006CCD8) at 8/9 ... Every spelling I tried hoists
+   BOTH pairs to 8..11".  What the tool actually aligns is my words 10/11
+   against the target's 8/9 -- and those hold DIFFERENT SYMBOLS:
+
+     mine   8/9   = base1 D_8006CCD8 in $a0      (reported as an INSERT)
+     mine  10/11  = base2 D_8006CCE8 in $v1      (compares EQUAL -- masked)
+     target 8/9   = base1 D_8006CCD8 in $v1
+     target 20/21 = base2 D_8006CCE8 in $v0      (reported as a DELETE)
+
+   Because a relocated word only compares on its top 16 bits, my base2-in-$v1
+   and the target's base1-in-$v1 are the SAME REGISTER and so vanish from the
+   residue.  The +8/+9 and -20/-21 rows are therefore ONE pair's displacement
+   reported twice, not a hoist of both pairs.  COUNT THE SYMBOLS BEFORE THE
+   REGISTERS here; the instruction multiset claim in the park is still true.
+
+   (1) THE CHAIN BREAK HAS EXACTLY TWO ESCAPES AND BOTH ARE IN THE SOURCE.
+   Read off scratch/gcc-src/cdk-gcc-b18/local-alloc.c, so this is settled
+   rather than inferred:
+
+     * :472-477  a pseudo gets a local quantity (reg_qty = -2) ONLY if
+       `reg_basic_block[i] >= 0 && reg_n_deaths[i] == 1'.  Otherwise -1 and
+       global_alloc owns it.
+     * :1831-1856 combine_regs REFUSES the tie if the USED reg has
+       reg_qty < 0, or if the SET reg has reg_qty == -1.
+
+   So the target's `srl $a0, $v0, 8' writing a different register from the
+   `lhu $v0' it reads means one of those two ends is non-local or dies twice.
+   h149's "find what gives the facing word its second death" names only the
+   USED end; the SET end (the index itself) is the other escape and is the
+   cheaper one to reach.  I reached it -- see (2) -- and it is still wrong,
+   for a reason worth more than the attempt.
+
+   (2) MEASURED, TWICE: MAKING THE INDEX NON-LOCAL BREAKS THE CHAIN AND LANDS
+   $a1, NEVER $a0.  THIS IS THE RESULT THAT CLOSES THE ROUTE.
+
+   | spelling                                              | words | rows |
+   | `kk' shared with case 3's unsigned facing reads       |  339  |  33  |
+   | `kk' shared with case 4's `r' (both sra sites)        |  340  |  21  |
+   | ... + func_800BCB04's result also in `kk'             |  340  |  21  |
+
+   Both DID break the chain exactly as (1) predicts -- the emitted head
+   becomes `srl $v0,$v0,8' then `andi $a1,$v0,0xE', a different register from
+   the one it reads.  But the broken-off pseudo takes $a1 both times, because
+   once it is non-local it is global_alloc's, and global.c's find_reg pass 0
+   excludes `regs_someone_prefers', which contains $a0 here: the parameter
+   `p' is copied out of $a0 and conflicts with anything live in block 0.  So
+   $a0 is UNREACHABLE for a global allocno in this block.
+
+   THEREFORE the target's index is a LOCAL quantity after all, and h149's
+   arithmetic is the only road: the index must be the LOWEST-priority local
+   quantity of the three.  Any future attempt must keep it local.
+   (The same mechanism run the other way is what landed func_b39_8017382C at
+   0 the same day -- there all three residue sites wanted $a1, so making the
+   chained temp non-local was exactly right.  The direction is decided by
+   WHICH register the target has, and $a0 vs $a1 is the discriminator.)
+
+   (3) A CORRECTION TO THE "MODE MISMATCH" ESCAPE: IT CANNOT WORK ON THIS
+   PORT.  config/mips/mips.h:1462 defines MODES_TIEABLE_P as float-class
+   equality only -- every pair of INTEGER modes is tieable.  So no `s16'/`s32'
+   / HImode-vs-SImode spelling can break a combine_regs tie in a MIPS body.
+   Do not spend a cell on it, here or anywhere in this block.
+
+   (4) THE PARK'S OWN `kk'-SPLIT ROWS WERE CUMULATIVE AND THE STANDALONE
+   MEASUREMENT IS DIFFERENT -- AND INERT, FOR A READABLE REASON.  The table's
+   "... + `kk' split into `>> 8' then a separate `&= 0xE'" stacks on the row
+   above it, so a plain split was never priced on the park body.  Priced
+   standalone it is 340/15, IDENTICAL to the base, and 340/17 for the
+   mask-then-shift and three-statement forms.  Why: cse runs BEFORE flow
+   (toplev.c pass order), so `kk = x >> 8; kk &= 0xE;' is folded back to one
+   set and reg_n_deaths is 1 again.  A split can never buy a second death.
+   | `kk = x >> 8; kk &= 0xE;'                             |  340  |  15  |
+   | `kk = x & 0xE00; kk >>= 8;'                           |  340  |  17  |
+   | `kk = x; kk >>= 8; kk &= 0xE;'                        |  340  |  17  |
+   | the split moved above `u0 ='                          |  340  |  15  |
+   | split with a real use of `kk & 0xE' between the sets  |  340  |  15  |
+
+   (5) A FREE CARRIER, IF ANYONE WANTS ONE.  Restructuring case 3 to read the
+   unsigned facing word into its OWN new local and using it at all three
+   arithmetic sites is 340 words / 15 rows -- byte-for-byte the base residue.
+   So case 3 can host a new local at zero cost; it is only SHARING it with
+   the head that costs.  Useful if a future pairing needs somewhere to stand.
+
+   (6) MORE NEW NEGATIVES, all from the park body one change at a time:
+   | both lookups as MEM-form single expressions, no u0/u1 |  340  |  18  |
+   | first lookup inline with the index, second off `kk'   |  340  |  18  |
+   | the facing word named as its own local (head only)    |  340  |  17  |
+   | `u1 = (s32)D_8006CCE8' hoisted above `u0 += kk'       |  340  |  15  |
+   | `kk' reused in case 2's `&= 0xFFF'                    |  340  |  15  |
+   | `kk' reused in case 5's `&= 0x7FFF'                   |  340  |  15  |
+   | `kk' reused in case 5's D_80083460 decrement          |  340  |  27  |
+   | `kk' reused for case 0's dress index                  |  340  |  22  |
+   | `kk' reused in case 3's `-= 0x80' arm only            |  342  |  24  |
+   The 340/15 rows there are inert for the same reason as (4): a value read
+   ONCE in the arm is propagated and the second reference does not survive to
+   flow.  A reuse only becomes non-local if the arm reads it TWICE.
+
+   (7) GROUP B: THE do-while DEVICE DOES NOT REACH IT EITHER.
+   | `do { } while (0)' around `r = func_800A4E2C(...)'    |  340  |  15  |
+   | ... + func_800BCB04's result in `r' as well           |  340  |  15  |
+   | `do { } while (0)' around the `if (r < 0) continue'   |  337  |  25  |
+   | an empty `do { } while (0)' before the q/t test       |  340  |  15  |
+   | `do { } while (0)' around the `n--'                   |  340  |  84  |
+   That last row is worth keeping: the `n--' position is the most expensive
+   single thing in this body, which corroborates the park's "state 4 needs
+   `while (1) { n--; ... }'" as NOT IN DOUBT.
+
+   WHAT MY SWEEP HELD CONSTANT, stated so the next agent does not repeat it:
+   every cell above keeps the index LOCAL-or-GLOBAL as a binary choice and
+   never changes HOW MANY QUANTITIES COMPETE IN BLOCK 0 while keeping the
+   index local.  h149 said the same thing about its own nineteen.  The three
+   competing quantities are still index / base1 / base2, and I added no
+   fourth and removed none.
+
+   NEXT, in the order I would try it:
+     1. The index must stay LOCAL and go UNDER base1's 1.091.  With 7 refs
+        the only road left is a LONGER live range: 14/L < 1.091 needs
+        L >= 13, against today's 6.  That means pushing the index's last use
+        (the second `addu') about seven insns later inside block 0 without
+        adding a reference.  Nothing I tried moves it, because sched1 places
+        that `addu' and local-alloc prices the sched1 order.  Read `.sched'
+        for the ADDU's position, not the lui's.
+     2. A FOURTH quantity in block 0 that conflicts with both bases but not
+        the index would change find_free_reg's scan without touching any
+        priority.  Untried, and the free case-3 carrier in (5) suggests the
+        shape is available somewhere.
+     3. If this goes to the permuter, rank on `srl' writing a register other
+        than the `lhu's AND the index ending in $a0 -- not on score, and not
+        on row count.  A spelling that reaches $a1 is the WRONG basin and
+        three of my cells scored better there while being further away.
+
    DECLARATIONS
    extern u8 D_80174FC4[];
    extern u8 D_80174FD4[];

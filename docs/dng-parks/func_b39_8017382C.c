@@ -1,5 +1,30 @@
 /* PARK: func_b39_8017382C, csrc/ovl_dng_b39.c, agent-h198, 2026-11-25.
 
+   ===== CLOSED AT 0 BY AGENT h309, 2026-11-26.  442/442 words, 0 differing.
+   This park is kept for its proof, which held up: the goto back edges, the
+   three written-out dress sites, GetClut's arms, the `s16 x' + u16 read and
+   the ALLOC verdict were all correct, and every one of its 31 measured rows
+   reproduced.  Three things in it are now RETRACTED, and the landed body's
+   header in csrc/ovl_dng_b39.c carries the full priced table:
+
+     * RETRACTED -- "fixing (1) puts $a1 into regs_used_so_far and (2) should
+       follow".  It does not.  The loop fix put $a1 into use and dress site 1
+       stayed at $a0 for all 8 of its rows.  `m'/`m2'/`m3' merged into ONE
+       local is what closed it.
+     * RETRACTED -- the four tail-index spellings ("((u16 *)base)[i*6+3]" and
+       friends, all 26) were never going to work: the i*2/i*3/i*12 pseudos are
+       expand_mult's own temps, each carrying a REG_EQUAL `(mult (reg 98) N)'
+       note, so no spelling of an i*0xC VALUE can name them.  The temp has to
+       be computed in a DIFFERENT BASIC BLOCK -- the loop test block -- and
+       then it is non-local and global_alloc gives it $a1.
+     * AMENDED -- the `do { } while (0)' is still load-bearing but belongs
+       around the in-loop `w = i * 2', not around the tail store.  On the
+       tail store it is +1 word and 16 rows from the landed body.
+
+   The park's own sentence "In the target that temp is live across the loop
+   body" was the right mechanism all along; what was missing was a spelling,
+   and the spelling is `w = i * 2' as the first statement after `scanN:'.
+
    TARGET 442 words.  BEST BUILT 442 words, 22 ALIGNED DIFFERENCES
    (tools/decomp/aligndiff.py).  1 member, 442 words (dngfam.py) -- no
    replication value beyond its own body.
