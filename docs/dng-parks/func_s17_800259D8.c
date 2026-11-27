@@ -1,26 +1,24 @@
-/* PARK: func_s17_800259D8, csrc/ovl_dng_s17.c, agent-h318 (brief h313),
-   batch 36.  Previous parks: agent-h390 at 791/13, agent-h217 at 791/25.
+/* PARK: func_s17_800259D8, csrc/ovl_dng_s17.c, agent-h328, batch 37.
+   Previous parks: agent-h318 at 791/13, agent-h390 at 791/13, agent-h217 at
+   791/25.
 
-   TARGET 791 WORDS.  BEST BUILT 791 WORDS, 13 ALIGNED DIFFERENCES -- the
-   SAME 13 h390 left, byte for byte.  **I MOVED NO ROWS.  What I did is
-   retract h390's mechanism, which was pointing the next agent at the wrong
-   pass, and answer the question h390 marked as its open assumption.**
+   TARGET 791 WORDS.  BEST BUILT 791 WORDS, 13 ALIGNED DIFFERENCES -- still the
+   same 13, byte for byte, and THE BODY BELOW IS UNCHANGED FROM h390's.
    Partition: 7 register-only, 0 immediate, 0 OPCODE, 6 position, 0 branch.
    1 member (tools/decomp/dngfam.py) -- no replication value.
 
-   THE BODY IS UNCHANGED FROM h390's.  Its account of what the body says and
-   what it bought (791/25 -> 791/13 on an `s32 k' read in both arms plus one
-   statement swap, which made the branch-target arm byte-exact) is correct
-   and I re-measured the headline figure: 791/13 from the spliced unit and
-   791/13 from an `onefunc' standalone, identical rows.
+   I MOVED NO ROWS EITHER.  What this session adds is a NEW MECHANISM that
+   fixes the structural half of the fault for free, a RETRACTION of h318's
+   "remaining contradiction", and a re-statement of what is left that names a
+   different pass from the one h318 named.
 
-   ==== THE RESIDUE, AND WHAT IT ACTUALLY IS
+   ==== THE RESIDUE (unchanged)
 
        R 218  lh v0,2(s6)     | lh $v1, 0x2($s6)
        R 219  lh v1,2(s1)     | lh $a0, 0x2($s1)
        R 220  lh a0,128(s4)   | lh $v0, 0x80($s4)
        R 221  subu v0,v0,v1   | subu $v1, $v1, $a0
-       + 222  bgez v0,...     |                      <- abs, 3 slots EARLY
+       + 222  bgez v0,...     |                      abs, 3 slots EARLY
        + 223  move v1,v0      |
        + 224  negu v1,v1      |
        R 225  sll v0,a0,0x2   | sll $v0, $v0, 2
@@ -28,230 +26,198 @@
        R 247  mflo v0         | mflo $v1
        R 249  sh v0,124(s4)   | sh $v1, 0x7C($s4)
 
-   **THE ABS IS NOT IN PLACE, AND THAT IS THE WHOLE FAULT.**  The target's
-   abs is `bgez $v1 / nop / negu $v1, $v1' -- operand and result are the SAME
-   register, so the branch's delay slot has nothing to fill it and takes a
-   `nop'.  The built's is `bgez v0 / move v1,v0 / negu v1,v1' -- operand $v0,
-   result $v1, so the copy fills the slot.  Both are three words, which is
-   why the body is already the right length; the three-way $v0/$v1/$a0
-   rotation on the arm's loads and the quotient register are the same fault
-   seen from the other end.
+   ==== NEW AND LOAD-BEARING: AN IN-PLACE ABS IS A SOURCE SPELLING, NOT A TIE
 
-   ==== RETRACTED: "the abs and the `lh ee' TIE AT sched AND THE LOAD WINS"
+   h318's diagnosis -- that `combine_regs' cannot tie `(set 93 (abs 213))'
+   because `dd' is set in both arms so `reg_qty[93] == -1' -- is CORRECT and
+   its proof stands.  What does NOT follow is h318's conclusion that the
+   in-place abs therefore needs `dd' block-local.  NO TIE IS NEEDED AT ALL:
+   write the chain so that the SAME VARIABLE is loaded, subtracted and
+   absoluted, and gcc emits one pseudo with no tie to make.
 
-   h390's section 2 said `abssi2' declares no `type' attribute, scores 0 on
-   `potential_hazard', and so "A LOAD THEREFORE BEATS AN `abs' IN EVERY
-   PRIORITY TIE, IN BOTH DIRECTIONS OF THE SORT", and concluded that only
-   `adjust_priority''s boost can break it.  **Measured against the dumps for
-   the fall-through arm (basic block 14), that is wrong twice.**  Its proof
-   is left standing where it is right: priority really is
-   `1 + loads strictly upstream', verified again here, and the abs and the
-   `lh ee' really are both priority 2.
+       dd = *(s16 *)((u8 *)v + 0x2);
+       dd = dd - *(s16 *)(m + 0x2);
+       dd = __builtin_abs(dd);
 
-   (i) **AT sched2 THERE IS NO TIE AT ALL.**  `.sched2' block 14 reads
-       `;; ready list at T-2: 377', the abs ALONE -- `lh ee' is not even
-       ready at that cycle.  The emitted code comes from sched2, so the
-       emitted order in this block is settled by the dependence chain that
-       register allocation created, NOT by any ready-list contest.
-   (ii) **AT sched1 THE HAZARD IS NOT A PER-UNIT CONSTANT.**  In the parked
-       body `.sched1' block 14 reads `ready list at T-2: 377 (2) 389 (2),
-       now 389 377' with **no hazard message printed at all** -- the load
-       won on `rank_for_schedule''s LUID tie-break, not on `potential_hazard'.
-       In the cell below where the arm's two statements are swapped, the same
-       cycle reads `insn 377 has a greater potential hazard, now 377 389' and
-       **the ABS wins** -- the same two insns, the opposite verdict.  So
-       `potential_hazard' depends on the cycle's unit reservation state, and
-       h390's "in both directions of the sort" claim does not hold.
-   (iii) `rank_for_schedule' has a THIRD key that no sweep in this park has
-       used: between priority and LUID it classifies each candidate against
-       `last_scheduled_insn' -- class 3 (independent, or latency 1), class 2
-       (anti/output dependent), class 1 (data dependent) -- and the HIGHER
-       class sorts to the front.  At T-2 `last_scheduled_insn' is the arm's
-       bare `j', which has no data producers, so both candidates are class 3
-       here; but this is the key to reach for in any block whose tail reads
-       one of the candidates.
+   `.lreg' then holds `(insn 379 (set (reg/v:SI 93) (abs:SI (reg/v:SI 93))))'
+   -- operand and destination the same pseudo -- where the parked body holds
+   `(set (reg/v:SI 93) (abs:SI (reg:SI 213)))'.  The emitted abs becomes
+   `bgez aN / nop / negu aN,aN': the misplaced `move' is GONE, the `nop'
+   matches, the word count stays 791 and the opcode partition stays 0.
+   SO h318's "REMAINING CONTRADICTION" IS RETRACTED.  There is no conflict
+   between an in-place abs and a shared division: the arms keep their own abs
+   triples, the division stays in the join, and h318's `minimum = 2'
+   cross-jump rule is never tripped.  That rule itself STANDS and is still the
+   reason the five duplicated-division cells cost 4 words.
 
-   ==== THE CAUSE: local-alloc's `combine_regs' CANNOT TIE A CROSS-BLOCK DEST
+   ==== WHAT IT COSTS, AND WHERE THE FAULT MOVED TO
 
-   From `.lreg' and `.greg' for this body, not inferred:
+   The in-place chain triples `dd's reference count and strips its copy
+   preference, and `.lreg'/`.greg' say so:
 
-       Register 93  used 4 times across 10 insns; GR_REGS or none.
-       Register 213 used 2 times across 4 insns in block 14; GR_REGS or none.
-       ;; 93 preferences: 3        (= $v1)
-       ;; 94 preferences: 2        (= $v0)
-       ;; 93 conflicts: ... 2 ...  (so 93 CANNOT take $v0)
+       parked body  Register 93 used  4 times across 10 insns
+                    ;; 93 preferences: 3        (= $v1, the ROM's register)
+                    ;; 93 conflicts: ... 2 ...  (so not $v0)
+                    allocated 14th  ->  $v1    CORRECT
+       in place     Register 93 used 12 times across 22 insns
+                    NO preferences line at all
+                    ;; 93 conflicts: ... 2 3 ... (so neither $v0 NOR $v1)
+                    allocated  6th  ->  $a0    WRONG
 
-   Pseudo 93 is `dd', pseudo 213 is the arm's subtraction temp, pseudo 94 is
-   `ee'.  **213 is block-local (".. in block 14"); 93 is not** -- it is set
-   in both arms and divided in the join.  `local_alloc' marks a pseudo
-   eligible only when `reg_basic_block[i] >= 0 && reg_n_deaths[i] == 1', and
-   `combine_regs' then refuses any tie whose destination is ineligible
-   (`sreg >= FIRST_PSEUDO_REGISTER && reg_qty[sreg] == -1', local-alloc.c).
-   So `(set 93 (abs 213))' CANNOT tie, local-alloc gives 213 the first free
-   register ($v0) before global-alloc has even looked at 93, 93 then
-   conflicts with $v0 and takes its preference $v1 -- and the abs is not in
-   place.  **The same refusal, on the same line of local-alloc.c, is the
-   whole of what is left on func_s56_8002616C's park.  It is one mechanism
-   with two witnesses.**
+   The new hard conflict with $v1 is NOT global-alloc's doing.  It is local
+   alloc: `(set (reg 226) (ashift (reg 95) 2))' in the SECOND arm -- the
+   index times four -- is a block-local quantity and `.greg' prints `226 in 3'.
+   MIPS DEFINES NO `REG_ALLOC_ORDER', so `find_free_reg' (local-alloc.c)
+   scans hard registers in ASCENDING NUMBER and hands out $v0 then $v1.  Arm 2
+   needs TWO local registers at once, because the shift temp and the
+   `addiu $vX, $sp, 0x28' array-base temp are both live into the `addu' that
+   adds them; so they take $v0 and $v1, and `dd' -- a global, allocated after
+   -- can have neither.
 
-   It also explains the rotation h390 could not place: `lh $v0,0x80($s4)' and
-   `sll $v0,$v0,2' share a register in the target because the index load's
-   pseudo is tied to the shift's, and h390's `k' -- assigned in BOTH arms, so
-   cross-block -- is refused that tie, which is why the built's `lh' lands in
-   $a0 and the shift in $v0.  **`k' is simultaneously what bought 25 -> 13
-   and what blocks the tie.**
+   ==== WHAT IS LEFT, STATED AS AN ARITHMETIC REQUIREMENT
 
-   ==== THE QUESTION h390 MARKED AS AN ASSUMPTION IS ANSWERED: YES
+   Read the ROM's two arms as a register budget:
 
-   h390 wrote: "Marked as an ASSUMPTION: I have NOT established that jump2's
-   merge depth can be controlled from the source here."  **It can, and the
-   rule is exact.**  `find_cross_jump (e1, e2, minimum, f1, f2)' is called
-   with `minimum = 2' (jump.c:2151, :2203, :2234), decrements `minimum' once
-   per MATCHING insn, and the merge happens only at
+       arm 1: dd $v1 | op2 $a0 | index chain $v0 (lh/sll/addu/lh, all tied)
+       arm 2: dd $v1 | op2 $v0 | index chain $a0 | array-base temp $v0
 
-       if (minimum <= 0 && last1 != 0 && last1 != e1)      -- jump.c:2754
+   In BOTH arms the LOCAL quantities use only $v0 and $a0 and NEVER $v1, while
+   `dd' -- which is live across both arms and the join, so it is a global
+   allocno -- holds $v1.  Two overlapping local quantities under an ascending
+   `find_free_reg' must take $v0 and $v1.  THEREFORE $v1 WAS UNAVAILABLE TO
+   local-alloc IN BOTH ARMS, and `find_free_reg's only source of
+   unavailability is `used', built from `fixed_reg_set' plus
+   `regs_live_at[ins]' over the quantity's range -- and `regs_live_at' is a
+   HARD_REG_SET seeded from `basic_block_live_at_start[b]' (local-alloc.c:1269)
+   plus local-alloc's own `post_mark_life'.  A pseudo that global-alloc has not
+   reached contributes NOTHING to it.
 
-   -- so **cross-jumping needs TWO matching insns.**  `minimum' is reduced by
-   one more only in two cases it names: when the walk reaches a CODE_LABEL,
-   and when the merge would feed a jump-around-jump.
+   SO THERE IS A GENUINE GAP BETWEEN THIS MODEL AND THE ROM, AND I HAVE NOT
+   CLOSED IT.  Marked as the open question, with the three candidates, because
+   exactly one of them must be wrong:
+     (i)   `dd' is not a plain global allocno in the original at all;
+     (ii)  `basic_block_live_at_start' for the arms contributes a hard $v1 that
+           I have not accounted for;
+     (iii) one of the arms' quantities is allocated through
+           `qty_phys_sugg'/`qty_phys_copy_sugg' in `block_alloc's FIRST pass,
+           which tries only suggested registers and so can skip $v1.
+   (iii) is the one I would read first, and I did not read `block_alloc's
+   two-pass structure or its `qty_sugg_compare' order at all.
+   NOT ESTABLISHED: which of the three it is.  What IS established, and is new,
+   is that the competition is local-alloc's ascending `find_free_reg' and NOT
+   global-alloc's `find_reg' -- so h318's pointer at the `find_reg' /
+   `expand_preferences' lever is aimed one pass too late.  h318 half-caught
+   this itself ("the arm's subtraction temp is BLOCK-LOCAL, so it is allocated
+   by local_alloc's find_free_reg, a different function"); the part it did not
+   draw is that this makes the whole residue local-alloc's, `dd' included,
+   because local-alloc's choices become `dd's hard conflicts.
 
-   READ THE TARGET AGAINST THAT RULE AND IT IS CONSISTENT TO THE WORD.  The
-   target's two arms are
-       arm 1 (fall-through): ... sll, addu, lh $v0,0x28($v0), ABS, j
-       arm 2 (.Ls17_80025D70): ... sll, addiu, addu, lhu $v0,0x2($v0), ABS
-   and the join at .Ls17_80025DA4 holds `sra', `abs(ee)', `div', `mflo', `sh'.
-   Walking back from the join the arms match in **exactly one** insn -- the
-   `abssi2' -- and the insn before it differs (`lh ... 0x28' against
-   `lhu ... 0x2').  One match: `minimum' goes 2 to 1, never reaches 0, **no
-   cross jump**, and both abs triples survive.  That is why the ROM is 791.
-   h390's five duplicated-division cells put `abs(ee)', `div', `mflo', `sh'
-   into the arms as well, which makes the matching tail two or more insns,
-   trips the merge, and costs the 4 words -- every time, which is exactly
-   what h390 measured (786/46, 787/46, 787/46, 787/38, 787/34).  **So the
-   division must stay SHARED in the join, as it already is in this body.**
+   ==== CELLS I MEASURED (aligndiff --breakdown, from the 791/13 body)
 
-   ==== THE REMAINING CONTRADICTION, STATED PLAINLY
+   Eighteen spellings, EIGHT distinct residues.  Rows sharing a residue are
+   BIT-IDENTICAL and are ONE non-result, not several facts.
 
-   The in-place abs needs `dd' BLOCK-LOCAL, which means the division must be
-   in the arm, i.e. duplicated.  The 791-word length needs the division
-   SHARED in the join, by the `minimum = 2' rule above.  `dd' cannot be both.
-   **That is the open question and it is sharper than h390's, because it now
-   names a PASS (local-alloc, not sched) and a LINE (the `reg_qty == -1'
-   refusal) on each side.**
+   | spelling                                              | words | rows |
+   |-------------------------------------------------------|-------|------|
+   | the body below, as parked by h390                     |  791  |  13  |
+   | + per-arm block-scope `d1' carrying the whole chain,   |  791  |  13  |
+   |   `dd = d1' at the end of each arm                     |       |      |
+   | + the same with `ee' read between the abs and the copy |  791  |  13  |
+   |   -- all three BIT-IDENTICAL: cse propagates `d1' back |       |      |
+   |      onto `dd', so the carrier never exists            |       |      |
+   | the abs alone split off (`dd = a - b; dd = abs(dd)')   |  791  |  20  |
+   | + the abs statement moved after the `ee' read          |  791  |  20  |
+   |   -- BIT-IDENTICAL: the abs's SOURCE POSITION is inert |       |      |
+   | THE WHOLE CHAIN IN PLACE (load, subtract, abs on `dd') |  791  |  22  |
+   | + the `m' operand through a per-arm block-scope local  |  791  |  22  |
+   | + the `ee' read FIRST in the arm                       |  791  |  22  |
+   | + `dd' declared last instead of first                  |  791  |  22  |
+   | + `ee = __builtin_abs(ee)' as its own statement        |  791  |  22  |
+   |   -- all five BIT-IDENTICAL.  Declaration order        |       |      |
+   |      measuring identically rules allocation PRIORITY   |       |      |
+   |      out by the batch brief's own test                 |       |      |
+   | + per-arm block-scope index locals                     |  792  |  25  |
+   | + no index local at all, the read inlined in both arms |  792  |  25  |
+   | + the index local's statement moved down one slot      |  792  |  25  |
+   | + in-place `ee' abs on top of per-arm index locals     |  792  |  25  |
+   |   -- all four BIT-IDENTICAL, and 20 of those 25 rows   |       |      |
+   |      are independent: 5 are branch displacements       |       |      |
+   |      derivative of the one extra word                  |       |      |
+   | + `tp = &t[k]' pointer local in arm 2                  |  791  |  23  |
+   | + `ee' reused as its own index carrier                 |  791  |  25  |
+   | + the `m' operand through a SHARED cross-block local,  |  791  |  24  |
+   |   read BEFORE `dd's load                               |       |      |
+   | + the same read AFTER `dd's load                       |  791  |  24  |
 
-   **AND THE CURE FOR THE REGISTER HALF IS ALREADY IN THE LEVERS FILE, UNDER
-   A HEADING THIS PARK NEVER SEARCHED.**  `docs/matching-levers.md:58406`,
-   "A VARIABLE SET IN SEVERAL BLOCKS CAN NEVER BE TIED BY `combine_regs', SO
-   AN IN-PLACE UPDATE OF IT COMES OUT AS TWO REGISTERS" -- `func_b57_80170A4C`,
-   worth 8 words, same `reg_qty == -1' refusal, and its recorded cure is
-   exactly row 3 of my table: **split the shared local into one per arm**,
-   which "closed all eight rows at no word cost" there.  It also records the
-   trap row 3 fell into, in its own words: "the order of the two statements is
-   load-bearing for the WORD COUNT and the scope of `nn' is load-bearing for
-   the REGISTERS, and they pull in opposite directions if you confuse them."
-   **So the next cell is not a new idea, it is row 3 CROSSED WITH A STATEMENT
-   ORDER that holds 791 words** -- per-arm index locals for the registers,
-   plus whichever ordering of the index read, the subtraction and the table
-   read keeps the length.  h390's table varies statement order with ONE shared
-   `k'; mine varies the scope with ONE order.  Nobody has varied both.
-   Three sessions of this park are a worked example of the batch brief's
-   "spend two minutes grepping before you spend an hour sweeping": 32 priced
-   spellings against a lever that was already written down.
+   THOSE LAST TWO ARE THE MOST INTERESTING PAIR IN THE TABLE AND THEY ARE
+   DELIBERATELY NOT COLLAPSED: they read 24 and 24 and their rows are
+   DIFFERENT (hashes 802da2a2 and ba909096).  Making the `m' operand
+   cross-block removes one local quantity per arm, and then
+     `mm' read FIRST  -- the index chain comes out RIGHT
+                         (`sll v0,v0,0x2' in place, row 220 gone) and the two
+                         subtraction loads come out SWAPPED;
+     `mm' read SECOND -- the two loads come out RIGHT and the index chain
+                         breaks again.
+   Nothing in this park has had both at once.  That is the batch brief's
+   "AN EQUAL ROW COUNT CAN HIDE A DIFFERENT FAULT" row firing, and it is the
+   cell I would cross next: the shared-`mm' shape times the in-place chain
+   times a statement order, rather than any one of the three.
 
-   WHAT I DID NOT ESTABLISH, AND IT IS THE NEXT THING TO READ:
-   `dd' is allocated by **global_alloc**, not local-alloc, and `.greg'
-   already prefers it $v1 -- the register the target uses.  Whether
-   global.c's `find_reg' or `expand_preferences' can be made to give the
-   arm's subtraction temp the same $v1 (which would put the abs in place with
-   `dd' still cross-block, dissolving the contradiction) is **UNREAD BY ME**.
-   **But a sibling read `find_reg' the same day: docs/matching-levers.md's
-   "find_reg SCANS THE HARD REGISTERS TWICE, AND PASS 0 SKIPS EVERY REGISTER
-   A LOWER-PRIORITY CONFLICTING ALLOCNO PREFERS" (agent-h320,
-   func_s66_8002401C).**  Its point 1 -- that pushing an allocno off a
-   register needs only some LOWER-PRIORITY CONFLICTING allocno to prefer that
-   register, not a hard conflict -- and its point 2 -- that one preference can
-   move TWO allocnos, so a rotation is one fault and not three -- are exactly
-   the shape of this residue.  **CAVEAT I DID CHECK: that entry is about
-   `global_alloc', and the arm's subtraction temp (pseudo 213) is BLOCK-LOCAL,
-   so it is allocated by `local_alloc''s `find_free_reg', a different
-   function, before global_alloc runs at all.**  So read it for `dd' (93) and
-   for the quotient, and read local-alloc's own `find_free_reg' and
-   `qty_compare' order for 213.  Do not assume the global-alloc rules transfer
-   to a block-local quantity -- that confusion is what this park has already
-   paid for twice.
-   Every spelling this park has tried in three sessions -- h217's 21,
-   h390's 9, my 2 -- is a SCHEDULING spelling.  The register ladder has not
-   been walked, and the batch brief's row for "all register-only, and `.greg'
-   prints no `;; preferences:' line" does not apply here, because `.greg'
-   DOES print one and it is already correct.
+   ==== WHAT THIS PARK'S SWEEPS HELD CONSTANT
 
-   ==== CELLS I MEASURED (aligndiff --breakdown; from the 791/13 body)
+   h217's 21 cells, h390's 9 and h318's 2 are all SCHEDULING spellings and
+   hold the register allocation fixed; h318 said so and was right.  My 18 are
+   the first that vary the ALLOCATION, and they hold two things fixed:
+     the division stays SHARED in the join in every one of them (h318's
+       `minimum = 2' rule says it must, and I did not re-test that);
+     `dd' is a cross-block variable in every one of them, so no cell makes the
+       arms' chains block-local all the way to the division.
+   The second is the one to break, and (i) above is the same statement from
+   the other side.
 
-   | spelling                                                | words | rows |
-   |---------------------------------------------------------|-------|------|
-   | the body as parked by h390                              |  791  |  13  |
-   | FALL-THROUGH arm's `ee'/`dd' swapped, else arm kept      |  791  |  13  |
-   | each arm given its OWN block-scope index local           |  792  |  23  |
+   ==== CARRIED, NOT RE-MEASURED BY ME
 
-   Row 2 is the ASYMMETRIC swap -- h390's table only ever swaps BOTH arms
-   together -- and it is **INERT, byte-identical to row 1**, even though it
-   flips the sched1 pick order in the arm (see (ii) above).  That is the
-   cleanest demonstration in this park that sched1 is not the pass that
-   decides this residue.
-   Row 3 is the direct test of the `combine_regs' tie: per-arm block-scope
-   index locals DO make the index pseudo block-local, and the arm's first
-   load correctly becomes `lh $v1, 0x2($s6)' -- row 218 disappears -- but the
-   abs moves earlier again and a `nop' appears, so it is a word long at
-   792/23.  Keep it in mind as a HALF: it fixes a register row no other
-   spelling has fixed, and the batch brief's "a fix can be worse alone and
-   necessary in combination" row is the reason not to discard it.
-
-   ==== CARRIED FROM h390 AND h217, NOT RE-MEASURED BY ME
-
-   All of h390's "CARRIED ... NOT RE-MEASURED" list stands unchanged: the
-   0x20-byte stack copy needing a `u8 *sr' source local; the step table as
-   4-byte structs; `s32 ee' not `s16'; case 2's 7-state retirement block
-   written TWICE; case 7's counter store through an array ref; case 6's
-   single `*(u8 **)(r + 0x60)' read with the -0x14 read first; case 3's +0x3C
-   store written third; the o/n/m head triple; the
+   All of h318's and h390's "CARRIED ... NOT RE-MEASURED" list stands
+   unchanged: the 0x20-byte stack copy needing a `u8 *sr' source local; the
+   step table as 4-byte structs; `s32 ee' not `s16'; case 2's 7-state
+   retirement block written TWICE; case 7's counter store through an array
+   ref; case 6's single read of r+0x60 with the -0x14 read first; case 3's
+   +0x3C store written third; the o/n/m head triple; the
    `(((u16 *)r)[0x15] >> 9) & 0x7' array ref; the nested-if func_8003DF74
    gate; the three descending c[0xE], c[0xD], c[0xC] byte stores; the
-   `e[0x24] + *(u8 *)&D_8006CCD8[k]' byte lookup; the second inline
-   `*(u8 **)(r + 0x60)'; and the `*(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1'
-   bump.  The residue is inside 12 words of case 1, so none is in play.
-   So is h390's "RE-PRICED AND STILL FLAT" note on h217's unmeasurable list.
+   `e[0x24] + *(u8 *)&D_8006CCD8[k]' byte lookup; the second inline read of
+   r+0x60; and the `*(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1' bump.  The
+   residue is inside 12 words of case 1, so none is in play.  h390's
+   "RE-PRICED AND STILL FLAT" note on h217's unmeasurable list also stands.
 
-   PROTOTYPE / ARITY -- CARRIED FROM h390, RE-CHECKED BY GREP, NOT ASSUMED:
-   func_s17_80024098 is called with THREE arguments at one site here while
-   its landed definition higher in this unit takes TWO, so the unit needs
+   Also carried: h318's retraction of h390's "a load beats an abs in every
+   priority tie" (there is no tie at sched2 -- `.sched2' block 14 reads
+   `;; ready list at T-2: 377', the abs ALONE), and its proof that
+   `potential_hazard' is not a per-unit constant.  I did not re-read the sched
+   dumps; nothing I measured depends on them, and the in-place abs result is
+   consistent with them, since it changes the INSN rather than the schedule.
+
+   PROTOTYPE / ARITY -- CARRIED FROM h318 AND h390, NOT RE-CHECKED BY ME:
+   func_s17_80024098 is called with THREE arguments at one site here while its
+   landed definition higher in this unit takes TWO, so the unit needs
    `void func_s17_80024098_3(u8 *, u8, u8 *) __asm__("func_s17_80024098");'.
-   There is **ONE** landed precedent with the identical shape, not eleven:
+   ONE landed precedent of the identical shape exists, at
    csrc/ovl_dng_s20.c:126 against a two-argument definition at :1721, used at
-   :451.  The landed two-argument func_s17_80024098 still measures 60 words /
-   0 differing with the alias in the declaration block -- in my gate, not
-   assumed.  **I touched no prototype, arity, alias, `const' or width, and
-   added no shared struct field.**
+   :451.  I touched no prototype, arity, alias, `const' or width, and added no
+   shared struct field.
 
    OWNS jtbl_s17_80024078 -- 8 words, 8 cases + 0 pad, minval 0, 8 distinct
-   targets, no default arm (the range-check beqz targets the function exit).
-   The ROM arm labels ascend (80025AD0 < 80025B50 < 80026018 < 800261D8 <
-   8002634C < 80026498 < 800264B4 < 8002659C), so entry-address order is
-   ascending case order and the arms are written 0..7 with case 0 falling
-   through into case 1.  **CARRIED FROM h217's standalone compile, NOT
-   RE-MEASURED BY ME EITHER** -- I changed nothing that adds, removes,
-   reorders or re-gates an arm, and the word count is unchanged at 791.  This
-   body did not reach 0, so the "settle arm order by a standalone
-   `tools/cdkgcc -S' before handing back" rule did not trigger; it MUST be
-   run before this body is ever landed.
+   targets, no default arm.  The ROM arm labels ascend, so entry-address order
+   is ascending case order and the arms are written 0..7 with case 0 falling
+   through into case 1.  CARRIED FROM h217's standalone compile, NOT
+   RE-MEASURED BY ME EITHER -- I changed nothing that adds, removes, reorders
+   or re-gates an arm, and every cell above is 791 or 792 words with the
+   switch untouched.  This body did not reach 0, so the "settle arm order by a
+   standalone tools/cdkgcc -S before handing back" rule did not trigger; it
+   MUST be run before this body is ever landed.
 
    THE TWIN IS func_s20_80024064 in csrc/ovl_dng_s20.c, LANDED at 488 words
-   with a nine-row priced fact table -- the same actor in another bank (same
-   o/n/m head, same switch on *(s16 *)(p + 0xA), same case 0 fall-through,
-   same func_8003DF74 gate with the nested 0x8000 retest, same
-   `(**(u16 **)(p + 0x4) & 0x80)' guard, same func_8004491C and D_80045340
-   dress block, same `*(u8 **)(o + 0x60)' arms with D_800DDC40 and the
-   D_8006CCD8 / D_8006CCE8 byte pair, same D_8008346C, p-0x2 and D_800814A0
-   retirement).
+   with a nine-row priced fact table -- the same actor in another bank.
 
    WHAT IT DOES.  The eight-state driver of a summoned actor.  State 0 paints
    the slot grey, sets its 0x1000 scale pair, copies the 12-byte
@@ -263,8 +229,8 @@
    table copied onto the stack, or else aims straight ahead; it ends by
    spawning eight 0x12 nodes stepped by func_s17_80025814 and drawn by
    func_s17_80024704.  State 2 integrates the aim over the remaining +0x7C
-   frames, retiring to state 7 when the target goes away or func_800A4778
-   says the tile is blocked, and to state 3 when the count runs out.  State 3
+   frames, retiring to state 7 when the target goes away or func_800A4778 says
+   the tile is blocked, and to state 3 when the count runs out.  State 3
    spawns the single 0x12 node that func_s17_80025470 steps and
    func_s17_80024FD4 draws.  State 4 fades the slot over 30 frames by
    (0x1E - n) scaled by 0x80 and by 0xE0, both over 0x1E, while spawning four
@@ -273,28 +239,20 @@
    for 0x47 frames and then calls func_s17_80024098.  State 7 counts 0xF
    frames and clears D_8008346C, the node redraw bit and D_800814A0.
 
-   ==== WHAT THIS PARK'S SWEEPS HELD CONSTANT
-
-   All 32 priced spellings across three sessions hold the REGISTER ALLOCATION
-   fixed and vary only what the scheduler sees: statement order, which local
-   exists, how many sets it has, and whether the division is duplicated.  The
-   residue is 7 register-only rows and 6 position rows derivative of them, and
-   `.sched2' says there is no contest in that block to win.  **The axis the
-   table has never touched is the one the register ladder names: give
-   global-alloc a reason to put the arm's subtraction temp and `dd' in the
-   same register.**
-
-   ==== GATE (agent-h318, 2026-11-27)
+   ==== GATE (agent-h328, 2026-11-27)
 
    ovlverify over all ELEVEN definitions in the unit, named literally on the
-   command line (cfuncs: 11 definitions, 0 remaining stubs, so nothing is
-   subtracted), with `func_s17_800259D8' asserted present in that DEFINITION
-   list by name.  11 names, 11 rows, ten of them 0 differing:
-   func_s17_80024098 60/0, func_s17_80024188 351/0, func_s17_80024704 21/0,
-   func_s17_80024758 543/0, func_s17_80024FD4 21/0, func_s17_80025028 148/0,
-   func_s17_80025278 48/0, func_s17_80025338 78/0, func_s17_80025470 233/0,
-   func_s17_80025814 113/0, func_s17_800259D8 791 words / 12 differing
-   (13 aligned).  relocheck NOT RUN (it needs a build).
+   command line (cfuncs describe_functions: 11 definitions; describe_stubs: 0
+   remaining stubs, so nothing is subtracted), with `func_s17_800259D8'
+   asserted present in that DEFINITION list by name.  11 names, 11 rows, ten
+   of them 0 differing: func_s17_80024098 60/0, func_s17_80024188 351/0,
+   func_s17_80024704 21/0, func_s17_80024758 543/0, func_s17_80024FD4 21/0,
+   func_s17_80025028 148/0, func_s17_80025278 48/0, func_s17_80025338 78/0,
+   func_s17_80025470 233/0, func_s17_80025814 113/0, func_s17_800259D8
+   791 words / 12 differing (13 aligned).  Every cell above was measured on a
+   tools/decomp/onefunc.py standalone whose baseline was confirmed against the
+   spliced unit first -- 791/13 both ways, identical rows.  relocheck NOT RUN
+   (it needs a build).
 
    DECLARATIONS
    extern u8 D_s17_80026634[];
