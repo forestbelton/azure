@@ -1,16 +1,115 @@
-/* PARK: func_s17_800259D8, csrc/ovl_dng_s17.c, agent-h217, 2026-11-26.
+/* PARK: func_s17_800259D8, csrc/ovl_dng_s17.c, agent-h390 (brief h313),
+   batch 36. Previous park: agent-h217, batch 35, at 791/25.
 
-   TARGET 791 words. BEST BUILT 791 WORDS, 25 ALIGNED DIFFERENCES
-   (tools/decomp/aligndiff.py), and ovlverify agrees at 25 differing -- the
-   word count is EXACT and every differing word lies inside ONE 24-word
-   region, the two arms of case 1's distance/step divide at .Ls17_80025D40
-   and .Ls17_80025D70. The other 766 words are byte-exact.
+   TARGET 791 WORDS. BEST BUILT 791 WORDS, 13 ALIGNED DIFFERENCES
+   (tools/decomp/aligndiff.py --breakdown; was 25). ovlverify reports 12
+   differing unaligned. Partition: 7 register-only, 0 immediate, 0 OPCODE,
+   6 position, 0 branch displacements.
    1 member (tools/decomp/dngfam.py) -- no replication value.
 
-   VERDICT: a sched1 ORDERING fault inside two sibling basic blocks. Not
-   ALLOC: permuting the declaration order five ways gives 791/25 every time,
-   which by this project's rule takes allocation priority out. Not SHAPE:
-   the word count is exact and nothing differs outside those two blocks.
+   WHAT CHANGED, AND IT IS ONE LOCAL. `*(s16 *)(p + 0x80)' is now read into
+   an `s32 k' in BOTH arms of case 1's distance/step gate, and `k' is used
+   for both table reads:
+
+       k = *(s16 *)(p + 0x80);
+       dd = __builtin_abs(... v+0x2 ... m+0x2 ...);
+       ee = ((s16 *)t)[k * 2];
+
+   `k' is therefore assigned TWICE, which is the whole point -- see below.
+   The statements are also swapped so `dd' precedes `ee' in both arms.
+
+   WHAT IT BOUGHT. The BRANCH-TARGET ARM (.Ls17_80025D70, case 1's
+   `== e[0x24]' arm) is now BYTE-EXACT -- all eleven of its instructions, in
+   the target's order and the target's registers. The remaining 13 rows are
+   ALL in the fall-through arm plus the two `mflo'/`sh' words downstream of
+   it. The previous park's "every differing word lies inside ONE 24-word
+   region" is now ONE 12-word region.
+
+   THE MECHANISM, SETTLED FROM sched.c AND THE sched1 DUMP. The previous park
+   said "the real discriminator is still unknown" and "the tie-break is not
+   INSN_LUID". Both halves of that are now answered, and the answer is
+   `adjust_priority''s boost.
+
+   1. `priority()' (sched.c in scratch/gcc-src/cdk-gcc-b18) walks LOG_LINKS,
+      i.e. PRODUCERS, and takes `priority(x) + insn_cost(x) - 1'. With
+      cost(load) = 2 and cost(every ALU insn) = 1, that reduces to a rule
+      worth remembering:
+
+          priority = 1 + (number of LOADS strictly upstream
+                          in the longest producer chain)
+
+      Verified against all 20 printed priorities across the two arms' blocks,
+      every one exact. NOTE this CONTRADICTS tools/decomp/sched.py's own
+      docstring, which says priority is "the longest path from the block
+      START" -- it is the longest path WEIGHTED BY LOAD LATENCY, and a chain
+      of ALU insns does not raise it at all.
+
+   2. So in the fall-through arm the `abs' insn and the `lh' that loads `ee'
+      BOTH come out at priority 2 and TIE. `schedule_select' only ever
+      chooses within one priority group, and inside a group it takes the
+      largest `potential_hazard'. `abssi2' in config/mips/mips.md sets NO
+      `type' attribute, so it maps to no `define_function_unit' and its
+      `potential_hazard' is 0, while a load sits on the "memory" unit and
+      scores non-zero. **A LOAD THEREFORE BEATS AN `abs' IN EVERY PRIORITY
+      TIE, IN BOTH DIRECTIONS OF THE SORT** -- `schedule_select' only moves
+      the winner when it is not already `ready[0]', so the LUID order cannot
+      rescue it. That is why 21 spellings all measured 25: none of them
+      changed a priority or a unit.
+
+   3. The ONLY thing that breaks such a tie is the `LAUNCH_PRIORITY'
+      (0x7f000001) boost that `adjust_priority' hands an insn whose
+      `birthing_insn_p' holds -- dest is a REG, live, and `reg_n_sets == 1'.
+      `tools/decomp/sched.py --sched1' prints `(7f000001)' beside a boosted
+      insn and the bare priority beside an unboosted one, so this is READ,
+      not inferred. In the parked body:
+
+          insn 376  `lh' -> `ee'   priority (2)    UNBOOSTED  (ee has 2 sets)
+          insn 388  `abs' -> `dd'  priority (2)    UNBOOSTED  (dd has 2 sets)
+          insns 365/368/370/381/385/387 (the temps)  (7f000001) BOOSTED
+
+      This is the batch brief's row -- "every row left an accumulator
+      three-times-assigned, and that is the thing that denies the scheduler's
+      boost" -- at TWO assignments rather than three.
+
+   4. The `k' local works by DENYING a boost, not granting one. `k' assigned
+      in both arms makes the index load's dest a 2-set pseudo, so insn 365
+      drops from (7f000001) to its bare priority 1. The `subu' (priority 2,
+      boosted) then outranks it, is picked one cycle earlier and so EMITTED
+      one slot LATER, which puts the index load between the `lh m+0x2' and
+      the `subu'. That fills the load-delay slot the assembler was filling
+      with a `nop', and the arm loses the word the branch-target arm's
+      stolen `addiu' had been paying for. **A DENIED BOOST IS A LEVER IN ITS
+      OWN RIGHT, and it is cheaper than any of the twenty-one spellings
+      tried before it.**
+
+   THE REMAINING FAULT, derived rather than guessed. The full target pick
+   order for the fall-through arm is
+   `jump, abs, lh ee, addu, sll, subu, lh k, lh m, lh v' (the scheduler runs
+   backward, so emission is the reverse). Walking `rank_for_schedule' and
+   `schedule_select' against it, that order needs FOUR boost states at once:
+
+       `dd'            BOOSTED      -> exactly ONE assignment
+       `ee'            not boosted  -> two assignments      (have it)
+       the `subu' temp not boosted  -> two assignments
+       the index temp  not boosted  -> two assignments      (have it, = `k')
+
+   THREE OF THE FOUR ARE NOW SATISFIED. `dd' is the contradiction: the abs
+   insn is emitted in BOTH arms, so a single assignment to `dd' requires the
+   DIVISION to be duplicated -- and a duplicated division is measured below
+   at 787 words, because jump2's cross-join then swallows the `abs(dv)' as
+   well as the shared `abs(ee)/div/mflo/sh' tail. **THAT IS THE OPEN
+   CONTRADICTION AND IT IS THE WHOLE OF WHAT IS LEFT.** It is also CONFIRMED
+   rather than theorised: cell c10 below meets all four conditions and its
+   fall-through arm comes out in the EXACT target order
+   (`lh v+2, lh m+2, lh k, subu, sll, addu, lh ee' with the abs after) --
+   it just pays 4 words to the cross-join.
+
+   SO THE NEXT AGENT'S AXIS, stated plainly: find a spelling that gives `dd'
+   ONE assignment while keeping ONE division, or a way to stop jump2 merging
+   the two `abs(dv)' insns when the division is duplicated. Marked as an
+   ASSUMPTION: I have NOT established that jump2's merge depth can be
+   controlled from the source here; I only measured that it eats 4 words in
+   every duplicated-division spelling I tried.
 
    OWNS jtbl_s17_80024078 -- 8 words, 8 cases + 0 pad, minval 0 (the dispatch
    is a bare sltiu $v0, $v1, 0x8 off `lh $v1, 0xA($s4)' with no subtraction),
@@ -19,14 +118,12 @@
    addresses (80025AD0 < 80025B50 < 80026018 < 800261D8 < 8002634C <
    80026498 < 800264B4 < 8002659C), so entry-address order IS ascending case
    order and the arms are written 0..7, with case 0 FALLING THROUGH into
-   case 1. VERIFIED by standalone compile (tools/cdkgcc -O2 -G0 -S): the
-   emitted table's eight entries sit at strictly ascending block addresses,
-   so the substitution against the ROM's eight ascending labels is 1:1 and
-   the resolved sequence is the ROM's. 8 words standalone, 8 in the ROM.
-   (gcc's own labels were [$L138, $L139, $L156, $L164, $L168, $L178, $L180,
-   $L184] at .s lines 2497 < 2530 < 2913 < 3065 < 3192 < 3314 < 3326 < 3407
-   in the file state measured; the numbers move with the rest of the unit,
-   the ORDER does not.)
+   case 1. VERIFIED by h217 with a standalone compile (tools/cdkgcc -O2 -G0
+   -S): the emitted table's eight entries sit at strictly ascending block
+   addresses, 8 words standalone and 8 in the ROM. I DID NOT RE-RUN that
+   compile; nothing I changed adds, removes, reorders or re-gates an arm, and
+   the word count is unchanged at 791, so h217's proof still applies -- but
+   it is CARRIED, not re-measured.
 
    THE TWIN IS func_s20_80024064 in csrc/ovl_dng_s20.c, LANDED at 488 words
    with a nine-row priced fact table. It is the same actor in another bank:
@@ -36,8 +133,7 @@
    the same `(**(u16 **)(p + 0x4) & 0x80)' guard, the same func_8004491C /
    D_80045340 dress block, the same `*(u8 **)(o + 0x60)' pair of arms with
    D_800DDC40 and the D_8006CCD8/D_8006CCE8 byte pair, and the same
-   D_8008346C / p-0x2 / D_800814A0 retirement. Eight of its facts carried
-   here unchanged and are not re-measured; they are listed under CARRIED.
+   D_8008346C / p-0x2 / D_800814A0 retirement.
 
    WHAT IT DOES. The eight-state driver of a summoned actor. State 0 paints
    the slot grey, sets its 0x1000 scale pair, copies the 12-byte
@@ -59,129 +155,74 @@
    colour for 0x47 frames and then calls func_s17_80024098. State 7 counts
    0xF frames and clears D_8008346C, the node redraw bit and D_800814A0.
 
-   THE REMAINING FAULT, named and not fixed. Case 1 computes
-   `*(s16 *)(p + 0x7C) = abs(dv) / abs(step)' in two arms selected by
-   `*(s8 *)(r + 0x72) == e[0x24]'. In BOTH arms the target schedules the
-   STEP TABLE READ (lh/lhu off the stack copy) BEFORE the __builtin_abs
-   insn; this body schedules the abs first in the fall-through arm and the
-   table read after it. The two arms then differ by one instruction each in
-   a way that cancels in the word count: the fall-through arm gains the
-   load-delay nop after its second `lh' that the target fills with the index
-   load, and the branch-target arm loses its `addiu $sp, 0x28' to the `beq'
-   delay slot, which reorg steals because that addiu is the first insn of
-   the thread and may_trap_p refuses a MEM there where an addiu is allowed.
-   Note the abssi2 pattern is ONE insn with an internal label, so there is
-   no basic-block boundary inside the abs and sched1 is free to order it
-   against the table read; that also explains the `nop' the target leaves in
-   the abs's own branch delay slot, which reorg cannot fill.
-   WHAT WAS RULED OUT, all measured from this body: 5 declaration orders,
-   11 spellings of the table read, and 3 statement orders in each arm --
-   every one of them leaves the identical 25 rows (see NOT MEASURABLE).
-   The -da dumps show the .combine RTL order DOES follow the source order
-   while the .sched output does not, so the tie-break is not INSN_LUID and
-   the real discriminator is still unknown. That is the next thing to
-   attack, and it is ONE scheduling decision.
+   MEASURED BY ME, all priced ONE CHANGE AT A TIME from the 791/25 parked
+   body unless the row says otherwise. `aligndiff --breakdown', words/rows:
 
-   MEASURED AND REJECTED. All figures are aligndiff against this body at
-   791 words / 25 rows, re-priced from that state (the figures taken while
-   other faults were live were all different and are not reported):
+   | spelling                                                | words | rows |
+   |---------------------------------------------------------|-------|------|
+   | the body as parked by h217                              |  791  |  25  |
+   | both arms' statements swapped (dd before ee)            |  792  |  23  |
+   | ... + an `s32 k' index local in both arms       KEPT     |  791  |  13  |
+   | ... + also naming the subtraction `dv' in both arms      |  791  |  17  |
+   | ... + `ee' before `dd' instead (k local kept)           |  790  |  26  |
+   | the division duplicated, dd/dd2 + ee/ee2 split          |  786  |  46  |
+   | the division duplicated, dd/dd2 split, `ee' SHARED      |  787  |  46  |
+   | ... the same with both arms' statements swapped          |  787  |  46  |
+   | ... + the `k' local, `ee' shared          (cell c9)     |  787  |  38  |
+   | ... + the `k' local AND a shared `dv'     (cell c10)    |  787  |  34  |
 
-   | spelling                                              | words | rows |
-   |-------------------------------------------------------|-------|------|
-   | as below                                       KEPT   |  791  |  25  |
-   | memcpy straight off the D_s17_80024058 symbol,        |       |      |
-   |   with no `u8 *sr' source local                       |  775  |  57  |
-   | the step table as `u8 t[0x20]' + pointer arithmetic   |  791  |  36  |
-   | the step table as `u16 t[0x10]' + array refs          |  790  |  35  |
-   | `s16 ee' instead of `s32 ee'                          |  794  |  38  |
-   | case 1's `-0x40' arm written as the then-arm          |  790  |  31  |
-   | case 1's `== e[0x24]' arm written as the then-arm     |  791  |  40  |
-   | case 1's branch-target arm, abs before the table read |  792  |  23  |
-   | ... the same arm with the difference split out and    |       |      |
-   |   abs applied in a later statement                    |  792  |  24  |
-   | case 2's 7-state block written ONCE at the end of     |       |      |
-   |   the case instead of twice                           |  790  |  49  |
-   | case 3's +0x3C store written last instead of third    |  791  |  35  |
-   | case 6's `e' read AFTER the +0x1C read-modify-writes  |  795  |  44  |
-   | case 6's `< 0x24' arm written as the then-arm         |  791  |  44  |
-   | case 7's counter restore as a plain cast duplicated   |       |      |
-   |   into both arms instead of one array ref above them  |  792  |  36  |
+   NOTE ON THE 792/23 ROW. h217 had priced "case 1's branch-target arm, abs
+   before the table read" at 792/23 and REJECTED it for being a word long.
+   Swapping BOTH arms measures the same 792/23 and, read with the dump, that
+   row is really TWO facts cancelling: the branch-target arm becomes
+   byte-perfect (worth 2 rows) while the fall-through arm is still one word
+   long. It was half of the answer, exactly as the batch brief warns about
+   rejected rows -- but it is NOT independently keepable, because the `k'
+   local is what pays the word back.
 
-   NOT MEASURABLE -- identical residue, same 25 rows, same 791 words:
-   the fall-through arm's table read spelled `((s16 *)t)[k * 2]' (kept),
-   `(s16)t[k].unk_00', `*(s16 *)&t[k].unk_00',
-   `*(s16 *)((u8 *)t + k * 4)' or `*(s16 *)(t + k)'; that arm's two
-   statements in either order or with the difference split out; and five
-   permutations of the `dd'/`ee'/`i'/`f' declaration order. Eleven table-read
-   spellings in all, across both choices of the branch-target arm's order.
+   RE-PRICED AND STILL FLAT: h217's "NOT MEASURABLE" list is intact. The
+   fall-through arm's statement swap is inert ALONE (25 rows), which is why
+   h217 recorded it as unmeasurable; it is the branch-target arm's swap that
+   carries it, and only the pair plus `k' lands 13.
 
-   WHY THE KEPT SPELLINGS ARE WHAT THEY ARE, with the mechanism:
+   CARRIED FROM h217 AND FROM THE TWIN, NOT RE-MEASURED BY ME -- do not read
+   these as levers I confirmed: the 0x20-byte stack copy needing a `u8 *sr'
+   source local (memcpy straight off the symbol is 16 words short); the step
+   table as an array of 4-byte structs; `s32 ee' rather than `s16'; case 2's
+   7-state retirement block written TWICE; case 7's counter store through an
+   array ref; case 6's single `*(u8 **)(r + 0x60)' read with the -0x14 read
+   first; case 3's +0x3C store written third; the o/n/m head triple; the
+   `(((u16 *)r)[0x15] >> 9) & 0x7' array ref; the nested-if func_8003DF74
+   gate; the three descending c[0xE]/c[0xD]/c[0xC] byte stores; the
+   `e[0x24] + *(u8 *)&D_8006CCD8[k]' byte lookup; the second inline
+   `*(u8 **)(r + 0x60)'; and the `*(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1'
+   bump spelling. The residue is now entirely inside 12 words of case 1, so
+   none of them is in play.
 
-   1. THE 0x20-BYTE STACK COPY NEEDS A `u8 *' SOURCE LOCAL. memcpy from the
-      `const u8 D_s17_80024058[]' symbol takes the aligned lw/sw path and the
-      body comes out SIXTEEN WORDS SHORT; `sr = (u8 *)D_s17_80024058' forces
-      get_pointer_alignment to 1 and restores the target's lwl/lwr/swl/swr
-      run. This is csrc/ovl_dng_b05.c's func_b05_801733BC fact (1) at 0x20
-      bytes rather than 8.
-   2. THE STEP TABLE IS AN ARRAY OF 4-BYTE STRUCTS. All four read sites want
-      `&t[0]' MATERIALISED with the field offset as the MEM displacement.
-      The COMPONENT_REF path goes through get_inner_reference, whose base
-      address cannot stay a three-term sum, so memory_address forces it into
-      a register; flat pointer arithmetic goes through plus_constant, which
-      reassociates the array's own frame offset out to the MEM instead.
-   3. `s32 ee' WITH A `u16' FIELD IN ONE ARM IS WHAT GIVES THE TARGET'S
-      `lhu' PLUS `sll 16'/`sra 16'. `(s16)' on a u16 COMPONENT_REF does not
-      fold into the load (the field read is an HImode MEM and the conversion
-      a separate extendhisi2), while `(s16)*(u16 *)p' DOES fold to
-      `*(s16 *)p'. An `s16' local is the wrong answer: PROMOTE_MODE makes it
-      a sign-extended SImode pseudo, so BOTH arms pay the extension and the
-      arm whose load is already `lh' gains a redundant pair.
-   4. CASE 2'S 7-STATE RETIREMENT BLOCK IS WRITTEN TWICE -- once for the
-      func_800A4778 arm placed FIRST, once at the end of the
-      count-exhausted arm -- and jump.c cross-joins them from the
-      `sh $v0, 0xA($s4)' onward, keeping the EARLIER copy and leaving the
-      first arm's `addiu $v0, 7' in the branch delay slot. The count gate is
-      `if ((*(s16 *)(p + 0x7C) -= 1) <= 0) { ... } integration;' so the
-      integration is the fall-out and the bgtz jumps forward to it.
-   5. CASE 7 STORES THE OLD COUNTER BACK THROUGH AN ARRAY REF:
-      `((s16 *)p)[0x42] = f;' ahead of the D_80026664 test lets sched1 hoist
-      the fixed-address `lh %lo(D_80026664)' ABOVE the p-relative store --
-      MEM_IN_STRUCT_P at a varying address against a plain cast at a symbol
-      address, true_dependence in sched.c -- and the store then fills the
-      bnez's delay slot. It is the same lever the twin prices at 4 rows for
-      its +0x16 facing read.
-   6. CASE 6 READS `*(u8 **)(r + 0x60)' ONCE PER GROUP, AND THE -0x14 READ
-      MUST COME FIRST. A store through one pointer kills cse's entry for a
-      load through another, so `e = *(u8 **)(*(u8 **)(r + 0x60) - 0x14);'
-      has to precede both the |= and the &= on +0x1C or the r+0x60 load is
-      repeated in each group.
-   7. CASE 3'S +0x3C STORE IS WRITTEN THIRD, not last: its value is
-      `*(u8 **)(r + 0x60)' and that load cannot be scheduled above the ten
-      stores through q, so it has to be loaded before them; sched then sinks
-      the store itself to the end on its own.
+   PROTOTYPE / ARITY, AND I CHECKED IT RATHER THAN BELIEVING IT:
+   func_s17_80024098 is called with THREE arguments at one site here while
+   its landed definition higher in this unit takes TWO, so the unit needs
+   `void func_s17_80024098_3(u8 *, u8, u8 *) __asm__("func_s17_80024098");'.
+   The check is a grep, and it finds ONE landed precedent, not eleven:
+   csrc/ovl_dng_s20.c:126 carries exactly this shape
+   (`void func_s20_800262B8_3(u8 *, u8, u8 *) __asm__("func_s20_800262B8");')
+   against a two-argument definition at :1721, used at :451 in the same
+   `func_s20_800262B8_3(*(u8 **)(o + 0x60), p[0x9], o)' form. The landed
+   two-argument func_s17_80024098 still measures 60 words / 0 differing with
+   the alias in the declaration block -- confirmed in my gate below, not
+   assumed. NO OTHER prototype, arity, alias, `const' or width was touched
+   by me, and I added no shared struct field.
 
-   CARRIED FROM THE TWIN WITHOUT RE-MEASURING, so do not read these as
-   levers for this body: the o/n/m head triple, `(((u16 *)r)[0x15] >> 9) &
-   0x7' as an ARRAY REF so the lhu hoists above the `D_80026664 = 1' store,
-   the nested-if form of the func_8003DF74 gate, the three descending
-   `c[0xE]/c[0xD]/c[0xC]' byte stores as separate statements, the
-   `e[0x24] + *(u8 *)&D_8006CCD8[k]' byte lookup off the s16 array, the
-   second inline `*(u8 **)(r + 0x60)' for the D_800DDC40 index, the
-   `*(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1' bump spelling, and the
-   three-argument alias for func_s17_80024098.
-
-   PROTOTYPE NOTE, and it is the twin's as well: func_s17_80024098 is called
-   with THREE arguments here while its landed definition higher in this unit
-   takes two, so the unit needs a three-argument alias for that one site,
-   exactly as csrc/ovl_dng_s20.c carries func_s20_800262B8_3. The landed
-   func_s17_80024098 is NOT changed and still measures 60 words / 0
-   differing with the alias in the block.
-
-   relcand ok (12 data symbols, 8 calls); declcheck s17 clean with this body
-   spliced; the unit's other ten bodies all still 0 differing with it in.
+   GATE: ovlverify over all ELEVEN definitions in the unit
+   (cfuncs --stubs reports ZERO remaining stubs, so definitions == the whole
+   unit and nothing is subtracted). func_s17_800259D8 IS in that named set.
+   func_s17_80024098 60/0, func_s17_80024188 351/0, func_s17_80024704 21/0,
+   func_s17_80024758 543/0, func_s17_80024FD4 21/0, func_s17_80025028 148/0,
+   func_s17_80025278 48/0, func_s17_80025338 78/0, func_s17_80025470 233/0,
+   func_s17_80025814 113/0, func_s17_800259D8 791 words / 12 differing.
+   11 names, 11 rows, ten of them zero.
 
    DECLARATIONS
-   s32 rand(void);
    extern u8 D_s17_80026634[];
    extern u8 D_80026640[];
    extern u8 D_8002664C[];
@@ -218,6 +259,7 @@ void func_s17_800259D8(u8 *p, UnkVec *v, u8 *c)
     s32 i;
     s32 dd;
     s32 ee;
+    s32 k;
     s32 f;
     u8 *sr;
 
@@ -286,13 +328,15 @@ void func_s17_800259D8(u8 *p, UnkVec *v, u8 *c)
             m = *(u8 **)(*(u8 **)(r + 0x60) - 0x18);
             if (*(s8 *)(r + 0x72) != e[0x24])
             {
-                ee = ((s16 *)t)[*(s16 *)(p + 0x80) * 2];
+                k = *(s16 *)(p + 0x80);
                 dd = __builtin_abs(*(s16 *)((u8 *)v + 0x2) - *(s16 *)(m + 0x2));
+                ee = ((s16 *)t)[k * 2];
             }
             else
             {
-                ee = (s16)t[*(s16 *)(p + 0x80)].unk_02;
+                k = *(s16 *)(p + 0x80);
                 dd = __builtin_abs(*(s16 *)((u8 *)v + 0x6) - *(s16 *)(m + 0x6));
+                ee = (s16)t[k].unk_02;
             }
             *(s16 *)(p + 0x7C) = dd / __builtin_abs(ee);
         }
