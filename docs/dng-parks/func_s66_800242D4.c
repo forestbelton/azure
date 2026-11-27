@@ -1,108 +1,109 @@
-/* func_s66_800242D4 -- ovl_dng_s66 -- PARK, agent-h237, batch 35.
+/* func_s66_800242D4 -- ovl_dng_s66 -- LANDED, agent-h341, batch 35.
+   264 words target, 264 words candidate, 0 DIFFERING (ovlverify, masked) and
+   0 aligned differences.  Was parked at 264/264 and 70 aligned differences.
+   dngfam: 1 member -- this body lands once.  Owns no jump table.
 
-   264 words target, 264 words candidate, 70 ALIGNED DIFFERENCES.
-   dngfam: 1 member, 264 words -- no replication, this body lands once.
-   Owns no jump table; its three-case switch is a compare chain.
+   THE 70 ROWS WERE ONE DECISION, AND agent-h237's PARK HAD THE AXIS RIGHT
+   AND THE ARITHMETIC IN THE WRONG UNITS.  Its sentence
 
-   WHAT IS ALREADY RIGHT: every opcode, every immediate, every displacement,
-   every branch target and the whole control flow, INCLUDING the awkward
-   layout where state 2's loop-exit block sits physically BEFORE the loop at
-   .Ls66_80024474, between state 1's code and state 2's entry. That falls out
-   of writing the exit code inline inside the `if' that breaks the loop; it
-   needed no device and no goto.
+     "Whatever gives the target's $s0 to sl is therefore NOT priority, and the
+      next agent should not spend measurements on reference bumps"
 
-   ALL 70 ROWS ARE ONE REGISTER PERMUTATION of three callee-saved values.
-   Filtering the diff for any row whose two sides differ in anything but a
-   register name leaves exactly three, and those three are the prologue saves
-   of the same three registers to their own slots:
+   is RETRACTED.  Priority was the whole of it and a reference bump closed it.
+   The proof the park offered -- "sl has 5 references over roughly 130 RTL
+   lines while p has around 40 over roughly 680, a factor of four the wrong
+   way" -- priced both quantities from RTL-LINE SPANS.  `allocno_compare'
+   divides by `allocno_live_length', which is flow's count of INSNS THE VALUE
+   IS LIVE FOR, not a span, and the two differ by a factor of seven here.
 
-     candidate                       target
-       $s0 = p                         $s0 = sl (state 0) / i (state 2)
-       $s1 = b                         $s1 = p
-       $s2 = sl (state 0) / i (st 2)   $s2 = b
+   THE NUMBERS global_alloc ACTUALLY USES ARE THE ONES `.lreg' PRINTS.
+   Calibrated on this body and on func_s51_80024B38, 13 allocnos and 24
+   allocnos, both orders reproduced EXACTLY from
 
-   A ROTATION BY ONE, not a swap. $s3/$s4/$s5 (x, y, z) and $s6/$s7 (the
-   cycle end and base) match the target exactly, so the priority order of
-   everything below the top three is already right.
+       pri = (int)((floor_log2(n_refs) * n_refs / live_length) * 10000)
 
-   CAUSE: UNKNOWN, AND THE OBVIOUS DIAGNOSIS IS PROVABLY WRONG. STATED AS A
-   HYPOTHESIS ONLY. Measured from a `-da' probe of the parked body, the
-   allocation order is
+   fed with `.lreg''s `used N times across M insns'.  NOT `.flow''s figures and
+   NOT `.shorten''s: for this body `.flow' says p is 51/244, `.shorten' says
+   51/198 and `.lreg' says 51/396, and only the last reproduces the printed
+   `;; 13 regs to allocate:' order.  `.lreg''s length for a PARAMETER is
+   exactly twice `.shorten''s (p 198->396, b 169->338) while a non-parameter
+   is unchanged (sl 19->19, i 112->112), which is the live-length doubling the
+   equivalence pass applies to parameters, visible as a dump-to-dump delta.
 
-     ;; 13 regs to allocate: 87 84 269 80 81 83 105 82 88 89 90 85 86
+   SO THE REAL LADDER, from `.lreg':
 
-   with 80 = p (43 RTL occurrences), 81 = b (36), 83 = sl (6), 82 = i (4),
-   88/89/90 = x/y/z, 85/86 = cend/cyc. So p is allocated FIRST and sl third.
-   For the target's order, `sl' would have to outrank `p' under
-   `allocno_compare's floor_log2(n_refs) * n_refs / live_length. It cannot:
-   sl has 5 references over roughly 130 RTL lines while p has around 40
-   (more once loop-weighted) over roughly 680, which is a factor of four the
-   wrong way. No spelling of this body changes those counts, because every
-   p reference and every sl reference is visible in the listing. Whatever
-   gives the target's $s0 to sl is therefore NOT priority, and the next agent
-   should not spend measurements on reference bumps. The remaining candidates
-   I did not reach: `prune_preferences's regs_someone_prefers set, and
-   local-alloc reserving a hard register across the relevant range before
-   global-alloc runs.
+     80 p   51 refs / 396  floor_log2 5  pri  6439   -> $s0   (target $s1)
+     81 b   37 refs / 338  floor_log2 5  pri  5473   -> $s1   (target $s2)
+     83 sl   5 refs /  19  floor_log2 2  pri  5263   -> $s2   (target $s0)
+     82 i    7 refs / 112  floor_log2 2  pri  1250   -> $s2   (shares with sl)
 
-   WHAT IS RULED OUT, MEASURED:
+   The margin from sl to p is 18%, not a factor of four.  sl needs
+   floor_log2(r)*r/19 > 0.6439, i.e. floor_log2(r)*r > 12.23: r=6 gives 12 and
+   MISSES, r=7 gives 14 and CLEARS.  Measured, with one `do { } while (0)' per
+   step around the existing `sl = ...' statement -- which carries one sl
+   reference and one p reference, so each nesting level adds 1 to each count:
 
-     allocation PRIORITY -- see above, and the declaration-order permutation
-     below measures identically, which docs/matching-levers.md says means the
-     cause is in the arithmetic or the statement order rather than priority.
+     the body as parked (5 refs)                             264 /  70
+     1 wrapper  (sl 6 refs, pri 6316 < p's 6565)             264 /  43
+     2 wrappers (sl 7 refs, pri 7368 > p's 6692)             264 /   0  LANDED
+     3 wrappers (sl 8 refs)                                  264 /   0
 
-   EVERY SPELLING MEASURED, with its score. aligndiff rows, word count given
-   where it moves:
+   The predicted crossing sits between one wrapper and two and the measurement
+   lands on it.  One wrapper is not inert either: at 6316 sl passes b (5473)
+   but not p, so it takes $s1 and b takes $s2 -- a two-thirds rotation, which
+   is the 43.
 
-     the body as parked                                          264 /  70
-     x, y, z declared `s16' instead of `s32'                 268 words /  92
-     the +0x28 state bumps as the plain cast
-       `*(s16 *)(p + 0x28) += 1' instead of the u16
-       ARRAY REF `((u16 *)p)[0x14]'                         265 words /  74
-     local declaration order with `sl' first instead of `i'      264 /  70
+   WHY A REFERENCE BUMP IS THE ONLY LEVER, AND WHY A DEVICE IS NEEDED FOR IT.
+   `flow.c:2122' adds `loop_depth' per reference and depth starts at 1, so at
+   top level each source reference counts 1 and sl's five references ARE its
+   five source references.  Lowering p instead is out of reach: 255/L < 0.5263
+   needs L > 484 against 396, and cutting p from 51 refs to below 32 is not a
+   spelling.  Shortening sl needs length <= 15 against 19 and its range is
+   fixed by the listing.  A `do { } while (0)' emits nothing and only raises
+   `loop_depth', so it is the only thing that moves the count without moving a
+   word -- and at 264 words exact no word is available.
 
-   TWO FACTS THAT ARE SETTLED AND ARE IN THE PARKED BODY:
+   READ THAT AS EVIDENCE ABOUT THE ORIGINAL: this body's SHAPE is the
+   target's (0 opcode, 0 immediate, 0 position rows at the exact word count
+   before any device), and the only disagreement was a reference WEIGHT.  Two
+   nesting levels on one statement is what the original would look like if
+   that `sl = ...' load sat inside a macro.
 
-   (1) x, y and z MUST BE `s32', and so must the matching parameters of
-   func_s66_80024924. As `s16' the three arguments at the func_s66_80024924
-   call site get `sll'/`sra' promotion pairs where the target has a plain
-   `addu' -- FOUR WORDS LONG and 22 extra rows. This is the same fact that
-   was worth 16 rows inside func_s66_80024924 itself; see that body's comment
-   in csrc/. It is a SELECTION fact and it reads as an allocation fault from
-   either side of the call.
+   ONE DEVICE-FREE SPELLING WAS TRIED AND IS PROVABLY WRONG, recorded so it is
+   not re-tried: chaining the set as `sl = *(u8 **)(p + 0x0); sl = *(u8 **)(sl
+   + 0xC);' reaches 7 references with no device and measures 264 / 2.  It is
+   wrong -- it emits `lw $s0, 0x0($s1)' / `lw $s0, 0xC($s0)' where the target
+   has `lw $v0, 0x0($s1)' / `lw $s0, 0xC($v0)', so the intermediate must be a
+   separate call-clobbered temp and the two rows are OPCODE-decidable.
 
-   (2) The +0x28 state bump must be the u16 ARRAY REF
-   `((u16 *)p)[0x14] = ((u16 *)p)[0x14] + 1'. As a plain cast the state-2
-   exit block is ONE WORD LONG with a load-delay nop, because
-   MEM_IN_STRUCT_P is false on the store and `true_dependence's
-   fixed-scalar-versus-varying-struct arm then refuses to let the
-   fixed-address D_800814A0 load move above it. The target issues
-   `lw $v1, %lo(D_800814A0)($a0)' between the +0x28 load and the bump, i.e.
-   above the +0x28 store. This is csrc/ovl_dng_s55.c's func_s55_80024078
-   fact (1) holding on a different offset, and the same mechanism as
-   func_s66_800246F4's fact (1) in csrc/.
+   THE THREE NON-REGISTER ROWS IN THE PARK WERE DOWNSTREAM, CONFIRMED.  They
+   were the prologue saves `sw $s0/$s1/$s2' at words 3, 5 and 12 with their
+   own slot displacements.  sched2 places those three saves at words 3, 5 and
+   12 in BOTH streams -- the save of the register written at word 4 goes to 3,
+   at word 18 goes to 5, at word 28 goes to 12 -- and each save's displacement
+   follows its register (s0->0x40, s1->0x44, s2->0x48).  So all three rows are
+   the rotation re-read in the prologue, not a separate fault.
 
-   OTHER SPELLINGS IN THE PARKED BODY, ASSUMED AND NOT PRICED -- flagged so
-   the next agent does not inherit them as facts:
+   agent-h237's OTHER RULINGS ALL STAND AND ARE IN THIS BODY:
+   (1) x, y, z and func_s66_80024924's matching parameters MUST be `s32' --
+   as `s16' the call site gets sll/sra promotion pairs, 268 words / 92 rows;
+   (2) the +0x28 state bump must be the u16 ARRAY REF `((u16 *)p)[0x14]' so
+   MEM_IN_STRUCT_P is set on the store and the fixed-address D_800814A0 load
+   can move above it -- as a plain cast, 265 words / 74 rows;
+   (3) the awkward layout where state 2's loop-exit block sits physically
+   before the loop needs no device and no goto;
+   (4) declaration order is a tie-break that does not exist here: `sl' first
+   instead of `i' measures 264 / 70, identical.
 
-     `off' is `s16 off[3]' at sp+0x28 and `w' is `s32 w[3]' at sp+0x30; the
-     declaration order fixes those offsets and they match, but the TYPES were
-     chosen from the load widths (`lhu' in state 0, `lh' in state 2) and not
-     measured against alternatives.
+   STILL ASSUMED AND STILL NOT PRICED (inherited, flagged again): `off' as
+   `s16 off[3]' and `w' as `s32 w[3]'; the func_8003DE58 table index as an
+   integer sum rather than an array ref; `*(s16 *)(p + 0x2E) * 170' as the
+   plain constant.
 
-     the func_8003DE58 table index is written as the integer sum
-     `(((... ) >> 7) & 0x1C) + (s32)D_800E3D18' rather than an array ref,
-     because the target's `addu $v0, $v0, $v1' puts the INDEX first and
-     `pointer_int_sum' always builds PLUS(ptr, intop). Assumed from that
-     lever, not priced here.
-
-     `*(s16 *)(p + 0x2E) * 170' is the plain constant, not the
-     sll/addu/sll/addu/sll decomposition the listing shows. Assumed from the
-     existing lever, not priced here.
-
-     the state-0 `||' gate and the shared `sh $v0, 0xA($s2)' tail of its
-     inner if/else are jump2 cross-joins of the natural spelling and were
-     right on the first compile, so nothing about them is measured.
+   GATE: `ovlverify' over every real definition in the unit copy --
+   4 names, 4 rows, every row `0 differing', exit status 0, and
+   func_s66_800242D4 present in the name list by name.  `relocheck' was NOT
+   run: it requires a built tree and this agent does not run `make'.
 
    DECLARATIONS
    extern s16 D_80024A70;
@@ -135,7 +136,13 @@ void func_s66_800242D4(u8 *p, UnkVec *b)
     switch (*(s16 *)(p + 0x28))
     {
     case 0:
-        sl = *(u8 **)(*(u8 **)(p + 0x0) + 0xC);
+        do
+        {
+            do
+            {
+                sl = *(u8 **)(*(u8 **)(p + 0x0) + 0xC);
+            } while (0);
+        } while (0);
         if ((*(u16 *)(sl + 0x14) & 0x8000) != 0 ||
             func_8003DE58(*(u8 **)(sl + 0x8), (UnkSlot *)sl, off, 0) != NULL)
         {

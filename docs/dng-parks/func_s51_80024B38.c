@@ -1,277 +1,138 @@
 /* func_s51_80024B38 -- the object's master state machine, a five-way jump
-   table on the node's +0xA.  PARKED at 746 words / 746 words / 95 differing
-   (ovlverify) and 94 ALIGNED differences (aligndiff), of which 92 are
-   REGISTER-ONLY rows and 2 are one insert/delete pair.  Family: ONE member
-   (dngfam: 1 member, 746 words), so nothing replicates off it.
+   table on the node's +0xA.  LANDED, agent-h341, batch 35.
+   746 words target, 746 words candidate, 0 DIFFERING (ovlverify, masked) and
+   0 aligned differences.  Was parked at 746/746, 95 differing (ovlverify),
+   94 aligned (92 register-only + one insert/delete pair).
+   Family: ONE member, so nothing replicates off it.
 
-   THE SHAPE IS SETTLED AND THE RESIDUE IS ENTIRELY REGISTER ALLOCATION.
-   Every opcode, immediate and displacement matches except one scheduling
-   position; see the MEASUREMENT TABLE for the twenty-odd spellings that were
-   swept to establish that.
+   THE 94 ROWS WERE FOUR DECISIONS, NOT NINETY-FOUR, AND THREE OF THE FOUR
+   WERE ALREADY IN THE PARK'S OWN MEASUREMENT TABLE -- TWO OF THEM UNDER
+   `WRONG' OR `WORSE' LABELS.  The closing set, in the order it was found:
 
-   The donor is the LANDED func_s58_80025D68 (csrc/ovl_dng_s58.c), found by
-   dngcallee at 13 of 23 symbols with a clean gap to the next tier at 11/23;
-   dngtwin found NO carved sibling at ratio >= 0.70 for this body at all.
-   Frames: donor addiu $sp, -0x58 with EIGHT saves, this body addiu $sp, -0x58
-   with TEN (s0..s7, fp, ra), so the donor's BUDGET facts are void here and
-   only its SELECTION facts were taken.  Eight of those carried and are listed
-   below.
+     1. q's allocation rank, lifted above n's            94 -> 31
+     2. the 0xB block's -0x18 pointer as its OWN local   31 -> 27
+     3. g1/g2 merged AND case 4's -0x14 pointer given
+        the SAME local as case 3's e1                    27 ->  8
+     4. the 10 loop-note levels moved OFF the statement
+        that abuts func_8004491C's call setup             8 ->  0
 
-   THIS FUNCTION OWNS jtbl_s51_80024048: FIVE words, cases 0..4, no pad,
-   dispatch bound sltiu 0x5, entries
-   .Ls51_80024BA8 / .Ls51_80024C4C / .Ls51_80024D60 / .Ls51_800253A8 /
-   .Ls51_80025618, five DISTINCT targets, ascending case value == ascending
-   entry address.  Case 0 FALLS THROUGH into case 1 and every other arm ends
-   at the epilogue, so default: needs no label.  A standalone
-   tools/cdkgcc -O2 -G0 -S compile of this body emits
-   .rdata / .align 3 / $L70: .word $L3, $L4, $L8, $L49, $L66 with $L3 < $L4 <
-   $L8 < $L49 < $L66 in text order -- i.e. the same five-entry ascending
-   order, no pad word.  grep -c for a literal pool in that same .s is ZERO: no
-   $LC is emitted anywhere in this body.
+   (1) THE RANK, AND THE PARK'S ARITHMETIC WAS RIGHT BY LUCK.  The park priced
+   from `.flow' (q 10/51, n 58/271) and concluded q needs 16 references.  The
+   dump global_alloc actually prices is `.lreg' -- calibrated on this body's
+   24 allocnos and on func_s66_800242D4's 13, both printed `;; regs to
+   allocate:' orders reproduce EXACTLY from
+   `(int)((floor_log2(refs) * refs / length) * 10000)' over `.lreg''s
+   `used N times across M insns', and from no other dump.  `.lreg' gives
+   q 10/52 -> 5769 and n 58/249 -> 11646, so q needs floor_log2(r)*r > 60.6 at
+   length 52, i.e. r >= 16 -- the same answer the park reached from different
+   numbers.  Use `.lreg', not `.flow', and note that `.lreg' DOUBLES a
+   PARAMETER's length (p prints 118/1264 here) while leaving others alone.
 
-   WHAT THE RESIDUE IS, EXACTLY.  Nine callee-saved registers are live in
-   case 3's spawn loop, so the assignment there is a pure allocno_compare
-   ranking of nine allocnos, and exactly ONE of them is out of place:
+   THE RANK IS THE WHOLE REGISTER RESIDUE.  Needed order is q > n > i; this
+   body had n > i > q.  Lifting q alone gives q=$s2, n=$s3, i=$s4, p=$s5 --
+   the target's six callee-saved assignments exactly -- and the two hoisted
+   0x80 constants follow into $s2 through find_reg's pass 0 with no rank of
+   their own, as the park predicted.  So all 92 register-only rows were ONE
+   decision.  Lowering n instead is unreachable: it needs <= 31 references
+   against 58, or length > 502 against 249.
 
-       value                           target    this body
-       s   (UnkSlot *, n->unk_0C)      $s0       $s0
-       m   (UnkVec *, n->unk_08)       $s1       $s1
-       q   ((u8 *)n + 0x20, case 3)    $s2       $s4
-       n   (UnkNode *)                 $s3       $s2
-       i   (loop counter)              $s4       $s3
-       p   (parameter)                 $s5       $s5
-       d1/d2/d3 (D_80083780)           $s6       $s6
-       h3 (D_80082E80) / func ptr      $s7       $s7
-       func ptr (case 3)               $fp       $fp
+   (2) and (3) ARE "WORSE ALONE, NECESSARY IN COMBINATION", MEASURED BOTH
+   WAYS.  From the 94-row body the park measured the 0xB-block local at 179
+   and the g/e merge at 747 words / 107, and recorded the merge as costing a
+   word.  Both figures are real and both are about the WRONG BASE.  Re-priced
+   from the 31-row body: the 0xB local is 746 / 27 and the merge is 746 / 8 --
+   NO WORD COST.  And the device-free trio on its own, with no rank lift at
+   all, is 746 / 160 -- SIXTY-SIX ROWS WORSE THAN THE PARKED BODY.  A linear
+   sweep cannot reach this body from any direction.
 
-   So q has to be ranked between m and n; it is ranked two places LATER here,
-   n and i each slide down one register, and the 92 rows are that three-cycle
-   plus its consequences.  global.c find_reg gives the lowest free callee-saved
-   register to the highest-priority allocno, and allocno_compare's priority is
-   floor_log2(n_refs) * n_refs / live_length (allocno_size is PSEUDO_REGNO_SIZE
-   in WORDS, so it is 1 for every allocno here and multiplies nothing).  The
-   two loops' hoisted 0x80 constants and case 3's q all land in $s2 in the
-   target through the SAME single rank change, because find_reg's pass 0 only
-   offers registers already in regs_used_so_far: once q has taken $s2, the
-   loop1 and loop3 constants -- which do not conflict with q -- pick $s2 up in
-   pass 0 without needing any rank of their own.
+   The split halves q's weighted references (10 -> 6, because the four 0xB
+   refs sat at depth 1 while case 3's three sit at depth 2 inside the `for'),
+   so the wrapper count must rise with it -- which is exactly the park's own
+   observation that "5 wrappers on q + a separate 0xB-block local" measured 27.
 
-   THE ARITHMETIC, AND IT IS WHY NO LEGAL SPELLING REACHES IT.  From -da on a
-   single-function probe of this body, .flow gives
+   (4) THE INSERT/DELETE PAIR WAS NEVER A sched1 SOURCE-ORDER FAULT, AND THE
+   PARK'S OPEN QUESTION IS ANSWERED NO.  The park asked whether case 3's
+   `addiu $s2, $s3, 0x20' schedule "could be a cause of" the register residue,
+   on the ground that sched1 runs before local-alloc.  It is not a cause: the
+   register residue closed with NO statement reorder whatsoever.  And the
+   position rows are not a property of the source order either --
+   the device-free body above has 158 register rows and ZERO position rows.
+   What decides them is WHERE THE LOOP NOTES SIT.  Measured:
 
-       q    (84)   10 refs / 51 insns   floor_log2 3   pri 3*10/51  = 0.588
-       n    (83)   58 refs / 271 insns  floor_log2 5   pri 5*58/271 = 1.070
-       i    (97)   47 refs / 380 insns  floor_log2 5   pri 5*47/380 = 0.618
-       0x80 (269)  13 refs / 96 insns   floor_log2 3   pri 3*13/96  = 0.406
-       m    (95)   82 refs / 186 insns                 pri          = 2.645
-       s    (96)  122 refs / 144 insns                 pri          = 5.083
+     wrappers immediately before `n->unk_10 = ...; func_8004491C(...)'   8
+     wrappers after `n->unk_10 = ...', still before the call             7
+     the q store moved to AFTER the call                                 4
+     wrappers on the FAR q store in the `i != 0' arm                     0
 
-   and the printed ;; 24 regs to allocate: order is
-   96 95 540 83 91 92 93 97 180 84 80 562 589 269 393 85 86 87 81 82 90 218
-   344 466 -- s, m, a $v0 temp, n, the case 3/4 g,e pointers, i, ..., q, p,
-   ... which is exactly the priority order above.  For q to reach the target's
-   position it needs pri > 1.070, i.e. floor_log2(r)*r > 54.6 at length 51,
-   i.e. r >= 16 against the 10 it has.
+   That is `docs/matching-levers.md''s LOOP_BEG lever holding again: a loop
+   note attaches to the first insn AFTER it, and with the wrapper abutting the
+   call the barrier lands on the call's own argument setup, so the target's
+   `addu $a0 / lui $a1 / addiu $a1' triple cannot be hoisted above the q
+   store.  Put the notes where nothing needs to move across them.
+   Mark as NOT ESTABLISHED: which pass actually places the three-insn q-store
+   group between the setup and the `jal' -- sched1, sched2 and the delay-slot
+   filler were not separated here, only the note placement was.
 
-   AND EVERY ONE OF THOSE TEN REFERENCES IS FORCED BY THE LISTING.  q is read
-   twice in case 3 (sh $v0, 0x2A($s2) at 800253FC and 800254A4) and set once;
-   it is set once more and read three times in the 0xB block (lw $v1,
-   -0x18($v1) then lw 0x0/0x4/0x8).  Every other n-relative access in the
-   target is addressed off $s3 and not off $s2 -- sh 0x4A($s3), sw 0x10($s3),
-   lw 0xC($s3) twice, lw 0x8($s3), the six swl/swr at 0x92..0x9D($s3) and
-   addiu $v0, $s3, 0x92 -- so no reference can be moved from n to q without
-   changing a base register, which is the trap below.  n's 58 and q's 10 are
-   therefore both properties of the target's own instruction stream, not of
-   this source, and the ranking they produce is the one measured here.
+   THE DEVICE IS 10 NESTING LEVELS AND THAT IS THE POINT, NOT AN EMBARRASSMENT.
+   q needs 16 weighted references, the split leaves it 6, and the only far q
+   reference is the single `*(s16 *)(q + 0x2A) = 8;' store, so each level buys
+   exactly 1.  A `do { } while (0)' emits nothing; at 746 words exact no word
+   is available; and `flow.c:2122' adds `loop_depth' per reference.  So the
+   honest reading is the park's own: the body's SHAPE is the target's (0
+   opcode, 0 immediate rows at the exact word count) and the residue was a
+   reference WEIGHT, which means the original very likely had these stores
+   inside a macro or loop nest that the emitted stream cannot show.
 
-   flow.c:2122 adds loop_depth per reference, so the only lever left on those
-   counts is a LOOP NOTE, and a do-while probe confirms the mechanism and its
-   threshold to the digit -- see the DIAGNOSTIC PROBES table.  Nothing in the
-   emitted stream can distinguish a do { } while (0) from its absence, so if
-   the original really did wrap these stores in a macro, the macro layer is
-   where this body's last 92 rows went.
+   WHAT WAS SWEPT AND DID NOT MOVE, from the 27-row body (all 746 words):
+     case 4's 0x808080 store before the `&= 0xEFFFFFFF'           29
+     case 4's -0x14 pointer given its own NEW local               27  FREE
+     case 3's `k = ...' before the e1[0xC] store              745 /  41  short
+     case 3's `e1 = ...' before the `|= 0x10000000'               27  FREE
+     g1/g2 merged, e's left separate                              27
+     only the e's merged, g1/g2 left separate                     13
+   and after landing: dropping the now-unused `u8 *g2;' declaration is FREE.
 
-   A BETTER SCORE THAT IS PROVABLY WRONG, recorded so the next agent does not
-   bank it.  Addressing case 3's n->unk_10 and n->unk_0C through q as
-   *(u32 *)(q - 0x10) and *(u32 *)(q - 0x14) moves q's references the right way
-   and measures 746 words / 73 ALIGNED differences, 21 better than the kept
-   body.  It is wrong: it emits sw $s8, -16($s3) and lw $s0, -20($s3) where
-   the target has sw $fp, 0x10($s3) and lw $s0, 0xC($s3), and aligndiff reports
-   those two as X rows rather than R.  The kept shape is the provably right
-   one.
+   THE JUMP TABLE, RE-CHECKED ON THE LANDED BODY.  `tools/cdkgcc -O2 -G0 -S'
+   emits `.rdata / .align 3 / $L110: .word $L3, $L4, $L8, $L49, $L106' with
+   those five labels at ascending positions in the text (lines 68, 120, 220,
+   793, 1053 of the .s), five entries, NO pad word, and `grep -c '$LC'' is
+   ZERO -- no literal pool anywhere in the body.  That is the same ascending
+   case-value == ascending entry-address order as jtbl_s51_80024048.
+   `ovlverify' cannot see this, so the zero above is not proof for it; this
+   compile is.
 
-   MEASUREMENT TABLE -- every row measured with aligndiff on this body, which
-   resynchronises; ovlverify's position-by-position figure is one higher (95)
-   and is the landing gate only.  R = register-only rows.
+   EVERYTHING THE PARK SETTLED THAT IS STILL LOAD-BEARING, UNCHANGED:
+   * THE convert.c CAST AT SEVEN SITES -- every jitter store is
+     `*(s16 *)dst = (s16)(*(u16 *)src - K) + (rand() & M)', the cast around
+     the SUBTRACTION.  Without it `convert_to_integer' takes the narrowed
+     type's signedness from the u16 operand, -0x10 becomes 0xFFF0, and
+     ori+addu replaces addiu with a negative immediate.  K/M are 0x10/0x1F,
+     then 0x8/0xF for x,y and 0x10/0x1F for z, then 0x20/0x3F in case 3.
+   * THE ARITY ALIAS IS REQUIRED.  func_s51_800243D8 is DEFINED in this unit
+     with one parameter, above this body, so its prototype is in scope; case
+     1's site sets $a0, $a1 AND $a2, all dead after the call and computed only
+     for it.  The DECLARATIONS block carries
+     `void func_s51_800243D8_3(u8 *, UnkVec *, u8 *) __asm__("func_s51_800243D8");'
+     and the landed one-parameter definition is left alone.
+   * THE TYPEDEF `UnkDngS58Name12' (u8 b[0xC], alignment 1) IS DELIBERATELY
+     NOT IN THE DECLARATIONS BLOCK.  The landed func_s51_800243D8 in this unit
+     already uses it, so a copy in the block is a redefinition that stops the
+     unit compiling.  `parkcheck --splice' passes either way, so it is not
+     checking the splice against the committed unit's declarations -- that gap
+     is still there.
+   * The donor is the landed func_s58_80025D68 (csrc/ovl_dng_s58.c); its eight
+     SELECTION facts are all in this body and its BUDGET facts are void here
+     (donor eight saves, this body ten).  dngtwin found no carved sibling at
+     ratio >= 0.70.
+   * The three RotTransPers declcheck warnings for this unit are pre-existing
+     in csrc/ovl_dng_s51.c inside the landed func_s51_800244E4.
 
-   | spelling                                                | words | aligned |
-   | THE KEPT BODY                                           |  746  |  94 (92 R) |
-   | --- shape faults found and fixed, in the order found -- |       |         |
-   | first compile                                           |  753  |  511 ovlverify / 163 |
-   | ?: written cond == 2 ? 0x4300 : 0x300                   |  753  |  +2 rows |
-   | loop1/loop3 0x80 byte stores written ONCE after the     |       |         |
-   |   if/else instead of inside both arms                   |  747  |  127    |
-   | the 0xB block's D_80082E80 as a bare symbol, no local   |  747  |  127    |
-   | the 0xB block's m stores as m->unk_00 field refs        |  747  |  127    |
-   | (0x10 - *(s16 *)(p + 0x20)) * 8 stored twice            |  753  |  +4 words |
-   | --- the symbol-base locals -------------------------- |       |         |
-   | d1/d2/d3 assigned BEFORE their loops                    |  746  |  104    |
-   | d1/d2/d3 merged into ONE local                          |  741  |  233    |
-   | h1/h2/h3 merged into ONE local                          |  745  |  208    |
-   | d3 assigned before case 3's func_8003DF74 gate          |  746  |  82     |
-   | --- the local SET ------------------------------------ |       |         |
-   | a separate local for the 0xB block's -0x18 pointer      |  746  |  179    |
-   |   (same figure whether declared 4th or last)            |       |         |
-   | the 0xB block's pointer reusing h2                      |  747  |  195    |
-   | the 0xB block's pointer reusing h1                      |  747  |  187    |
-   | g1/g2 and e1/e2 merged across cases 3 and 4             |  747  |  107    |
-   | i split per loop (5 locals)                             |  744  |  194    |
-   | s split per assignment (8 locals)                       |  743  |  187    |
-   | m split per block (4 locals)                            |  746  |  196    |
-   | n split per block (4 locals)                            |  746  |  94  NOT MEASURABLE |
-   | --- declaration ORDER, 5 permutations ---------------- |       |         |
-   | i first / n last / q first / RECT+DVECTOR last          |  746  |  94 all four |
-   | the whole list reversed                                 |  746  |  130    |
-   |   (that one moves the two STACK objects and so moves    |       |         |
-   |    code; it is not a tie-break result)                  |       |         |
-   | --- widths and temps -------------------------------- |       |         |
-   | case 0's s16 t temp removed                             |  747  |  100    |
-   | s32 t instead of s16 t                                  |  746  |  94  FREE |
-   | s16 k instead of s32 k                                  |  746  |  94  FREE |
-   | k inlined, e1[0xD] = e1[0xE]                            |   -   |  31 on the probe, FREE |
-   | --- case 3's q ---------------------------------------- |       |         |
-   | the first 0x2A store off n, q only for the second       |  745  |  190    |
-   | the second 0x2A store off n, q only for the first       |  743  |  197    |
-   | q re-assigned before the second store (cse deletes it)  |  746  |  94  FREE |
-   | q as an s16 * with y[0x15] array refs                   |  746  |  179    |
-   | q's 0xB-block assignment moved after m = n->unk_08      |  746  |  94  FREE |
-   | --- the 0x80 byte stores ----------------------------- |       |         |
-   | as s->unk_0C[2]/[1]/[0] field refs (MEM_IN_STRUCT_P)    |  746  |  94  FREE |
-   | as ((u8 *)s)[0xE]/[0xD]/[0xC] array refs                |  746  |  94  FREE |
-   | --- case 3 and 4's g,e blocks (19 of the rows) -------- |       |         |
-   |   priced on the 31-row probe body, where they dominate  |       |         |
-   | e1 read BEFORE the 0x10000000 or                        |   -   |  31  FREE |
-   | no e1 local, the three stores off the double deref      |  750  |  40     |
-   | no g1 local, the symbol inline at all three sites       |  747  |  41     |
-   | case 4 given an e local for its -0x14 pointer           |  747  |  49     |
-   | case 4's 0x808080 store before the 0xEFFFFFFF and       |   -   |  33     |
-   | --- conjunctions with the split the listing demands --- |       |         |
-   |   the 0xB-block pointer as its own local is what the    |       |         |
-   |   target has ($v1, call-clobbered, so block-local) and  |       |         |
-   |   it is 179 ALONE, which is the signature of a fix that |       |         |
-   |   is only right in combination -- so it was held and    |       |         |
-   |   everything else varied on top of it:                  |       |         |
-   | 0xB split alone                                         |  746  |  179    |
-   | 0xB split + n split per block                           |  746  |  179    |
-   | 0xB split + g1/g2,e1/e2 merged                          |  747  |  192    |
-   | 0xB split + the byte stores as unk_0C[] field refs       |  746  |  179    |
-   | 0xB split + i split per loop                            |  744  |  175    |
-   | 0xB split + d3 before case 3's gate                     |  746  |  77  WRONG |
-   | --- provably wrong, better score --------------------- |       |         |
-   | case 3's unk_10 and unk_0C addressed through q          |  746  |  73  WRONG BASE |
-   | d3 assigned at case 3's loop-body TOP LEVEL             |  746  |  82  WRONG |
-   | the same, crossed with the 0xB split                    |  746  |  77  WRONG |
-
-   THE TWO WRONG-SHAPE IMPROVEMENTS SHARE A TELL, and both are the trap the
-   brief warns about: a better row count on a shape the listing rules out.
-   The q-addressed one moves a base register (above).  The d3 one DROPS case
-   3's preheader hoist: with d3 = D_80083780 at the loop body's top level
-   loop.c does NOT move it, so target words 550 and 551
-   (lui $v0, %hi(D_80083780) / addiu $s6, $v0, %lo(D_80083780)) are absent and
-   the lui appears inside the loop instead, paying three further rows at
-   80025454.  Assigned at its POINT OF USE, inside the func_8003DF74 then-arm,
-   the same assignment IS hoisted and the preheader matches word for word.
-   That direction is the opposite of the intuitive one and it is a measurement,
-   not an explanation: the mechanism inside loop.c's move_movables was not
-   established, only the two figures.  The same placement rule holds for d1
-   and d2 -- assigned before their loops the body is 746 / 104, assigned at
-   their point of use inside the loop it is 746 / 94.
-
-   DIAGNOSTIC PROBES -- do { } while (0) wrappers, which emit nothing and only
-   raise flow.c:2122's loop_depth.  These are probes, NOT candidate spellings,
-   and they are listed because they pin the mechanism and the threshold:
-
-   | probe                                           | refs | pri   | aligned |
-   | none                                            |  13  | 0.406 |  94     |
-   | 1 wrapper on loop1's three 0x80 stores          |  19  | 0.792 |  94     |
-   | 2 wrappers                                      |  25  | 1.042 |  94     |
-   | 3 wrappers                                      |  31  | 1.292 |  73     |
-   | 1 wrapper on case 3's two q stores              |  12  | 0.706 |  79     |
-   | 2 wrappers                                      |  14  | 0.824 |  79     |
-   | 3 wrappers                                      |  16  | 1.255 |  31     |
-   | 4 wrappers                                      |  18  | 1.412 |  31     |
-   | 3 wrappers on q + a separate 0xB-block local    |   -   |   -   |  75     |
-   | 5 wrappers on q + a separate 0xB-block local    |   -   |   -   |  27     |
-
-   READ THE 0x80 COLUMN AGAINST pri(n) = 1.070: two wrappers give 1.042 and do
-   NOT move the body, three give 1.292 and do.  The predicted crossing sits
-   between them and the measurement lands on it, which is why the cause is
-   stated as ARITHMETIC rather than as a guess.  The q column crosses the same
-   1.070 between 0.824 and 1.255 and moves 94 -> 31 when it does, and 31 is
-   where the two g,e blocks' 19 rows and case 3's 8-row schedule are all that
-   is left.  No probe reaches 0, so a device would not land this body either.
-
-   THE ONE NON-REGISTER ROW, which is upstream of the allocator and may be the
-   real handle: case 3's addiu $s2, $s3, 0x20 sits at target word 559, between
-   the addiu $a1, %lo(D_80045340) and the addiu $v0, 0xC, and this body emits
-   it at word 556, before the lui $a1.  sched1 runs BEFORE local-alloc and
-   global-alloc (toplev.c), so this schedule is not a consequence of the
-   register residue and could be a cause of it: it changes q's live length,
-   which is the denominator of the one priority that has to move.  Three
-   statement orders were swept around it -- q before the stores (kept, 94),
-   n->unk_10 before q (97), the first store off n (190) -- and none produced
-   the target's slot.
-
-   DONOR FACTS THAT CARRIED, from func_s58_80025D68's own comment, and all
-   eight are in the kept body:
-   state 1's p-accesses as ARRAY REFS ((s16 *)p)[0x10], [0x13], [0x5]; the
-   +0x26 store BEFORE the +0xA bump with an s16 temp carrying the bump; the
-   --*(s16 *)(p + 0x20) <= 0 compound decrement gate; the
-   (D_80082E94 & 0x8000) != 0 || --*(s16 *)(p + 0x20) < 0 tail gate; one local
-   per block for the D_80083780 and D_80082E80 bases; the mover written as a
-   store then a += of the d base; case 4's g = (u8 *)&D_80083460 with the +0xC,
-   +0xA and two 0x8000 bits; and (a + b) / 2 for the signed midpoint.
-   The donor's rec[8] stack record table and its (rand() & 0x1FFF) << 6 jitter
-   do not appear here at all.
-
-   THE convert.c CAST IS LOAD-BEARING AT SEVEN SITES.  Every jitter store is
-   *(s16 *)dst = (s16)(*(u16 *)src - K) + (rand() & M), with the cast around
-   the SUBTRACTION and narrowing to the destination's width.  Without it
-   convert_to_integer takes the narrowed type's signedness from the u16 first
-   operand, -0x10 becomes 0xFFF0, and cc1psx emits ori + addu where the target
-   has addiu with a negative immediate.  K/M are 0x10/0x1F in case 2's first
-   spawn loop, 0x8/0xF for x and y and 0x10/0x1F for z in its second, and
-   0x20/0x3F in case 3.
-
-   AN ARITY ALIAS IS REQUIRED.  func_s51_800243D8 is DEFINED in this unit
-   taking one parameter and is defined ABOVE this body, so its prototype is in
-   scope; case 1's call site sets $a0, $a1 AND $a2 at 80024C64, 80024C7C and
-   80024C8C, all three dead after the call and computed only for it.  The
-   DECLARATIONS block therefore carries
-   void func_s51_800243D8_3(u8 *, UnkVec *, u8 *) __asm__("func_s51_800243D8");
-   and the landed one-parameter definition is left alone.  Calling it with one
-   argument loses the two addu and two words.
-
-   The three RotTransPers warnings declcheck reports for this unit are
-   PRE-EXISTING in csrc/ovl_dng_s51.c at line 337, inside the landed
-   func_s51_800244E4, and are not this body's.  relcand reports ok, 15 data
-   symbols and 37 calls.  All ten already-landed bodies in the unit still
-   measure 0 differing with this body and its declarations spliced in.
-
-   THE ONE THING THE DECLARATIONS BLOCK BELOW DELIBERATELY OMITS, and the
-   reason, because it is also a parkcheck gap worth knowing about.  This body
-   needs the typedef UnkDngS58Name12 (u8 b[0xC], alignment 1, which is what
-   forces the lwl/lwr + swl/swr pairs for the 12-byte D_800256EC copy at
-   8002536C..80025398).  It is NOT in the block, because the LANDED
-   func_s51_800243D8 in this same unit uses it too, so dngland keeps it and a
-   copy in the park's block is a `redefinition of struct UnkDngS58Name12'
-   that stops the whole unit compiling.  Everything else below is an extern or
-   a prototype, and a duplicate of either is legal C, so the block is
-   otherwise self-contained.
-   parkcheck.py --splice reports this park clean WITH the typedef present as
-   well as without it, so it is not checking the splice against the committed
-   unit's own declarations; splicing by hand into csrc/ovl_dng_s51.c is what
-   found it.
+   GATE: `ovlverify' over every real definition in the unit copy --
+   11 names, 11 rows, every row `0 differing', exit status 0, zero stubs left
+   in the unit, and func_s51_80024B38 present in the name list by name.
+   `relocheck' was NOT run: it requires a built tree and this agent does not
+   run `make', so the %hi/%lo SYMBOL IDENTITIES in this body are unverified by
+   that tool and remain the dispatcher's to check.
 
 DECLARATIONS
 extern s16 D_80082E86;
@@ -305,6 +166,7 @@ void func_s51_80024B38(u8 *p, UnkVec *b, u8 *c)
     DVECTOR w;
     UnkNode *n;
     u8 *q;
+    u8 *o;
     u8 *d1;
     u8 *d2;
     u8 *d3;
@@ -312,7 +174,6 @@ void func_s51_80024B38(u8 *p, UnkVec *b, u8 *c)
     u8 *h2;
     u8 *h3;
     u8 *g1;
-    u8 *g2;
     u8 *e1;
     u8 *e2;
     UnkVec *m;
@@ -522,11 +383,11 @@ void func_s51_80024B38(u8 *p, UnkVec *b, u8 *c)
                 s->unk_10 = 0x20;
                 s->unk_06 = 8;
                 s->unk_14 |= 0xC;
-                q = *(u8 **)(D_800814A8 - 0x18);
+                o = *(u8 **)(D_800814A8 - 0x18);
                 m = n->unk_08;
-                *(s32 *)((u8 *)m + 0x0) = *(s32 *)(q + 0x0);
-                *(s32 *)((u8 *)m + 0x4) = *(s32 *)(q + 0x4);
-                *(s32 *)((u8 *)m + 0x8) = *(s32 *)(q + 0x8);
+                *(s32 *)((u8 *)m + 0x0) = *(s32 *)(o + 0x0);
+                *(s32 *)((u8 *)m + 0x4) = *(s32 *)(o + 0x4);
+                *(s32 *)((u8 *)m + 0x8) = *(s32 *)(o + 0x8);
                 h2 = D_80082E80;
                 if (func_8003DF74(*(u8 **)(h2 + 0x8), (UnkSlot *)h2, (s16 *)(p + 0xC), 0) != 0)
                 {
@@ -574,7 +435,37 @@ void func_s51_80024B38(u8 *p, UnkVec *b, u8 *c)
                         *(s16 *)(p + 0x10) = *(u16 *)(p + 0x10) + *(u16 *)(d3 + 0xA);
                         if (i != 0)
                         {
-                            *(s16 *)(q + 0x2A) = 8;
+                            do
+                            {
+                                do
+                                {
+                                    do
+                                    {
+                                        do
+                                        {
+                                            do
+                                            {
+                                                do
+                                                {
+                                                    do
+                                                    {
+                                                        do
+                                                        {
+                                                            do
+                                                            {
+                                                                do
+                                                                {
+                                                                    *(s16 *)(q + 0x2A) = 8;
+                                                                } while (0);
+                                                            } while (0);
+                                                        } while (0);
+                                                    } while (0);
+                                                } while (0);
+                                            } while (0);
+                                        } while (0);
+                                    } while (0);
+                                } while (0);
+                            } while (0);
                             s->unk_10 = 0x20;
                             *(s16 *)(p + 0xC) = (s16)(*(u16 *)(p + 0xC) - 0x20) + (rand() & 0x3F);
                             *(s16 *)(p + 0xE) = (s16)(*(u16 *)(p + 0xE) - 0x20) + (rand() & 0x3F);
@@ -620,11 +511,12 @@ void func_s51_80024B38(u8 *p, UnkVec *b, u8 *c)
     case 4:
         if (D_8002571C == 0)
         {
-            g2 = *(u8 **)(D_800814A8 + 0x60);
-            if (g2 != NULL)
+            g1 = *(u8 **)(D_800814A8 + 0x60);
+            if (g1 != NULL)
             {
-                *(s32 *)(g2 + 0x1C) &= 0xEFFFFFFF;
-                *(s32 *)(*(u8 **)(g2 - 0x14) + 0xC) = 0x808080;
+                *(s32 *)(g1 + 0x1C) &= 0xEFFFFFFF;
+                e1 = *(u8 **)(g1 - 0x14);
+                *(s32 *)(e1 + 0xC) = 0x808080;
             }
             e2 = (u8 *)&D_80083460;
             *(s32 *)(e2 + 0xC) = 0;
