@@ -132,6 +132,55 @@ for tag,i1,i2,j1,j2 in sm.get_opcodes():
         for tj in range(j1,j2): out.append(('-', None, tj))
 nd = sum(1 for r in out if r[0]!='=')
 print("built %d words, target %d words, %d aligned differences" % (len(got), len(tgt), nd))
+
+# `--breakdown' (OPT-IN -- the default output is byte-for-byte what it always
+# was, because agents are parsing it right now) splits that count into
+# INDEPENDENT faults and BRANCH DISPLACEMENTS.
+#
+# WHY IT MATTERS: a branch's encoded word carries its displacement, so ONE
+# moved or missing word makes every branch that spans it differ too. Those
+# rows are DERIVATIVE -- they disappear when the real fault does -- but the
+# headline counts them the same as a wrong register or a wrong opcode, so a
+# park's row count OVERSTATES its distance in proportion to how many branches
+# it has. Two parks reported as 8 and 10 rows on 2026-11-26 were really 3 and
+# 4, and I had been RANKING PARKS BY THE INFLATED NUMBER, which is how the
+# wrong ones got dispatched first.
+#
+# A row counts as a branch displacement only when both sides are present, the
+# mnemonic is the same branch, and every operand BUT the target matches -- so
+# a branch on the wrong register, or a branch where the target has something
+# else entirely, still counts as independent.
+BRANCHES = frozenset("""
+b beq bne beqz bnez bgez bgtz blez bltz bgezal bltzal bc1t bc1f j
+beql bnel beqzl bnezl bgezl bgtzl blezl bltzl
+""".split())
+
+
+def _toks(t):
+    """Mnemonic and operands, with the renderings made comparable.
+
+    The candidate side is objdump (`bnez v0,17c8 <f+0x12>') and the target
+    side is the listing (`bnez $v0, .Lb43_80172020'), so the `$' and the
+    trailing `<...>' have to go before the two can be compared at all.
+    """
+    t = re.sub(r'<[^>]*>', ' ', t).replace('$', '')
+    parts = [q for q in re.split(r'[\s,]+', t.strip().lower()) if q]
+    return (parts[0], parts[1:]) if parts else ('', [])
+
+
+if '--breakdown' in sys.argv:
+    deriv = 0
+    for tag, gi, tj in out:
+        if tag == '=' or gi is None or tj is None:
+            continue
+        gm, gops = _toks(got[gi][2])
+        tm, tops = _toks(tgt[tj][1])
+        if (gm == tm and gm in BRANCHES and len(gops) == len(tops)
+                and gops[:-1] == tops[:-1] and gops[-1:] != tops[-1:]):
+            deriv += 1
+    print("of those, %d independent and %d branch displacement(s) -- a branch "
+          "displacement is DERIVATIVE of a length or position fault, not a "
+          "fault of its own" % (nd - deriv, deriv))
 show = '-v' in sys.argv
 ctx = 0
 for i,(tag,gi,tj) in enumerate(out):
