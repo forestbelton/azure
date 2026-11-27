@@ -294,6 +294,116 @@
    `s32 unused[2]' is load-bearing to within one element in each direction:
    [1] and [3] are 19 and 21 rows.  Do not touch it.
 
+   ==== h334, 2026-11-27.  THE PARK'S T TABLE AND INSN IDENTITIES ARE
+   CONFIRMED; THE SINGLE-BLOCK PROOF IS GENERALISED; REQUIREMENT (b) IS
+   RETIRED AS IMPOSSIBLE RATHER THAN UNFOUND; AND A SECOND, FULLY MEASURED
+   SINGLE-BLOCK AXIS IS OPENED AND THEN CLOSED BY A sched1 COUPLING.
+
+   METHOD BUG FIRST, BECAUSE IT CAN INVALIDATE ANY DUMP CLAIM IN THIS PARK.
+   `sched.py'/`dump.sh' key the dump directory on the source BASENAME, and
+   every cell of this body is called `ovl_dng_b31f.c', so two cells measured
+   in sequence SHARE ONE DUMP DIRECTORY and `--keep' then reads the other
+   cell's dumps.  I read a cell's `out.s' that way and briefly concluded
+   `-da' changes codegen; it does not -- `with_da.s' and `without_da.s' from
+   the same input are byte-identical (`diff' clean).  Any dump figure must
+   name the cell it came from and use its own AZURE_SCRATCH.
+
+   THE PARK'S OWN T TABLE IS RIGHT, re-read from a dump collected in a
+   private scratch directory for the body below.  Identities, straight off
+   `sched.py --insn': 8 = `lui $v1, %hi(D_b31f_80174704)', 15 = `lui $v0,
+   %hi(D_80013611)', 18 = the gate `lbu $v0 ($v0)', 11 = `lw $a0 ($v1)',
+   20 = `andi', 27 = `addiu $s3, $a0, 0x20' (`q'), 30 = `li $v1, 1',
+   13 = `lw $s2, 0x8($a0)' (`src').  Printed priorities: 20, 27 and 13 are
+   PRIORITY 2; 18, 30, 11, 8, 15, 265 and all six saves are PRIORITY 1.  So
+   `schedule_select' picks {13, 27, 20} first, in that order, and the lbu is
+   in the priority-1 group with the saves -- which is the whole fault.
+
+   THE SINGLE-BLOCK IMPOSSIBILITY, PROVED WITHOUT REFERENCE TO THESE 16
+   INSNS.  The 118th word is a load-delay `nop', so the `andi' must be the
+   insn IMMEDIATELY AFTER the `lbu' in the emitted stream; emission is the
+   reverse of the pick order, so the `andi' must be picked immediately
+   BEFORE the `lbu'; `schedule_insn' releases the `lbu' `insn_cost' = 2
+   cycles after the `andi''s clock, so there is EXACTLY ONE CLOCK between
+   them that must produce no insn; and at that clock `li $v1, 1' is always
+   ready -- its only in-block successor is the branch, which is picked first
+   -- and scores 0 on `potential_hazard', so `schedule_block' can never
+   stall there.  The six saves are ready too (they are released one cycle
+   after `lw $s2', pick 2).  This is the park's own proof with the
+   dependence on insn 30's register relations removed: it now rests only on
+   the comparison constant being a ready, unit-less insn, which it is in
+   every spelling.
+
+   AND REQUIREMENT (b) IS IMPOSSIBLE, NOT MERELY UNFOUND.  The comparison's
+   `1' is force_reg'd when the BRANCH is generated -- `emit_cmp_insn'
+   canonicalises a constant to operand 1 and the MIPS branch expander forces
+   it -- so insn 30 is created strictly AFTER the mask, and the chain order
+   confirms it at both schedulers (8, 11, 13, 15, 18, 20, 27, 30, 31 into
+   sched1; 265, saves, 8, 15, 18, 11, 20, 27, 30, 13, 31 into sched2).  No
+   pass between RTL generation and sched2 moves an insn across a basic-block
+   boundary.  Therefore a CODE_LABEL between the gate load and its mask
+   ALWAYS leaves `li $v1, 1' in block 1, and (a) and (b) cannot hold
+   together.  DERIVATION, not a measurement: with 30 in block 1 it is that
+   block's first emitted insn, so it fills the load-delay slot itself and the
+   `nop' never appears -- the label alone cannot even reach 118 words.
+   THE ONE DOOR THIS LEAVES, and it is unpriced and unread: a pass that
+   creates a label AND hoists both the load and the constant above it, i.e.
+   loop.c's `move_movables' with the gate as a LOOP condition and the load
+   and the constant hoisted into the preheader.  I did not read loop.c and I
+   priced nothing on it; the obvious objection is that the `andi' is
+   loop-invariant too and would be hoisted with them.
+
+   THE SECOND AXIS, MEASURED: THE TARGET IS A SINGLE BLOCK IF AND ONLY IF
+   TWO THINGS HOLD, AND sched1 MAKES THEM MUTUALLY EXCLUSIVE.
+   (B) `andi' must be picked at T-3 rather than T-4, so that the lbu is
+       released at T-5 while the T-4 insn is the non-memory `addiu $s3' and
+       the gap rule does not queue it.  Within the priority-2 group the order
+       is `rank_for_schedule's third key, INSN_LUID, higher first (the class
+       key does not fire: every LOG_LINK of the branch has insn_cost 1 or 0,
+       so all three score class 3).  So (B) == LUID(andi) > LUID(addiu $s3)
+       at sched2 == `q' BEFORE `t' in the source.
+   (C) `li $v1, 1' must take the TABLE high's register, so its anti-
+       dependence pins `lw $a0' to position 3.  If it takes the GATE high's
+       register instead it pins the LBU, which is measurably fatal.  The rule,
+       from two dumps: $v0 is held by the gate value from the lbu through the
+       andi to the bne, so the li always gets $v1; and $v1 goes to whichever
+       `%hi' pseudo DIES LAST, i.e. whichever of {lbu, lw $a0} sched1 emits
+       LAST.  So (C) == sched1 emits `lw $a0' after the lbu.
+   THE COUPLING: in sched1 the lbu is released at clock(andi)+2 and `lw $a0'
+   at clock(its last-picked consumer)+2, and its consumers are exactly
+   `lw $s2' (always pick 2, promoted as a load) and `addiu $s3'.  Released
+   earlier means picked earlier means emitted LATER.  So (B) -> andi picked
+   before addiu $s3 -> lbu released first -> lbu emitted LAST -> gate high
+   dies last -> li takes the gate's register -> NOT (C).  (B) implies not (C)
+   through sched1, with no spelling in between.
+
+   ALL SIX STATEMENT ORDERS MEASURED (aligndiff, standalone onefunc copy,
+   baseline re-confirmed at 117/3 first; the park's existing rows for two of
+   them reproduce):
+
+   | order of the three head statements        | words | aligned | why |
+   |-------------------------------------------|-------|---------|-----|
+   | src, t, q   -- the body below             |  117  |    3    | (C) ok, (B) fails |
+   | t, src, q   (park's "t before src/q")     |  117  |    5    | (C) ok, (B) fails |
+   | t, q, src   (park's "q before src")       |  117  |    5    | (C) ok, (B) fails |
+   | src, q, t   (park's "t after q")          |  117  |    6    | (C) FAILS |
+   | q, t, src                                 |  117  |    6    | (B) ok, (C) FAILS |
+   | q, src, t                                 |  117  |    6    | (C) FAILS |
+
+   The three (C)-failing cells are recognisable without a dump: their first
+   three rows are `R' rows on the two `lui's and the `lw $a0' with the two
+   `%hi' registers EXCHANGED, and the lbu sits at position 4 rather than 3.
+   The dump for `q, t, src' shows why -- insn 18's ref_count is 2 there
+   instead of 1, because `li $v1, 1' now anti-depends on the LBU, which holds
+   it unready until T-12.
+
+   NOT ESTABLISHED by h334: the loop.c door above; and I have not found any
+   source shape that decouples (B) from (C).  Moving `q' INSIDE the `if'
+   body was derived (not measured) to give (B) and (C) together by removing
+   the third priority-2 insn from the block -- and then fails anyway, because
+   with 15 insns the lbu's pick index is 4 and the clock before it is filled
+   by a save; it also contradicts the listing, which has `lw $s2' before the
+   branch.
+
    DECLARATIONS
    extern u8 D_80013611;
    extern u8 *D_b31f_80174704;

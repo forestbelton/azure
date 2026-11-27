@@ -486,7 +486,109 @@
    set_preference, expand_preferences, prune_preferences, find_reg and
    dump_conflicts in full, and global_conflicts' death-before-store order,
    but the pass that puts 273 in $a0 (block_alloc's suggestion machinery) is
-   unread.  That read is the next move, and it is a READ, not a sweep. */
+   unread.  That read is the next move, and it is a READ, not a sweep.
+
+   ==== h334, 2026-11-27.  THE READ IS DONE.  THE 273-LOCALITY PREMISE IS
+   CLOSED AND IT **HOLDS**: 273 IS LOCAL AND IN $a0 BY FORCE OF THE
+   INSTRUCTION STREAM, NOT BY REGISTER PRESSURE.  SO THE PARK'S LAST DOOR IS
+   SHUT, AND ONE OF ITS STATED MECHANISMS IS RETRACTED.
+
+   Baseline re-confirmed first: 332 / 332 / 3 in the spliced unit AND on a
+   fresh standalone onefunc copy, same three rows (173, 179, 182).
+
+   WHAT local-alloc.c SAYS, end to end, for `(set (reg:SI 4 a0) (ashiftrt
+   (reg 273) 16))':
+
+   * `block_alloc' (local-alloc.c:1310-1410) runs its tying loop on any insn
+     whose operand 0 is an `=' output that is not earlyclobber.  `ashrsi3'
+     qualifies, r0 = hard $a0, r1 = reg 273, so it calls
+     `combine_regs (r1, r0, may_save_copy, ...)'.  `may_save_copy' is 0 here:
+     SET_SRC is the `ashiftrt', not r1, and `ashrsi3's constraints contain no
+     `0' match so `must_match_0' stays -1.
+   * `combine_regs' (local-alloc.c:1789-1900) reaches
+     `if (sreg < FIRST_PSEUDO_REGISTER)' and, because may_save_copy is 0,
+     sets a PLAIN suggestion bit for $a0 in `qty_phys_sugg[reg_qty[273]]'.
+     It then returns 0 ON PURPOSE -- its own comment: "Return failure so that
+     the lifespan of UREG is terminated here; that way the two lifespans will
+     be disjoint and nothing will prevent the pseudo reg from being given
+     this hard reg."
+   * `block_alloc' then runs a FIRST allocation loop (local-alloc.c:1575-1586)
+     over every quantity that carries a suggestion, calling
+     `find_free_reg (..., just_try_suggested = 1, ...)', which restricts
+     `first_used' to the suggested set -- i.e. to $a0 alone.  That loop runs
+     BEFORE the `qty_compare' priority ordering and the general loop at
+     :1629-1648, so the suggestion is honoured ahead of every other quantity
+     in the block.
+   * 273 cannot escape being block-local: it is born and dies inside block 26
+     and has one use, so `reg_qty[273] >= 0' and the "not local to this block
+     or dies more than once" early-out in combine_regs cannot fire.
+   * And $a0 cannot be busy across 273's two-insn range, because $a0's own
+     live range BEGINS at the very insn in which 273 dies.
+
+   SO THE ASSIGNMENT IS FORCED BY THE INSTRUCTION STREAM, WHICH IS
+   BYTE-CORRECT IN THIS BODY -- the target's own `sll $a0, $s0, 16 /
+   sra $a0, $a0, 16' at 8016FFC0 is exactly the pair that seeds it.  There is
+   no register-pressure question in the join block.  h319's alternative --
+   local-alloc leaving 273 unassigned so that both sides of
+   `(set (reg 273) (ashift (reg 92) 16))' are pseudos and neither branch of
+   `set_preference' fires -- CANNOT HAPPEN.  Confirmed on a fresh probe
+   (`.lreg' is local-alloc's own output dump): `;; Register 273 in 4.', with
+   `Register 273 used 4 times across 2 insns in block 26', and `.greg' still
+   `;; 86 preferences: 4' / `;; 23 regs to allocate: 86 134 ...'.
+
+   AND THE SAME READ CLOSES "PUT THE TABLE VALUE IN $v1", which would have
+   seeded a $v1 preference on `s' through the plus arm's XEXP (src, 0).
+   Registers 261 and 269 (the two `D_8006CD00[i]' loads) carry NO suggestion
+   at all -- their insns tie no hard register -- so they go through
+   block_alloc's GENERAL loop, where `find_free_reg' scans the class from
+   register 0 upward and takes the first fit.  Measured on the same probe:
+   `;; Register 261 in 2.' and `;; Register 269 in 2.'  $v1 is unreachable
+   for them unless $v0 is occupied across the arm, which the target's own
+   `lh $v0, 0x0($s1)' says it is not.
+
+   RETRACTED, h293: "THE SCAN'S $v1 IS NOT FREE CHOICE.  find_reg's pass 0
+   does `IOR_COMPL_HARD_REG_SET (used, regs_used_so_far)' -- so the $v1 the
+   scan reaches before the preference overrides it is $v1 only because a
+   LOCAL already holds it."  THAT IS WRONG.  `regs_used_so_far' is seeded at
+   global.c:352-354, before any allocation, with every register for which
+   `regs_ever_live[i] || call_used_regs[i]' -- so on MIPS $v0, $v1, $a0..$a3
+   and $t0..$t9 are ALL in it unconditionally, local or not.  Pass 0 never
+   restricts a call-used register, and the reason the scan reaches $v1 is
+   simply that $v1 is the lowest-numbered GENERAL_REGS register that is
+   neither fixed nor in `hard_reg_conflicts[86]' ($v0 is).  The 333/4 cell's
+   result and h293's proof of it STAND; only this sentence falls -- and it
+   matters, because it was used as evidence for "no local-allocated pseudo
+   lands in $v1 in `e''s range", which is a different (and still true, by the
+   `find_free_reg' scan-from-0 argument above) fact.
+
+   SO THE LADDER IS NOW CLOSED END TO END, WHICH MEANS A PREMISE THE WHOLE
+   LADDER SHARES MUST BE FALSE.  Every link is now either measured or read:
+   `s' is seeded $a0 by set_preference off a byte-correct `sll'; `e' dies in
+   both arms (two unfilled delay slots in the target say no use can be added
+   free); expand_preferences merges both ways and gate 3 passes because `s'
+   is a global in $s0; prune keeps $a0 on `e' and strips it from `s'; `e' is
+   allocated first; regs_someone_prefers[86] can never hold $a0; the DImode
+   and copy-preference routes are closed; and 273 is in $a0.  Given all of
+   that, the original cannot emit `lh $v1' -- but it does.
+
+   THE SHARED PREMISES, NAMED, SO THE NEXT AGENT ATTACKS ONE OF THESE AND NOT
+   ANOTHER SPELLING.  I have NOT established any of them:
+   1. that the original's two arms set ONE pseudo.  Everything above needs
+      `reg_allocno[SET_DEST] >= 0' on the arm insns and a REG_DEAD note for
+      `e' on them.  If the original's arms set two pseudos later tied by
+      regmove, or if the arms' dest is not the pseudo that reaches the call,
+      the donation's gate 2/3 structure is different and nothing else in the
+      ladder applies.
+   2. that `e' is allocno 0 in the original's allocation order.  Ours is
+      (`;; 23 regs to allocate: 86 ...'), and the park calls order "not a
+      lever" from eight FLAT declaration-position cells -- but a flat
+      declaration sweep rules out PRIORITY, not the order itself, which is
+      `allocno_compare' on recomputed refs and lengths.
+   3. that the original has the same 23 allocnos at all.  Every argument in
+      this park is about OUR allocno graph; the only thing the target
+      certifies is the instruction stream.
+   NOT ESTABLISHED by h334: anything about 1-3, and I priced no new cell --
+   this entry is the read h319 asked for plus its two consequences. */
 void func_b31f_8016FCE4(u8 *p, void *b, void *c, u8 *d)
 {
     s32 cc2;
