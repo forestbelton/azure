@@ -1,13 +1,12 @@
 /* func_lo16_80017BEC -- ovl_dng_lo16, 180 target words.
    PARKED by agent h181, batch 35, 2026-11-25 at 180 words / 51.
-   SWEPT AGAIN by agent h331, batch 35, 2026-11-27.  STILL 180 / 51 -- no
-   spelling found that improves it -- but the residue is now partitioned into
-   FIVE faults instead of "one position fault plus fifty names", two of
-   h181's claims are RETRACTED with their proofs left standing, and ten more
-   spellings are priced.  The park reproduces exactly: a fresh `parksplice'
-   of the committed body measures 180 words / 51 aligned differences.
-   The word count has been exact since the first structural fix, so read the
-   figures below as a register-allocation residue, not a shape problem.
+   SWEPT by agent h331, batch 35, 2026-11-27, still 180 / 51.
+   ADVANCED by agent h343, batch 35, 2026-11-27: now 180 words / 42 ALIGNED
+   DIFFERENCES.  Nine rows closed on ONE source change, h331's central
+   diagnosis is RETRACTED with its proof left standing, h331's fact 2 is
+   RETRACTED AS APPLIED and its two devices removed, and the residue is four
+   decisions.  Reproduces: a fresh parksplice of the body below measures
+   180 words / 42 aligned differences, and the standalone onefunc probe agrees.
 
    WHAT IT IS: the auto-walk that drags the party marker from the spot
    func_lo16_80017F88 picks to a reachable neighbour, step by step, until
@@ -28,214 +27,219 @@
    the definition.  The sibling func_lo16_80017F88 (parked, 121 words) is the
    same routine WITH the fourth parameter live, which is why the pair exists.
 
-   RETRACTION 1 -- THERE ARE TWO INSTRUCTION-POSITION FAULTS, NOT ONE.
-   h181's header said "every instruction, immediate and displacement matches
-   except ONE instruction position".  The second is `cnt--': the candidate
-   emits `addiu $a0, $s6, -0x1' / `addu $s6, $a0, $zero' at words 102-103,
-   immediately after the `D_8006CCE8[best]' load, where the target has them
-   at words 118-119, between `addu $v0, $v0, $s7' (the finished cell address)
-   and `lhu $v1, 0x4($v0)'.  Both bodies emit the same two insns; only the
-   position differs, and it accounts for four of the eight insertion and
-   deletion rows in that block.
-   ITS SOURCE POSITION IS NOT MEASURABLE.  Five slots swept in the
-   `best >= 0' arm:
-       cnt-- first, before `ox = ...'                            53
-       between the ox and oy updates                             64
-       between the oy update and the c2 address                  51
-       after the c2 address, before the `|=' (AS PARKED)         51
-       after the `|=', in both arms                              51
-   A FLAT tail means the emitted position is the scheduler's choice and no
-   source position reaches it.  Record it as NOT MEASURABLE, not as free.
+   =====================================================================
+   WHAT h343 CHANGED, AND IT IS ONE LINE OF SCOPE
+   =====================================================================
 
-   RETRACTION 2 -- THE DELAY SLOT IS A REGISTER FAULT, NOT A sched1 LUID TIE.
-   The fault as h181 recorded it:
+   `bd = D_8006CCE8;' and `be = D_8006CCD8;' MOVE ABOVE THE `for (;;)' loop,
+   and the tail subscripts are read THROUGH them -- `be[best]' and `bd[best]'
+   instead of `D_8006CCD8[best]' and `D_8006CCE8[best]'.  Nothing else.
 
-       -        94 80017D64      sll $v0, $v0, 1       in the bltz delay slot
-       +   96                    sll a0,v0,0x1         two insns later
+       as parked (bases inside the loop)                      180 / 51
+       bases hoisted above `for (;;)', tail through be/bd     180 / 42   KEPT
+       bases back inside the loop, tail still through be/bd   183 / 89
 
-   and the diagnosis was "at sched1 both are one insn (`la' is still
-   unexpanded), so the priorities TIE and rank_for_schedule breaks the tie on
-   LUID; the target wants the shift to have the later LUID".  The proof that
-   this is the wrong door is in those two rows themselves -- read the
-   DESTINATIONS, not the positions:
+   THE WORDS THAT MOVED: words 49-54 (h331's G3, 6 rows) and words 94-96
+   (h331's RETRACTION-2 delay slot, 3 rows) left the diff entirely.  The third
+   figure above is the control: the hoist ABOVE the outer loop is the whole
+   fact, and the tail subscript spelling alone buys nothing.
 
-       target     94  sll $v0, $v0, 1        IN PLACE, dest == source
-       candidate  96  sll $a0, $v0, 1        a DIFFERENT destination
+   =====================================================================
+   RETRACTION 3 -- "FIND THE EIGHTH QUANTITY" WAS IMPOSSIBLE AS POSED
+   =====================================================================
 
-   reorg fills the `bltz' slot with the FIRST INSN OF THE FALL-THROUGH BLOCK,
-   so the slot follows from which insn comes first, and that follows from
-   which register `best * 2' gets.  In the target it takes $v0 -- the register
-   the sign-extended `best' has just vacated -- and is therefore the block's
-   leading insn.  In the candidate the two `la' temps are allocated first and
-   take $v1 and $v0, `best * 2' is pushed out to $a0, and the `lui' leads the
-   block and lands in the slot.  So NO reordering of the two table statements
-   can move it, and all six reorderings below failing is that prediction
-   rather than a mystery.
-   FROM `-da' ON A `onefunc' PROBE, `.greg' prints
-       ;; 16 regs to allocate: 100 83 172 99 89 90 98 194 197 96 95 97 91 ...
-   with dispositions `100 in 3' ($v1), `83 in 4' ($a0) and `172 in 2' ($v0),
-   BOTH 100 and 83 conflicting with hard register 2, and 172 carrying
-   `preferences: 2 4'.  100 and 83 are allocated ahead of 172 and are the
-   pair that has to move.
-   COUNT THE BLOCK'S QUANTITIES -- the cheap form of the same fact.  The
-   target holds EIGHT distinct caller-saved values across the best-step block
-   ($v0 $v1 $a0 $a1 $a2 $a3 $t0 $t1); the candidate holds SEVEN.  THE
-   CANDIDATE IS ONE QUANTITY SHORT, which is why its `la' temp reaches $v1
-   instead of $t1.  h181's reading -- "registers 2..8 are all taken and the
-   `la' temp lands in $t1" -- was right; what it got wrong is that this is the
-   CAUSE of the delay slot, not a consequence of it.
-   TWO ATTEMPTS TO LOWER THE `la' TEMPS' PRIORITY BY LENGTHENING THEIR LIVE
-   RANGES, both WORSE, and both break a row the parked body gets right:
-       two NEW `s16 *' locals assigned at the top of the arm        57
-       reusing the existing `be' and `bd' locals for the two bases  52
-   In both the `bltz' comes out reading $v1 / $a1 where the target and the
-   parked body both read $v0.
+   h331's NEXT AGENT note said: do not start at the delay slot, do not reach
+   for a reference bump, find the eighth quantity so the `la' temp reaches
+   $t1.  The first two clauses are right.  The third cannot be done, and the
+   reason is in our own `.greg' dump:
 
-   h181's SIX SOURCE REORDERINGS OF THE TWO TABLE STATEMENTS, kept because
-   they are the evidence for RETRACTION 2:
+       ;; Need 1 reg of class GR_REGS (for insn 397).
+       Spilling reg 9.
+
+   printed twice.  $t1 is register 9, and it is RELOAD's SPILL REGISTER -- in
+   the candidate AND in the target, both of which reload the spilled `u16 sr'
+   with `lhu $t1, 0x18($sp)'.  reload1.c's spill_hard_reg evicts every pseudo
+   assigned to a spilled hard register, so NO added quantity can ever make an
+   allocated pseudo land in $t1.  Confirmed from the other side: in the
+   candidate's emitted asm $9 appears exactly twice, as `lhu $9,24($sp)' and
+   `sll $4,$9,16' -- the sr reload and nothing else.
+
+   SO WHAT ARE THE TARGET'S FOUR $t1 SYMBOL MATERIALISATIONS (words 49-50,
+   52-53, 95-96, 98-99)?  They are RELOAD REMATERIALISATIONS of two pseudos
+   that got NO REGISTER AT ALL.  The route is therefore the OPPOSITE of the
+   park's: the two table-base pseudos must LOSE their register, not win a
+   better one.  The mechanism, and it is why the hoist works:
+
+   * a base set above `for (;;)' and used inside it spans basic blocks, so it
+     is a GLOBAL allocno rather than a local quantity;
+   * its set is `(set (reg) (symbol_ref))', so local-alloc.c's
+     update_equiv_regs attaches a REG_EQUIV and then does
+     `reg_live_length[regno] *= 2;' -- with its own comment "Note that the
+     statement below does not affect the priority in local-alloc!", i.e. it
+     affects the GLOBAL one, HALVING it;
+   * the two land LAST in the allocation order -- `;; 18 regs to allocate:
+     100 83 172 99 89 90 98 190 193 95 96 97 91 104 82 88 87 94' -- and
+     pseudos 87 and 88 appear in that list and in NO `Register dispositions'
+     entry.  They have no hard register.
+   * reload then emits `lui'/`addiu' into the spill register at each use,
+     which is the target's shape at all four sites.
+
+   AND h331'S "G2, G3, G4 AND G5 ARE FOUR INSTANCES OF ONE SHORTFALL" IS
+   REFUTED.  G3 and the delay slot closed together on this one change; G2 and
+   G4 are BYTE-IDENTICAL afterwards, same row addresses, same registers.  They
+   were at most two instances, and probably two unrelated ones.
+
+   =====================================================================
+   RETRACTION 4 -- h331's FACT 2 IS NOW INERT.  BOTH DEVICES REMOVED.
+   =====================================================================
+
+   Fact 2 was the two `do { } while (0)' reference bumps on `h', measured on
+   the pre-hoist body at both=51, either=58, neither=58.  THAT MEASUREMENT IS
+   NOT WRONG AND ITS PROOF STANDS.  On the hoisted body it is worth nothing:
+
+       both wrappers                                          180 / 42
+       the `best >= 0' arm's wrapper only                     180 / 42
+       neither wrapper                                        180 / 42
+
+   and all three produce the IDENTICAL 42 row addresses.  The allocation order
+   prints `... 95 96 97 91 ...' in every one of the three.  So the body below
+   carries NO do-while devices, which is also what the brief prefers.
+
+   =====================================================================
+   THE 42 ROWS -- FOUR DECISIONS
+   =====================================================================
+
+   F1 -- 9 rows, words 23, 24, 46, 55, 84, 91, 136, 144, 145.  NEW, AND
+      INTRODUCED BY THE HOIST.  `h' and `best' have swapped: the target has
+      h in $s4 and best in $s5, the candidate the reverse.  The parked body
+      got this RIGHT, so this is a regression traded for G3 plus the delay
+      slot, nine rows for nine, and it is the one open decision.
+      MECHANISM: h is pseudo 96, best is pseudo 95.  The parked body's order
+      was `... 96 95 ...' and the hoisted body's is `... 95 96 ...'.
+      allocno_compare (global.c) returns `v1 - v2' when the two priorities are
+      EQUAL, and allocno numbers follow pseudo numbers, so best(95) wins an
+      exact tie.  The hoist removed the two symbol materialisations from inside
+      the outer loop, which SHORTENED `best's live range and raised its
+      priority to the tie.
+      NOT reachable by a reference bump any more -- see RETRACTION 4; the
+      margin is wider than 8 refs against 10.  UNTRIED, and in this order:
+      lengthen `best' without spending a word, or shorten `h'.
+   F2 -- 12 rows, words 32-37 and 151-156.  h331's G2, UNCHANGED.  The c1 and
+      c3 cell addresses, a three-quantity permutation with the insn order
+      already identical: target oy $v0 / g->unk_14 $v1 / ox $a0, candidate
+      oy $v0 / ox $v1 / g->unk_14 $a0.  h331's operand-order sweep and its
+      local-alloc.c three-quantity argument are in the history below.
+   F3 -- 9 rows, words 65, 67, 68, 70-75.  h331's G4, UNCHANGED.  A three-way
+      rotation in the inner-loop cell address, insn order identical.
+   F4 -- 12 rows: the insertions at 101 and 102, the deletions at 117 and 118,
+      and words 115-120, 124, 126.  `cnt--'s emitted position (h331's
+      RETRACTION 1) and the local rotation it drags with it.  h331 measured
+      five source slots at 53/64/51/51/51 and recorded the position as NOT
+      MEASURABLE from source, which is still the state.
+
+   SO: 42 = 9 + 12 + 9 + 12, four decisions.  AND THE ORIGINAL 51 WAS FIVE --
+   these four plus the table-base decision, which was worth 9 rows (G3's 6 and
+   the delay slot's 3) and is now closed.
+
+   =====================================================================
+   ALSO MEASURED BY h343
+   =====================================================================
+
+   * a THIRD `do { } while (0)', around the FIRST `h =' call: 179 / 52.  ONE
+     WORD SHORT -- it loses the `h' copy and rewrites the whole prologue.  Do
+     not try to raise `h's refs this way.
+   * `-0x400' as a cross-block single-use constant local assigned just before
+     `for (;;)' and read once in the call: 180 / 53, priced from the 51 body.
+     FREE IN WORDS as the brief predicts, and 2 rows WORSE.  The free +1 lever
+     is real here and points the wrong way.
+
+   =====================================================================
+   FACTS CARRIED FORWARD FROM h181 AND h331 -- still load-bearing
+   =====================================================================
+
+   1. THE THREE SINGLE-USE CELL POINTERS MUST BE THREE SEPARATE LOCALS
+      (`c1', `c2', `c3'), with `c' kept only for the inner loop.  As ONE
+      function-scope `c' the pointer becomes a GLOBAL allocno -- 24 refs
+      across 25 insns, priority 3.84, allocated second -- and takes $a3 for
+      the whole body: 180 words / 70 differing.  Measured splits:
+          all three separate, `c' for the inner loop only          51
+          the two tail sites separate, site 1 on `c'               58
+          the two tail sites sharing one extra local               70
+          site 1 separate only                                     66
+          site 1 separate plus the tails sharing                   63
+      Inlining the three sites measures the same 51, so the three NAMES are a
+      readability choice; the SPLIT is the fact.
+   3. THE SHARED `return 0' BLOCK IS REACHED BY `goto' FROM INSIDE THE LOOP,
+      and the label sits INSIDE the gate's then-arm.  Written as three
+      ordinary `return 0' statements jump_optimize cross-jumps them onto the
+      last and inverts the gate: 77 differing.  A `break' out of the
+      `for (;;)' is the same 77 shape.  BOTH the `found == 0' exit AND the
+      else-arm's `h >= 0x200' exit must be `goto fail' -- with only one
+      converted it is still 84.  `fail:' after the gate instead of inside it
+      measures the same.
+   4. `i' and `found' are `s32'; `h', `cnt', `best' and `ox'/`oy' are `s16';
+      `sr' is `u16'.  As `s16 i' the latch needs a sign extension and a copy
+      where the target has a bare `addiu $s0,$s0,-1' / `bgez $s0'; as
+      `s16 found' the `beqz $s3' needs its own `sll'.  `u16 sr' is what gives
+      `sh $v1, 0x18($sp)' of the RAW parameter and the `lhu $t1, 0x18($sp)'
+      reload at the use -- it is spilled in both target and candidate, and
+      RETRACTION 3 above turns on that being true.
+   5. THE CELL BASE IS AN `s32' `cb', not a `UnkDungeonCell *', and the
+      subscript is `(ox + (oy << g->unk_14)) * 6 + cb' -- INDEX FIRST.  Same
+      rule as func_lo16_80017F88's park fact 1 and func_lo16_80019A84.  The
+      `(ox + ...)' order is also what ties the `* 6' chain's first `addu' to
+      ox's register, which is what the target does.  Read F2 before changing
+      it.
+   6. `g' IS A FUNCTION-SCOPE LOCAL here (nine refs across 282 insns, $fp in
+      both), which INVERTS func_lo16_80017F88's park fact 2 in the same unit.
+      The frame is the discriminator: this body saves TEN callee-saved
+      registers plus $fp.
+   7. THE TWO TABLE POINTERS ARE INITIALISED IN TWO STEPS --
+      `bd = D_8006CCE8; p2 = bd + 7;' -- because `p2 = &D_8006CCE8[7]' folds
+      the +0xE into the R_MIPS_LO16 addend and loses the target's third insn.
+      AMENDED BY h343: the two bases must still be TWO pseudos (merged into
+      one it is 80 differing) and they must now live ABOVE the outer loop.
+
+   h181's SIX SOURCE REORDERINGS OF THE TWO TABLE STATEMENTS are kept as the
+   evidence for h331's RETRACTION 2, and h331's reading of that retraction --
+   that the `bltz' delay slot follows from which register `best * 2' gets --
+   survives h343's change, because the delay-slot rows closed when the two
+   `la' temps stopped taking registers at all:
        ox then oy, both `(u16)' casts (as below)                 51
        oy then ox                                                79
        table read as the FIRST operand of the `+'                77
        `ox += ...' instead of `ox = ox + ...'                    70 variant
        `&D_8006CCD8[best]' into a pointer local first            83
        `*(s16 *)((u8 *)D_8006CCD8 + best * 2)'                   87
+   h331's `.greg' reading for that retraction, which also still holds:
+       ;; 16 regs to allocate: 100 83 172 99 89 90 98 194 197 96 95 97 91 ...
+   with `100 in 3' ($v1), `83 in 4' ($a0), `172 in 2' ($v0), both 100 and 83
+   conflicting with hard register 2, and 172 carrying `preferences: 2 4'.
+   h343 adds only that 100 and 83 were never going to reach $t1.
 
-   THE 51 ROWS, GROUPED BY ADDRESS.  Work the groups separately and
-   re-measure after each.
+   =====================================================================
+   WHAT h343's SWEEP HELD CONSTANT -- the next agent's room
+   =====================================================================
 
-   G1 -- 2 rows, words 24 and 145.  `sll $v0, $s4, 16' in the target against
-      `sll $v0, $v0, 0x10' in the candidate: the target sign-extends `h' from
-      the COPY ($s4, set by `addu $s4, $v0, $zero' one word earlier), the
-      candidate from the raw call result still sitting in $v0.  Both bodies
-      emit the copy.  MEASURED FREE: dropping the `(s16)' cast on the
-      `func_lo16_80017F88' result reads 180 / 51 with byte-identical rows, so
-      the cast is not the lever.
-   G2 -- 13 rows, words 31-37 and 150-156 (the c1 and c3 cell addresses).
-      A THREE-QUANTITY PERMUTATION with the insn order ALREADY IDENTICAL:
-          target     oy $v0   g->unk_14 $v1   ox $a0
-          as parked  oy $v0   ox $v1          g->unk_14 $a0
-      Writing the shift term first -- `((oy << g->unk_14) + ox) * 6 + cb' --
-      gives
-          shift-first oy $v1  g->unk_14 $v0   ox $a0
-      which is 180 / 51 at both sites AND IS NOT THE SAME 51 ROWS: the two
-      `lh $a0, 0x10($sp)' rows (ox) DISAPPEAR and two `lh $v0, 0x12($sp)'
-      rows (oy) appear in their place.  Priced at c1 alone 51, at c3 alone
-      51, at both 51, and at the INNER-LOOP site 55 (worse -- do not take it
-      there).  So the operand order permutes these three quantities but the
-      target's permutation is reachable from NEITHER order, which is
-      local-alloc.c's hand-rolled three-quantity comparison: only three of
-      six orders exist.  The missing ingredient is a FOURTH QUANTITY in that
-      block, not a better operand order -- the same shortfall as RETRACTION 2.
-   G3 -- 6 rows, words 49-54.  The two `la' temps that build `bd'/`be' for
-      the inner loop go to $v0 where the target has $t1.  ONE cause, six
-      rows, the same shortfall again.
-   G4 -- 11 rows, words 65-75.  A three-way rotation in the inner-loop cell
-      address: target $a1 = ox + *p1, $v1 = *p2, $a0 = g->unk_14; candidate
-      $v1, $a0, $a1 for the same three.  Insn order identical.
-   G5 -- 19 rows, words 94-126, including all eight insertion and deletion
-      rows.  The delay slot (RETRACTION 2) plus `cnt--'s position
-      (RETRACTION 1) plus the local rotation they drag with them.
-
-   G1 IS INDEPENDENT AND FREE.  G2, G3, G4 and G5 ARE FOUR INSTANCES OF ONE
-   SHORTFALL -- a block that needs one more live caller-saved quantity than
-   this source produces.  So look for a MISSING LOCAL or a MISSING STATEMENT,
-   not for a device: declaration order and reference priority both decide
-   WHICH register, and every group here is short of a register to distribute
-   rather than mis-ranked.  The brief's corollary bounds the search: saves
-   minus parameters bounds the long-lived locals, and this frame saves TEN
-   callee-saved registers plus $fp.
-
-   FACTS MEASURED AND LOAD-BEARING, with the cost of the alternative:
-
-   1. THE THREE SINGLE-USE CELL POINTERS MUST BE THREE SEPARATE LOCALS
-      (`c1', `c2', `c3'), with `c' kept only for the inner loop.  As ONE
-      function-scope `c' the pointer becomes a GLOBAL allocno -- 24 refs
-      across 25 insns, priority 3.84, allocated second -- and takes $a3 for
-      the whole body where the target uses a different caller-saved register
-      in each block: 180 words / 70 differing.  Measured splits:
-          all three separate, `c' for the inner loop only          51
-          the two tail sites separate, site 1 on `c'               58
-          the two tail sites sharing one extra local               70
-          site 1 separate only                                     66
-          site 1 separate plus the tails sharing                   63
-      Inlining the three sites as `((UnkDungeonCell *)...)->unk_04 |= 0x100'
-      measures the same 51, so the three locals are a readability choice and
-      not a measured fact; the SPLIT is the fact.
-   2. TWO `do { } while (0)' REFERENCE BUMPS ON `h', AND THEY ARE WORTH
-      NOTHING APART.  `h' and `best' are both 2-byte allocnos competing for
-      $s4: as written, `h' is 8 refs over 85 insns (3 * 8 / 85 = 0.282) and
-      `best' 7 over 42 (2 * 7 / 42 = 0.333), so `best' is allocated first and
-      takes $s4 where the target has `h'.  Wrapping BOTH `h ='  calls in the
-      loop takes `h' to 10 refs (3 * 10 / 85 = 0.353) and the allocation order
-      in the .greg dump flips from `... 194 92 93 94 ...' to
-      `... 194 93 92 94 ...'.  Measured: both wrappers 51, either one alone
-      58, neither 58.  Nine refs is not enough -- 3 * 9 / 85 = 0.318 -- which
-      is why one wrapper is free.  This is the brief's "worse or neutral
-      alone, necessary in combination" exactly.  Probably macro residue: both
-      sites are a height probe.
-   3. THE SHARED `return 0' BLOCK IS REACHED BY `goto' FROM INSIDE THE LOOP,
-      and the label sits INSIDE the gate's then-arm.  The target's layout is
-      `bnez $v0, body' / `nop' / L17C60: `j epilogue' / `v0 = 0' / `body:',
-      so the block is between the gate and the body and L17C60 is a BACKWARD
-      branch target.  Written as three ordinary `return 0' statements
-      jump_optimize cross-jumps them all onto the LAST one and then inverts
-      the gate: the block moves to the end, the `return 1' block needs a `j'
-      of its own, and it is 77 differing.  A `break' out of the `for (;;)'
-      with a trailing `return 0' is the same 77 shape.  BOTH the
-      `found == 0' exit AND the else-arm's `h >= 0x200' exit must be
-      `goto fail' -- with only one of them converted it is still 84 -- because
-      a second `move v0,0' / `j' block anywhere gives cross_jump something to
-      merge.  `fail:' placed after the gate instead of inside it measures the
-      same 51.
-   4. `i' and `found' are `s32'; `h', `cnt', `best' and `ox'/`oy' are `s16';
-      `sr' is `u16'.  As `s16 i' the latch needs a sign extension and a copy
-      (`addiu $v0,$s0,-1' / `move $s0,$v0' / `sll') where the target has a
-      bare `addiu $s0,$s0,-1' / `bgez $s0'; as `s16 found' the `beqz $s3'
-      needs its own `sll'.  `u16 sr' is what gives `sh $v1, 0x18($sp)' of the
-      RAW parameter and `lhu $t1, 0x18($sp)' + a sign extension at the use --
-      it is spilled in both target and candidate.
-   5. THE CELL BASE IS AN `s32' `cb', not a `UnkDungeonCell *', and the
-      subscript is `(ox + (oy << g->unk_14)) * 6 + cb' -- INDEX FIRST.  Same
-      rule as func_lo16_80017F88's park fact 1 and func_lo16_80019A84.
-   6. `g' IS A FUNCTION-SCOPE LOCAL here (nine refs across 282 insns, $fp in
-      both), which INVERTS func_lo16_80017F88's park fact 2 in the same unit.
-      The frame is the discriminator: this body saves TEN callee-saved
-      registers plus $fp and has one to spare.
-   7. The inner loop walks the two step tables with DECREMENTING POINTERS
-      initialised in TWO steps -- `bd = D_8006CCE8; p2 = bd + 7;' -- which is
-      the brief's two-pointer-locals rule.  `p2 = &D_8006CCE8[7]' folds the
-      +0xE into the R_MIPS_LO16 addend and loses the target's third insn.
-      The two bases must be TWO locals, not one reused: merged into one
-      pseudo it is 80 differing.
-
-   h331 ADDS TO FACT 5: the `(ox + ...)' operand order is also what ties the
-   `* 6' chain's first `addu' to ox's register, which is what the target does.
-   Read G2 before changing it.
-
-   WHAT h331's SWEEP HELD CONSTANT -- this is the part that is still untried.
-   Every cell kept: the three separate `c1'/`c2'/`c3' locals with `c' for the
-   inner loop (fact 1); both `do { } while (0)' wrappers on `h' (fact 2); the
+   Every cell kept: the three separate `c1'/`c2'/`c3' locals (fact 1); the
    `goto fail' shape (fact 3); every declared width (fact 4); `s32 cb' with
-   the index first (fact 5); `g' function-scope (fact 6); and the two-step
-   table-pointer init (fact 7).  It varied ONLY the `cnt--' position, the
-   cell-address operand order, the symbol-into-a-local spelling and the
-   `(s16)' cast on the call result.  So the sweep said NOTHING about where the
-   missing quantity comes from, and that is the whole remaining question.
-   THREE DIRECTIONS NOBODY HAS PRICED:
-     - a statement this body is MISSING, which is what an eight-quantity
-       block against a seven-quantity one usually means;
-     - `ox' and `oy' are STACK-RESIDENT because their addresses are passed to
-       func_lo16_80017F88 and func_lo16_8001816C.  A separate pair of locals
-       copied out of them after each call would add exactly the one or two
-       quantities these blocks are short of, and the target does reload them
-       with `lhu $a2, 0x10($sp)' / `lhu $a1, 0x12($sp)' and store them back
-       with `sh' at words 122-123 -- so the reload pattern is readable and
-       the copies are the obvious candidate;
-     - the inner loop's `found++' and `best = i' feed the same block as the
-       step-table reads.
+   the index first (fact 5); `g' function-scope (fact 6); the two-step
+   table-pointer init (fact 7); `cnt--'s position; and both cell-address
+   operand orders.  It varied ONLY the table bases' SCOPE, the tail subscript
+   spelling, the number of `do { } while (0)' wrappers, and one constant
+   local.  So it says nothing about F2, F3 or F4, and nothing about how to
+   lengthen `best'.
 
-   NEXT AGENT: do NOT start at the delay slot, and do not reach for a
-   reference bump.  Find the eighth quantity.
+   NEXT AGENT: F1 is a priority TIE and the tie-break is the pseudo number, so
+   it needs a LENGTH change on `best' or on `h', not a reference bump.  F2 and
+   F3 are the same three-quantity-permutation shape at two sites and were
+   never touched by this change.  Do not re-run the wrapper sweep and do not
+   look for a quantity that reaches $t1.
+
+   FIGURES IN THIS HEADER ARE FROM `aligndiff' ON THE REAL UNIT COPY.
+   `ovlverify' on the same body reads 180/180 and 52 differing (masked).
+   Unit gate on the copy carrying this body: 64 names, 64 rows, every other
+   defined body 0 differing, this function named in the list.
 
    DECLARATIONS
    extern u32 D_8008333C[];
@@ -264,7 +268,6 @@
    s32 func_lo16_80018304(s16, s16, s16, s16);
    s32 func_800BCB04(s32, s32, s16);
    END DECLARATIONS */
-
 s16 func_lo16_80017BEC(s16 r)
 {
     UnkDngLo16Grid *g;
@@ -300,14 +303,14 @@ s16 func_lo16_80017BEC(s16 r)
         c1 = (UnkDungeonCell *)((ox + (oy << g->unk_14)) * 6 + cb);
         c1->unk_04 |= 0x100;
         cnt = func_lo16_80017EBC(r);
+        bd = D_8006CCE8;
+        be = D_8006CCD8;
         for (;;)
         {
             best = -1;
             found = 0;
             i = 7;
-            bd = D_8006CCE8;
             p2 = bd + 7;
-            be = D_8006CCD8;
             p1 = be + 7;
             for (; i >= 0; i--)
             {
@@ -331,8 +334,8 @@ s16 func_lo16_80017BEC(s16 r)
             }
             if (best >= 0)
             {
-                ox = (u16)ox + (u16)D_8006CCD8[best];
-                oy = (u16)oy + (u16)D_8006CCE8[best];
+                ox = (u16)ox + (u16)be[best];
+                oy = (u16)oy + (u16)bd[best];
                 c2 = (UnkDungeonCell *)((ox + (oy << g->unk_14)) * 6 + cb);
                 cnt--;
                 c2->unk_04 |= 0x100;
@@ -340,18 +343,12 @@ s16 func_lo16_80017BEC(s16 r)
                 {
                     return 1;
                 }
-                do
-                {
-                    h = (s16)func_800BCB04((ox * 64 + 0x20) & 0xFFE0,
-                                           (oy * 64 + 0x20) & 0xFFE0, -0x400);
-                } while (0);
+                h = (s16)func_800BCB04((ox * 64 + 0x20) & 0xFFE0,
+                                       (oy * 64 + 0x20) & 0xFFE0, -0x400);
             }
             else
             {
-                do
-                {
-                    h = (s16)func_lo16_8001816C_4((s16)sr, &ox, &oy, 1);
-                } while (0);
+                h = (s16)func_lo16_8001816C_4((s16)sr, &ox, &oy, 1);
                 if (h >= 0x200)
                 {
                     goto fail;
