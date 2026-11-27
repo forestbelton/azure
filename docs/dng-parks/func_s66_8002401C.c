@@ -1,6 +1,41 @@
 /* func_s66_8002401C -- ovl_dng_s66 -- PARK, agent-h391 (brief h313), batch 36.
    Previous park: agent-h237, batch 35, at 174/22.
 
+   HELD: the register half is UNREACHABLE BY SPELLING, and the check h320 named
+   as the deciding one has now been RUN. 2026-11-27, dispatcher.
+
+   h320 closed its analysis with: "look in the target for whether the colour is
+   written through something already in a HARD REGISTER (the only thing
+   set_preference can use). If not, retire the park at 174/13 as unreachable
+   rather than sweeping reference counts."
+
+   I read the target listing. BOTH writes are constant materialisations:
+
+       80024188  addu  $a0, $zero, $zero      <- (set (reg) (const_int 0))
+       8002418C  lui   $a0, (0x80FF80 >> 16)  <- the lui/ori constant pair
+
+   The `$zero' there is MIPS materialising a constant, not a value arriving from
+   a register -- at RTL time the source is a CONST_INT, which is not a hard
+   register and not a locally-renumbered pseudo, so NEITHER BRANCH of
+   `set_preference' (global.c:1535-1600) can fire. `expand_preferences' merges
+   only into a REG destination, and this value's only use is a store. And the
+   copy-preference door h319 found the same day -- `find_reg' consults
+   `hard_reg_copy_preferences' BEFORE the plain set -- is shut for the same
+   reason: there is no copy, so the copy set is empty too.
+
+   So the 9 register rows have a NAMED CAUSE rather than an unswept axis, and
+   the remaining 4 position rows are the measured PRICE of the second set that
+   bought the other nine (the sched1 boost is gated on exactly one set). The two
+   halves are the two ends of one number.
+
+   SCOPE, stated so this is not abandoned too broadly: h320 did not read
+   `local.c''s `block_alloc' suggestion machinery, and nobody has priced a
+   spelling that raises join-block register pressure -- every candidate either
+   adds a word or adds an allocno. RE-OPEN THIS with a block_alloc reading or a
+   pressure change, NOT with another reference-count or declaration-order sweep;
+   those are closed by arithmetic that reproduces the dump's printed order
+   exactly, all seven allocnos.
+
    174 words target, 174 words candidate, 13 ALIGNED DIFFERENCES
    (was 22; tools/decomp/aligndiff.py --breakdown). ovlverify reports 16
    differing unaligned. Partition: 9 register-only, 0 immediate, 0 opcode,
