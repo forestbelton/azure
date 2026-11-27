@@ -64739,3 +64739,207 @@ second set was bought for -- 217 / 11. A copy between the two pointers is
 inert (218 / 4), because `combine` merges the copy chain and the `lo_sum`'s
 destination is the multi-set pointer again. **Expect the trade to be a trade;
 the two halves are coupled through `reg_n_sets` on one pseudo.**
+
+## A ZERO-WORD BARRIER **INSN** CANNOT SUBSTITUTE FOR A BASIC-BLOCK BOUNDARY -- THE LOAD IS RELEASED `insn_cost` CYCLES AFTER THE BARRIER AND LOSES EVERY CYCLE TO A STORE
+
+`func_b31f_8016ECE4` (ovl_dng_b31f), 2026-11-27, agent-h319. The park needed
+one insn -- a symbol-addressed `lbu` -- to be the LAST thing emitted in its
+scheduling region, after six prologue saves. Three agents reached for a
+zero-word barrier and every cell failed, and the reason is mechanical rather
+than circumstantial.
+
+A barrier is an INSN. `sched_analyze_insn` (`sched.c:1987`) gives a volatile
+`asm`/`ASM_INPUT` a dependence on every `reg_last_sets[i]` and a
+`flush_pending_lists`, so everything in the region must precede it -- but
+`schedule_insn` then releases each predecessor into the QUEUE `insn_cost`
+cycles after the barrier is scheduled. On the memory unit that is **2 for a
+load and 1 for a store**, so every store becomes ready a cycle EARLIER than
+the load, takes the cycle, and the load is then queued by the gap rule (see
+"A LOAD IS QUEUED ONE CLOCK AFTER *ANY* MEMORY INSN") once per store. The
+load ends up at the FRONT of the region's emission -- exactly the fault the
+barrier was meant to fix.
+
+A `CODE_LABEL` adds no insn. The load's consumer is then in another block, so
+within its own block the load has **no successor at all**, is ready at T-1,
+and is picked before the stores. Measured on this body (standalone onefunc
+copy, baseline 117 words / 3 aligned):
+
+| cell between the load and its mask                  | words | aligned |
+|-----------------------------------------------------|-------|---------|
+| nothing (the parked body)                           |  117  |    3    |
+| `do { } while (0)`                                  |  118  |   15    |
+| `__asm__ __volatile__("")`                          |  118  |   15    |
+| `__asm__ __volatile__("" :: "r"(1))`                |  119  |   14    |
+| `__asm__ __volatile__("nop")`                       |  119  |   14    |
+| `__asm__ __volatile__("nop" ::: "memory")`          |  120  |   15    |
+
+In every one of them the `lbu` is still at emission position 3 or 4 and the
+six saves still follow it. The `do { } while (0)` cell was re-dumped: its
+block 0 still holds all sixteen insns, so **the barrier never split the
+block** -- which is the other half of the lesson. If you need a block
+boundary, nothing you can write as a statement-level device will give you
+one; `do { } while (0)` and every `asm` form leave `find_basic_blocks` with
+one block, and a bare `goto` to the next statement is deleted together with
+its label by jump.c.
+
+**The diagnostic form:** when a park's residue is "this insn must be emitted
+LAST in its region", ask whether the region can be made to END there. If it
+cannot, a barrier will not fake it, and the cells will all come back with the
+right length and the wrong layout.
+
+## THE RIGHT LENGTH FROM THE WRONG WORD -- A BARRIER THAT REACHES THE TARGET'S WORD COUNT HAS PROBABLY BOUGHT THE **BRANCH'S** DELAY NOP
+
+Same body, same day, and this one **retracts a recorded park conclusion**.
+`func_b31f_8016ECE4`'s header said: "a zero-word barrier between the load and
+its mask DOES buy the `nop` -- both the `do { } while (0)` and the empty
+volatile `asm` reach 118 WORDS, the right length, which confirms the missing
+word is the load-delay nop and nothing else."
+
+It confirms nothing. h319 compiled that cell and read its assembly. The
+barrier reorders block 0 so that `addu $s3, $a0, 0x20` is no longer the insn
+before the `bne`; gcc therefore drops the `.set noreorder` / `.set nomacro`
+block it emits around a branch whose slot it has filled, and the assembler
+fills the slot with a `nop` instead. **That is the 118th word.** The gate
+load is still nine positions from its `andi` and still has no load-delay nop
+at all. The target's own branch slot IS filled (`addiu $s3, $a0, 0x20` at
+8016ED24), so the two 118s are different bodies.
+
+**How to tell them apart, and it costs one compile:** run
+`tools/cdkgcc -O2 -G0 -I... -S <copy> -o out.s` (`-o` BEFORE the input) and
+look for the `.set noreorder` block around your branch. Present means gcc
+filled the slot and your extra word is somewhere else; absent means you just
+bought a branch nop. A word count cannot tell you which word you bought --
+this is the plausible-wrong-number shape applied to a LENGTH agreement, and
+two agents built a diagnosis on top of it.
+
+## A CONSTANT MATERIALISATION HAS NO SUCCESSOR YOU CAN GATE -- WHICH IS HOW TO **PROVE** A SINGLE-BLOCK SCHEDULE IMPOSSIBLE RATHER THAN CONCLUDE IT
+
+`func_b31f_8016ECE4`, 2026-11-27, agent-h319. The general shape: the target's
+emission order forces some insn X to be picked AFTER a group of insns that
+beat X in `schedule_select`. Since X loses every one of those cycles anyway,
+the only way X can also be absent from an EARLIER cycle (which is what a
+stall needs) is for X to be UNREADY there -- and in a backward schedule
+readiness is gated **only by an insn's successors** (`INSN_DEPEND`), never by
+its predecessors.
+
+So: list X's successors. If X is `(set (reg) (const_int K))` its only
+successor is whatever consumes K, and **no register or memory dependence can
+be invented to put a constant materialisation after a stack store**. That
+closes the single-block model as a proof.
+
+Worked: this body is 117 words against 118, 3 aligned, `0r 0i 0o 3p`, sixteen
+insns in block 0. The target's order needs
+`31, 13, 27, 20, STALL, 18, 277..267, 30, 11, 15, 8, 265`, so `addiu $v1,
+$zero, 1` (insn 30) must be picked after all six `sw`s while producing no
+insn at T-5. `schedule_block` stalls only on `new_ready == 0`
+(`sched.c:3789`, `:3812`), `actual_hazard` never queues a unit-less insn, and
+the dump proves 30 is unit-less -- at T-5 the ready list prints
+`30 277 275 273 271 269 267` and the store wins by "greater potential
+hazard", which can only happen if ready[0]'s score was lower. Hence the
+single block is impossible and the answer has to be a second block. Without
+this argument the park had sat for two agents on "maybe a seventeenth insn
+assembles to zero".
+
+**And the pin that makes the two-block answer work is worth naming on its
+own:** `lw $a0, %lo(SYM)($v1)` is held to position 3 by a REG_DEP_ANTI from
+that same `addiu $v1, $zero, 1` -- the constant reuses the address register.
+A constant materialisation you cannot gate can still be the thing that gates
+something else, so do not treat an `li` as scheduling furniture.
+
+## `dump_conflicts` PRINTS **ONE** OF THE THREE PREFERENCE SETS, AND `find_reg` LOOKS AT A DIFFERENT ONE FIRST
+
+`func_b31f_8016FCE4` (ovl_dng_b31f), 2026-11-27, agent-h319. Four agents read
+this park's `.greg` as a complete account of its preferences. It is not.
+
+`dump_conflicts` (`global.c:1657`) prints `;; N conflicts:` and then, only if
+non-empty, `;; N preferences:` -- and that line is `hard_reg_preferences`
+alone. It **never** prints `hard_reg_copy_preferences` or
+`hard_reg_full_preferences`. Both matter:
+
+* **`find_reg` consults the COPY set first.** After the two-pass scan it does
+  `AND_COMPL (hard_reg_copy_preferences[allocno], used)` and, on a hit,
+  `goto no_prefs` -- which **skips the plain-preference loop entirely**. So a
+  copy preference for any register numbered below the plain one wins
+  outright, with no conflict needed anywhere.
+* **`prune_preferences` merges the FULL set**, not the plain one, into
+  `regs_someone_prefers[allocno]`.
+
+`expand_preferences` merges copy preferences only when
+`XEXP (link, 0) == SET_SRC (set)`, i.e. when the dying register is the WHOLE
+source of the insn it dies in. A value that dies inside a `plus`/`minus`
+inherits the plain and full sets but **not** the copy set -- which is why this
+park's `e` shows `;; 86 preferences: 4` with an empty copy set, and why the
+cheapest available door went unnamed for four agents. Figures: 332/332 words,
+3 aligned, `3r 0i 0o 0p`.
+
+**So when a register residue turns on a preference, a `.greg` is evidence
+about one set out of three. Read `global.c` for the other two, or price a
+copy-preference seed directly.**
+
+## prune_preferences' SIZE GUARD ONLY OPENS FOR A **WIDER** CONFLICTING ALLOCNO -- SO THE DImode ROUTE INTO `regs_someone_prefers` IS CLOSED BY CONSTRUCTION
+
+`func_b31f_8016FCE4`, 2026-11-27, agent-h319. Two park sections
+(`func_b31f_8016FCE4`'s h293 and h362) left "a wider conflicting allocno
+skips `global.c:869`'s size guard, so a DImode local could let the other
+register in" as an unpriced long shot. It needs no sweep: it is closed by
+reading the loop.
+
+```
+for (j = i + 1; j < max_allocno; j++)              /* LOWER priority only */
+  if (CONFLICTP (allocno, allocno_order[j]) || CONFLICTP (allocno_order[j], allocno))
+    {
+      COPY_HARD_REG_SET (temp, hard_reg_full_preferences[allocno_order[j]]);
+      if (allocno_size[allocno_order[j]] <= allocno_size[allocno])
+        AND_COMPL_HARD_REG_SET (temp, hard_reg_full_preferences[allocno]);
+      IOR_HARD_REG_SET (regs_someone_prefers[allocno], temp);
+    }
+```
+
+To get hard register R into `regs_someone_prefers[A]` when A itself prefers
+R, you need a conflicting allocno j with `allocno_size[j] > allocno_size[A]`
+-- i.e. DImode against SImode -- whose own `hard_reg_full_preferences` still
+holds R after j's pruning. But `set_preference` sets the full set over
+`HARD_REGNO_NREGS (regno, GET_MODE (...))` registers, so at DImode
+"prefers $a0" means the **$a0/$a1 PAIR**, which on O32 means a `long long`
+first argument (or a DImode value copied from one). And j must not cross a
+call, or `call_used_reg_set` strips $a0 from it before the merge.
+
+So the route requires the body to pass a `long long` in the first argument
+slot, with that value live across the range of the allocno you are trying to
+move. If it does not, the route is unreachable at any price, and adding a
+DImode local to manufacture one cannot be word-free. **Check for the `long
+long` argument before you price anything.**
+
+## THE TARGET'S OWN **UNFILLED DELAY SLOTS** PROVE THE ORIGINAL EMITTED NOTHING THERE -- USE THEM TO CLOSE AN "ADD A FREE USE" SEARCH FROM THE TARGET SIDE
+
+`func_b31f_8016FCE4`, 2026-11-27, agent-h319, and this **retracts** two
+recorded park conclusions ("the one-word search is still the search, and it
+is now known to be the ONLY one", and "the park's question is now one word,
+not three rows").
+
+The park needed a use of a value AFTER the two arms of an if/else, to move a
+`REG_DEAD` note and stop `expand_preferences` donating a register preference.
+Three agents searched for a spelling where that use would be free. It cannot
+be, and the target says so without a single compile: the arms region of the
+listing carries **two unfilled delay slots** --
+
+    8016FFA0 beqz $v0, 8016FFB4
+    8016FFA4 nop                  <- branch delay slot, UNFILLED
+    ...
+    8016FFB4 lh   $v0, 0x0($s1)
+    8016FFB8 nop                  <- load delay slot, UNFILLED
+    8016FFBC addu $s0, $v1, $v0
+
+-- so the original had nothing there for dbr or for sched to put in them. Any
+extra use is a real instruction and must either occupy one of those slots
+(turning a `nop` word into an opcode row) or add a word. The cheapest such
+cell measures 333 words / 4 aligned against a 332-word target, with all three
+register rows CORRECT: so it is the floor of that family, not a near miss,
+and the family is dead.
+
+**The general form, and it is cheap:** before searching for a free extra
+instruction, count the target's own unfilled delay slots in the region you
+want to put it in. An unfilled slot is positive evidence that the original
+emitted nothing schedulable there. This is the same kind of argument as
+reading an emitted count-DOWN loop to learn the source counts up -- a
+property of the target that bounds the search, rather than a cell to measure.

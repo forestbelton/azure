@@ -60,6 +60,7 @@ compare `aligndiff`'s row count, and run `ovlverify` against the real unit.
 import os
 import re
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJ = os.environ.get("AZURE_ROOT", os.path.dirname(os.path.dirname(HERE)))
@@ -279,6 +280,25 @@ def main():
 
     if out_dir is None:
         out_dir = os.path.join(os.path.dirname(os.path.abspath(src)), "one")
+    # NEVER WRITE A PROBE INSIDE THE COMMITTED TREE. The default above puts it
+    # beside the source, which for `--src csrc/ovl_dng_b31f.c' means
+    # `csrc/one/ovl_dng_b31f.c' -- a probe file inside csrc/. An agent hit that
+    # on 2026-11-27, noticed, copied it out and `rm -rf csrc/one'. One that did
+    # not notice could COMMIT A PROBE INTO THE BUILD, and `git add csrc/...'
+    # by path would not save it, because the path is under csrc/.
+    #
+    # So when the default would land under a tracked source directory, divert
+    # to AZURE_SCRATCH (which every agent already sets per cell) or to a
+    # temporary directory, and say where it went.
+    _abs = os.path.abspath(out_dir)
+    _guard = tuple(os.path.join(PROJ, d) + os.sep
+                   for d in ("csrc", "splat", "include", "asm", "docs", "tools"))
+    if _abs.startswith(_guard):
+        _base = os.environ.get("AZURE_SCRATCH") or tempfile.mkdtemp(prefix="onefunc_")
+        out_dir = os.path.join(_base, "one")
+        print("onefunc: the default output directory %s is inside the committed "
+              "tree, so the probe goes to %s instead. Pass an explicit output "
+              "directory to choose your own." % (_abs, out_dir))
     os.makedirs(out_dir, exist_ok=True)
     dst = os.path.join(out_dir, os.path.basename(src))
     with open(dst, "w") as f:
