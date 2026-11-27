@@ -34,9 +34,16 @@
        real extra word.  That is the FIRST missing word.
        **cse CANNOT FORWARD `t' INTO THE CALL because the join block has two
        predecessors and therefore starts a new cse extended basic block.**
-       Measured both ways: `d = t; SetPolyFT4(d);' INSIDE each arm is
-       byte-identical to the old body (cse forwards it, the copy dies, 217
-       words / 16 rows), and with the call in the JOIN block it is 218 / 9.
+       Measured both ways, AND PROVEN FREE BY A COMPILE rather than by a
+       matching row count: `d = t; SetPolyFT4(d);' written INSIDE each arm is
+       **BYTE-IDENTICAL to plain `SetPolyFT4(t);' duplicated in both arms**
+       -- a standalone `tools/cdkgcc -O2 -G8 -Iinclude -Ipsyq/include -Icsrc
+       -S' of the two emits the same 267 lines for this function, md5
+       c30f85ef30bf913dbebc1d86cd4d4920 both ways, where the old park body is
+       272 lines / b59ef8f1 and the kept body 268 / 45ba6153.  So cse really
+       does forward `t' into the call and the copy really does die: both cells
+       are 217 words / 16 rows and they are the SAME 217 words.  With the call
+       in the JOIN block it is 218 / 9.
        The old header's reading of this cluster as "the prologue/arm-1
        scheduling of the 0x808080 constant" was a symptom, not the cause.
 

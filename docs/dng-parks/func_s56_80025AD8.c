@@ -33,10 +33,14 @@
    by LIVE LENGTH, and `e' lives TWO INSNS LONGER than the base (to the store,
    not to the first `addu'), so `e' ranks lower, is allocated second, and
    `find_reg's ascending scan has already given $a0 away.
-   **AND THE DECLARATION ORDER IS NOT THE TIE-BREAK HERE: measured.**  `e'
-   declared before `tbl' is BYTE-IDENTICAL (109/109, the same 10 rows), so
-   `allocno_compare' is not reaching its `v1 - v2' fallback -- the priorities
-   genuinely differ. Do not re-try declaration order on this body.
+   **AND THE DECLARATION ORDER IS NOT THE TIE-BREAK HERE: measured, AND
+   PROVEN BY A COMPILE rather than by a matching row count.**  `e' declared
+   before `tbl' is 109/109 with the same 10 rows AND a standalone
+   `tools/cdkgcc -O2 -G8 -Iinclude -Ipsyq/include -Icsrc -S' emits the
+   **identical 177 lines** for this function, md5
+   6776f79ec37ba37e7d078d3959bcf11b both ways.  So `allocno_compare' is not
+   reaching its `v1 - v2' fallback -- the priorities genuinely differ.  Do not
+   re-try declaration order on this body.
    The target's base is NOT a global allocno at all: it is local to the join
    block, which is why local-alloc can tie its `lui' and `lo_sum' into one
    quantity and why it dies in time for `i * 4' to reuse $v0.
@@ -45,7 +49,10 @@
    `*(u8 **)((s32)tbl + j * 0x20 + i * 4)' ON TOP OF the two-arm cell -- i.e.
    with the base a REAL PSEUDO, where the old header says only six spellings
    were tested -- is **BYTE-IDENTICAL** to `i * 4 + (j * 0x20 + (s32)tbl)'
-   (109/109, the same 10 rows, the same partition).  So the old header's
+   (109/109, the same 10 rows, the same partition, AND the same 177 emitted
+   lines / md5 6776f79ec37ba37e7d078d3959bcf11b from a standalone
+   `tools/cdkgcc -S' -- a compile witness, not just a matching score).
+   So the old header's
    "(ii) IS NOT REACHABLE FROM THE SOURCE AT ALL" holds with one more witness
    under the shape where it should have been visible.
    **STILL NOT ESTABLISHED, AND IT IS STILL THE PARK'S NAMED NEXT STEP: WHICH
