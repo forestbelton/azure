@@ -143,6 +143,28 @@ extern Unk6CD30 D_8006CD10;
 s32 func_800644B8(s32);
 void func_80067EF4(void *, s32, s32);
 
+UnkNode *func_8003FC64(s32);
+extern s16 D_8006CCD8[];
+extern s16 D_8006CCE8[];
+extern s32 D_8008346C;
+extern u8 D_80026674[];
+extern u8 D_80026680[];
+extern u8 D_80026698[];
+extern u8 D_800266A4[];
+extern u8 D_80045340[];
+extern u8 D_800DDC40[];
+extern u8 D_800E3D68;
+extern u8 D_s39_80024014[];
+extern u8 D_s39_80026668[];
+s32 func_8004491C(UnkNode *, u32);
+s32 func_8009D218(u8 *, s32, u8 *);
+s32 func_800A4778(u16, u16, s16, s32);
+s32 func_800A56E0(s32);
+s32 func_800A6D30(void);
+s32 func_800C8A3C(u8 *, s16, s16);
+u8 *func_8003DF74(u8 *, UnkSlot *, s16 *, s16);
+void func_800B835C(u8 *, s32 *, s32, s32);
+
 /* This bank's room renderer: the same POLY_FT4-per-cell projection as
    csrc/ovl_dng_s37.c's func_s37_80024094, through the 0x1F800000
    scratchpad with RotTransPers4 and the view's +0xB8/+0xBA screen bias,
@@ -1169,4 +1191,514 @@ void func_s39_80025648(u8 *p, u8 *b, u8 *q)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s39", func_s39_8002592C);
+extern s16 D_8006CCD8[];
+extern s16 D_8006CCE8[];
+extern s32 D_8008346C;
+extern u8 D_80026674[];
+extern u8 D_80026680[];
+extern u8 D_80026698[];
+extern u8 D_800266A4[];
+extern u8 D_80045340[];
+extern u8 D_800DDC40[];
+extern u8 D_800E3D68;
+extern u8 D_s39_80024014[];
+extern u8 D_s39_80026668[];
+UnkNode *func_8003FC64(s32);
+s32 func_8004491C(UnkNode *, u32);
+s32 func_8009D218(u8 *, s32, u8 *);
+s32 func_800A4778(u16, u16, s16, s32);
+s32 func_800A56E0(s32);
+s32 func_800A6D30(void);
+s32 func_800C8A3C(u8 *, s16, s16);
+u8 *func_8003DF74(u8 *, UnkSlot *, s16 *, s16);
+void func_800B835C(u8 *, s32 *, s32, s32);
+void func_s39_8002592C(u8 *p, UnkVec *v, u8 *c);
+
+/* This bank's nine-state boss/event driver: state 0 dresses the caller's
+   slot and the D_800266A4 prim, state 1 reads the owner's bone through
+   func_8003DF74 and sets up the glide, state 2 sprays eight 0x211 sparks a
+   frame while walking the mover down and spawns the two 0x212 followers at
+   arrival, state 3 spawns the func_s39_80025648 actor, state 4 throws four
+   more spawns with rand()-jittered velocities and then calls func_8009D218
+   / func_800C8A3C, states 5, 6 and 8 run the teardown.  847 words,
+   0 differing, 0 aligned differences.  The donor is the landed
+   func_s38_80024FA4 (csrc/ovl_dng_s38.c, 627 words); dngtwin found nothing
+   at 0.70 and dngcallee named s38 alone at 17 of 24 symbols.
+
+   THE v+0xA GROUP IS A STORE IN EACH ARM, NOT ONE STORE AFTER THE MERGE,
+   and that is the whole of the last two words.  Written the s38 way --
+   `yv' assigned in both arms and stored once at the merge -- this body is
+   847 words and 2 ALIGNED DIFFERENCES, the two loads at 80025B8C/80025B90
+   transposed:
+
+     target   lhu $v0,0xA($fp)   lhu $v1,0x24($sp)
+     built    lhu $v1,0x24($sp)  lhu $v0,0xA($fp)
+
+   It is NOT a scheduling tie (sched.py shows sched2 emitting that block in
+   RTL order untouched); it is local-alloc.  `block_alloc' combines an
+   insn's destination with a source that dies in it, so when the sum IS
+   stored in the same block the {v-side load, sum} pair is ONE quantity --
+   4 refs over a 3-insn span = 106666 against the out[] load's 2 refs over
+   1 insn = 40000 -- and the v-side load wins $v0 and is born first.  That
+   is exactly what the v+0x2 and v+0x6 groups above do, and the target's
+   third group has the same shape.  With the merged store `yv' outlives the
+   block, is a global allocno, cannot be tied, and the two bare loads are
+   then priced alone: the SECOND-BORN always wins, so the registers and the
+   order cannot both be right.  Naming the sum in a local does not help --
+   combine folds `kv = A + B; yv = kv;' back into `yv = A + B'.
+   jump2 cross-joins the two arms' stores into the one `sh $v0, 0xA($fp)'
+   at .Ls39_80025BA0, which is why the listing shows a single store.
+
+   `o++; o--;' IS A DEVICE AND IT IS LOAD-BEARING -- DO NOT DELETE IT.  The
+   two-store spelling costs one extra `v' reference, and that one reference
+   inverts the two callee-saved pointers.  From the .lreg dump without the
+   pair: v is 33 refs / 756 insns -> 165/756 = 2182 and o is 24 / 442 ->
+   96/442 = 2171, so global.c's `allocno_compare' allocates v first, v takes
+   $s7 and o is pushed to $fp -- 847 words and 58 rows, every one of them
+   that swap and nothing else.  The cancelled pair takes o to 28 refs / 443
+   -> 2528, the `;; 32 regs to allocate:' line moves 86 ahead of 81, and the
+   body is 0.  combine cancels the two `addiu's so the word count never
+   moves (847 with and without), while flow keeps all four references.
+   Device-free alternatives priced on THIS body: `o = *(u8 **)p' moved below
+   the table copy is 847 words / 59 rows (it only reaches o 441 -> 2176,
+   still under v, and costs a row); `*(s16 *)(p + 0x8A)' moved above the
+   v->unk_0C/10/14 group does flip the allocation but is 848 WORDS / 26
+   rows.  There is no free reference to add to `o' by a statement split --
+   its only set is a memory load -- and no free `v' reference to remove.
+
+   THREE WORD-COUNT SPELLINGS, each measured as a single ablation:
+   * `(D_800DDC40[...] << 15)', NOT `(D_800DDC40[...] >> 1) << 16'.  The
+     shift pair is `srl 1' + `sll 16' = 2 words where the target has one
+     `sll $v1, $v1, 15', and gcc will not fuse them because the operand is a
+     zero-extended QImode and bit 0 survives `<< 15' but not `>> 1 << 16' --
+     the two spellings are DIFFERENT VALUES.  s38 writes the `>> 1 << 16'
+     form at its own site and it does not transfer.  Worth 1 word.
+   * case 4's `*(u8 **)(*(u8 **)(o + 0x60) - 0x14)' must go through `x'.
+     Inline at both the +0x1C and the +0x1E store it is 4 words of re-loads,
+     because the `*(s16 *)(r + 0x1C)' store between them is through a
+     pointer gcc cannot disambiguate from `o + 0x60'.
+   * the 0x1A wrap goes through `y' with ONE store after the if/else, and
+     the load is SPLIT from the `y += 0x400'.  Two stores re-read
+     `*(u16 *)(c + 0x1A)' and give `sh' + `andi 0xffff' + `sltiu 0x1001'
+     where the target has a bare signed `slti $v0, $v1, 0x1001' on the
+     unstored sum; as one expression the load and the add are two
+     quantities, `lhu $a0' / `addiu $v1,$a0' for the target's `lhu $v1' /
+     `addiu $v1,$v1'.
+
+   Also load-bearing: case 4 re-reads `r = (u8 *)n3->unk_0C' after the
+   rand() / func_s39_8002512C calls (without it `r' spans calls, wants a
+   tenth callee-saved register and spills `v', which is a 0x80 frame against
+   the target's 0x78), and case 1's `c[0xD] = 0xE0' sits BELOW the
+   `*(u16 *)(c + 0x14) |= 0xC'.
+
+   THE JUMP TABLE'S ARM ORDER, established with a standalone
+   `tools/cdkgcc -O2 -G0 -Iinclude -Ipsyq/include -Icsrc -S': jtbl_s39_
+   80024038, 9 words = 9 cases + 0 pad, bound `sltiu $v0, $v1, 0x9' with no
+   minval subtraction, and exactly ONE .rdata object with zero `$LC' pools.
+   The table is $L134 $L135 $L146 $L168 $L177 $L186 $L188 $L133 $L190, whose
+   emitted addresses run 0 < 1 < 2 < 3 < 4 < 5 < 6 < 8 < 7 with case 7's
+   entry ($L133) pointing at the FUNCTION EPILOGUE.  So there is no
+   `default:' and no `case 7:' label, case 7 falls out of the switch, and
+   the eight real arms are written 0,1,2,3,4,5,6,8 in ascending order, which
+   is the listing's address order.  Case 0 falls through into case 1, and
+   cases 4 and 5 share a two-store tail that jump2 cross-joins at
+   .Ls39_80026588, so both arms spell it out.
+
+   s38's own facts re-measured and holding here: the table copy before
+   `n'/`m', case 0's +0xA bump as `((s16 *)p)[0x5]', `z' for m+0xA assigned
+   after the +0x6 store, the 0x8000 gate with the out[] arm as the `then',
+   `k' for o+0x88 in the t == NULL arm, case 1's +0xA store before the +0x88
+   store, the 0x7B gate as `<= 0' with the integrate block as the ELSE, and
+   case 4's argument as the two locals `j' and `h'.  0x80069EF8 is `rand' in
+   splat/common_syms.txt.  No rodata object is hand-placed and no landed
+   prototype is changed by this body. */
+void func_s39_8002592C(u8 *p, UnkVec *v, u8 *c)
+{
+    u16 out[3];
+    s32 arr[2];
+    UnkDngS58Rec tbl[8];
+    UnkNode *n;
+    UnkNode *n2;
+    UnkNode *n3;
+    u8 *o;
+    u8 *m;
+    u8 *e;
+    u8 *t;
+    u8 *u;
+    u8 *q;
+    u8 *r;
+    u8 *w;
+    u8 *x;
+    s32 i;
+    s32 k;
+    s32 z;
+    s32 j;
+    s32 h;
+    s32 y;
+
+    o = *(u8 **)p;
+    /* DEVICE: a reference bump, two references and no words. See the header --
+       it inverts which of the two callee-saved pointers allocno_compare takes
+       first (o 24 refs/442 -> 28/443, which moves it ahead of v), and combine
+       cancels both addiu so the word count never changes. Device-free
+       alternatives are priced in the header and all insufficient. */
+    o++;
+    o--;
+    *(UnkDngS58Blk32 *)tbl = *(UnkDngS58Blk32 *)D_s39_80024014;
+    n = (UnkNode *)(o - 0x20);
+    m = (u8 *)n->unk_08;
+    switch (*(s16 *)(p + 0xA))
+    {
+    case 0:
+        *(u32 *)(c + 0xC) = 0x808080;
+        *(UnkDngS58Name12 *)(p + 0xA2) = *(UnkDngS58Name12 *)D_80026698;
+        *(u32 *)(c + 0x8) = (u32)(p + 0xA2);
+        *(s16 *)(p + 0x7E) = (((u16 *)o)[0x15] >> 9) & 0x7;
+        D_800266A4[0x10] = 0x80;
+        D_800266A4[0x11] = 0x80;
+        D_800266A4[0x12] = 0x80;
+        D_800266A4[0x14] = 4;
+        D_800266A4[0x15] = 4;
+        D_800266A4[0x16] = 4;
+        arr[0] = 0x1400340;
+        arr[1] = 0x400040;
+        func_800B835C(D_800266A4, arr, 1, 0);
+        D_800266BC = 1;
+        ((s16 *)p)[0x5] = ((u16 *)p)[0x5] + 1;
+        /* fallthrough */
+    case 1:
+        if (func_8003DF74((u8 *)((UnkSlot *)n->unk_0C)->unk_08, (UnkSlot *)n->unk_0C, (s16 *)out, 0) ==
+            NULL)
+        {
+            if ((((UnkSlot *)n->unk_0C)->unk_14 & 0x8000) == 0)
+            {
+                break;
+            }
+        }
+        *(s16 *)((u8 *)v + 0x2) = *(u16 *)(m + 0x2);
+        *(s16 *)((u8 *)v + 0x6) = *(u16 *)(m + 0x6);
+        z = *(u16 *)(m + 0xA);
+        *(s16 *)((u8 *)v + 0xA) = z;
+        if ((((UnkSlot *)n->unk_0C)->unk_14 & 0x8000) == 0)
+        {
+            *(s16 *)((u8 *)v + 0x2) = *(u16 *)((u8 *)v + 0x2) + out[0];
+            *(s16 *)((u8 *)v + 0x6) = *(u16 *)((u8 *)v + 0x6) + out[1];
+            *(s16 *)((u8 *)v + 0xA) = *(u16 *)((u8 *)v + 0xA) + out[2];
+        }
+        else
+        {
+            *(s16 *)((u8 *)v + 0xA) = z - 0x40;
+        }
+        if ((**(u16 **)(p + 0x4) & 0x80) == 0)
+        {
+            break;
+        }
+        if ((p[0x7A] & 0x4) == 0)
+        {
+            func_8004491C((UnkNode *)(p - 0x20), (u32)D_80045340);
+            *(s16 *)(c + 0x10) = 0x20;
+            c[0xE] = 0x20;
+            c[0xC] = 0x20;
+            *(u16 *)(c + 0x14) |= 0xC;
+            c[0xD] = 0xE0;
+            *(s16 *)(c + 0x1E) = 0x7D0;
+            *(s16 *)(c + 0x1C) = 0x7D0;
+            *(u16 *)(c + 0x14) &= 0xFFFC;
+            p[0x7A] |= 0x4;
+        }
+        t = *(u8 **)(o + 0x60);
+        if (t != NULL)
+        {
+            u = *(u8 **)(t - 0x18);
+            *(s16 *)(p + 0x78) = *(u16 *)(u + 0xA) - (D_800DDC40[t[0x13]] >> 1);
+            e = *(u8 **)(o - 0x14);
+            p[0xBA] = e[0x24] + *(u8 *)&D_8006CCD8[*(s16 *)(p + 0x7E)];
+            p[0xBB] = e[0x25] + *(u8 *)&D_8006CCE8[*(s16 *)(p + 0x7E)];
+            p[0x7B] = __builtin_abs(*(s8 *)(o + 0x72) == e[0x24] ? *(s8 *)(o + 0x73) - e[0x25]
+                                                                 : *(s8 *)(o + 0x72) - e[0x24]) *
+                          2 -
+                      1;
+        }
+        else
+        {
+            k = *(u16 *)(o + 0x88) - 0x50;
+            p[0x7B] = 0x20;
+            *(s16 *)(p + 0x78) = k;
+        }
+        v->unk_0C = tbl[*(s16 *)(p + 0x7E)].a << 16;
+        v->unk_10 = tbl[*(s16 *)(p + 0x7E)].b << 16;
+        v->unk_14 = ((*(s16 *)(p + 0x78) << 16) - v->unk_08) / *(s8 *)(p + 0x7B);
+        *(s16 *)(p + 0x8A) = *(s8 *)(p + 0x7B) * *(s8 *)(p + 0x7B);
+        *(s16 *)(p + 0x82) = 0;
+        *(s16 *)(p + 0x90) = 0;
+        *(s16 *)(p + 0x92) = 0;
+        *(s16 *)(p + 0x94) = 5;
+        *(s16 *)(p + 0x96) = 0xC8;
+        *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+        *(s16 *)(p + 0x88) = *(s8 *)(p + 0x7B);
+        break;
+    case 2:
+        for (i = 0; i < 8; i++)
+        {
+            func_s39_80025228((UnkNode *)(p - 0x20), *(s16 *)(p + 0x7E), 0x40E020,
+                              (rand() & 0xFF) | 0x80, 0, 0, 0);
+        }
+        if ((s16)func_800A4778(*(u16 *)((u8 *)v + 0x2), *(u16 *)((u8 *)v + 0x6),
+                               *(s16 *)((u8 *)v + 0xA), *(s32 *)(o + 0x60)) != 0)
+        {
+            *(s16 *)(p + 0xA) = 8;
+            *(s16 *)(p + 0x82) = 0;
+            c[0xE] = 0;
+            c[0xD] = 0;
+            c[0xC] = 0;
+            break;
+        }
+        y = *(u16 *)(c + 0x1A);
+        y += 0x400;
+        if (y > 0x1000)
+        {
+            y -= 0x1000;
+        }
+        *(s16 *)(c + 0x1A) = y;
+        if (*(s16 *)(p + 0x90) == 0)
+        {
+            *(s16 *)(c + 0x1C) = *(u16 *)(c + 0x1C) + *(u16 *)(p + 0x96);
+            *(s16 *)(c + 0x1E) = *(u16 *)(c + 0x1E) + *(u16 *)(p + 0x96);
+        }
+        else
+        {
+            *(s16 *)(c + 0x1C) = *(u16 *)(c + 0x1C) - *(u16 *)(p + 0x96);
+            *(s16 *)(c + 0x1E) = *(u16 *)(c + 0x1E) - *(u16 *)(p + 0x96);
+        }
+        *(s16 *)(p + 0x92) = *(u16 *)(p + 0x92) + 1;
+        if (*(s16 *)(p + 0x92) >= *(s16 *)(p + 0x94))
+        {
+            *(s16 *)(p + 0x92) = 0;
+            *(s16 *)(p + 0x90) = *(u16 *)(p + 0x90) ^ 1;
+        }
+        p[0x7B] = p[0x7B] - 1;
+        if (*(s8 *)(p + 0x7B) <= 0)
+        {
+            if (*(u8 **)(o + 0x60) != NULL)
+            {
+                *(s16 *)(p + 0xA) = 3;
+                *(s16 *)(p + 0x82) = 0;
+                u = *(u8 **)(*(u8 **)(o + 0x60) - 0x18);
+                *(s16 *)((u8 *)v + 0x2) = *(u16 *)(u + 0x2);
+                *(s16 *)((u8 *)v + 0x6) = *(u16 *)(u + 0x6);
+                *(s16 *)((u8 *)v + 0xA) =
+                    *(u16 *)(u + 0xA) - D_800DDC40[(*(u8 **)(o + 0x60))[0x13]];
+                func_800A56E0(0x300);
+                n2 = func_8003FC64(0x212);
+                if (n2 != NULL)
+                {
+                    *(s16 *)((u8 *)n2 + 0x22) = 0x78;
+                    n2->unk_10 = (u32)func_s39_80025348;
+                    func_8004491C(n2, (u32)D_80045340);
+                    r = (u8 *)n2->unk_0C;
+                    *(u16 *)(r + 0x14) |= 0xC;
+                    *(s16 *)(r + 0x10) = 0;
+                    *(s16 *)(r + 0x6) = 0;
+                    *(u16 *)(r + 0x14) |= 0x80;
+                    u = *(u8 **)(*(u8 **)(o + 0x60) - 0x18);
+                    w = (u8 *)n2->unk_08;
+                    *(s32 *)(w + 0x0) = *(s32 *)(u + 0x0);
+                    *(s32 *)(w + 0x4) = *(s32 *)(u + 0x4);
+                    *(s32 *)(w + 0x8) = *(s32 *)(u + 0x8);
+                    r = (u8 *)n2->unk_0C;
+                    *(s16 *)(r + 0x1E) = 0x1000;
+                    *(s16 *)(r + 0x1C) = 0x1000;
+                    r[0xE] = 0x80;
+                    r[0xD] = 0x80;
+                    r[0xC] = 0x80;
+                    *(UnkDngS58Name12 *)((u8 *)n2 + 0x3A) = *(UnkDngS58Name12 *)D_80026680;
+                    *(u32 *)(r + 0x8) = (u32)((u8 *)n2 + 0x3A);
+                }
+                n3 = func_8003FC64(0x212);
+                if (n3 != NULL)
+                {
+                    q = (u8 *)n3 + 0x20;
+                    *(s16 *)(q + 0x2) = 0x50;
+                    *(s16 *)(q + 0xA) = 0x14;
+                    *(s16 *)(q + 0x4) = 0;
+                    *(u32 *)(q + 0x28) = (u32)o;
+                    *(u32 *)(q + 0x2C) = *(u32 *)(o + 0x60);
+                    *(u32 *)(q + 0x30) = (u32)p;
+                    *(u32 *)(q + 0x34) = (u32)((u8 *)n2 + 0x20);
+                    for (i = 0; i < 0x60; i++)
+                    {
+                        q[0x38 + i] = 0;
+                    }
+                    *(s16 *)(q + 0x9A) = 0;
+                    n3->unk_10 = (u32)func_s39_80025398;
+                    func_8004491C(n3, (u32)D_80045340);
+                    r = (u8 *)n3->unk_0C;
+                    *(u16 *)(r + 0x14) = 0xC;
+                    *(s16 *)(r + 0x10) = 0x60;
+                    *(s16 *)(r + 0x6) = 6;
+                    *(u16 *)(r + 0x14) |= 0x80;
+                    w = (u8 *)n3->unk_08;
+                    *(s32 *)(w + 0x0) = v->unk_00;
+                    *(s32 *)(w + 0x4) = v->unk_04;
+                    *(s32 *)(w + 0x8) = v->unk_08 + 0x400000;
+                    r = (u8 *)n3->unk_0C;
+                    *(s16 *)(r + 0x1C) = 0x2000;
+                    *(s16 *)(r + 0x1E) = 0x1800;
+                    r[0xE] = 0;
+                    r[0xD] = 0;
+                    r[0xC] = 0;
+                    *(UnkDngS58Name12 *)(q + 0x1A) = *(UnkDngS58Name12 *)D_80026674;
+                    *(u32 *)(r + 0x8) = (u32)(q + 0x1A);
+                }
+            }
+            else
+            {
+                *(s16 *)(p + 0xA) = 8;
+                *(s16 *)(p + 0x82) = 0;
+            }
+            c[0xE] = 0;
+            c[0xD] = 0;
+            c[0xC] = 0;
+            *(s16 *)(c + 0x1E) = 0;
+            *(s16 *)(c + 0x1C) = 0;
+        }
+        else
+        {
+            v->unk_00 += v->unk_0C;
+            v->unk_04 += v->unk_10;
+            v->unk_08 += v->unk_14;
+        }
+        break;
+    case 3:
+        *(s16 *)(p + 0x82) = *(u16 *)(p + 0x82) + 1;
+        if (*(s16 *)(p + 0x82) == 4)
+        {
+            n3 = func_8003FC64(0x212);
+            if (n3 != NULL)
+            {
+                q = (u8 *)n3 + 0x20;
+                *(u32 *)(q + 0x28) = (u32)o;
+                *(u32 *)(q + 0x2C) = *(u32 *)(o + 0x60);
+                *(u32 *)(q + 0x30) = (u32)p;
+                for (i = 0; i < 0x60; i++)
+                {
+                    q[0x38 + i] = 0;
+                }
+                *(s16 *)(q + 0x9A) = 0;
+                n3->unk_10 = (u32)func_s39_80025648;
+                func_8004491C(n3, (u32)D_80045340);
+                r = (u8 *)n3->unk_0C;
+                *(u16 *)(r + 0x14) &= 0xFFF3;
+                *(s16 *)(r + 0x10) = 0x20;
+                *(u16 *)(r + 0x14) |= 0x80;
+                u = *(u8 **)(*(u8 **)(o + 0x60) - 0x18);
+                w = (u8 *)n3->unk_08;
+                *(s32 *)(w + 0x0) = *(s32 *)(u + 0x0);
+                *(s32 *)(w + 0x4) = *(s32 *)(u + 0x4);
+                *(s32 *)(w + 0x8) = *(s32 *)(u + 0x8);
+                r = (u8 *)n3->unk_0C;
+                *(s16 *)(r + 0x1E) = 0x1000;
+                *(s16 *)(r + 0x1C) = 0x1000;
+                r[0xE] = 0x80;
+                r[0xD] = 0x80;
+                r[0xC] = 0x80;
+                *(UnkDngS58Name12 *)(q + 0x1A) = *(UnkDngS58Name12 *)D_s39_80026668;
+                *(u32 *)(r + 0x8) = (u32)(q + 0x1A);
+            }
+        }
+        if (*(s16 *)(p + 0x82) == 4)
+        {
+            *(s16 *)(p + 0xA) = 4;
+            *(s16 *)(p + 0x82) = 0;
+            *(s16 *)(p + 0x9C) = 0;
+        }
+        break;
+    case 4:
+        *(s16 *)(p + 0x82) = *(u16 *)(p + 0x82) + 1;
+        if ((*(s16 *)(p + 0x82) & 3) == 0)
+        {
+            if (*(s16 *)(p + 0x82) < 0x50)
+            {
+                n3 = func_8003FC64(0x212);
+                if (n3 != NULL)
+                {
+                    q = (u8 *)n3 + 0x20;
+                    *(s16 *)(q + 0x2) = 0x14;
+                    *(s16 *)(q + 0xA) = 0xA;
+                    *(s16 *)(q + 0x4) = 0;
+                    n3->unk_10 = (u32)func_s39_8002558C;
+                    func_8004491C(n3, (u32)D_80045340);
+                    r = (u8 *)n3->unk_0C;
+                    *(s16 *)(r + 0x10) = 0x20;
+                    *(u16 *)(r + 0x14) |= 0xC;
+                    u = *(u8 **)(*(u8 **)(o + 0x60) - 0x18);
+                    w = (u8 *)n3->unk_08;
+                    *(s32 *)(w + 0x0) =
+                        *(s32 *)(u + 0x0) + (((rand() & 0x1F) + 0x10) * func_s39_8002512C() << 16);
+                    *(s32 *)(w + 0x4) =
+                        *(s32 *)(u + 0x4) + (((rand() & 0x1F) + 0x10) * func_s39_8002512C() << 16);
+                    *(s32 *)(w + 0x8) = *(s32 *)(u + 0x8) -
+                                        (D_800DDC40[(*(u8 **)(o + 0x60))[0x13]] << 15) -
+                                        ((rand() & 0x1F) << 16);
+                    x = *(u8 **)(*(u8 **)(o + 0x60) - 0x14);
+                    r = (u8 *)n3->unk_0C;
+                    *(s16 *)(r + 0x1C) = *(u16 *)(x + 0x1C) >> 1;
+                    *(s16 *)(r + 0x1E) = *(u16 *)(x + 0x1E) >> 1;
+                    r[0xE] = 0;
+                    r[0xD] = 0;
+                    r[0xC] = 0;
+                    *(UnkDngS58Name12 *)((u8 *)n3 + 0x3A) = *(UnkDngS58Name12 *)D_s39_80026668;
+                    *(u32 *)(r + 0x8) = (u32)((u8 *)n3 + 0x3A);
+                }
+            }
+        }
+        if (*(s16 *)(p + 0x82) == 0x50)
+        {
+            if (func_8009D218(*(u8 **)(o + 0x60), 4, o) == 0)
+            {
+                j = (func_800A6D30() & 3) + 4;
+                h = (p[0x9] >> 2) + j;
+                func_800C8A3C(*(u8 **)(o + 0x60), D_800E3D68 == 0xFF ? 0xFF : 0x10, h);
+            }
+        }
+        if (*(s16 *)(p + 0x82) >= 0x78)
+        {
+            *(s16 *)(p + 0x82) = 0;
+            *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+        }
+        break;
+    case 5:
+        if (*(s16 *)(p + 0x9C) != 0)
+        {
+            *(s16 *)(p + 0x82) = 0;
+            *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+        }
+        break;
+    case 6:
+        *(s16 *)(p + 0x82) = *(u16 *)(p + 0x82) + 1;
+        if (*(s16 *)(p + 0x82) >= 0xB)
+        {
+            *(s16 *)(p + 0xA) = 8;
+            *(s16 *)(p + 0x82) = 0x1E;
+        }
+        break;
+    case 8:
+        *(s16 *)(p + 0x82) = *(u16 *)(p + 0x82) + 1;
+        if (*(s16 *)(p + 0x82) >= 0x1F)
+        {
+            ((s16 *)p)[0x41] = ((u16 *)p)[0x41] - 1;
+            if (D_800266BC == 0)
+            {
+                D_8008346C = 0;
+                *(u16 *)(p - 0x2) |= 0x8000;
+                D_800814A0 |= 0x8000;
+            }
+            else
+            {
+                D_800266BC = 0;
+            }
+        }
+        break;
+    }
+}
+
