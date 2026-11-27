@@ -1,17 +1,202 @@
 /* PARK: func_s60_80024D84, csrc/ovl_dng_s60.c, agent-h278, then agent-h363,
-   then agent-h310, 2026-11-26.
+   then agent-h310, then agent-h327 (2026-11-27).
 
-   TARGET 281 words.  THE BODY BELOW BUILDS 281 words / 11 ALIGNED
-   DIFFERENCES, ALL ELEVEN REGISTER-ONLY, 0 opcode and 0 position
-   (`aligndiff --breakdown': "this body is STRUCTURALLY COMPLETE and its whole
-   residue is allocation").
+   TARGET 281 words.  THE BODY BELOW BUILDS 281 words / 2 ALIGNED DIFFERENCES,
+   BOTH REGISTER-ONLY, 0 opcode and 0 position.  Measured in the REAL UNIT
+   (ovlverify: target 281, candidate 281, 2 differing) and on a one-function
+   probe, which agree.  It was 11 rows when agent-h310 handed it over.
 
    ========================================================================
-   agent-h310: THE ALLOCATION IS SOLVED.  A 281 / 4 BODY EXISTS, THE PARK'S
-   WINDOW ARITHMETIC IS CONFIRMED BY IT, AND THE REMAINING TASK IS ONE LINE.
+   agent-h327: THE REFERENCE REQUIREMENT IS MET.  THE ALLOCATION RESIDUE IS
+   GONE -- ALL FOUR ALLOCNOS NOW GET THE TARGET'S REGISTERS.  WHAT IS LEFT
+   IS ONE INSTRUCTION AND IT IS A `combine' FAULT, NOT AN ALLOCATION ONE.
    ========================================================================
 
-   READ THIS BEFORE THE 11-ROW BODY BELOW.  Computing c2 BEFORE c1 inside the
+   agent-h310 stated the remaining task as: "find a reference to `c1' that
+   SURVIVES cse1, is COUNTED by flow, and leaves NO PSEUDO ALIVE AT
+   global_alloc."  THAT REFERENCE EXISTS AND IT IS NOT A NEW PSEUDO AT ALL:
+   it is an extra SET OF `c1' ITSELF.  Split the pre-loop assignment in two
+   and `c1' is referenced three times where it was referenced once, with no
+   fourth variable, no extra allocno and no extra word.
+
+       c1 = ((r * 23 >> 16 & 0xFF) * 0x101) << 8;
+       c1 = c1 + (r * 23 >> 16 & 0xFF);
+
+   `.lreg' then reads `Register 85 used 11 times across 114 insns', `.greg'
+   prints `;; 22 regs to allocate: ... 86 85 84 87' -- THE TARGET'S ORDER,
+   same allocno count as the clean body -- and the dispositions are
+   `84 in 22  85 in 21  86 in 20  87 in 23', i.e. i $s6, c1 $s5, c2 $s4,
+   c3 $s7, EXACTLY the target's four.  Every one of the eleven old rows is
+   gone, the frame stays -0x38, and no callee-saved register is added.
+
+   SO THE WINDOW TABLE IS NOW CONFIRMED FROM BOTH SIDES: 11 refs at length
+   114 is 3 * 11 / 114 = 2894, inside (2408, 3157), and it lands.
+
+   THE TWO REMAINING ROWS, AND THEY ARE A PROPERTY OF THE SPLIT, NOT A
+   MYSTERY:
+
+       116  sll s5,a0,0x8        target  sll  $a0, $a0, 8
+       117  addu s5,s5,v1        target  addu $s5, $a0, $v1
+
+   Between its two sets `c1' holds an INTERMEDIATE, so one scratch write
+   lands in $s5 and its reader reads $s5.  That is unavoidable for an extra
+   SET: whichever insn of the chain you split at, c1's register displaces one
+   scratch register for exactly one insn, which is two rows (the write and
+   the read).  Measured at three split points -- after the `subu' 7 rows,
+   after the inner `addu' 3 rows predicted and the LAST `addu' 2 rows -- so
+   splitting at the final add is the optimum of that family and 2 IS ITS
+   FLOOR.
+
+   A 281 / 1 BODY ALSO EXISTS AND ITS ONE ROW IS AN OPCODE, WHICH IS WHY IT
+   IS NOT THE PARKED BODY.  Replace the two lines above with
+
+       c1 = (r * 23 >> 16 & 0xFF) * 0x10101;
+       c1 = c1 << 6 >> 6;
+
+   -- an identity, because nonzero_bits of `(X & 0xFF) * 0x10101' is
+   0x01FFFFFF so num_sign_bit_copies is 7 and simplify_shift_const cancels
+   `(ashiftrt (ashift X 6) 6)'.  combine deletes it, the body is 281 words,
+   `c1' is 11 refs / 164 insns, the allocation is again the target's, and the
+   WHOLE residue is one word:
+
+       117  or s5,a0,v1          target  addu $s5, $a0, $v1
+
+   WHY, AND THIS IS THE NEW BLOCKER THE NEXT AGENT NEEDS.  combine.c:3787 in
+   scratch/gcc-src/cdk-gcc-b18 says it outright: "If we are adding two things
+   that have no bits in common, convert the addition into an IOR", guarded
+   only on `(nonzero_bits (XEXP (x, 0)) & nonzero_bits (XEXP (x, 1))) == 0'.
+   The last insn of a `* 0x10101' chain adds `((x << 8) + x) << 8' (bits
+   0x01FFFF00) to `x' (bits 0xFF) and those are ALWAYS disjoint, for every
+   grouping of the expansion.  In the clean body combine never looks at that
+   insn, so the `addu' survives.  ANY device that makes combine re-simplify
+   c1's DEFINING insn -- a mask on the register, a shift identity, a
+   `+ K' / `- K' pair -- converts it to `or'.  Three such devices were
+   measured and ALL THREE produce the `or'.
+
+       So the two routes are exhaustive and each costs exactly one thing:
+       an extra SET that combine KEEPS  -> 2 register rows (c1 holds an
+                                           intermediate)
+       an extra SET that combine FOLDS  -> 1 opcode row (plus becomes ior)
+
+   WHAT WOULD CLOSE IT, STATED AS AN ASSUMPTION: an extra reference to `c1'
+   that is a USE rather than a SET, free in words, creating no pseudo.  I did
+   not find one and I do not know that one exists.  Every candidate I could
+   construct fails for a reason now recorded:
+
+     - a plain copy is propagated (agent-h310's row, re-confirmed below);
+     - any idempotent expression (`c1 | c1', `c1 & -1', `c1 * 1', `c1 - c1',
+       `c1 + 0', `c1 ? c1 : c1') is folded by fold-const BEFORE cse1, so flow
+       never sees it;
+     - a non-idempotent redundant expression needs combine to remove it, and
+       combine removes it only by substituting c1's defining insn, which is
+       the `or' above.
+     That triple is why I believe the USE route may not exist at all, but it
+     is an argument, not a proof: I did not read fold-const's full PLUS/AND
+     arms, and I did not try a use consumed by an insn whose own definition
+     blocks the substitution.
+
+   RETRACTED by agent-h327, with its replacement: "a mask on the REGISTER
+   (`c1 &= 0x1FFFFFF;') cannot be folded by combine, because
+   set_nonzero_bits_and_sign_copies only records reg_nonzero_bits for a
+   pseudo with reg_n_sets == 1 and c1 is set twice."  THE PREMISE IS RIGHT AND
+   THE CONCLUSION IS WRONG.  Written as its OWN STATEMENT immediately after
+   the set, `c1 = c1 & 0x1FFFFFF;' IS folded -- combine substitutes the
+   DEFINING EXPRESSION into the mask insn and `simplify_and_const_int' then
+   works on the expression, exactly the case the park already knew folds.  It
+   measures 281 words (free), 22 allocnos, 11 refs.  It fails for two OTHER
+   reasons: the `or' above, and `c1' reads 11 refs / 164 insns with 11 calls
+   crossed, which drops its priority below c3 (281 / 16).  Why the printed
+   length goes 113 -> 164 when word 117 is still word 117 is NOT ESTABLISHED;
+   I did not read `.shorten' or update_equiv_regs.  So the lever to record is
+   "a redundant operation ON THE REGISTER, IN ITS OWN STATEMENT, buys a flow
+   reference for free in words" -- and its two side-effects.
+
+   THE MEASUREMENT TRAP ON "+1 REFERENCE", worth more than the park's own
+   arithmetic: `c1 = r * 23 >> 16 & 0xFF; c1 = c1 * 0x10101;' is the obvious
+   split and it costs +4 REFERENCES, not +2, because synth_mult expands
+   `* 0x10101' into THREE uses of its operand.  Measured: 13 refs / 117
+   insns, PRI 3 * 13 / 117 = 3333 above c2's 3157, `.greg' prints
+   `85 86 84 87' -- c1 FIRST -- and the body is 281 / 15.
+   That is the overshoot the park predicted at 12 refs, now witnessed.  COUNT
+   THE OPERAND USES OF THE EXPANSION, not the statements.
+
+   RETRACTED-AS-ONE-DIRECTIONAL: agent-h310's vC proof ("the emitted slot
+   order follows the order of the two SETS") is correct but it does NOT give
+   you the converse as a lever.  Splitting c2 so ITS chain starts first while
+   c1's SET stays first --
+
+       k = (0x1C - i) * r >> 16 & 0xFF;
+       c1 = ((0x16 - i) * r >> 16 & 0xFF) * 0x10101;
+       c2 = k * 0x10101;
+
+   -- is BYTE-IDENTICAL to the parked body: 281 / 11, `.lreg' still 9/113,
+   `.greg' still 86 84 85 87, and `k' costs no allocno.  cse folds `k' back,
+   so c1's set does not move and its live length does not change.  The
+   asymmetry is the point: moving c1's SET later shortens c1's range (vA/vC,
+   113 -> 107) and moving c2's CHAIN earlier does nothing.
+
+   AND THE `t1 = c1' POSITION IS INERT, which closes the last statement-order
+   idea on c1's live length.  Moving `t1 = c1;' one statement UP in the loop
+   (above `sp->unk_68 = ...') is BYTE-IDENTICAL -- 281 / 11, `.lreg' still
+   9/113.  The copy is propagated, so c1's last use in the loop is the call's
+   $a0 argument setup wherever the copy is written, and sched decides where
+   that lands.  Within one block c1's live length is `block insns - dead gap'
+   and the dead gap is sched's, not the source's.
+
+   agent-h327's ROWS.  All measured from the 281 / 11 body agent-h310 parked,
+   on a one-function probe whose baseline reproduced the unit exactly
+   (281 / 11, same eleven rows); the two KEPT rows were then re-measured in
+   the real unit and agree.
+
+   | spelling                                                 | words | rows |
+   |----------------------------------------------------------|-------|------|
+   | THE BODY BELOW: pre-loop set split at the final add (vR7)|  281  |   2  |
+   |    .lreg 11/114; .greg 86 85 84 87; 22 allocnos; frame -0x38
+   |    dispositions 84 in 22, 85 in 21, 86 in 20, 87 in 23 -- ALL FOUR RIGHT
+   | `c1 = c1 << 6 >> 6;' after the set (vR9)                 |  281  |   1  |
+   |    .lreg 11/164; same .greg order; 22 allocnos; the one row is
+   |    `or' where the target has `addu' (combine.c:3787)
+   | `c1 = c1 & 0x1FFFFFF;' after the set (vR3)                |  281  |  16  |
+   |    15 register + 1 opcode; .lreg 11/164 with 11 calls crossed;
+   |    22 allocnos.  Folds, free in words, but the length drops c1 below c3
+   | `c1 = r * 23; c1 = (c1 >> 16 & 0xFF) * 0x10101;' (vR2)    |  281  |   7  |
+   |    .lreg 11/115; .greg 86 85 84 87 -- ALLOCATION ALREADY RIGHT; the 7
+   |    rows are words 111..117, the whole chain rotating because c1 holds 23r
+   | `c1 = r * 23 >> 16 & 0xFF; c1 = c1 * 0x10101;' (vR1)      |  281  |  15  |
+   |    .lreg 13/117 -- the multiply expansion is THREE uses, so +4 refs;
+   |    .greg 85 86 84 87, c1 overshoots c2
+   | `c1 = EXPR + 1; c1 = c1 - 1;' (vR10)                      |  281  |  11  |
+   |    10 register + 1 opcode.  Gains no reference AND still produces the
+   |    `or' -- the worst of both
+   | c2's in-loop chain split so it starts first, c1's set
+   |   still first (vS1)                                       |  281  |  11  |
+   |    BYTE-IDENTICAL to the parked body; .lreg 9/113 unchanged
+   | `t1 = c1;' moved one statement up in the loop (vT1)       |  281  |  11  |
+   |    BYTE-IDENTICAL; .lreg 9/113 unchanged
+
+   WHAT agent-h327's SWEEP HELD CONSTANT -- and it is narrower than the
+   earlier sweeps, so read this before concluding anything is closed.  Every
+   variant kept: the switch and all five arms, the divisor 29, the six
+   pre-loop vertex assignments and their order, `c1' before `c3', the three
+   `sp->unk_38/48/58' stores, the inline 24r colour at the opening call,
+   `c2 = c3' after that call, the three `sp->unk_60/64/68' stores, ALL TWELVE
+   in-loop store statements and their order, the in-loop `c3 = c2' / `t1 = c1'
+   pair, the in-loop c1-then-c2 set order, the subscript form of the ten loop
+   reads, the six post-loop stores, the final call and `return 0'.  I varied
+   ONLY (a) the split point of the PRE-LOOP c1 assignment, (b) one redundant
+   operation on `c1' immediately after that assignment, (c) the position of
+   the in-loop `t1 = c1', and (d) splitting c2's in-loop chain.  I did NOT
+   vary: the loop's shape, `i', the number of colour locals, the call arities,
+   or anything after the loop.  In particular NOTHING here tests whether the
+   author used a different NUMBER of colour variables, which is the one
+   structural question still open.
+
+   ========================================================================
+   agent-h310's SECTIONS FOLLOW.  Its arithmetic is confirmed; its "the
+   remaining task is ONE LINE" is now answered, and the line costs one row.
+   ========================================================================
+
+   READ THIS BEFORE THE 11-ROW BODY.  Computing c2 BEFORE c1 inside the
    loop -- i.e. swapping the two colour statements to
 
        c3 = c2;
@@ -56,6 +241,7 @@
 
    -- and it measures 281 / 4 with THE SAME FOUR ROWS, byte-identical to the
    swap.  `li 0x16' is first in RTL and still lands in the second slot.
+   (agent-h327: the converse is NOT a lever -- see vS1 above.)
 
    CONSEQUENCE, AND IT NARROWS THE PARK TO ONE LINE: c1's live length is NOT
    REACHABLE FROM STATEMENT ORDER AT ALL.  Its set cannot move later without
@@ -85,6 +271,9 @@
    allocation is wrong.  A future agent should start from the 11-row body
    below and spend its effort on the one reference, using the swap only as the
    proof that the arithmetic and the window are right.
+   (agent-h327: this reasoning is why the 2-row body is parked rather than the
+   1-row one -- the 1-row body's fault is an opcode and so is CERTAIN, and the
+   2-row body's two rows are register-only.)
 
    THE MECHANISM BEHIND THE `$s7' COST, for the reference hunt: `reg_n_refs'
    AND `reg_basic_block' are computed by flow (flow.c:2128, `reg_n_refs[regno]
@@ -94,6 +283,8 @@
    The two facts are the same fact, so "free in words" and "no allocno" are
    genuinely separate requirements and the park's three placements of
    `c1 | (c1 & 0xFE000000)' all satisfy the first and fail the second.
+   (agent-h327: an extra SET OF c1 ITSELF satisfies BOTH, because there is no
+   temp -- that is the whole advance above.)
 
    agent-h310's ROWS, all off the 281 / 11 body below:
 
@@ -123,9 +314,9 @@
    VERDICT: ALLOC, and it is ONE PAIR OF REGISTERS.  Every opcode, immediate
    and displacement matches and nothing is moved.  The loop counter `i' and
    the top-vertex colour `c1' hold each other's callee-saved register: the
-   target has i in $s6 and c1 in $s5, this body has i in $s5 and c1 in $s6.
-   The 11 rows are words 105, 117, 141, 207, 211, 214, 216, 228, 235, 250 and
-   253 -- every site either variable is named at.
+   target has i in $s6 and c1 in $s5, the 11-row body has i in $s5 and c1 in
+   $s6.  The 11 rows are words 105, 117, 141, 207, 211, 214, 216, 228, 235,
+   250 and 253 -- every site either variable is named at.
 
    RETRACTED by agent-h363: "the arithmetic that would say how big a nudge is
    needed is not available from any dump this body produces".  IT IS
@@ -142,7 +333,8 @@
    and `.greg' prints `;; 22 regs to allocate: ... 86 84 85 87' -- c2, i, c1,
    c3, which is that list in descending priority, EXACTLY.  The target needs
    86 85 84 87.  (agent-h310 re-ran this on a one-function probe and got the
-   same four lines and the same `.greg' line.)
+   same four lines and the same `.greg' line.  agent-h327 reproduced all four
+   lines and the same `.greg' line a third time.)
 
    WHY THE FIRST PARK CONCLUDED OTHERWISE: it reported "c3 scores highest of
    the four and is allocated LAST" and took that as proof the numbers were the
@@ -163,6 +355,9 @@
        i length 137 -> 139..146            33/139   = 2374   IN WINDOW
          (CLOSED by agent-h310: unreachable, see above)
        i refs 11 -> 10                     3*10/137 = 2189   FALLS BELOW c3
+   (agent-h327: the "refs 9 -> 11" row is the one that lands, at length 114 or
+   115, and it is reached by splitting c1's own set.  "refs 9 -> 13" was also
+   measured and overshoots, as the 12-ref row predicts.)
 
    THAT c1 NEEDS ONE MORE REFERENCE IS MEASURED, NOT INFERRED.  Spelling the
    final `func_s60_80024770(c1, c2, c3)' argument as `c1 | (c1 & 0xFE000000)'
@@ -185,6 +380,8 @@
        EXPRESSION does fold -- nonzero_bits of `(X & 0xFF) * 0x10101' is
        0x01FFFFFF, since combine.c's MULT arm adds the two widths 8 + 17 --
        but it adds no reference to the REGISTER, which is what is counted.
+       (RETRACTED IN PART by agent-h327: as its OWN STATEMENT after the set it
+       DOES fold and DOES add the reference.  See the top of this header.)
      - a plain copy (`t1 = c1;' outside the loop) is propagated away by cse1
        before flow ever counts it.
      - a `do { } while (0)' round the c1 assignment doubles the set's weight
@@ -227,6 +424,10 @@
    is a balanced compare tree over {0,1,2,3}, under cc1psx's five-case
    threshold.  relcand: ok, 0 data symbols, 13 calls.  declcheck s60 --src:
    clean.
+   (agent-h327: the `* 0x10101' is the greyscale replication of one byte into
+   R, G and B, which is why the parked body's two-statement spelling --
+   `(v * 0x101) << 8' then `+ v' -- is at least PLAUSIBLE as macro residue
+   rather than a pure device.  I am not claiming it is the author's.)
 
    THE MAGIC DIVISOR IS 29, computed numerically, not by hand.  The listing
    has lui 0x8D3D / ori 0xCB09 / mult / mfhi / addu / sra 4 / subu(sra 31),
@@ -245,11 +446,12 @@
 
    MEASUREMENT TABLE.  agent-h278's rows are MID-FIGHT (the body never
    reached 0, so each prices its spelling AND the live exchange together);
-   agent-h363's and agent-h310's rows are all off the 281 / 11 body below.
+   agent-h363's, agent-h310's and agent-h327's rows are all off the 281 / 11
+   body agent-h310 parked.
 
    | spelling                                                | words | rows |
    |---------------------------------------------------------|-------|------|
-   | the body as parked                                      |  281  |  11  |
+   | the 11-row body as agent-h310 parked it                 |  281  |  11  |
    | THE SIX LOOP READS AS SUBSCRIPTS OFF p, p + i * 2 + K    |  281  |  11  |
    |   ... a walked cursor, q = p; ... ; q += 2;              |  281  |  22  |
    | case 1 and case 2 as TWO SEPARATE ARMS, same body        |  281  |  11  |
@@ -272,14 +474,15 @@
    | in-loop c2 computed BEFORE c1                            |  281  |   4  | ALLOCATION SOLVED; .lreg 9/107, 8/82; .greg 86 85 84 87
    | c1's `* 0x10101' tail split below c2's chain             |  281  |   4  | BYTE-IDENTICAL to the swap
    | `i = 0;' hoisted out of the for-init                     |  281  |  11  | BYTE-IDENTICAL; .lreg 11/137 unchanged
-   | NOT MEASURABLE, identical 11 rows and identical rows:    |       |      |
-   |   declaring i first among the s32 locals, or last        |  281  |  11  |
-   |   t1 = c1 and c3 = c2 in either order                    |  281  |  11  |
-   |   a local for the opening r * 24 colour, or inline       |  281  |  11  |
-   |   q += 2 before or after the GT4 call (cursor form)      |  281  |  22  |
-   | ALLOCATION ATTEMPTS, all worse:                          |       |      |
-   |   do { t1 = c1; } while (0)                              |  282  |  58  |
-   |   do { } while (0) round the whole colour-and-emit block |  283  | 118  |
+   | --- agent-h327 ---                                       |       |      |
+   | PRE-LOOP SET SPLIT AT THE FINAL ADD -- THE BODY BELOW     |  281  |   2  | .lreg 11/114; .greg 86 85 84 87; 22 allocnos; ALL FOUR REGISTERS RIGHT
+   | `c1 = c1 << 6 >> 6;' after the set                        |  281  |   1  | .lreg 11/164; one OPCODE row, `or' for `addu' (combine.c:3787)
+   | `c1 = c1 & 0x1FFFFFF;' after the set                      |  281  |  16  | folds and is free in words; length 164 drops c1 below c3
+   | `c1 = r * 23; c1 = (c1 >> 16 & 0xFF) * 0x10101;'          |  281  |   7  | .lreg 11/115; allocation ALREADY right; 7 rows are the chain rotating
+   | `c1 = r * 23 >> 16 & 0xFF; c1 = c1 * 0x10101;'            |  281  |  15  | .lreg 13/117 -- the multiply is THREE operand uses, +4 refs, overshoot
+   | `c1 = EXPR + 1; c1 = c1 - 1;'                             |  281  |  11  | no reference gained AND the `or' appears anyway
+   | c2's in-loop chain split so it starts first               |  281  |  11  | BYTE-IDENTICAL; the converse of vC is INERT
+   | `t1 = c1;' one statement earlier in the loop              |  281  |  11  | BYTE-IDENTICAL; the copy is propagated, its position is inert
 
    WHY THE CURSOR FOLDS, read off the compiler and off a landed comment
    (agent-h278, unchanged and still correct).  With `q = p; ... q += 2;' the
@@ -301,9 +504,15 @@
    agent has found one, so "this body plus one free reference" is a HYPOTHESIS
    about the author, not a fact.  (b) agent-h363's "whether `.lreg''s refs and
    length are still the numbers global_alloc sees" is now ANSWERED YES for
-   this body on two more witnesses (the swap and the split both predicted
-   their own `.greg' order from `.lreg''s four lines), but it remains evidence
-   rather than a reading of global.c's recompute.
+   this body on four more witnesses (the swap, the split, and agent-h327's
+   vR2 and vR7 each predicted their own `.greg' order from `.lreg''s four
+   lines), but it remains evidence rather than a reading of global.c's
+   recompute.  (c) agent-h327: why `c1 = c1 & 0x1FFFFFF;' takes the printed
+   live length from 113 to 164 with 11 calls crossed, when word 117 is still
+   emitted at word 117 -- `.shorten' and update_equiv_regs were NOT read.
+   (d) agent-h327: whether an extra reference to c1 that is a USE and not a
+   SET exists at all.  The three-way argument above says probably not, and it
+   is an argument.
 
    DECLARATIONS
    s32 func_800644B8(s32);
@@ -401,7 +610,8 @@ s32 func_s60_80024D84(u8 *p, UnkVec *b, u8 *s)
         (func_80064584(*(s16 *)(p + 0x52) + *(s16 *)(p + 0x8)) >> 4) * *(s16 *)(p + 0x16) << 8;
     sp->unk_54 =
         (func_80064584(*(s16 *)(p + 0x46) + *(s16 *)(p + 0x8)) >> 4) * *(s16 *)(p + 0xA) << 8;
-    c1 = (r * 23 >> 16 & 0xFF) * 0x10101;
+    c1 = ((r * 23 >> 16 & 0xFF) * 0x101) << 8;
+    c1 = c1 + (r * 23 >> 16 & 0xFF);
     c3 = (r * 29 >> 16 & 0xFF) * 0x10101;
     sp->unk_38 = *(s16 *)(p + 0x8C) << 16;
     sp->unk_48 = *(s16 *)(p + 0x8E) << 16;
