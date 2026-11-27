@@ -175,7 +175,49 @@ def _toks(t):
     return (parts[0], parts[1:]) if parts else ('', [])
 
 
+def _sym(t):
+    """The symbol a relocated word names, normalised, or None.
+
+    Both sides' disassembly carries `%hi(NAME)' / `%lo(NAME)', which is the one
+    piece of a relocated word the mask throws away. Names can differ in their
+    unit tag (`D_s56_8002732C' vs `D_8002732C'), so the trailing 8 hex digits
+    are the identity when they exist.
+    """
+    m = re.search(r"%(?:hi|lo)\(([A-Za-z_]\w*)\)", t)
+    if not m:
+        return None
+    n = m.group(1)
+    h = re.search(r"([0-9A-Fa-f]{8})$", n)
+    return h.group(1).upper() if h else n
+
+
 if '--breakdown' in sys.argv:
+    # A MASKED SYMBOL MISMATCH IS A ROW THAT READS AS *EQUAL*. For a relocated
+    # word `wordeq' compares only the top 16 bits -- opcode, rs, rt -- because
+    # the candidate's immediate is unresolved. So two stores of the SAME
+    # register to DIFFERENT globals compare equal and vanish from the residue
+    # entirely, and two stores of different registers to different globals show
+    # up as a plain register row.
+    #
+    # An agent lost most of a session to the second form on 2026-11-26: a
+    # SWAPPED PAIR of global stores read as "wrong registers", which sent a
+    # park's diagnosis into allocation when the fault was instruction order.
+    # Count the symbols before the registers.
+    masked = []
+    for tag, gi, tj in out:
+        if gi is None or tj is None:
+            continue
+        gs, ts = _sym(got[gi][2]), _sym(tgt[tj][1])
+        if gs and ts and gs != ts:
+            masked.append((tag, gi, tj, gs, ts))
+    if masked:
+        print("SYMBOL MISMATCH on %d row(s) -- the mask hides this, so a row "
+              "below may be a DIFFERENT INSTRUCTION rather than a wrong "
+              "register, and a row reading `=' can still be wrong:" % len(masked))
+        for tag, gi, tj, gs, ts in masked[:12]:
+            print("    %s word %-4d built %-10s target %-10s%s"
+                  % (tag, gi, gs, ts,
+                     "   <- READ AS EQUAL" if tag == '=' else ""))
     deriv = 0
     for tag, gi, tj in out:
         if tag == '=' or gi is None or tj is None:
