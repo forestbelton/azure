@@ -1,10 +1,131 @@
 /* PARK: func_s60_80024D84, csrc/ovl_dng_s60.c, agent-h278, then agent-h363,
-   then agent-h310, then agent-h327 (2026-11-27).
+   then agent-h310, then agent-h327, then agent-h332 (2026-11-27).
 
    TARGET 281 words.  THE BODY BELOW BUILDS 281 words / 2 ALIGNED DIFFERENCES,
    BOTH REGISTER-ONLY, 0 opcode and 0 position.  Measured in the REAL UNIT
    (ovlverify: target 281, candidate 281, 2 differing) and on a one-function
    probe, which agree.  It was 11 rows when agent-h310 handed it over.
+   agent-h332 re-measured the baseline in the real unit (15 names, 15 rows,
+   exactly one non-zero) and did not improve on it.
+
+   ========================================================================
+   agent-h332: THE CELL IS ANSWERED FROM flow.c.  A FREE *USE* OF c1 DOES
+   NOT EXIST, AND THE BODY THAT PROVES IT IS 282 WORDS WITH THE TARGET'S
+   ALLOCATION AND THE TARGET'S `addu'.
+   ========================================================================
+
+   agent-h327 left one cell: "an extra reference which is a USE rather than a
+   SET ... I did not try a use whose own consuming insn blocks the
+   substitution."  That use is a STORE -- a MIPS store's source operand must
+   be a register, so combine cannot fold c1's defining expression into it and
+   the `addu' is never re-simplified.  Written on the CLEAN single-set body:
+
+       c1 = (r * 23 >> 16 & 0xFF) * 0x10101;
+       sp->unk_38 = c1;
+       sp->unk_38 = *(s16 *)(p + 0x8C) << 16;
+
+   measures 282 words / 4 rows -- 0 REGISTER-ONLY, 0 immediate, 1 opcode,
+   3 position -- and words 114..117 are BYTE-IDENTICAL to the target:
+
+       114  sll  a0, v1, 8      115  addu a0, a0, v1
+       116  sll  a0, a0, 8      117  addu s5, a0, v1
+
+   So one USE satisfies every requirement at once: c1 reaches 10 flow
+   references, the allocation is EXACTLY the target's four registers, c1 is
+   set ONCE so no intermediate sits in $s5, no pseudo survives to
+   global_alloc, and the final `addu' is NOT turned into `or'.  The entire
+   residue is the one surviving `sw s5, 0x38($s1)' and its relocation wake.
+   THE PARK IS ONE WORD, NOT ONE REGISTER.
+
+   WHY THAT WORD CANNOT BE REMOVED, read out of flow.c and not inferred.
+   Two independent rules close the whole family:
+
+   (1) FLOW DOES NOT COUNT A REFERENCE IN AN INSN IT DELETES.
+       `propagate_block' does
+           if (final && insn_is_dead) { PUT_CODE (insn, NOTE); ... goto flushed; }
+       and `flushed' is PAST both `mark_set_regs' and `mark_used_regs'; the
+       counters themselves (`reg_n_refs[regno] += loop_depth',
+       `reg_n_sets[regno]++') live in `mark_set_1' under `if (insn)', which is
+       true only on the FINAL pass.  So every "free because it is dead" idea
+       -- a dead store, a dead register set -- buys NOTHING.
+       MEASURED on both sides: `c2 = c1;' immediately before the existing
+       `c2 = c3;' is 281 words / 11 rows, BYTE-IDENTICAL to the clean body;
+       and with the overwriting store made adjacent the dead store appears as
+       `(note 324 ... NOTE_INSN_DELETED)' in the `.flow' dump of a probe.
+       RETRACTED, pre-emptively, because it is the obvious next idea: "a dead
+       store buys a free reference".  It is wrong in both directions at once.
+
+   (2) A STORE SURVIVES FLOW EXACTLY WHEN A MEMORY REFERENCE SEPARATES IT
+       FROM ITS OVERWRITER -- AND THEN IT IS EMITTED.
+       `insn_dead_p' deletes a store only when `rtx_equal_p (dest,
+       last_mem_set)', and `mark_used_regs' `case MEM:' clears
+       `last_mem_set' on ANY memory reference that is not a constant-pool
+       address.  That clear is a CYGNUS LOCAL (the source comment reads
+       "CYGNUS LOCAL dje/8176").  So the two horns are exhaustive:
+         no memory reference between the two stores -> deleted -> uncounted;
+         a memory reference between them            -> kept    -> one word.
+       In the 282-word body above it is the `lh' of `*(s16 *)(p + 0x8C)' that
+       keeps the store alive, which is precisely why the reference is counted.
+
+   TOGETHER WITH agent-h327's COMBINE ARGUMENT, THE FLOOR IS NOW A
+   DISJUNCTION WITH NOTHING LEFT IN IT:
+
+       extra SET of c1            -> c1 holds an intermediate between its two
+                                     sets, so its callee-saved register takes
+                                     one scratch write and its reader: 2
+                                     REGISTER rows (priced at three split
+                                     points, 7 / 3 / 2)
+       extra USE, ALU             -> combine removes it only by substituting
+                                     c1's defining insn, and the `* 0x10101'
+                                     chain's last add has provably disjoint
+                                     operands: 1 OPCODE row (`or' for `addu')
+       extra USE, STORE           -> counted if and only if emitted (above):
+                                     +1 WORD
+
+   WHAT WOULD HAVE TO BE TRUE FOR THAT FLOOR TO BE WRONG -- ONE ROUTE, NAMED,
+   AND IT IS NOT CLOSED.  An insn deleted AFTER flow by something other than
+   combine.  Of the passes that run after flow, the only one that can delete a
+   USE of c1 at no cost is `jump_optimize's CROSS-JUMPING, which runs after
+   reload and merges two identical blocks: flow counts the references in BOTH
+   copies and one copy then disappears.  That needs a two-armed gate in the
+   region AFTER c1 is set, and this body has none -- the residue is 0 opcode
+   and 0 position rows, so the control flow is already exactly the target's,
+   and the two cross-joined arms this body does have (`case 1' / `case 2',
+   kept separate on purpose) are both above the divide and mention no colour.
+   A cross-joined duplicate leaves NO TRACE in the output, so the listing
+   cannot rule one out.  SO: the floor claim is wrong iff the author's source
+   carries a conditional in the colour region whose arms jump2 cross-joins.
+   MARKED AS AN ASSUMPTION: that cross-jumping is the only such deleter is an
+   argument from toplev.c's pass list.  I did NOT read jump.c's cross-jumping
+   code and I did NOT read `reload_cse_regs'.
+
+   WHAT agent-h332's SWEEP HELD CONSTANT: the entire body except the pre-loop
+   c1 assignment and ONE added statement beside it.  I varied only (a) the
+   single-set versus split spelling of the pre-loop c1, (b) one added store of
+   c1 before `sp->unk_38 = ...', (c) the same store made adjacent to its
+   overwriter through a `t1' precompute, and (d) one added dead set `c2 = c1;'.
+   I did NOT vary the number of colour locals, the loop, the switch, any call
+   arity, or anything after the loop.  agent-h327's standing open question --
+   whether the author used a different NUMBER of colour variables -- is STILL
+   UNTESTED by anyone.
+
+   agent-h332's ROWS, all off the CLEAN single-set body (281 / 11) unless
+   stated, measured on a one-function probe whose baseline reproduced the
+   unit (281 / 2 for the parked body, same two rows):
+
+   | spelling                                                 | words | rows |
+   |----------------------------------------------------------|-------|------|
+   | single-set c1 + `sp->unk_38 = c1;' before the 0x38 store |  282  |   4  |
+   |    0 register, 0 immediate, 1 opcode, 3 position.  THE ALLOCATION AND
+   |    THE `addu' ARE BOTH THE TARGET'S; the residue is the surviving `sw'
+   | the same with the 0x38 value precomputed into `t1' so
+   |   the two stores are ADJACENT                             |  282  |  17  |
+   |    13 register + 1 immediate + 3 position.  The dead store IS deleted by
+   |    flow (NOTE_INSN_DELETED in `.flow'), so the reference is NOT counted,
+   |    and `t1's second live range breaks the allocation instead
+   | `c2 = c1;' immediately before the existing `c2 = c3;'     |  281  |  11  |
+   |    BYTE-IDENTICAL to the clean body.  A dead REGISTER set is free in
+   |    words and buys no reference either -- same flow.c rule
 
    ========================================================================
    agent-h327: THE REFERENCE REQUIREMENT IS MET.  THE ALLOCATION RESIDUE IS

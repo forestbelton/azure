@@ -1,6 +1,191 @@
 /* PARKED at 492 target / 492 candidate words / 4 ALIGNED DIFFERENCES,
    ALL FOUR POSITION-ONLY, 0 register, 0 opcode, 0 immediate.  agent-h363,
-   then agent-h310 (2026-11-26), then agent-h327 (2026-11-27).
+   then agent-h310 (2026-11-26), then agent-h327, then agent-h332
+   (2026-11-27).
+
+   ========================================================================
+   agent-h332: THE ONE UNTRIED DOOR IS NOW READ AND IT IS SHUT.  FAULT A IS
+   DECIDED BY INSN_LUID AND BY NOTHING ELSE, AND THE PROPOSED CURE ("one
+   more instruction of depth decides it by PRIORITY") IS IMPOSSIBLE.
+   ========================================================================
+
+   RETRACTED (agent-h327's, with its proof left standing): "Anything that
+   makes the D chain one insn deeper, or the n chain one shallower, decides
+   it by PRIORITY instead."  IT CANNOT.  At the cycle that decides Fault A,
+   `sched.py --sched1' prints
+
+       ;; ready list at T-12: 973 (7f000001) 959 (7f000001), now 973 959
+
+   -- BOTH insns carry INSN_PRIORITY 0x7f000001, which is `adjust_priority's
+   `birthing_insn_p' boost assigning the FLAT CONSTANT `max_priority'
+   (sched.c, `case 0:').  A flat constant cannot be separated by chain depth,
+   so no depth change of either chain can break that tie.  The only way out
+   of it is for one of the two to LOSE the boost (`reg_n_sets != 1'), and the
+   `high' pseudo is compiler-generated with exactly one set.  The park's
+   premise "the two chains are the same depth, which is why the tie reaches
+   instruction order" is therefore not the reason the tie reaches LUID --
+   the priorities are not depth-derived at that cycle at all.
+
+   THE CLASS ARM: READ, REACHABLE, AND PROVABLY NO USE FOR FAULT A.
+   `rank_for_schedule' takes its arguments SWAPPED and returns
+   `class(*y) - class(*x)', so the HIGHER class sorts to the front, is picked
+   first, and is therefore emitted LAST.  Classes are 3 (independent of
+   `last_scheduled_insn', OR cost 1), 2 (anti/output), 1 (data).  For Fault A
+   the `high' must be picked LAST, i.e. ranked BELOW the node-pointer copy,
+   i.e. given a class lower than the copy's.  It cannot be:
+
+     * the `high's ONLY consumers in block 52 are the `lw %lo(D)' and the
+       `sw %lo(D)', and cost(high -> lw) == 1 is confirmed BY THE TRACE: at
+       T-11, with 978 (the `lw') as `last_scheduled_insn', the ready list
+       `962 973' sorts to `973 962'.  Were the cost anything but 1 the `high'
+       would be class 1 there and 962 would have sorted first.  So the `high'
+       is class 3 -- THE MAXIMUM -- against any last-scheduled insn.
+     * `potential_hazard' is the FOURTH key (applied by `schedule_select',
+       not by `rank_for_schedule') and it is 0 for BOTH: neither `high'
+       (pattern 157) nor the `move'/`addu' matches any `define_function_unit'
+       in config/mips/mips.md -- on r3000 the only units are `memory'
+       (load/store/xfer) and the FP/imuldiv ones.  `schedule_select' compares
+       with a strict `>' and leaves `best_insn = 0', so no override is
+       possible, and the dump prints no `greater potential hazard' line at
+       that cycle.
+
+   SO FAULT A'S ONLY HANDLE IS INSN_LUID, exactly as the park said, and the
+   park's cure (the D materialisation must precede `n = *(UnkNode **)(p +
+   0xA0);') is the only one.  The class arm is NOT the door to Fault A --
+   but it is NOT inert either: it is the mechanism of THIS PARK'S OWN 4-ROW
+   BODY.  With the n read above the clears, the `lhu' carries an ANTI
+   dependence on the first clear, so it is class 2 against it while the `lw'
+   is class 3; that is what makes the `lw' be picked first and the `lhu' be
+   emitted first, which is what gives the body its correct birth order.
+
+   FAULT B IS NOW PROVED FROM THE SOURCE, NOT ASSERTED.  `true_dependence'
+   (sched.c:834) drops a conflict only when ONE side is
+   `MEM_IN_STRUCT_P && rtx_addr_varies_p' and the OTHER is
+   `! MEM_IN_STRUCT_P && ! rtx_addr_varies_p'.  Both the clears (off the
+   parameter `p') and `n->unk_1E' (off the loaded node pointer) VARY, so
+   neither arm of the escape can ever hold, for ANY cast or array-ref
+   spelling of either.  There is no MEM_IN_STRUCT_P route for that pair.
+
+   ========================================================================
+   THE ALLOCATION MODEL NOW PREDICTS THREE MEASURED BODIES, AND IT GIVES THE
+   EXACT POST-SCHED1 ORDER THE TARGET NEEDS
+   ========================================================================
+
+   Using agent-h327's merged-quantity rule and
+   `len = 2 * (inclusive insn count from the quantity's set to its last use)'
+   over block 52's post-sched1 insns:
+
+   | body          | post-sched1 block 52                    | births      |
+   |---------------|-----------------------------------------|-------------|
+   | PARKED 4-row  | copy high lhu lw c c c iorD swD iorN shN| (high,n,D)  |
+   |   L 16/18/12  PRI 1875 / 4444 / 6666   s1 & s2  -> (D,n,high)  CORRECT
+   | vB4 8-row     | c c c copy high lw lhu iorD swD iorN shN| (high,D,n)  |
+   |   L 10/10/8   PRI 3000 / 8000 / 10000  s1 & !s2 -> (high,D,n)
+   |   emitted `lui v0 / lw v1 / lhu a0' -- as predicted
+   | vC1 7-row     | c c c copy high lhu lw iorN shN iorD swD| (high,n,D)  |
+   |   L 14/8/10   PRI 2142 / 10000 / 8000  s1 & !s2 -> (high,n,D)
+   |   `.lreg': Register 354 in 2, 99 in 3, 352 in 3, 357 in 4, 358 in 4
+   |   -- high $v0, n $v1 (ALREADY RIGHT), D $a0
+
+   THREE FOR THREE.  And the order the target needs is now known exactly:
+
+       c c c  copy  high  lhu  lw  iorD  swD  iorN  shN
+       L_high 10, L_n 12, L_D 6; PRI 3000 / 6666 / 13333; s1 & s2
+       -> (D, n, high) -> $v0, $v1, $a0 -- THE TARGET
+
+   ========================================================================
+   THE TENSION, RESTATED -- IT IS NOT WHERE THE PARK PUT IT
+   ========================================================================
+
+   The park framed the 4 rows as "Fault A versus Fault B".  The sharper
+   statement is about the two read-modify-write CHAINS:
+
+     * the target allocation needs birth (high, n, D) AND s2, i.e. L_D < L_n;
+     * birth (high, n, D) means the `lhu' is emitted before the `lw', which
+       means the n chain is unwound LAST in pick order, which -- with nothing
+       between -- puts the n chain's ior and store FIRST in the emitted
+       stream, which makes L_n the SHORTER span and s2 FALSE;
+     * the PARKED body escapes that only because THE THREE CLEARS SIT BETWEEN
+       THE TWO LOADS AND THE TWO IORS in post-sched1, padding the start of the
+       D span and the end of the n span asymmetrically.
+
+   Cure Fault B -- put the clears above the `lhu', which Fault B's own proof
+   above says is forced -- and that padding is gone, so s2 can no longer be
+   satisfied.  THAT is the whole remaining 4 rows.
+
+   AND IT MISSES BY ONE CYCLE, which the trace shows outright.  In vB4 the
+   required order fails only because sched1 picks `shN'(T-2), `iorN'(T-3),
+   `swD'(T-4), `iorD'(T-5), giving the n chain a two-cycle head start: the
+   `lhu' is ready at T-5, is blocked one cycle on the `memory' unit, and is
+   taken at T-6, while the `lw' only becomes ready at T-7.  WHEN BOTH ARE IN
+   THE READY LIST TOGETHER LUID DECIDES AND THE `lw' WINS (its LUID is the
+   higher in the vB4 order), WHICH IS WHAT THE TARGET NEEDS.  So the park
+   reduces to: delay the `lhu' by one cycle, or make `iorD' reachable at T-4.
+   `iorD' at T-4 needs `swD' at T-3, and at T-3 `swD' (priority 2) loses to
+   `iorN' (boosted to 0x7f000001) -- the same flat boost as above.
+
+   THE 4-QUANTITY DOOR, OPENED AND SHUT.  local-alloc's hand-rolled 3-way
+   sort applies only at EXACTLY three quantities; at four it qsorts and every
+   order is reachable, which would make the birth order irrelevant.  But the
+   target's block holds three ONE-REGISTER values (`lhu $v1 / ori $v1 / sh
+   $v1', `lw $v0 / ori $v0 / sw $v0', `lui $a0'), so neither chain's
+   `combine_regs' merge may be broken, and the node pointer must stay
+   function-scope (vSPLIT: block-local loses the copy and a word).  MEASURED
+   confirmation that breaking a merge is the WRONG fourth quantity: reusing
+   `v' for the case-6 tail store is free in words, does break the merge, and
+   emits `lhu a0 / ori v0,a0 / sh v0' -- two registers where the target has
+   one.  So three quantities is forced and the impossibility proof stands.
+
+   WHAT WOULD HAVE TO BE TRUE FOR THIS FLOOR TO BE WRONG.  Either (a) a
+   fourth block-local quantity in block 52 that is free in words and does
+   not split either RMW chain's register -- I found none and the three values
+   above are all the block has; or (b) something that makes `iorN' unready at
+   sched1's T-3, so `swD' is picked there; or (c) a case-6 statement SET
+   different from this one.  NOBODY HAS VARIED THE STATEMENT SET -- every
+   sweep in this park, mine included, has permuted the same eight statements.
+
+   WHAT agent-h332's SWEEP HELD CONSTANT: everything outside case 6's
+   `if (*(s32 *)(p + 0xA0) != 0)' block, the array-ref clears (except one
+   internal reorder), the `n->unk_1E' struct-field spelling, the `u16 v'
+   type, the function-scope `n', and the `do { } while (0)' on the A0 store.
+   I varied ONLY the statement order inside the block, the `v |= ' spelling
+   of the n read-modify-write, one permutation of the clears, and one reuse
+   of `v' in the case-6 tail.  I did NOT vary the statement SET, any
+   constant, any cast width, or the device's scope.
+
+   agent-h332's ROWS.  All measured in the REAL UNIT with the park spliced
+   (50 names, 50 rows, exactly one non-zero), cross-checked on a
+   one-function probe whose baseline reproduced it (492 / 4, the same four
+   rows).
+
+   | source order of the case-6 block                         | words | rows |
+   |----------------------------------------------------------|-------|------|
+   | n, c1, c2, c3, v, D|=, nst                       (vB4)    |  492  |   8  |
+   |    6 register + 2 position; reproduces the park's figure for this
+   |    order; births (high, D, n); emitted `lui v0 / lw v1 / lhu a0'
+   | n, D|=, c1, c2, c3, v, nst                       (vC3)    |  492  |   8  |
+   |    BYTE-IDENTICAL to vB4 -- so the D statement's position among the
+   |    clears is NOT MEASURABLE in the clears-first shape either
+   | D|=, n, c1, c2, c3, v, nst                       (vC2)    |  494  | 143  |
+   |    125 register + 10 immediate + 8 position AND TWO WORDS LONG.  The D
+   |    statement CANNOT be the block's first statement
+   | n, c1, c2, c3, v, nst, D|=                       (vC1)    |  492  |   7  |
+   |    2 register + 1 opcode + 4 position.  BIRTHS (high, n, D) -- the n
+   |    value is ALREADY $v1 and only high/D are exchanged.  s2 fails by
+   |    8000 against 10000, i.e. by L_D 10 against L_n 8
+   | vB4 + `v |= 0x8000;' as its own statement                 |  492  |   8  |
+   |    BYTE-IDENTICAL to vB4.  combine folds it back, the ior's destination
+   |    is still a fresh single-set pseudo, so this does NOT remove the
+   |    priority boost that decides T-3
+   | vB4 + the clears written 0x90, 0xA4, 0xAC                 |  492  |  12  |
+   |    6 register + 6 position.  The clears' order moves POSITIONS and
+   |    leaves every register row standing -- the same verdict agent-h327
+   |    reached on the bW1 shape, now confirmed on this one
+   | vB4 + `v' reused for the tail
+   |   `*(s16 *)(c + 0x12) = *(u16 *)(p + 0xB8);'              |  492  |  11  |
+   |    7 register + 4 position.  FREE IN WORDS (a tail load/store through a
+   |    local costs nothing) and it DOES break `combine_regs' merge, giving
+   |    the n chain two registers.  The wrong fourth quantity
 
    READ THIS FIRST.  THE WHOLE REGISTER RESIDUE IS GONE.  Three agents left
    this body with a three-way $v0/$v1/$a0 rotation across ten words;
