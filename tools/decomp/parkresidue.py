@@ -527,11 +527,23 @@ def measure(func):
     err = None
     for text in splices(unit, stub, body, decls):
         open(src, "w").write(text)
-        r = subprocess.run([sys.executable, "tools/decomp/aligndiff.py", src, func],
+        # --breakdown IS ALWAYS PASSED and its extra lines are parsed, because
+        # the ROW COUNT ALONE RANKS THIS QUEUE WRONG. On 2026-11-26 an agent
+        # took a park from 7 rows to 10 DELIBERATELY: every word, opcode,
+        # displacement and position in a 492-word body became the target's,
+        # leaving a residue that is purely allocation. That body is closer than
+        # it was and this tool ranked it lower. It said so in capitals in the
+        # park header because it knew what would happen.
+        r = subprocess.run([sys.executable, "tools/decomp/aligndiff.py", src,
+                            func, "--breakdown"],
                            capture_output=True, text=True, env=env, cwd=PROJ)
         m = re.search(r"built (\d+) words, target (\d+) words, (\d+) aligned", r.stdout)
         if m:
-            return func, (int(m.group(3)), int(m.group(1)), int(m.group(2))), None
+            pm = re.search(r"partition: (\d+) register-only, (\d+) immediate"
+                           r"/displacement, (\d+) opcode, (\d+) position", r.stdout)
+            part = tuple(int(x) for x in pm.groups()) if pm else None
+            return func, (int(m.group(3)), int(m.group(1)), int(m.group(2)),
+                          part), None
         lines = (r.stderr or r.stdout).strip().split("\n")
         lines = [l for l in lines if "error" in l.lower() or "undeclared" in l.lower()]
         err = (lines[-1][:90] if lines else "did not compile")
@@ -581,12 +593,24 @@ def main():
             return False
         return bool(HELD.search(t))
 
-    print("%-18s %6s  %s" % ("function", "rows", "words"))
-    for (nd, built, tgt), func in rows:
+    print("%-18s %6s  %-11s %s" % ("function", "rows", "words", "partition"))
+    for res, func in rows:
+        nd, built, tgt = res[0], res[1], res[2]
+        part = res[3] if len(res) > 3 else None
         flag = "" if built == tgt else "   <- %+d words" % (built - tgt)
         if _held(func):
             flag += "   *** HELD: cannot reach 0, see the park's first lines"
-        print("%-18s %6d  %d/%d%s" % (func, nd, built, tgt, flag))
+        # STRUCTURALLY COMPLETE: right length, no opcode and no position rows,
+        # so the whole residue is allocation and the row count understates it.
+        if part:
+            reg, imm, opc, pos = part
+            desc = "%dr %di %do %dp" % (reg, imm, opc, pos)
+            if nd and built == tgt and opc == 0 and pos == 0:
+                desc += "  ** STRUCTURALLY COMPLETE, residue is ALL allocation"
+        else:
+            desc = "-"
+        print("%-18s %6d  %-11s %s%s" % (func, nd, "%d/%d" % (built, tgt),
+                                         desc, flag))
     for func, err in bad:
         print("%-18s   SKIP  %s" % (func, err))
     print("\n%d measured, %d skipped" % (len(rows), len(bad)))
