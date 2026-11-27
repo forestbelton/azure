@@ -5,7 +5,10 @@ Numbers here rot. Run the tools; they are the authority.
     make check > /tmp/check.log 2>&1; echo rc=$?   # never pipe to head/tail
     python3 tools/decomp/progress.py               # words landed
     python3 tools/decomp/guard.py                  # stubs known vs accounted for
-    python3 tools/decomp/parkstats.py --check      # park headers current?
+    python3 tools/decomp/parkresidue.py            # MEASURES every dng park
+    # NOT parkstats.py --check -- that is the OLD block's tool. It globs
+    # docs/near-misses/ only, so for the dng block it examined ZERO parks
+    # and exited 0, which read as `nothing stale'. Fixed to say so loudly.
     python3 tools/decomp/triage.py --easy --fresh  # what to work next
 
 ## AS OF 2026-11-26 (late): THE DUNGEON.BIN SWEEP IS AT 93.9%

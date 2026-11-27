@@ -162,7 +162,34 @@ def process(path, check_only):
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     check_only = "--check" in sys.argv
+    # SEARCH EVERY PARK DIRECTORY, AND SAY SO WHEN THERE ARE NONE. This globbed
+    # `docs/near-misses/' alone -- the OLD block's directory -- so on 2026-11-26
+    # it found ZERO of the 84 live parks under docs/dng-parks/, printed nothing,
+    # and exited 0. `--check' therefore reported "not stale" for 84 park headers
+    # it had never looked at, and docs/where-we-are.md cited it as an authority
+    # on exactly that question.
+    #
+    # Same bug parksplice.py had with a hardcoded `docs/dungeon-parks/', and the
+    # same shape as every other silent pass found today: a summary line has no
+    # way to say "I had nothing to look at", so an empty input and a clean input
+    # produce identical output. The zero-file case is now loud.
+    # I first widened this glob to docs/dng-parks/ as well, and that was wrong:
+    # it found all 84 and reported "84 fail", because the dng parks never used
+    # the `func_XXXXXXXX (unit) -- A of B words, N DIFF' header this tool
+    # regenerates. THIS TOOL IS FOR THE OLD BLOCK ONLY. The dng block's
+    # equivalents are parkresidue.py, which MEASURES every park against the
+    # current unit instead of parsing a header, and parkcheck.py --splice.
+    # docs/where-we-are.md cited this tool for the dng block and has been
+    # corrected.
     files = args or sorted(glob.glob(os.path.join(PROJ, "docs/near-misses/func_*.c")))
+    if not files:
+        print("parkstats: NO PARK FILES FOUND in docs/near-misses/ -- this "
+              "tool is for the OLD block, which is complete, so an empty "
+              "result is expected. Refusing to exit 0 on an empty input, "
+              "because that reads as `nothing stale'. For the dng block use "
+              "parkresidue.py (measures every park against the current unit) "
+              "and parkcheck.py --splice.")
+        return 2
     counts = {}
     bad = []
     for p in files:
