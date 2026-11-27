@@ -20,6 +20,19 @@
    START FROM THE THREE-LINE DELTA BELOW, NOT FROM THE BODY AS PARKED.
    ================================================================
 
+   DISPATCHER'S ANSWER TO THE QUESTION h308 ASKED -- DO NOT SWAP THE BODIES.
+   It asked whether the 28-row delta body should replace this 15-row one,
+   calling 28 "structurally much closer but it reads worse to parkresidue".
+   Measured with the partition parkresidue now prints, that framing does not
+   hold: this body is 7 register / 0 immediate / 0 opcode / 8 position, and the
+   delta body is 14 / 0 / 0 / 14. The delta is better on NEITHER axis -- it is
+   worse on both, and the parked body already has zero opcode rows too. What
+   the delta really bought is ONE NAMED FAULT (A) closed, which is why the
+   banner above is right and the swap is not.
+
+   So: keep this body, start from the delta, and judge the next spelling on the
+   PARTITION rather than on either row count.
+
    The body below is kept at 15 because that is the lowest ROW COUNT and
    every ranking in this project sorts on rows.  But h308 measured a
    spelling that is STRUCTURALLY MUCH CLOSER and closed the one fault three
