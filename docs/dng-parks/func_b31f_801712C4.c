@@ -1,6 +1,8 @@
 /* PARK: func_b31f_801712C4 (ovl_dng_b31f) -- 82 words / 82 words /
-   16 ALIGNED DIFFERENCES.  Agent h173, batch 35.  One-member family.
-   OWNS NO JUMP TABLE.
+   16 ALIGNED DIFFERENCES.  Agents h173 (batch 35) then h308 (batch 36).
+   One-member family.  OWNS NO JUMP TABLE.  `--breakdown': 2 register-only,
+   0 immediate/displacement, 4 opcode, 10 position; 16 independent and
+   0 branch-derivative.  NO SYMBOL MISMATCHES on any row.
 
    WHAT IT DOES: the bank's arming routine for the D_b31f_80174CD8 actor.
    Publish D_b31f_80174B38 into D_b31f_80174AB4, clear D_b31f_80174AB8, put
@@ -11,13 +13,89 @@
    actor slots through func_b31f_8016F140 and func_8009A028, raising
    0x80000000 in each live one's node +0x10.
 
-   WORD COUNT IS EXACT.  The whole walk loop matches, and so does the tail
-   from the 0x3714 `ori' on.  All 16 rows are in stream positions 12..24 and
-   30..36 and they are ONE GROUP SCHEDULED EARLY: the candidate's
-   `D_800E296C' read-modify-write (its `lui'/`lw'/`or'/`sw') lands at
-   positions 15..22 where the target has it at 30..35, displacing the
+   THE RESIDUE IS ONE GROUP AND NOTHING ELSE.  Re-measured word by word:
+   words 0..11, 18..19, 25..34, 37..81 all match EXACTLY.  The whole 16 is
+   the F group -- `D_800E296C |= 0x8000000' -- which the candidate emits as
+   five insns at words 12, 15, 17, 20 and 22 while the target has them at
+   30, 31, 32, 33 and 35:
+
+       target 30  lui $a1, %hi(D_800E296C)
+       target 31  lw  $v0, %lo(D_800E296C)($a1)
+       target 32  lui $v1, (0x8000000 >> 16)
+       target 33  or  $v0, $v0, $v1
+       target 34  lui $v1, %hi(D_80013714)        <- H's `(high)', INTERLEAVED
+       target 35  sw  $v0, %lo(D_800E296C)($a1)
+       target 36  lhu $v0, %lo(D_80013714)($v1)
+
+   CORRECTED FIGURES.  The park's own line "displacing the
    `lw %lo(D_b31f_80174CD8)', the `li 1' and the `lui %hi(D_b31f_80174C58)'
-   by two slots each.
+   by two slots each" is right in kind and wrong in size: those three are
+   displaced by 4, 8 and 8 slots (candidate 16/23/24 against target 12/15/16).
+   The direction claim "all 16 rows are in stream positions 12..24 and
+   30..36" is correct.
+
+   RETRACTED -- the park's closing paragraph says "gcc 2.7.2's sched1 is
+   bottom-up, so an insn emitted LATE is one picked EARLY, i.e. one with a
+   LOW priority and a LOW luid".  The first half is right and the second is
+   backwards on both counts.  Picked early means a HIGH priority (or the
+   sched1 birthing boost), and at equal priority `rank_for_schedule' takes
+   its arguments SWAPPED and returns `LUID (*y) - LUID (*x)', so the HIGHER
+   luid sorts to ready[0] and is picked FIRST.  Anything swept off that
+   sentence was swept the wrong way.
+
+   THE MECHANISM, NAMED, AND IT IS AN EXISTING LEVER -- grep `birthing'.
+   `adjust_priority' (sched.c:2550, cdk-gcc-b18) runs only at sched1
+   (`reload_completed == 0').  REG_DEAD notes are stripped first so
+   `n_deaths' is always 0 and the `case 0:' arm always runs:
+   `if (birthing_insn_p (PATTERN (prev))) INSN_PRIORITY (prev) = max_priority',
+   which during scheduling is LAUNCH_PRIORITY 0x7f000001 (sched.c:189, set at
+   :3998).  `birthing_insn_p' (sched.c:2512) ends `return (reg_n_sets[i] == 1);'.
+   So a single-set value insn is picked the moment it is ready and, the
+   scheduler being backward, is EMITTED AS LATE AS POSSIBLE; an insn that is
+   NOT boosted (a store, or a multi-set destination) keeps its real priority,
+   LINGERS, and is EMITTED EARLY -- which is why the candidate's F group
+   lands in the prologue-save region at the top of the block.
+   `tools/decomp/sched.py <copy> <fn> --sched1' prints `(7f000001)' beside
+   every boosted insn; read it rather than reasoning about it.
+
+   F's five insns are priority 1, 1, 2, 3 and 4.  F is the FIRST statement in
+   the body below, so its `(high D_800E296C)' has the LOWEST luid of the
+   priority-1 lingerers and is emitted FIRST of them; the target emits it
+   LAST of them.  **But the park already swept F across all nine source slots
+   (16, 16, 16, 16, 28, 28, 23, 23, 23), so the luid argument alone does not
+   close it.**  Per batch 36's rule, that makes F-after-E (23 alone) the half
+   to re-try PAIRED with a third change.  h308 ran only one such pairing (see
+   below); the rest of that space is OPEN and is the next thing to do.
+
+   MEASURED AND REJECTED BY h308, from the body below:
+     * THE PARK'S OWN UN-RUN NEXT STEP, now run.  Splitting the
+       read-modify-write through a local -- `w = D_800E296C;' as the first
+       statement and `D_800E296C = w | 0x8000000;' after the four-byte copy
+       -- is 25 (17 register-only, 0 opcode, 8 position).  It does what the
+       park predicted to the LOAD: opcode rows fall from 4 to 0 and position
+       rows from 10 to 8.  It is rejected because the long live range costs
+       $t0 and $a3 and 17 register rows.  **So the park's hypothesis was
+       half right: the load's placement improves, the live range is what
+       kills it.**  A spelling that lengthens the `lw''s dependence chain
+       WITHOUT a block-spanning local is still worth finding.
+     * `q = D_b31f_80174CD8; ... q += 0x20;' (the pointer local SET TWICE,
+       to defeat the birthing boost) is 22 -- WORSE by 6.  **And the reason
+       matters: `q = D_b31f_80174CD8 + 0x20;' as ONE expression ALREADY
+       emits the target's in-place `addiu $v1, $v1, 0x20' (candidate word 21
+       against target word 19), because combine folds it.**  Do not spend
+       time on this device here even though the target's listing shows the
+       in-place form.  THE SAME DEVICE IS THE LEVER ON func_b31f_8016DF94 IN
+       THIS UNIT, where it closed that body's `(high D_800E3D7C)' fault --
+       so it DOES NOT TRANSFER between the two walks in this one unit, which
+       is this file's third instance of that warning.
+     * F moved to the plain-source slot (after E, before H) TOGETHER with
+       the q-split: 35.  REJECTED -- but this is the ONLY pairing of
+       F-after-E that has been priced.
+
+   WHAT THE PARK'S 30-ORDER SWEEP HELD CONSTANT: every one of the 30 held
+   the RMW SPELLING fixed (`D_800E296C |= 0x8000000' as a single statement)
+   and held `q' as a single expression.  Both are now priced (25 and 22) and
+   neither closes.  The table below is what was tried, not what is possible.
 
    TWO THINGS THIS BODY SETTLES FOR THE UNIT, both from the listing:
    1. THE 0x8001xxxx BLOCK IS THE CONSTANT BASE AGAIN -- one `lui` with no
@@ -28,6 +106,13 @@
       it: the four displacements must be read off the listing by eye, and
       the three zero stores are written DESCENDING (0x371A, 0x3718, 0x3716)
       as 8016DC8C requires.
+      AND A CONSEQUENCE h308 MEASURED ON THE SIBLING: at sched1 the constant
+      base is still a pseudo carrying `REG_EQUAL (const_int -2147418112)',
+      so alias analysis RESOLVES it and these stores do not conflict with
+      any `symbol_ref' load; at sched2 the base is a register holding
+      `lui %hi(...)' and they conflict with everything.  **Every load/store
+      ordering question in a constant-base body is decided at sched1, and
+      sched2 can only preserve it.**  Do not read sched2 for it.
    2. 0x80013720 IS A SEPARATE RAW CONSTANT ADDRESS, NOT `g + 0x3720`.  The
       target builds it with `lui $a2, 0x8001' / `ori $a2, 0x3720' -- the
       lui/ori pair is how cc1psx materialises an integer CONSTANT, where a
@@ -43,8 +128,8 @@
       which is the `s16' form.  The two walks in one unit want different
       widths, so neither is evidence about the other.)
 
-   MEASURED AND REJECTED -- 30 orders, and the sweep is FLAT AT 16 on every
-   axis.  Statement labels: A = the D_b31f_80174AB4 publish,
+   MEASURED AND REJECTED by h173 -- 30 orders, FLAT AT 16 on every axis.
+   Statement labels: A = the D_b31f_80174AB4 publish,
    B = `q = D_b31f_80174CD8 + 0x20', C = `D_b31f_80174AB8 = 0',
    D = the +0xB2/+0xB0 pair, E = the four-byte copy,
    F = `D_800E296C |= 0x8000000', G = `g = (u8 *)0x80010000',
@@ -66,15 +151,6 @@
    WORSE: the g block written first 56; A moved after D 33; C after D 26;
    J before I 27; the +0xB0 store before the +0xB2 store 17; the
    D_b31f_80174AB8 clear before the D_b31f_80174AB4 publish 22.
-
-   WHAT I WOULD TRY NEXT: the D_800E296C read-modify-write is the thing out
-   of place and no statement position moves it, so the next question is
-   whether it is a read-modify-write at all in the source -- something that
-   gives its `lw' a longer dependence chain (a value read into a local and
-   used later, or the raise written through a pointer local shared with
-   something else) would drop its sched1 priority and let it fall to the end
-   of the block.  gcc 2.7.2's sched1 is bottom-up, so an insn emitted LATE
-   is one picked EARLY, i.e. one with a LOW priority and a LOW luid.
 
    DECLARATIONS
    extern s32 D_b31f_80174AB4;

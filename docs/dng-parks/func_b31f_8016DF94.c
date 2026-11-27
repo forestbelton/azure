@@ -1,7 +1,10 @@
 /* PARK: func_b31f_8016DF94 (ovl_dng_b31f) -- 99 words / 99 words /
-   15 ALIGNED DIFFERENCES.  Agent h173, batch 35.  1 member (one-member
-   family, no replication).  OWNS NO JUMP TABLE (jtcheck: the unit's three
-   tables belong to 8016B778, 8016E528 and 801730AC).
+   15 ALIGNED DIFFERENCES.  Agents h173 (batch 35) then h308 (batch 36).
+   1 member (one-member family, no replication).  OWNS NO JUMP TABLE
+   (jtcheck: the unit's three tables belong to 8016B778, 8016E528 and
+   801730AC).  `--breakdown': 7 register-only, 0 immediate/displacement,
+   0 opcode, 8 position; 15 independent and 0 branch-derivative.  NO SYMBOL
+   MISMATCHES on any row.
 
    WHAT IT DOES: the bank's re-entry/arming routine.  Put 1 in the parked
    record's +0xD2, zero the three halfwords at 0x8001371A/18/16, spend one
@@ -13,31 +16,154 @@
    handing each live one to func_b31f_8016A908 and func_8009A028 and raising
    0x80000000 in its node's +0x10.
 
-   WORD COUNT IS EXACT AND THE STATEMENT SET IS SETTLED.  Rows 1..6 and
-   rows 35..99 of the stream MATCH EXACTLY, including the whole loop (its
-   three reloads of D_800E3D7C, the `addu' operand order, the `sra 14'
-   index and the 0x80000000 `or').  All 15 rows live between stream
-   positions 7 and 34, and they are TWO INSNS SCHEDULED LATE plus their
-   knock-on register renaming:
+   ================================================================
+   START FROM THE THREE-LINE DELTA BELOW, NOT FROM THE BODY AS PARKED.
+   ================================================================
 
-     target 8:  lui $s2, %hi(D_800E3D7C)      candidate has it at 31
-     target 19: lw $s0, %lo(D_b31f_80174704)  candidate has it at 33
+   The body below is kept at 15 because that is the lowest ROW COUNT and
+   every ranking in this project sorts on rows.  But h308 measured a
+   spelling that is STRUCTURALLY MUCH CLOSER and closed the one fault three
+   agents could not place.  The delta, applied to the body below:
 
-   Everything else in those rows is the $v0/$v1 exchange in the
-   D_b31f_801748C8 index chain that follows from the two displacements.
-   The target puts both of these address/load insns at the TOP of the
-   pre-loop block; the candidate puts them twelve insns from its end.
-   gcc 2.7.2's sched1 is BOTTOM-UP and `rank_for_schedule' ties on
-   INSN_LUID with the LOWEST luid picked FIRST, so an insn with no in-block
-   dependent and a HIGH luid is placed at the TOP of the block.  The
-   target's `lui %hi(D_800E3D7C)' therefore has a luid near the END of the
-   pre-sched stream -- i.e. it is loop.c's hoist out of the walk, emitted
-   just before the loop -- while the candidate's sits mid-stream.  I could
-   not find the source shape that gives it that luid.
+       declare   u8 *p;          and DELETE   u8 *q;
+       replace   r = *(u8 **)(D_b31f_80174704 + 0xC);
+                 q = D_b31f_80174704 + 0x20;
+       with      p = D_b31f_80174704;
+                 r = *(u8 **)(p + 0xC);
+                 p += 0x20;
+       and the later `*(s16 *)(q + 0x2A) = m;' becomes `*(s16 *)(p + 0x2A) = m;'
 
-   MEASURED AND REJECTED -- 24 spellings, ALL of them 15 or worse, and the
-   sweep is FLAT at 15 across four independent axes, which is the signature
-   the brief describes for a fault that none of the axes contains.
+   99 words / 28 ALIGNED (14 register-only, 0 immediate, 0 opcode,
+   14 position).  Words 0..12, 20..24, 28, 34 and 36..98 then match
+   EXACTLY -- including
+       word 7  sw   $s2, 0x28($sp)
+       word 8  lui  $s2, %hi(D_800E3D7C)
+   which is the pair the park below calls "TWO INSNS SCHEDULED LATE" and
+   could not produce.  The 0x3714/0x371A/18/16/0x371C displacements were
+   read off the candidate by eye in that spelling and are still correct and
+   still DESCENDING (14106, 14104, 14102 for the zero stores; 14100 for the
+   RMW; 14108 for the publish), so the constant-base requirement is intact.
+
+   WHY IT WORKS, AND IT IS AN EXISTING LEVER I SHOULD HAVE GREPPED FIRST.
+   `docs/matching-levers.md' already holds ten headings on it -- grep
+   `birthing'.  `adjust_priority' (sched.c:2550, cdk-gcc-b18) runs only when
+   `reload_completed == 0', i.e. AT sched1 ONLY.  REG_DEAD notes are stripped
+   before it, so `n_deaths' is always 0 and the `case 0:' arm always runs:
+   `if (birthing_insn_p (PATTERN (prev))) INSN_PRIORITY (prev) = max_priority',
+   and `max_priority' during scheduling is LAUNCH_PRIORITY 0x7f000001
+   (sched.c:189, assigned at :3998).  `birthing_insn_p' (sched.c:2512) ends in
+   `return (reg_n_sets[i] == 1);' -- so the boost is GATED ON THE DESTINATION
+   PSEUDO BEING SET EXACTLY ONCE IN THE FUNCTION.  A boosted insn is picked
+   the moment it is ready and, because sched1 is backward, is EMITTED AS LATE
+   AS POSSIBLE.  A pseudo SET TWICE loses the boost, keeps its real priority,
+   lingers in the ready list and is EMITTED EARLY.
+   Read it straight off the dump: `tools/decomp/sched.py <copy> <fn> --sched1'
+   prints `(7f000001)' beside every boosted insn.
+
+   AND THIS IS A CORRECTION TO THE EXISTING HEADING "THE CURE FOR A
+   `birthing_insn_p' PRIORITY FAULT IS THE BLOCK'S INSN COUNT, NOT THE
+   DESTINATION'S SET COUNT".  That entry records six spellings of a
+   multi-set destination costing 392-395 words and 17-45 rows and concludes
+   "do not try to defeat the boost by changing the destination".  HERE THE
+   MULTI-SET DESTINATION COST NO WORDS AT ALL (99/99) and bought the two
+   hardest rows in the body.  The discriminator is that the second set is an
+   IN-PLACE `+=' on the same pointer, which the target itself emits as
+   `addiu $s0, $s0, 0x20' in the jal's delay slot -- so no live range is
+   lengthened and no new quantity is created.  Re-read both entries.
+
+   RETRACTED -- THE PARK'S STATED MECHANISM IS DISPROVED, AND ITS SIGN WAS
+   BACKWARDS.  The park below says "`rank_for_schedule' ties on INSN_LUID
+   with the LOWEST luid picked FIRST, so an insn with no in-block dependent
+   and a HIGH luid is placed at the TOP of the block", and concludes the
+   target's `lui %hi(D_800E3D7C)' must be loop.c's hoist with a luid near the
+   END.  `rank_for_schedule' takes its arguments SWAPPED (`tmp = *y;
+   tmp2 = *x;') and returns `INSN_LUID (tmp) - INSN_LUID (tmp2)', so the
+   HIGHER luid sorts to ready[0], is picked FIRST, and is emitted LAST.  All
+   24 spellings in the table below were swept off the inverted sign.
+   THE PROOF OF THE SIGN STANDS (it is settled in the batch brief from two
+   independent witnesses); what is retracted is this park's use of it.
+
+   RETRACTED -- THE `(high D_800E3D7C)' IS NOT A LUID QUESTION AT ALL.
+   Measured from `sched.py --sched1' and `--insn 282': it is
+   `(set (reg:SI 18 s2) (high:SI (symbol_ref "D_800E3D7C")))' with
+   `priority = 1, ref_count = 0' -- NOTHING IN THE BLOCK USES IT, so it sits
+   in the ready list from T-1 and is only ever picked when nothing else is
+   available.  It is a HOLE FILLER.  The candidate's schedule has a hole at
+   T-28 (sched2) because insn 72, the 0x371C publish, is picked at T-27 and
+   its producer insn 70, the table load, is queued one cycle behind it; the
+   filler eats that hole and lands at word 31.  THE TARGET FILLS THE SAME
+   HOLE WITH `lui $a0, %hi(D_800DCF4D)' and the filler survives to word 8.
+   So the question was never "what gives it that luid" -- it is "what else is
+   ready at that cycle", and the three-line delta answers it.
+
+   THE RESIDUE IS THREE FAULTS, NOT FIFTEEN.  Do not diagnose the seven
+   register rows separately:
+     A. `lui %hi(D_800E3D7C)' at word 31, target word 8.
+        **CLOSED by the three-line delta.**
+     B. the `lw %lo(D_b31f_80174704)' reload at word 33, target word 19.
+     C. `lui %hi(D_b31f_801748C8)' emitted AFTER `lhu %lo(D_800834E2)'
+        instead of before it (candidate 23/24, target 25/26).  ALL SEVEN
+        REGISTER-ONLY ROWS ARE DERIVATIVE OF C: in the target the table's
+        `(high)' is born at word 25 while `%hi(D_800834E2)' is still live at
+        word 26, so it cannot take $v0, takes $v1, and the index chain keeps
+        $v0; reverse the two and the whole chain rotates.  There is no
+        allocation fault here.
+
+   B IS THE WHOLE REMAINING QUESTION AFTER THE DELTA, AND IT IS A PRIORITY
+   QUESTION, NOT A POSITION ONE.  With the delta the reload OVERSHOOTS: it
+   lands at word 13 and the target has it at 19 (six slots, 12 of the 28
+   rows).  Measured from the sched1 dump:
+
+     * at sched1 the reload's LOG_LINKS are ONLY {the `(high)', the +0xD2
+       `sb'} -- THE CONSTANT-BASE STORES DO NOT ALIAS IT, because `g' is
+       still a pseudo carrying `REG_EQUAL (const_int -2147418112)' and alias
+       analysis resolves it against a `symbol_ref'.  Its priority is 2.
+     * AT sched2 `g' is `$a1' holding `lui %hi(D_8001371A)' -- a REGISTER
+       base -- so every one of those stores conflicts with the reload and
+       sched2 can only PRESERVE whatever sched1 chose.  **This body's
+       load/store order is decided entirely at sched1.**  That asymmetry is
+       worth knowing before blaming sched2 for any constant-base body.
+     * the reload is then blocked by the store/load hazard three times in a
+       row -- `blocking insn 77 for 1 cycles' at T-51, T-52 and T-53 -- and
+       comes out ahead of all three zero stores.  This is the existing
+       heading "`actual_hazard' STARVES LOADS BEHIND A RUN OF STORES IN
+       sched1 -- AND A BUMPED ALU PRODUCER RELEASED MID-RUN IS WHAT BREAKS
+       THE RUN", and the target's shape is that entry's INTERLEAVED case
+       while the delta's is its DEFAULT case.  **Read that entry.**  Its cure
+       is "which store a bumped ALU producer attaches to"; here the three
+       zero stores store a bare `$zero' and have no producer at all, and the
+       only producer in the run is `g' itself, which the park's constant-base
+       fact pins.  THAT is the unexplored corner.
+     * to land at word 19 the reload has to be picked at ~T-45, ahead of the
+       store run, which needs priority >= 3.  NOT TRIED: anything that gives
+       the reload a predecessor of priority >= 2.
+
+   MEASURED AND REJECTED BY h308, all from the body at 15 unless said:
+     * `p = D_b31f_80174704;' as its own statement with `r' and `q' still
+       taken off `p' -- i.e. p SET ONCE -- is BYTE-IDENTICAL to the body
+       below at all four positions tried (after the +0xD2 store, after the
+       zero stores, after H5, after the 0x3714 RMW).  NOT MEASURABLE: at
+       sched1 the load is unconstrained and floats straight back.
+       **This re-reads the A-table below:** its rows "r after Z 27 / r after
+       H5 20 / r after RMW 22" were pricing the position of the `+0xC'
+       DEREF, never the reload's.
+     * with p SET TWICE the statement's position is likewise NOT MEASURABLE:
+       28 at the post-Z, post-RMW and post-TBL positions alike.
+     * `b = D_b31f_801748C8; t = &b[...]' (table base through a local) 24,
+       with 5 OPCODE rows -- the local becomes a real pointer value.
+     * `p = *(u8 *volatile *)&D_b31f_80174704;' -- NOT MEASURABLE both ways
+       (15 with p set once, 28 with p set twice).  The cast does not produce
+       a volatile MEM here, so THIS BODY IS NO EVIDENCE about the volatile
+       lever either way.
+     * the delta with `D_800DCF4D = -1;' moved ahead of the `p'/`r' block:
+       35.  REJECTED.
+
+   WHAT THE PARK'S OWN 24-SPELLING SWEEP HELD CONSTANT: every one of them
+   held `q' as a SEPARATE local, i.e. held `reg_n_sets(pointer) == 1' -- and
+   that is precisely the predicate that gates the sched1 priority boost.
+   The table below is what was tried, not what is possible.
+
+   MEASURED AND REJECTED by h173 -- 24 spellings, all 15 or worse.
 
    A. STATEMENT ORDER (the g-block, the record store, the slot read, the
       D_800DCF4D raise).  The kept order is the floor:
@@ -51,13 +177,14 @@
       | RQ first, before the +0xD2 store                         |   42 (98 words) |
       | TBL before the 0x3714 read-modify-write                  |   38    |
       | D_80083460h[5] first                                     |   51    |
-      | D_80083460h[5] after the 0x3714 RMW                      |   35    |
-      | D_80083460h[5] last                                      |   40    |
+      | D_80083460h[5] after the 0x3714 RMW                       |   35    |
+      | D_80083460h[5] last                                       |   40    |
       | the +0xD2 store after the three zero stores              |   27    |
       | the +0xD2 store after the table publish                  |   25    |
       | the +0xD2 store between the zero stores and the RMW      |   50    |
       `r' and `q' SPLIT to different positions (they share one `lw' of the
-      symbol, so they need not be adjacent):
+      symbol, so they need not be adjacent).  SEE THE RETRACTION ABOVE --
+      these price the DEREF, not the reload:
       | r after H5, q after TBL                                  |   20    |
       | r after Z,  q after TBL                                  |   27    |
       | r after RMW, q after TBL                                 |   22    |
@@ -87,12 +214,6 @@
       `D_80083460h[5]' array reference is 15 either way, at the top of the
       body or in place -- NOT MEASURABLE here, so this body is no evidence
       about that lever.
-
-   WHAT I WOULD TRY NEXT: the candidate's own `-da' `.loop' and `.sched'
-   dumps, to see whether its `%hi(D_800E3D7C)' is loop.c's hoist at all --
-   if it is not, the question is what stops `scan_loop' moving it, and that
-   is a question about the loop body's insn set rather than about any
-   statement order out here.
 
    THE CONSTANT BASE.  This body addresses the 0x8001xxxx block through
    `g = (u8 *)0x80010000' with five displacements off one `lui', which is
