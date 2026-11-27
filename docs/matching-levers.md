@@ -67469,3 +67469,285 @@ against 275), and it is worth **one word per gate**, symmetric: one gate
 volatile and one plain is 276/23 either way. Moving the `volatile` from the gate
 reads to the ARM reads is 280/51 -- **the device has to sit on the read cse
 records, not on the read that would reuse it.**
+
+## FLOW DOES NOT COUNT A REFERENCE IN AN INSN IT DELETES -- SO NOTHING IS "FREE BECAUSE IT IS DEAD"
+
+Read out of `flow.c` in `scratch/gcc-src/cdk-gcc-b18` and measured both ways on
+`func_s60_80024D84`. This closes a whole family of reference-bump ideas that
+look free and are not, and it is the counterweight to the recorded fact that
+"a reference combine later deletes still COUNTS".
+
+`propagate_block` does
+
+    int insn_is_dead = (insn_dead_p (PATTERN (insn), old, 0) && ! INSN_VOLATILE (insn));
+    if (final && insn_is_dead) { PUT_CODE (insn, NOTE); ...; goto flushed; }
+
+and `flushed` is PAST both `mark_set_regs` and `mark_used_regs`. The counters
+themselves -- `reg_n_refs[regno] += loop_depth` and `reg_n_sets[regno]++` --
+live in `mark_set_1` under `if (insn)`, which is only true on the FINAL pass.
+So an insn flow deletes contributes **no reference and no set**.
+
+* **a dead REGISTER set buys nothing.** `c2 = c1;` written immediately before
+  an existing `c2 = c3;` is byte-identical to the body without it (281 words /
+  11 rows, `.lreg` unchanged at 9 refs / 113 insns for `c1`).
+* **a dead STORE buys nothing** -- when it is actually dead. In the `.flow`
+  dump of a probe the store appears as `(note 324 ... NOTE_INSN_DELETED)`.
+
+**AND THE DISCRIMINATOR FOR A DEAD STORE IS A CYGNUS-LOCAL ONE-LINER: ANY
+MEMORY REFERENCE BETWEEN THE TWO STORES KEEPS THE FIRST ONE ALIVE.**
+`insn_dead_p` deletes a store only when `rtx_equal_p (dest, last_mem_set)`, and
+`mark_used_regs`' `case MEM:` arm clears `last_mem_set` on **any** memory
+reference whose address is not a constant-pool symbol -- the source marks it
+`CYGNUS LOCAL dje/8176`. So the two horns are exhaustive and both cost:
+
+    no memory reference between the two stores -> flow deletes it -> uncounted
+    a memory reference between them            -> flow keeps it   -> ONE WORD
+
+Worked witness, and it is the useful half: on `func_s60_80024D84`'s clean body
+
+    c1 = (r * 23 >> 16 & 0xFF) * 0x10101;
+    sp->unk_38 = c1;
+    sp->unk_38 = *(s16 *)(p + 0x8C) << 16;
+
+is **282 words / 4 rows with 0 REGISTER-ONLY rows** -- the intervening `lh` of
+`*(s16 *)(p + 0x8C)` keeps the store alive, so the reference IS counted, the
+allocation comes out exactly the target's four callee-saved registers, and
+because a MIPS store's source operand must be a register **combine cannot fold
+the value's defining expression into it**, so the `* 0x10101` chain's final
+`addu` is NOT re-simplified into the `or` that every ALU-shaped bump produces.
+One word is the whole price. **So a store is the use form that buys a flow
+reference without disturbing `combine` -- and flow's own rule makes it free
+exactly when it is uncounted.**
+
+The one deleter that escapes this: `jump_optimize`'s CROSS-JUMPING runs after
+reload, so flow counts the references in BOTH copies of a duplicated block and
+one copy then disappears. That is why "write the block out twice, jump2
+cross-joins the copies for free" is a real reference bump while a dead store is
+not. It needs a two-armed gate to duplicate, which is a fact about the body.
+
+## sched's TIE-BREAK LADDER HAS FOUR KEYS, AND THE FIRST ONE IS A FLAT CONSTANT
+
+`rank_for_schedule`'s three keys (priority, class, LUID) are recorded elsewhere
+in this file. Two corrections from `func_b29_80172FC0`, both from the source
+plus the `sched.py --sched1` trace of the same body:
+
+1. **`adjust_priority`'s boost is `max_priority`, a FLAT CONSTANT, so it
+   DESTROYS the priority key rather than refining it.** `birthing_insn_p` ->
+   `INSN_PRIORITY (prev) = max_priority` (sched.c, `case 0:`), which the dump
+   prints as `(7f000001)`. Two boosted insns in one ready list are therefore
+   EXACTLY tied, and **no change of dependence-chain depth on either side can
+   separate them** -- the depth-derived priority has already been overwritten.
+   If you are planning to lengthen one chain to win a priority comparison,
+   check the dump for `(7f000001)` on both insns first; one park spent its
+   whole remaining budget on a cure this rules out. The only way out of that
+   tie is for one insn to lose the boost, which needs `reg_n_sets != 1` on its
+   destination -- unavailable for a compiler-generated pseudo such as a
+   `(set r (high SYM))`.
+2. **`potential_hazard` is a FOURTH key, it is applied by `schedule_select`
+   rather than by `rank_for_schedule`, and on r3000 it is 0 for every
+   non-memory insn.** `config/mips/mips.md` defines function units only for
+   `memory` (load / store / xfer) and the FP / `imuldiv` types, so `insn_unit`
+   finds nothing for an `addu`, a `move` or a `high` and `potential_hazard`
+   returns 0. `schedule_select` compares with a strict `>` and leaves
+   `best_insn = 0` when the winner is already at `ready[0]`, so **two ALU insns
+   can never be reordered by the hazard override** -- and its absence from the
+   dump at that cycle is the measurement. Where it DOES fire is between memory
+   insns; the same trace shows `insn 981 has a greater potential hazard`
+   between a `sw` and an `ori`.
+
+Consequence for a `(high SYM)` in a delay slot: its only consumers are its own
+`lw`/`sw` at cost 1, so it is class 3 (the maximum) and cannot be out-classed;
+it is boosted, so priority ties; it has no function unit, so the hazard key
+ties. **Its emitted position is decided by INSN_LUID and by nothing else**, and
+the only handle is the source order of the statement that materialises it.
+
+## `true_dependence`'s ESCAPE NEEDS A FIXED ADDRESS ON ONE SIDE -- TWO VARYING STRUCT REFS CAN NEVER ESCAPE
+
+Stated here because `MEM_IN_STRUCT_P` is the most-reached-for lever in this
+file and this is the case where it is unreachable by construction.
+`sched.c:834`'s `true_dependence` drops a conflict only when one side is
+`MEM_IN_STRUCT_P && rtx_addr_varies_p` **and the other is
+`! MEM_IN_STRUCT_P && ! rtx_addr_varies_p`** -- i.e. a FIXED-address scalar.
+So for two references both reached through a pointer or a parameter, no cast,
+array-ref or struct-field spelling of either one can remove the dependence, and
+their source order fixes their schedule order in both schedulers.
+`func_b29_80172FC0`'s clears (off the parameter `p`) against `n->unk_1E` (off a
+loaded node pointer) are the measured case: the escape that works for its
+`lw %lo(D_800814A0)` works only because `lo_sum(symbol)` is a fixed address.
+**Check `rtx_addr_varies_p` on BOTH sides before spending a measurement on a
+spelling.**
+
+## A WHOLE-STRUCT COPY'S *SOURCE* IS `MEM_IN_STRUCT_P` WHATEVER THE CAST, SO IT FLOATS ABOVE EVERY CAST STORE TO THE FRAME -- `memcpy` DOES NOT, AND THAT IS 25 ROWS
+
+`func_b38_80174688` (ovl_dng_b38, 245 words) LANDED at 0 differing on this one
+line, after two agents had it at 245 / 27 and 244 / 33 with the residue
+diagnosed as "the position of a setup block relative to an unaligned block
+move".
+
+    *(SVECTOR *)(rec + 0x10) = *(SVECTOR *)(q + 0xC);     245 words / 27 rows
+    memcpy(rec + 0x10, q + 0xC, 8);                       245 words /  2 rows
+
+`rec` is a `u8 rec[0x20]` frame local; `q` is a `u8 *`. Both spellings emit the
+**identical** eight-instruction unaligned `movstrsi` (`lwl`/`lwr` x2 +
+`swl`/`swr` x2), so this is not alignment and not a different expansion. It is
+`cdk-gcc-b18/sched.c:835 true_dependence`'s second escape:
+
+    && ! (MEM_IN_STRUCT_P (x) && rtx_addr_varies_p (x)
+          && GET_MODE (x) != QImode
+          && GET_CODE (XEXP (x, 0)) != AND
+          && ! MEM_IN_STRUCT_P (mem) && ! rtx_addr_varies_p (mem))
+
+**The half everyone gets wrong is `MEM_IN_STRUCT_P (x)` on the copy's SOURCE.**
+`cdk-gcc-b18/expr.c:5343-5351` sets the flag on an INDIRECT_REF when the
+address tree's top node is a PLUS_EXPR **OR `AGGREGATE_TYPE_P (TREE_TYPE
+(exp))`**. `SVECTOR` is an aggregate, so `*(SVECTOR *)(q + 0xC)` has the flag
+SET no matter how the cast is spelled -- the "does the cast change the pointer
+type" discriminator does not apply to an aggregate at all. With `x` in-struct
+and varying (pointer base, BLKmode) and `mem` a cast store to the frame
+(flag clear, non-varying), **every clause holds, the escape fires, and there is
+no dependence**: the copy floats to the top of the block over all five
+preceding `rec` stores. `memcpy`'s MEMs are not `MEM_IN_STRUCT_P` (already in
+this file from `func_s67_80024C50`), so the first clause fails,
+`memrefs_conflict_p` decides, the frame base and the pointer base conflict, and
+the copy is pinned.
+
+**The diagnostic, free, off the TARGET's listing:** if a block's stores come
+out in EXACT source order, they are dependence-chained, and any spelling of
+yours that lets one of them move is the fault. This body's target emits
+0x32, 0x30, 0x28, 0x2C, 0x34, copy, 0x40, 0x42 -- the source order of every
+statement -- and two agents transcribed that without reading it as a chain.
+
+**And it is why four statement-order perturbations all measured 245 / 27.**
+With no dependence the stores and the copy are ranked by PRIORITY, which
+statement order does not change; with the dependence they all feed the copy,
+their priorities tie, and `rank_for_schedule` falls through to `INSN_LUID`, so
+source order becomes load-bearing. **A block where reordering statements is
+provably inert is a block with no dependences in it -- that is information
+about the ALIAS question, not evidence that the cause lies elsewhere.**
+
+## A `for`-INIT HOISTED OUT OF THE `for` IS A ONE-CHARACTER LUID LEVER -- 2 ROWS
+
+The other half of `func_b38_80174688`'s landing, measured on top of the
+`memcpy` above:
+
+    hy = mx.h.vy;  for (i = 1; i >= 0; i--)        245 / 2
+    i = 1;  hy = mx.h.vy;  for (; i >= 0; i--)     245 / 0
+
+`i = 1` and `hy = mx.h.vy` are independent and adjacent and the target emits
+`i = 1` FIRST. Higher LUID is picked first and emitted LAST, so the target's
+`i = 1` is EARLIER in its source than the statement that precedes it in the
+obvious C. **When two adjacent independent assignments come out transposed and
+one of them is a loop counter's initialiser, the counter's init is the one you
+can move**, and `for (; cond; incr)` costs no words.
+
+## A SINGLE-BLOCK LOCAL THAT CROSSES ONE CALL TAKES `$s0` AT *local-alloc* AND BECOMES A HARD CONFLICT FOR EVERY GLOBAL ALLOCNO -- "IT NEEDS A PREFERENCE" IS THE WRONG DIAGNOSIS
+
+`func_b42_801757E0` (ovl_dng_b42, 529 words): 56 aligned rows, 40 of them
+register, parked by an earlier agent as "one consistent $s0 <-> $s1
+transposition ... `find_reg`'s preference machinery and not `allocno_compare`
+is deciding here, which is why none of the reference-count levers below moved
+it". It is neither. From `-da` on the one-function standalone:
+
+    Register  95: used 6 times across 11 insns IN BLOCK 10; crosses 1 call
+    Register  86: used 28 times across 33 insns; crosses 3 calls
+    ;; 86 conflicts: 80 81 82 83 85 86 87 98 150 2 3 4 5 6 7 16 29
+    dispositions: 95 in 16   86 in 17
+
+reg 95 is a jitter local whose only references are in one basic block, so
+`reg_basic_block` is not GLOBAL and **local-alloc allocates it**; it crosses a
+call, so it needs callee-saved, and `find_free_reg` takes the FIRST one in
+`reg_alloc_order`, `$s0` (16). `local_alloc` runs before `global_alloc`, so
+`16` is already a **hard conflict** in the conflict set of the pointer that
+wants `$s0` -- and that pointer is allocated THIRD, with the highest
+call-crossing priority in the function. No reference bump, no preference and no
+`allocno_compare` term can move a conflict the previous pass put there.
+
+**The tell, before any dump: a clean two-register exchange where the loser has
+the HIGHER `allocno_compare` priority.** That is not a ranking failure, it is a
+register that was already gone. Check `.lreg` for a quantity printed with
+`in block N` **and** `crosses N calls`; that is the thief.
+
+**The fix is to make the thief span a basic block, and the PARTNER IS NOT
+FREE.** Spelling the single-block jitter as the same C local a later switch
+case uses makes its pseudo global, local-alloc skips it, and the whole exchange
+inverts -- 56 rows to 33, register rows 40 to 14, with four hard registers
+landing the target's way at once. But merging it with the *wrong* existing
+local is 70 rows, 47 of them register:
+
+    | as parked                                               | 529 | 56 |
+    | case 1's jitter spelled as case 2's `yy` (merge)         | 528 | 33 |
+    | case 1's jitter spelled as case 3/7's `k` (also global)  | 528 | 70 |
+
+**So read the merge partner off the TARGET's registers, do not sweep it.** The
+two values that share one hard register across disjoint ranges in the target
+are the two that are one C variable; here the target's `$s1` holds the jitter
+in one case and `yy` in another, and `$s0` holds the mover in one and `xx` in
+the other, and only the `$s1` pair is a legal merge (the `$s0` pair is a
+pointer and an `s32`). The other three candidates were excluded without a
+compile: wrong register in the target.
+
+## `allocno_compare`'s FORMULA REPRODUCES A 19-ALLOCNO ORDER EXACTLY, AND THE LOSING MARGIN CAN BE ONE PART IN TWELVE
+
+On `func_b42_801757E0`, `.greg`'s printed `;; 19 regs to allocate:` order is
+exactly descending `floor_log2(n_refs) * n_refs / live_length` for all
+nineteen, computed from `.lreg`'s own printed refs and lengths. Worth recording
+because two parks in this tree have concluded "the dump contradicts the
+arithmetic"; it does not, on a body where you compute it with the
+`floor_log2` factor kept.
+
+The pair that mattered:
+
+    xx: 3 refs / 50 insns -> 1 * 3 / 50 = 0.0600
+    yy: 3 refs / 46 insns -> 1 * 3 / 46 = 0.0652   <- allocated first, takes $s0
+
+Two values with the SAME reference count, born four insns apart, and the
+earlier-born one loses because its live range is longer. **A symmetric pair of
+coordinates computed one after the other is therefore always ranked by the gap
+between them**, and swapping the two statements only swaps which one loses --
+measured inert, 56 rows either way. The lever on that pair is the reference
+count (one more reference crosses the `floor_log2` boundary from 1 to 2 and
+multiplies the ratio by 3.6), not the order.
+
+## AN ADJACENT `lui`/`addiu` PAIR WHOSE TWO DESTINATIONS DIFFER MEANS A POINTER LOCAL IS HOLDING THE ADDRESS -- DROP THE LOCAL
+
+Four rows on `func_b42_801757E0`, in two sibling switch cases, closed by one
+deletion:
+
+    e = D_801760A4;  ... *(u8 **)(c + 0x2C) = e;  ... e[idx]
+        word 403 `lui $v1`   word 410 `addiu $a1, $v1, ...`     529 | 33
+    *(u8 **)(c + 0x2C) = D_801760A4;  ... D_801760A4[idx]
+        word 403 `lui $a1`   word 410 `addiu $a1, $a1, ...`     529 | 29
+
+The positions were identical in both (the `lui` sits in a branch delay slot);
+only the `(high)` pseudo's hard register differed, and in the target it is the
+SAME register as the `lo_sum` destination. `mips.c`'s split-address expansion
+makes `(high SYM)` a fresh pseudo and nothing ties it to the `lo_sum`, so
+whether they coincide is decided by allocation -- and a pointer local holding
+the address is what keeps them apart. **Writing the symbol at each of its uses
+costs no words** (cse unifies the address), removes the local, and the
+now-unused declaration is free.
+
+So: `lui rX` immediately followed by `addiu rY, rX` with `X != Y` is not a
+scheduling row and not a lifetime row. It is a named local you should not have.
+Compare the `ref_count` entry above, which is for a `%hi` whose two halves are
+far APART; this one is for a pair that is already adjacent.
+
+## RE-PRICE A PARK'S WHOLE TABLE WHEN THE WORD COUNT MOVES -- AND WATCH FOR A WRONG SHAPE SCORING BETTER
+
+Third and fourth witnesses for the standing rule, both on
+`func_b42_801757E0`. Its park's sixteen-row rejection table was priced against
+a 529 / 56 body with three live faults. From the 528 / 29 body two of those
+rows invert in sign:
+
+    | the two q-stores moved BEFORE the two m-updates   | park: 529/56 | now: 529/29 |
+    | each jitter's m-update and q-store paired         | park: 529/56 | now: 529/30 |
+
+and **both are structurally WRONG despite scoring better than the body that
+keeps them in source order (528 / 29, one word short).** The m-stores and the
+q-stores go through different base registers, so `memrefs_conflict_p` conflicts
+and `output_dependence` pins them in program order; the target's emitted store
+order is m+0x2, m+0x6, q+0x50, q+0x54, which only the source order they came
+from can produce. **A row count that improves on a shape the target's own store
+order excludes is not an improvement** -- the opcode and store-order evidence
+outranks it, which is the same call the file already records for a wrong `s16`
+width beating the correct `s32`.
