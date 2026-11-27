@@ -1,158 +1,222 @@
 /* func_s56_8002616C -- ovl_dng_s56, 218 words.
-   NOW 218 WORDS / 9 ALIGNED DIFFERENCES (agent-h311, 2026-11-26).  Was
-   216 words (TWO SHORT) / 21 rows.  **BOTH MISSING WORDS ARE FOUND AND THE
-   WORD COUNT IS NOW EXACT.**  One source change did it; the body below is
-   that body.  dngfam: one-member family.
+   NOW 218 WORDS / 4 ALIGNED DIFFERENCES (agent-h318, 2026-11-27).  Was
+   218 / 9 (agent-h311) and 216 / 21 before that.  **CLUSTER (1), THE
+   PROLOGUE PARAMETER-COPY ORDER, IS CLOSED -- all five rows, zero words.**
+   One change did it and it is a PROTOTYPE change; read the next section
+   before anything else.  dngfam: one-member family.
 
-   GATE, 2026-11-26: ovlverify over all 21 bodies this unit defines, named
-   explicitly on the command line, with this body spliced -- 21 names, 21
-   rows, `func_s56_8002616C' asserted present in the DEFINITION list by name,
-   every other body 0 differing.  The unit's other two parks (func_s56_8002401C,
-   func_s56_80025AD8) were NOT touched and are still INCLUDE_ASM stubs in that
-   copy.  relocheck NOT RUN (it needs a build).  Arm order: this body owns no
-   jump table, so the table caveat does not apply.
+   *** LOUD: THIS BODY'S FIRST PARAMETER IS NOW `s16 yoff', NOT `s32'. ***
+   LANDING IT REQUIRES ONE LINE OF csrc/ovl_dng_s56.c TO CHANGE:
+
+       line 64:  void func_s56_8002616C(s32, u8 *, u8 *, u8 *);
+            ->   void func_s56_8002616C(s16, u8 *, u8 *, u8 *);
+
+   I did NOT make that change (agents do not commit under csrc/).  It is not
+   optional and it is not cosmetic: an `s16' definition against the `s32'
+   forward declaration is a HARD COMPILE ERROR, not a warning -- measured,
+   `aligndiff' dies in `asmlib.compile_asm' on exactly that pair.
+   **THE PARK ITSELF IS SAFE: `parksplice' REWRITES line 64 FROM THE PARK'S
+   OWN DEFINITION SIGNATURE**, so a fresh splice of this park reads
+   `void func_s56_8002616C(s16 yoff, u8 *w, u8 *b, u8 *ot);' at line 64 and
+   measures 218 words / 4 aligned differences; `parkcheck.py --splice' passes
+   (verified, "2 parks checked (incl. splice), 0 bad").  The csrc/ edit is
+   needed at LANDING time, by whatever path puts the body in the unit, and it
+   is the one thing about this park that cannot be inferred from the body.
+   I checked the only other consumer: the unit's
+   own caller `func_s56_80026064' (line 1211, two call sites passing an
+   `s32 t' that is 0 or -0xE0) still measures **66 words / 0 differing** with
+   the `s16' prototype -- it is in my gate below, not assumed.  No other
+   prototype, arity, alias, `const' or width was touched, and I added no
+   shared struct field.
 
    *** USES CONSTANT-BASE ADDRESSING: the 0x1F800000 scratchpad throughout,
    and `*(u32 *)0x1F800020 = (u32)ot' is an ABSOLUTE store that gas expands
    through $at.  ovlverify's masked mode cannot see a displacement off a
    constant base, so every figure below is from aligndiff; ovlverify reads
-   218/218 with 11 masked for the same body. ***
+   218/218 with 5 differing for the same body. ***
 
-   ==== THE CHANGE, AND WHY IT IS ONE CHANGE AND NOT THREE
+   ==== WHY `s16' CLOSES THE PROLOGUE -- THE PASS IS assign_parms, NOT sched
 
-   THE SetPolyFT4 ARGUMENT GOES THROUGH THE SAME `u8 *d' THAT CARRIES THE
-   ARM-2 UV BASE, ASSIGNED `d = t' AT THE END OF **BOTH** ARMS, WITH
-   `SetPolyFT4(d)' IN THE JOIN BLOCK.
+   The old header's cluster (1) said the target "needs `yoff' to outrank the
+   other two, and the parameter order forbids it", marked ASSUMPTION, with
+   `.sched2' for block 0 unread.  **I read it.  The assumption is WRONG and
+   the whole account above it is retracted; its replacement is in the
+   compiler source, not in a dump reading.**
 
-   That single spelling closes three of the four clusters the old header
-   listed, because it does three things at once:
+   RETRACTED (proof left standing: the listing rows it rests on are real and
+   the register identification $s4=w/$s2=b/$s5=yoff is correct):
+     * "the three copies are a priority-2 group while the saves are priority
+       1" -- NO.  `.sched2' block 0 prints `priority = 1' for insns 4, 6, 8
+       (the copies) AND for 530..546 (the saves).  Every one of them is 1.
+     * "within the group `rank_for_schedule' falls through to INSN_LUID" --
+       true, but it is the whole story, not a fallback, and the LUID is not
+       settled by "the parameter order".
 
-   (a) `addu $a0, $s0, $zero' IS DUPLICATED INTO BOTH ARMS (target rows 82 and
-       127) and the merged `jal' in the join block gets a NOP delay slot
-       (target row 137).  In arm 1 the duplicate costs NOTHING -- it displaces
-       a load-delay `nop' the candidate had at row 76 -- and in arm 2 it is a
-       real extra word.  That is the FIRST missing word.
-       **cse CANNOT FORWARD `t' INTO THE CALL because the join block has two
-       predecessors and therefore starts a new cse extended basic block.**
-       Measured both ways, AND PROVEN FREE BY A COMPILE rather than by a
-       matching row count: `d = t; SetPolyFT4(d);' written INSIDE each arm is
-       **BYTE-IDENTICAL to plain `SetPolyFT4(t);' duplicated in both arms**
-       -- a standalone `tools/cdkgcc -O2 -G8 -Iinclude -Ipsyq/include -Icsrc
-       -S' of the two emits the same 267 lines for this function, md5
-       c30f85ef30bf913dbebc1d86cd4d4920 both ways, where the old park body is
-       272 lines / b59ef8f1 and the kept body 268 / 45ba6153.  So cse really
-       does forward `t' into the call and the copy really does die: both cells
-       are 217 words / 16 rows and they are the SAME 217 words.  With the call
-       in the JOIN block it is 218 / 9.
-       The old header's reading of this cluster as "the prologue/arm-1
-       scheduling of the 0x808080 constant" was a symptom, not the cause.
+   THE MECHANISM, FROM THE SOURCE, IN TWO PARTS.
 
-   (b) `d' now has THREE SETS (arm 1 `d = t', arm 2 `d = D_80027374', arm 2
-       `d = t'), so `reg_n_sets[d] != 1' and **`init_alias_analysis' refuses to
-       record a `reg_known_value' for it** (sched.c:414 wants a REG_EQUAL note
-       AND `reg_n_sets == 1').  `canon_rtx' therefore leaves `d' a REGISTER
-       instead of folding it to `(symbol_ref "D_80027374")', and
-       `memrefs_conflict_p' can no longer prove the arm-2 UV loads disjoint
-       from the four `sp->unk_70[k]' corner stores.  The true dependence comes
-       back, the first `lhu 0x4($a0)' is pinned BELOW all four stores, its
-       load-delay slot has nothing left to fill it, and that `nop' is the
-       SECOND missing word (target row 97).
+   (1) **`schedule_block' REMOVES THE LEADING PARAMETER COPIES FROM sched1
+       ALTOGETHER** (sched.c:3250-3276 in scratch/gcc-src/cdk-gcc-b18, under
+       `if (reload_completed == 0 && b == 0)').  It advances HEAD over every
+       leading `(set pseudo, hard_reg)' insn, setting `INSN_REF_COUNT = 1'
+       with the comment "Keep this insn from ever being scheduled."  The loop
+       `break's at the first head insn whose SET_SRC is not a hard register
+       (SUBREG/SIGN_EXTEND/ZERO_EXTEND are stripped first), and the
+       NOTE_INSN_FUNCTION_BEG that `expand_function_start' emits AFTER
+       `assign_parms' (function.c:5328 vs :5343) is what terminates it.
+       CONFIRMED in the dump: sched1's block 0 is "from 4 to 97" yet insns
+       4, 6 and 8 get no printed priority and are never picked -- the first
+       scheduled insn is 16.  At sched2 the guard is `reload_completed == 0',
+       so the copies ARE scheduled there, in the RTL order sched1 refused to
+       touch.  **Their sched2 LUID order is therefore frozen at expand
+       order, and no scheduling spelling can reach it.**
 
-   (c) The five register rows and four insert/delete rows of the old cluster 3
-       were all derivative of (b): with the `lhu' hoisted, its result lived
-       across two stores and pushed the 0x400040 constant out of $v1 into $a1.
+   (2) **`assign_parms' DEFERS A PARM THAT NEEDS A MODE CONVERSION.**  When
+       `promoted_mode != nominal_mode' it emits only `(set tempreg,
+       entry_parm)' in place and pushes the real assignment into a
+       `conversion_insns' sequence, emitted by `emit_insns (conversion_insns)'
+       at function.c:4093 -- i.e. AFTER all the plain hard-register copies
+       but still BEFORE the FUNCTION_BEG note, so still inside the head
+       region.  Declaring `yoff' as `s16' therefore moves its copy to the
+       END of the parm block: copy order becomes a1, a2, a0 instead of
+       a0, a1, a2.
 
-   **THE MECHANISM IN (b), STATED SO IT TRANSFERS.**  A load off a pointer
-   local whose only set is a symbol address is a CONSTANT address as far as
-   `memrefs_conflict_p' is concerned, and the last clause of that function --
-   `if (CONSTANT_P (y)) return rtx_equal_for_memref_p (x, y) && ...' -- proves
-   a CONST_INT base and a SYMBOL_REF base DISJOINT.  So a scratchpad store at
-   a fixed numeric address and a load off a single-set symbol pointer have NO
-   dependence, in either direction, no matter how they are spelled.  This is
-   NOT the `MEM_IN_STRUCT_P' / `fixed_scalar_and_varying_struct' escape; both
-   exclusion clauses of `true_dependence' fail here (neither MEM is in a
-   struct, both addresses canonicalise to constants) and `memrefs_conflict_p'
-   is the whole gate.
-   **RETRACTED, with its proof left standing:** the old header's "I could not
-   find a spelling that stops the scheduler hoisting arm 2's `lhu 0x4($a0)'
-   -- `((u16 *)d)[0x2]' (array ref, MEM_IN_STRUCT_P) measures the identical 21
-   rows, so `true_dependence' is not the handle".  `true_dependence' IS the
-   handle; the array-ref measurement is correct and inert because
-   MEM_IN_STRUCT_P is the wrong conjunct.  **The handle is `reg_n_sets' on the
-   BASE, not the flag on the MEM.**  Verified against the `.sched' dump: in
-   the old body the `lhu' insn's LOG_LINKS are `(insn_list 198 (nil))' -- the
-   address insn ONLY, with no edge to the four corner stores.
-   Why arm 1 always matched: its equivalent base is the PARAMETER `b', which
-   has no REG_EQUAL note, so it was varying all along.
+   WHAT THAT BUYS, EXACTLY.  The emitted (save, copy) pair order is the
+   ASCENDING LUID order of the COPIES, because each save anti-depends on its
+   own copy (insn 4 ANTI 536, 6 ANTI 538, 8 ANTI 542) and so becomes ready
+   only once its copy is picked, whereupon it beats the remaining copies as a
+   store.  Copies a0,a1,a2 give pairs s5, s4, s2 -- the old candidate.
+   Copies a1,a2,a0 give pairs s4, s2, s5 -- the target.  The delayed-branch
+   pass then takes the LAST-emitted copy into PushMatrix's delay slot in both
+   streams, which is `move s2,a2' in the old body and `addu $s5,$a0' in the
+   target.  All five rows go, and the body stays 218 words.
 
-   ==== WHAT IS LEFT -- 9 ROWS, 0 WORDS, TWO CLUSTERS, BOTH SCHEDULE
+   **A BODY-ONLY NEAR MISS, PRICED, AND WORTH KNOWING.**  An `s32 y; y =
+   yoff;' local with every use renamed (no prototype change) ALSO defers the
+   copy -- the a0 parm copy is coalesced into a0 itself and deleted, and the
+   surviving `(set s5, a0)' is a BODY insn (insn 22).  It fixes exactly the
+   five rows of cluster (1), including the delay slot, but insn 22's LUID is
+   then HIGHER than insn 19's (`addiu $s6, $v1, %lo(D_80083160)'), so insn
+   19 loses the T-28 pick and `sw s6'/`addiu s6'/`sw ra'/`sw s5' rotate:
+   **218 words / 10 rows.**  The `s16' form keeps the copy inside the head
+   prefix, LUID 5, below insn 18/19, and costs nothing.  Statement position
+   cannot rescue the `y' form -- `y = yoff;' is already the FIRST statement
+   and insn 18/19 still precede it.
 
-   partition: 1 register-only, 0 immediate, 0 opcode, 8 position.
+   ==== WHAT IS LEFT -- 4 ROWS, 0 WORDS, ONE FAULT
 
-   (1) THE PROLOGUE PARAMETER-COPY ORDER -- 5 rows (built 3, 4; target 6, 7;
-       row 19).  The target copies $a1->$s4 (row 4), $a2->$s2 (row 6) and
-       sinks the $a0->$s5 copy into PushMatrix's delay slot (row 19); the
-       candidate copies $a0 first and sinks $a2.  CONFIRMED from the listing
-       that $s4 = w, $s2 = b, $s5 = yoff.
-       MECHANISM, as far as I established it: at sched2 each parameter copy
-       anti-depends on its own prologue save, so the three copies are a
-       priority-2 group while the saves are priority 1; within the group
-       `rank_for_schedule' falls through to INSN_LUID, which is the PARAMETER
-       DECLARATION ORDER (yoff, w, b).  The HIGHEST LUID is picked first and
-       therefore EMITTED LAST, which puts `b' in the delay slot -- the
-       candidate's behaviour.  The target needs `yoff' to outrank the other
-       two, and the parameter order (a0=yoff) forbids giving it the highest
-       LUID.  **NOT ESTABLISHED: whether the target gets there through
-       `rank_for_schedule's CLASS test against `last_scheduled_insn' or
-       through a priority I have not accounted for.  I did not read .sched2
-       for block 0.  Treat the LUID account above as an ASSUMPTION.**
-       NOT the parameter order, NOT allocation (the assignment is identical in
-       both streams), NOT a source-text question I could find.
+   partition: 0 register-only, 0 immediate, 0 opcode, 4 position.
 
-   (2) THE D_80027374 ADDRESS PAIR'S POSITION -- 4 rows (built 88, 89; target
-       91, 92).  A pure rotation: built emits
-         [lui $a0, addiu $a0] [li 0x40, sw 0x78, lui 0x400000] sw 0x70 sw 0x80 sw 0x88
-       and the target
-         [li 0x40, sw 0x78, lui 0x400000] [lui $a0, addiu $a0] sw 0x70 sw 0x80 sw 0x88
-       -- the pair three slots later, nothing else moved.
-       MECHANISM: read off the `.sched' trace for this body.  The pair and the
-       four corner stores are ALL priority 1, so they are ONE group, and
-       `schedule_select' picks within a group by LARGEST `potential_hazard'
-       (sched.c), which for the r3000 `memory' unit is 2 for a load, 1 for a
-       store and 0 for ALU.  **AN ALU INSN THEREFORE CAN NEVER BE PICKED
-       AHEAD OF A READY STORE IN THE SAME PRIORITY GROUP, whatever its LUID**
-       -- the trace shows the pair sorted to `ready[0]' by LUID at T-51 and
-       then losing to `insn 188 has a greater potential hazard'.  So the pair
-       can only be picked earlier if it is in a HIGHER priority group, or if
-       the stores are not ready.  Its priority is 1 because `lui'->`addiu'
-       costs 0 on this machine.
-       **NOT ESTABLISHED: how the target gets the stores out of the way at
-       that cycle.  I did not find it.  This is the honest open question.**
+       +   88   lui v0,0x0            (built)        %hi in $v0
+       +   89   addiu a0,v0,0
+       -        91  lui $a0, %hi(D_80027374)  (target) %hi in $a0
+       -        92  addiu $a0, $a0, %lo(D_80027374)
 
-   ==== CELLS MEASURED THIS PASS (aligndiff; built/target words)
+   **THE OLD HEADER'S CLUSTER (2) MECHANISM IS RETRACTED.**  It said "the
+   pair and the four corner stores are ALL priority 1, so they are ONE
+   group... AN ALU INSN CAN NEVER BE PICKED AHEAD OF A READY STORE IN THE
+   SAME PRIORITY GROUP... the pair can only be picked earlier if it is in a
+   HIGHER priority group, or if the stores are not ready", and called it a
+   pure rotation.  Three things are wrong: it is NOT a pure rotation (the
+   REGISTER differs too -- `lui $v0' against `lui $a0'); at sched2 the pair
+   never competes with the stores at all; and the remedy named is for the
+   wrong pass.  The proof it rests on -- that the pair loses to the stores on
+   `potential_hazard' -- is real, but it happens at **sched1**, and sched1 is
+   not what pins the pair.
 
-   | cell                                                    | w   | rows |
-   |---------------------------------------------------------|-----|------|
-   | the old park body                                       | 216 |  21  |
-   | +  `SetPolyFT4(t)' written at the end of BOTH arms      | 217 |  16  |
-   | +  `d = t; SetPolyFT4(d);' INSIDE each arm (cse kills)   | 217 |  16  |
-   | +  `d = t' in both arms, `SetPolyFT4(d)' in the JOIN     | 218 |   9  |
+   THE CAUSAL CHAIN, ESTABLISHED, IN ORDER OF PASS:
 
-   The middle two rows are the same 16 and the same 5 fixed rows: both get the
-   duplicated `addu' (word 1) and NEITHER gets the dependence (word 2).  Only
-   the join-block call gets both, because only it keeps the copy alive.
+   1. **sched1.**  Insn 198, `(set d (lo_sum high D_80027374))', is priority 1
+      and UNBOOSTED, and sits in the ready list from T-50 to T-56 losing to
+      every corner store in turn ("insn 195 / 190 / 185 / 180 has a greater
+      potential hazard").  It is picked last and so emitted FIRST, ahead of
+      all the constant temps.  Insn 197, the `(high)', IS boosted
+      (`197 (7f000001)'), as are the 0x40 and 0x400000 temps (183, 188).
+      sched1 emission: lui v1 / ori v1 / **high / lo_sum** / sw 0x70 /
+      li 0x40 / sw 0x78 / lui 0x400000 / sw 0x80 / sw 0x88.
+   2. **local-alloc.**  The one-insn `(high)' pseudo is block-local and gets
+      $v0 -- the first free register in alloc order -- because
+      **`combine_regs' REFUSES to tie it to the lo_sum's destination**:
+      local-alloc.c's guard `(sreg >= FIRST_PSEUDO_REGISTER && reg_qty[sreg]
+      == -1)' rejects a destination that is not confined to one basic block,
+      and `d' has three sets across three blocks.  `local_alloc' sets
+      `reg_qty[i] = -2' (eligible) only for `reg_basic_block[i] >= 0 &&
+      reg_n_deaths[i] == 1'.  The 0x40 and 0x400000 temps then also get $v0,
+      their ranges being disjoint from it.
+   3. **sched2.**  That register reuse creates real dependences, read off the
+      dump: insn 183 (`li v0,64') carries
+      `(insn_list:REG_DEP_OUTPUT 197 (insn_list:REG_DEP_ANTI 198 (nil)))'.
+      **The pair is PINNED ahead of `li v0,0x40' by an output dependence on
+      197 and an anti dependence on 198.  No sched2 lever can move it**, and
+      the v0 chain 197-198-183-185-188-190 is strictly ordered throughout.
 
-   ==== WHAT THIS PARK'S OLD SWEEP HELD CONSTANT
+   **THE OPEN QUESTION, AND IT IS NOW A NAMED CONTRADICTION ON ONE PSEUDO
+   RATHER THAN "I DID NOT FIND IT".**  Cluster (2) wants `d' to have ONE set,
+   so that insn 198 is boosted at sched1, emitted late, and the `(high)' lands
+   in $a0 with nothing to pin it.  The 218th word -- fact (b) below -- wants
+   `d' to have TWO OR MORE sets, so that `init_alias_analysis' refuses it a
+   `reg_known_value' and the arm-2 UV load keeps its dependence on the corner
+   stores.  **Both halves are MEASURED, not argued:**
 
-   Every one of the old header's 14 facts varies the TEXT of an address or a
-   statement's position.  All of them hold fixed the one thing that mattered:
-   **that each pointer local has exactly ONE set.**  `reg_n_sets' is the axis,
-   and it is invisible to a spelling sweep because it is a property of the
-   whole function, not of the expression under test.  The old header's own
-   closing line -- "`-da' on arm 2, or the permuter" -- named the dump but not
-   the quantity to read in it.
+   | cell                                                   | w   | rows |
+   |--------------------------------------------------------|-----|------|
+   | `d' multi-set (THIS BODY)                              | 218 |   4  |
+   | arm-2 base is a single-set `u8 *e', `d = t' both arms   | 217 |  11  |
+   | ... + `e = D_80027374; d = e;' then loads off `d'       | 218 |   4  |
 
-   ==== FACTS THAT HOLD (all from the old header, none re-swept, do not undo)
+   Row 2 is the other half and it is decisive: the pair comes out
+   **`lui $a0, %hi(D_80027374)' / `addiu $a0, $a0, %lo(...)' at target
+   positions 91 and 92, byte-exact, right register, right slot** -- cluster
+   (2) CLOSED -- while the body drops to 217 words, losing exactly the
+   load-delay `nop' that fact (b) buys.  Row 3 is the obvious attempt to have
+   both and is INERT, byte-identical to row 1: `combine' merges the copy
+   chain so the lo_sum's destination is `d' again.  That is the old header's
+   own fact (a) reappearing -- a copy inside an arm dies, because an arm that
+   falls through is the same cse extended basic block as its gate, and only a
+   block with two predecessors keeps one.
+
+   SO THE NEXT AGENT'S AXIS: find a way to keep the arm-2 UV load's base
+   multi-set WITHOUT the D_80027374 lo_sum writing that same pseudo -- the
+   two requirements are on one register only because one `d' carries both the
+   symbol and the UV base.  A copy between them cannot do it (row 3).  What
+   has NOT been tried: making the corner stores' addresses non-constant so
+   that `memrefs_conflict_p' cannot prove disjointness at all, which would
+   free `d' to be single-set -- but `sp = (UnkDng2616CSP *)0x1F800000' is
+   load-bearing for the whole body, so that is a large change, and I did not
+   price it.  **ASSUMPTION I DID NOT ESTABLISH: that global-alloc could not
+   be persuaded to give the `(high)' pseudo $a0 while `d' stays multi-set.  I
+   read `combine_regs' and local-alloc.c's eligibility rule, and I did NOT
+   read global.c's `find_reg'/`expand_preferences' for this body.**
+
+   ==== GATE (agent-h318, 2026-11-27)
+
+   ovlverify over all 21 definitions this unit has, named literally on the
+   command line, with this body spliced and line 64 changed to `s16':
+   21 names, 21 rows, `func_s56_8002616C' asserted present in the
+   DEFINITION list by name with the 2 INCLUDE_ASM stubs subtracted
+   (cfuncs reports 21 definitions and 2 stubs, disjoint), and **20 of 21 at
+   0 differing**, including func_s56_80026064 at 66/66/0.
+   func_s56_8002616C: 218 words / 218 words / 5 differing masked, 4 aligned.
+   aligndiff on the full unit and on the `onefunc' standalone agree exactly
+   (218/4, same four rows).  The unit's other two parks (func_s56_8002401C,
+   func_s56_80025AD8) were NOT touched and are still stubs in that copy.
+   relocheck NOT RUN (it needs a build).  Arm order: this body owns no jump
+   table, so the table caveat does not apply.
+
+   ==== FACTS THAT HOLD (from the old header, none re-swept, do not undo)
+   * THE SetPolyFT4 ARGUMENT GOES THROUGH THE SAME `u8 *d' THAT CARRIES THE
+     ARM-2 UV BASE, ASSIGNED `d = t' AT THE END OF **BOTH** ARMS, WITH
+     `SetPolyFT4(d)' IN THE JOIN BLOCK.  Worth both missing words:
+     (a) the duplicated `addu $a0, $s0, $zero' and the merged `jal's NOP
+     delay slot, which cse cannot forward away because the join block has
+     two predecessors and so starts a new cse extended basic block; and
+     (b) the `reg_n_sets[d] != 1' that denies `d' a `reg_known_value' and
+     keeps the arm-2 `lhu 0x4($a0)' pinned below the four corner stores, its
+     load-delay `nop' being the 218th word.  **The mechanism in (b) is the
+     NUMBER OF SETS ON THE BASE, not `MEM_IN_STRUCT_P' on the MEM** -- the
+     old header's "`true_dependence' is not the handle" is retracted and its
+     `((u16 *)d)[0x2]' measurement is correct but inert, because both
+     addresses canonicalise to constants and `memrefs_conflict_p' decides it
+     before the struct test is reached.
    * `verts = *(u32 *)((u8 *)g + 0x1E4)' AS A PLAIN CAST, not `g->unk_1E4': 15 rows.
    * THE MATRIX TRANSLATION ZEROS FIRST, THE ROTATION VECTOR SECOND AND
      DESCENDING.  Part of the same 15.
@@ -165,17 +229,19 @@
    * `t = t + 0x28;' MUST BE ITS OWN STATEMENT after PopMatrix: 5 rows.
    * the four corner vz seeds are written DESCENDING (unk_70[3] first).
 
-   ==== NEXT STEPS, IN ORDER
-   * Cluster (2) first: it is 4 rows and one rotation.  Read `.sched' for
-     block 2 of THIS body and find why the target's four corner stores are not
-     ready (or are blocked) at the cycle the address pair is emitted.  Do NOT
-     sweep the sum's spelling or the stores' order -- the stores already come
-     out in the target's order.
-   * Cluster (1): read `.sched2' for block 0 before writing any C, and settle
-     whether the three parameter copies differ in PRIORITY or only in LUID.
-   * Do NOT re-measure: MEM_IN_STRUCT_P on the arm-2 UV loads, the arm-2
-     corner-store order, the sum groupings, or `SetPolyFT4' duplicated inside
-     the arms.  All four are in the table above or retracted.
+   ==== WHAT THIS PARK'S SWEEPS HELD CONSTANT
+   The first sweep's 14 facts all held `reg_n_sets == 1' on every pointer
+   local fixed, which is what hid fact (b).  **The second sweep held the
+   PARAMETER TYPES fixed** -- all 21 of its priced spellings vary a statement
+   position or an address's text, and not one of them changes a parameter's
+   declared width, which is the only thing `assign_parms' looks at.  That is
+   why cluster (1) survived a sweep that had already found its own listing
+   rows: the axis was in the function's SIGNATURE, not in its body.
+
+   ==== DO NOT RE-MEASURE
+   MEM_IN_STRUCT_P on the arm-2 UV loads; the arm-2 corner-store order; the
+   sum groupings; `SetPolyFT4' duplicated inside the arms; `d = e' with the
+   loads off `d'; an `s32 y = yoff' body local; `y = yoff' moved later.
 
    DECLARATIONS
    typedef struct UnkDng2616CSP
@@ -196,7 +262,7 @@
    extern u32 D_800273A8;
    END DECLARATIONS
 */
-void func_s56_8002616C(s32 yoff, u8 *w, u8 *b, u8 *ot)
+void func_s56_8002616C(s16 yoff, u8 *w, u8 *b, u8 *ot)
 {
     UnkDng2616CSP *sp = (UnkDng2616CSP *)0x1F800000;
     Unk80083160 *g = &D_80083160;
