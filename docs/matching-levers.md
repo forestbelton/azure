@@ -64085,3 +64085,199 @@ previous agent had already found them inert when priced standalone.
 the change named on that line.** Either re-price it alone or treat it as
 unmeasured; and when you write a table, repeat the full spelling rather than
 indenting.
+
+## A UNION'S THIRD VIEW MUST BE PLAIN `u16` MEMBERS, NOT `u32:16` BIT-FIELDS -- THAT IS THE DIFFERENCE BETWEEN BUYING AN `lhu` AND BUYING THREE `andi`
+
+`func_b38_80174688`, ovl_dng_b38, 2026-11-26, agent-h399. **The missing word
+on a 245-word body, 244/33 -> 245/27, and it reverses a park's own rejection.**
+
+A 4-byte screen-coordinate pair kept in a register, compared half-wise and
+inserted half-wise, needs the halves read TWICE -- and the target's two loads
+are not one load reused, they differ in SIGNEDNESS:
+
+    801747CC  lh  $a0, 0x48($sp)     vx for the two `slt'
+    801747D0  lhu $v1, 0x48($sp)     vx for the two inserts
+    80174808  lh  $a0, 0x4A($sp)     vy for the two `slt'
+    8017480C  lhu $v1, 0x4A($sp)     vy for the two inserts
+
+`sign_extend` against `zero_extend`, so **cse cannot equate them and no
+`volatile` or ordering device is needed.** Inserting into the LOW 16-bit field
+emits its own `lhu` because the value has to be clean; inserting into the HIGH
+field is `sll 16` + `or`, the shift discards the high bits, and combine
+cheerfully reuses the signed load -- which is exactly one word short.
+
+**The lever is a third union view, and its spelling is the whole result:**
+
+    | third view `u32 vx : 16; u32 vy : 16`, high inserts  | 248 | 41 |
+    | the same, all four inserts                           | 248 | 41 |
+    | third view `u16 vx; u16 vy`, high inserts            | 245 | 27 |
+
+A `u32:16` bit-field read is an `extzv` that needs masking; a plain `u16`
+member at an aligned halfword offset is just an `lhu`. The park had measured
+the first row (248/41, "it does buy the second load but costs three `andi`
+masks") and concluded no spelling buys the load. **The measurement was right
+and the inference was wrong by one keyword.**
+
+**AND THE BLKmode RULE THAT STOPPED ANYONE TRYING IT IS ABOUT STANDALONE
+TYPES, NOT UNION VIEWS.** The same park had proved `struct { s16 vx, vy; }`
+is forced to BLKmode by `stor-layout.c` (STRICT_ALIGNMENT, TYPE_ALIGN 16 below
+TYPE_SIZE 32) and therefore can never sit in a register. Still true -- but
+**inside a union whose `s32` member sets the union's alignment to 4, the union
+keeps SImode**: both pairs stayed in `$s2`/`$s3`, the frame did not grow, and
+the sub-struct's BLKmode never mattered because the object it views is
+address-taken and in memory anyway. Carry the distinction: a BLKmode verdict
+on a type is not a verdict on a view of it.
+
+## ONE LOCAL *FEWER* BREAKS A `combine_regs` TIE -- WRITE THE INDEX AND THE BYTE IT FETCHES INTO THE SAME VARIABLE
+
+`func_b24_801717D0`, ovl_dng_b24, 2026-11-26, agent-h398. **12 rows to 0 in
+one edit, and it is the cheap route to the mechanism recorded under "A
+LOCAL-ALLOC TIE CHAIN PUTS A WHOLE ADDRESS COMPUTATION IN THE INDEX'S
+REGISTER".**
+
+Residue: `lhu`/`andi`/`addiu`/`lbu` all in one register where the target keeps
+the masked value with the address temps in `$v0` and gives the index its own
+`$a0`. That entry's cure is "make the index multi-block"; the park had tried
+the opposite move -- a SEPARATE local for the masked value -- and got nothing,
+because a third local leaves every pseudo single-death.
+
+    n = (*(u16 *)(w + 0x46) & 0x3FFF) - 1;
+    n = w[n * 3 + 8];        /* was `i = w[n * 3 + 8];' */
+
+`local-alloc.c:1830-1918`: `combine_regs` refuses the tie when
+`reg_qty[sreg] >= -1`, and `:472` gives a pseudo a quantity only when
+`reg_basic_block >= 0 && reg_n_deaths == 1`. **Two sets is two deaths**, so
+the `addiu` is not tied to the `andi`, local-alloc keeps the temps in `$v0`
+and the `%hi`/`%lo` pair in `$v1`, and global_alloc hands the index `$a0`.
+
+**The listing tells you to do this before you compile anything: the target
+reuses ONE hard register for the index and then for the byte it fetches.** Two
+values in one register on disjoint ranges, with a load between them, is the
+signature of one C variable, not two.
+
+## `both_summands` TRANSPOSES `base + index` WHENEVER THE INDEX IS A SUM WITH A CONSTANT, AND NO ADDRESS SPELLING UNDOES IT
+
+`func_b24_801717D0`, ovl_dng_b24, 2026-11-26, agent-h398. **One row, five
+spellings flat, and the answer is in `expr.c` rather than in the source.**
+
+`addu $v0, $v0, $s0` against the target's `addu $v0, $s0, $v0`, for
+`w[n * 3 + 8]`. Measured, all at the same word count and all with the row:
+`w[n*3+8]`, `*(u8*)(w+n*3+8)`, `w[8+n*3]`, `w[n+n+n+8]`,
+`*(u8*)(n*3+8+(s32)w)`. The `.rtl` dump shows it is already transposed at
+expand, so no later pass is involved.
+
+`expr.c`'s `both_summands`, reached because the MEM address is expanded with
+`EXPAND_SUM`:
+
+    /* If adding to a sum including a constant, associate it to put the
+       constant outside.  */
+    if (GET_CODE (op1) == PLUS && CONSTANT_P (XEXP (op1, 1)))
+      {
+        ...
+        /* Ensure that MULT comes first if there is one.  */
+        else if (GET_CODE (op0) == MULT)
+          op0 = gen_rtx (PLUS, mode, op0, XEXP (op1, 0));
+        else
+          op0 = gen_rtx (PLUS, mode, XEXP (op1, 0), op0);
+
+With `op0` the base REG and `op1` the `(plus mult const)`, the else arm puts
+the MULT first unconditionally. **So the cure is to take the add out of the
+MEM address**, where `(modifier != EXPAND_SUM) || mode != ptr_mode` sends it
+to `binop` and `expand_binop` emits the operands in source order:
+
+    q = w + n * 3;
+    n = q[8];
+
+A FRESH pointer local is required; giving the job to an existing local that is
+then reassigned (two sets) puts the row back.
+
+## `volatile` IS THE CURE FOR A DUPLICATE LOAD cse DELETES, AND EITHER OF THE TWO READS CAN CARRY IT
+
+`func_b24_801717D0`, ovl_dng_b24, 2026-11-26, agent-h398. Figures for the cure
+already named under "A cse BASIC BLOCK ENDS ONLY AT A `CODE_LABEL`", plus the
+placement freedom, which that entry does not state.
+
+A gate reads `*(u16 *)(w + 0x46)` and its fall-through arm reads the same
+halfword again; the target has both `lhu`s through the same base. The arm
+carries no `CODE_LABEL`, so it is the gate's own cse block and the second read
+is deleted -- one word short. `cse.c:6506` skips a volatile MEM and `:7226`
+keeps it out of the table, so marking EITHER read `volatile` keeps both:
+
+    | gate read `volatile`, index read plain   | 172 | 11 |
+    | index read `volatile`, gate read plain   | 172 | 11 |
+    | both plain                               | 171 | 22 |
+
+**Prefer the volatile on whichever load is already pinned** -- here the gate's,
+which is the first insn after a label anyway, leaving the other free to
+schedule. The park's own workaround had been to read one of them through a
+different pointer alias to the same object, which buys the word and spends a
+base-register row; the `volatile` buys the word and spends nothing.
+
+**And check SIGNEDNESS first: it buys a duplicate load with no device at all.**
+See the `u16`-union entry above -- an `lh` and an `lhu` of the same address are
+not interchangeable to cse, so a target that loads one half signed for a
+compare and unsigned for an insert needs two source views, not a `volatile`.
+
+## A PARAMETER'S `live_length` IS DOUBLED, SO AN N-INSN DEFICIT IS REALLY N/2 -- AND NO WORD-FREE MASK SUPPLIES THEM
+
+`func_b24_801717D0`, ovl_dng_b24, 2026-11-26, agent-h398. A negative result
+with its arithmetic, plus the probe that localises a live range in one compile.
+
+A 10-row `$s3`/`$s4` exchange between two parameters, everything else exact.
+From `.lreg`, with `allocno_compare` = `floor_log2(refs) * refs / live_length`:
+
+    80 (p)  6 refs / 226   531
+    82 (c)  5 refs / 226   442
+    81 (b)  2 refs /  46   434        <- needs to reach 442, and stay under 531
+
+so `c` at live_length >= 230 ties `b` exactly (10/230 = 2/46, and
+`allocno_compare` falls through to `v1 - v2` with 81 < 82), or `b` at 38..45.
+
+**THE PROBE: add ONE statement and read `.lreg`.** Putting `w[0x6E] = 0;`
+inside the gate's then-arm moved `c` 226 -> 228 and `p` 226 -> 228 and left
+`b` at 46 -- so that arm is `c`-live and `b`-dead, and the deficit has to be
+paid there. That is one compile and it replaces a page of CFG reasoning.
+
+**THE DOUBLING HALVES THE BILL AND KILLS THE OBVIOUS LEVER.** All four are
+parameters, so each carries the `REG_EQUIV (mem (plus $0 N))` note
+`function.c` attaches to the incoming stack slot, and `update_equiv_regs` does
+`reg_live_length *= 2` (`local-alloc.c:1105`). True lengths are therefore 113
+and 23, and the target needs TWO pre-combine insns, not four. But the gate is
+`reg_n_sets != 1` (`:1043`), so **a second set skips the doubling and adds a
+reference at once**: `b` becomes 3/23 = 1304 and `c` 6/113 = 1062, both far
+past `p`'s 531. Neither direction is reachable that way.
+
+**AND THE "FREE PRE-COMBINE INSN" ROUTE FAILS ON live_length EXACTLY AS IT
+FAILS ON `reg_n_refs`.** Writing `(x - 1) & 0xFFFF` for `x - 1` into a 16-bit
+store is free in words (combine folds the mask into the `sh`) at one, two and
+three sites -- and `.lreg` still reads `c` at 226, because fold or cse removes
+it before flow counts. That is the recorded failure under "A `REG_EQUIV` NOTE
+DOUBLES A PSEUDO'S `live_length`" ("no spelling was found that survives cse and
+dies in combine") now witnessed on the denominator as well as the numerator.
+**Treat "add a word-free insn to lengthen a range" as unsolved, not as a cell
+to sweep.**
+
+## RE-PRICE A PARK'S WHOLE PERTURBATION TABLE ONCE THE WORD COUNT IS FIXED -- THE CONCLUSION MAY SURVIVE AND THE NUMBER WILL NOT
+
+Two bodies, 2026-11-26, agents h398 and h399, and it cuts both ways in one
+batch -- which is why it is worth a section rather than a line.
+
+`func_b38_80174688` carried a four-row table ("four independent perturbations
+of that block give the IDENTICAL 40-row residue, so by the levers file's own
+rule the cause is NOT in the block"). Re-run from the body one word longer,
+all four read **27**, not 40. The conclusion held; every figure in it was
+wrong, and a reader comparing 40 against a fresh 27 would have reported a
+contradiction.
+
+`func_b24_801717D0` is the other sign. It REJECTED a statement move at "buys
+nine rows and sells two"; from the body with its three other faults closed the
+same move measures **172 words / 2 aligned differences**, i.e. buys ten and
+sells two. The rejection was still correct on its merits (the listing puts the
+store in a load-delay slot before a `jal`, and sched cannot move a store across
+a call) -- but it is now a ONE-ROW proof of the cause instead of a nine-row
+one, which is what made the remaining fault tractable.
+
+**So: a park's table is a measurement of the body it was taken on.** After any
+change that moves the word count, every row in it is unmeasured again. Re-run
+the table before you reason from it, and say in the park which baseline each
+row belongs to.
