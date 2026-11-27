@@ -1523,7 +1523,165 @@ s32 func_lo16_80018304(s16 x, s16 y, s16 z, s16 d)
     return 0;
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_80018464);
+extern u8 *D_8001F604[];
+extern s16 D_lo16_8001F586;
+extern void *D_800DF258[];
+u8 *func_8004068C(u8 *, u8 *);
+s32 func_lo16_800199C8(s16 r);
+void func_lo16_80018464(s16 r);
+
+void func_lo16_80018464(s16 r)
+{
+    UnkDngLo16Grid *g;
+    UnkDngRoom2970 *room;
+    UnkDngRoom2970 *r2;
+    UnkDungeonCell *c;
+    u8 *p;
+    u8 *q;
+    u8 *b;
+    s32 cb;
+    s32 n;
+    s32 i;
+
+    b = (u8 *)D_8008148C;
+    D_80081480 = D_8008148C;
+    cb = (s32)D_8008333C[0];
+    g = (UnkDngLo16Grid *)D_8008333C;
+    func_8003E4FC(6, D_8001F604[(s16)(r - 1)], 0);
+    func_8003F320();
+    p = b + 4;
+    g->unk_14 = *(u16 *)b;
+    g->unk_18 = (1 << g->unk_14) - 1;
+    g->unk_16 = *(u16 *)(b + 2);
+    g->unk_1C = 0x40 << g->unk_14;
+    g->unk_1A = (1 << g->unk_16) - 1;
+    g->unk_1E = 0x40 << g->unk_16;
+    n = 0;
+    while (*(u16 *)(p + 4) != 0)
+    {
+        q = p;
+        q = p + 8;
+        room = &D_800E2970_s[n];
+        room->unk_0A = 1;
+        room->unk_00 = *(u16 *)p;
+        room->unk_02 = *(u16 *)(p + 2);
+        room->unk_04 = *(u16 *)(p + 4);
+        room->unk_06 = *(u16 *)(p + 6);
+        room->unk_0E = 0;
+        while (*q != 0)
+        {
+            r2 = &D_800E2970_s[n];
+            r2->unk_10 = (void *)((n << 6) + (s32)D_800E2C40_s);
+            ((UnkDngMark2C40 *)(r2->unk_0E * 4 + (n << 6) + (s32)D_800E2C40_s))->unk_00 = *q++;
+            ((UnkDngMark2C40 *)(r2->unk_0E * 4 + (n << 6) + (s32)D_800E2C40_s))->unk_01 = *q++;
+            ((UnkDngMark2C40 *)(r2->unk_0E * 4 + (n << 6) + (s32)D_800E2C40_s))->unk_02 = *q;
+            q += 2;
+            r2->unk_0E++;
+        }
+        n++;
+        q += 2;
+        p = q;
+    }
+    q = p;
+    q = p + 8;
+    D_8008146E = n;
+    n = 0;
+    while (*q != 0)
+    {
+        D_800E3CD8[n].unk_00 = q[2] + 2;
+        D_800E3CD8[n].unk_02 = q[0];
+        D_800E3CD8[n].unk_04 = q[1];
+        c = (UnkDungeonCell *)((q[0] + (q[1] << g->unk_14)) * 6 + cb);
+        c->unk_02 -= 0x20;
+        D_800E3CD8[n].unk_06 = c->unk_02;
+        if (D_800E3CD8[n].unk_00 == 2)
+        {
+            ((UnkDungeonCell *)((q[0] + (q[1] << g->unk_14)) * 6 + cb))->unk_00 = 1;
+        }
+        func_8009A21C(q[0], q[1], 0x20);
+        n++;
+        q += 4;
+    }
+    if (func_lo16_800199C8((s16)n) != 0)
+    {
+        n++;
+    }
+    D_lo16_8001F586 = 1;
+    n++;
+    for (; n < 4; n++)
+    {
+        D_800E3CD8[n].unk_00 = 0;
+    }
+    q += 2;
+    n = 0;
+    while (*q != 0)
+    {
+        if (*q == 0x63)
+        {
+            D_800E3D6C |= 2;
+            q += 6;
+            break;
+        }
+        D_800E36C8[n].unk_00 = *q++;
+        D_800E36C8[n].unk_01 = *q++;
+        D_800E3548_s[n].unk_00 = *q++;
+        D_800E3548_s[n].unk_01 = *q++;
+        D_800E3548_s[n].unk_03 = *q++;
+        D_800E3548_s[n].unk_02 = *q++;
+        D_800E36C8[n].unk_08 = func_800A7A38((u8 *)&D_800E3548_s[n]);
+        n++;
+    }
+    for (; n < 0x40; n++)
+    {
+        D_800E3548_s[n].unk_01 = 0;
+        D_800E3548_s[n].unk_00 = 0;
+    }
+    q += 2;
+    n = 0;
+    while (*q != 0)
+    {
+        if (*q == 0x63)
+        {
+            D_800E3D6C |= 8;
+            q += 6;
+            break;
+        }
+        D_800E39C8[n].unk_06 = *q++;
+        D_800E39C8[n].unk_07 = *q++;
+        D_800E3648_s[n].unk_00 = *q++;
+        D_800E3648_s[n].unk_01 = *q++;
+        D_800E3648_s[n].unk_03 = *q++;
+        D_800E3648_s[n].unk_02 = *q++;
+        D_800E39C8[n].unk_08 = (s32)D_800DF258[D_800E3648_s[n].unk_00];
+        func_8009A21C(D_800E39C8[n].unk_06, D_800E39C8[n].unk_07, 0x20);
+        n++;
+    }
+    q += 2;
+    while (*q != 0)
+    {
+        D_800E296C |= 0x10000000;
+        D_800E39C8[n].unk_06 = *q++;
+        D_800E39C8[n].unk_07 = *q++;
+        D_800E3648_s[n].unk_00 = *q++;
+        D_800E3648_s[n].unk_01 = *q++;
+        D_800E3648_s[n].unk_03 = *q++;
+        D_800E3648_s[n].unk_02 = *q++;
+        n++;
+    }
+    q += 2;
+    for (; n < 0x20; n++)
+    {
+        D_800E3648_s[n].unk_01 = 0;
+        D_800E3648_s[n].unk_00 = 0;
+    }
+    func_8004068C(q, (u8 *)D_800EA000_s);
+    for (i = 0; D_800E3548_s[i].unk_01 != 0; i++)
+    {
+        D_800E36C8[i].unk_04 = func_800BCA68(D_800E36C8[i].unk_00 << 6, D_800E36C8[i].unk_01 << 6);
+        D_800E36C8[i].unk_02 = D_800E36C8[i].unk_04;
+    }
+}
+
 
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_80018A70);
 
