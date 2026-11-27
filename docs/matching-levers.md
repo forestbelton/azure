@@ -58472,6 +58472,37 @@ the increment-first order keeps them apart. So the order of the two statements
 is load-bearing for the WORD COUNT and the scope of `nn` is load-bearing for
 the REGISTERS, and they pull in opposite directions if you confuse them.
 
+**SECOND WITNESS, 2026-11-27, and it is worth 17 rows on a park that had been
+framing it as an allocation question.** `func_s63_80024D58` (ovl_dng_s63, 339
+words) reads one `s16` field into a local `r` in **three arms of a `switch`**:
+
+```c
+    case 1: ... r = *(s16 *)&rec.unk_18; ... c[w + r - m][i] ...
+    case 2: ... r = *(s16 *)&rec.unk_18; ... c[i + r - 1][i * 2 + r - m] ...
+    case 3: ... r = *(s16 *)&rec.unk_18; ... c[k][i + r - 1] ...
+```
+
+`reg_n_deaths` is therefore 3, `reg_qty` is -1, and the `(s16)` conversion's
+sign-extension pair cannot tie: it emits `sll $v0, $v1, 16` / `sra $v1, $v0, 16`
+where the ROM has `sll $a1, $a1, 16` / `sra $a1, $a1, 16` **in place**, and the
+whole arm's register names rotate behind the break.
+
+```
+    one shared `r` (as parked)              339 / 46
+    `r` / `r2` / `r3`, one per arm          339 / 29
+```
+
+**No word cost, 17 rows, and the arms become per-arm tied chains that then match
+the ROM's register names outright.** Note the arms here are `switch` cases
+rather than `if`/`else` arms and the field is read rather than written back, so
+the rule is about the *number of blocks that set the local*, not about the
+read-modify-write shape of the first witness. The tell is the one from the entry
+above it: **an insn in the chain writing a different register from the one it
+reads.** Two of the three arms also showed the park's symptom as a clean
+two-register exchange with nothing moved, which is the residue shape that sends
+agents to `allocno_compare` instead; the park had it filed under
+"the target reuses $a1 for sll/sra where the built goes through $v0".
+
 ## `sched.c`'s `adjust_priority` BOOSTS EVERY SINGLE-SET BIRTH TO `max_priority`, WHICH PUSHES IT LATE IN THE EMITTED BLOCK
 
 Measured on `func_s30_800241D4` (ovl_dng_s30, 283 words), where it accounts
@@ -64943,3 +64974,210 @@ want to put it in. An unfilled slot is positive evidence that the original
 emitted nothing schedulable there. This is the same kind of argument as
 reading an emitted count-DOWN loop to learn the source counts up -- a
 property of the target that bounds the search, rather than a cell to measure.
+
+## WHEN A CHANGE RESTORES THE WORD COUNT, PRICE IT ON THE *PARTITION* AND NOT ON THE ROW TOTAL
+
+Measured on `func_s63_80024D58` (ovl_dng_s63, 339 words), where it is the step
+that unlocked a park that had sat at 46 rows for a whole batch, and it is a
+procedure rather than a compiler behaviour.
+
+The park's second agent had measured a spelling the listing plainly supports --
+one shared `k + 1` local in both of two switch arms instead of one -- at **338
+words / 51 rows** against its kept body's 339 / 46: one word SHORT and five rows
+worse, which every ranking in this project treats as a double failure. The
+missing word was a loop-preheader copy in a *different* arm (see the next
+entry). Restoring it gives:
+
+```
+    m in case 1 and case 2, the park's body          338 / 51
+    + the missing word restored                      339 / 46
+```
+
+**The row total did not move at all.** What moved was the composition, and
+`aligndiff --breakdown` prints it:
+
+```
+                       register   immediate   opcode   position
+    park's body            21          4         3        18
+    word restored          12          0         1        26
+```
+
+Nine register rows and two opcode rows became position rows. Position rows are
+reachable from statement order; register rows are not reachable from anything
+cheap. The three changes that followed -- one local per arm, one statement order,
+one statement split -- took the same body to **339 / 2**, and none of them was
+findable before the partition shifted.
+
+**So: a change whose net row count is flat is not a free change and not a dead
+change. If it restores the word count, read the four-way split, and if register
+and opcode rows have turned into position rows, KEEP IT and sweep orders next.**
+This is the counterpart to "an improvement is not evidence": a non-improvement
+is not a refutation either, and the partition is what tells them apart.
+
+## A CORRECT CHANGE THAT COMES OUT ONE WORD SHORT IS PAYING FOR A LOOP-PREHEADER COPY SOMEWHERE ELSE, AND THE LISTING SHOWS IT BY LABEL POSITION
+
+The same body, and this is the word the entry above restores. Worth 1 word and
+the whole 44-row unlock.
+
+`func_s63_80024D58`'s case 1 arm contains, at the target's 0x80024F74..0x80024F7C:
+
+```
+    80024F74   sll   $a0, $s1, 3            (delay slot of the entry test)
+    80024F78   addu  $s2, $s5, $zero
+  .Ls63_80024F7C:                            <- THE LOOP LABEL
+    80024F7C   addu  $a0, $s6, $a0
+```
+
+`addu $s2, $s5, $zero` is a plain register-to-register copy of a value already
+live in `$s5`, and **it sits BEFORE the loop label**, so it is in the loop's
+PREHEADER, not its body. Two earlier agents both read it, and both priced it as
+"a copy of `$s5` that the other arm does not make -- no word delta", because
+while the other arm was still strength-reduced the reduction was paying for it.
+
+A preheader copy of an already-available value has exactly one origin:
+the source spells the subexpression as its own local **inside** the loop, cse1
+rewrites that local's set to a copy of the available invariant pseudo, and
+`move_movables` lifts the copy -- now a trivially movable `set reg (reg)` -- into
+the preheader. Writing the subexpression inline gives no insn at all; writing it
+as a local gives this word.
+
+```
+    c[i * 2 + r - m][i]  inline                     338 / 51   (one word SHORT)
+    w = i * 2;  then  c[w + r - m][i]               339 / 46
+```
+
+**The discriminator is cheap and needs no compile: read whether the copy is
+before or after the loop's own label in the listing.** Before the label means
+preheader, means an invariant the source names; after it means a body statement.
+The sibling arm in the same function must NOT have it -- 0x8002500C is
+`addu $a1, $s5, $a1`, `$s5` direct -- so this is per-arm and not a house style.
+
+## WHEN EVERY STATEMENT ORDER MEASURES FLAT, SPLIT THE SUBEXPRESSION: RTL ORDER IS REACHABLE WHERE SOURCE ORDER IS NOT
+
+Measured on `func_s63_80024D58`, worth 2 rows and it is the last fault that
+closed in that arm. The generalisable part is the *test*, which is cheap.
+
+The residue was one insn in the wrong slot: `addiu $s0, $s1, 0x1` emitted one
+word before the `addu $a1, $s2, $a1` that the target emits before it. By the
+settled tie-break (higher LUID -> `ready[0]` -> picked first -> emitted LAST),
+moving `m` later in the emitted stream needs a HIGHER LUID for it, i.e. a later
+position in RTL order.
+
+**All six orders of the arm's three statements measure 339 / 4 -- bit-identical.**
+That is because the index expression `c[w + r - m][i]` *uses* `m`, so `m`'s set
+must precede the whole address computation in RTL no matter where the source puts
+the statement. Source order cannot raise its LUID above an expression that
+consumes it.
+
+Splitting the consumed subexpression into its own statement can:
+
+```
+    c[w + r - m][i], any of the six statement orders    339 / 4
+    e = w + r;  then  c[e - m][i]                       339 / 2
+```
+
+Now `w + r` has its own earlier RTL set, `m` follows it, `m`'s LUID is the
+higher of the two, and it is emitted last.
+
+**The procedure: when a positional residue is FLAT across every permutation of
+the surrounding statements, stop permuting -- the insn is pinned by a data
+dependence, and the lever is to give the thing it depends on a statement of its
+own.** The same split applied to the sibling arm is 26 rows and applied to that
+arm's other subscript costs a word, so this is priced per site.
+
+## A PARK'S STATEMENT-ORDER SWEEP IS ONLY AS GOOD AS THE *FIRST* SLOT IT VARIED
+
+`func_s63_80024D58`'s park carried a twelve-row table of orderings of five
+statements in one block, presented as exhausted ("the twelve orders above are
+exhausted; this is what the best of them leaves"), with its best at 9 rows from
+that block's 5.
+
+Every one of those twelve orders begins with one of three statements. **None of
+the twelve begins with the fourth.** Putting it first:
+
+```
+    unk_0C, unk_00, unk_04, unk_18, a[0].vx          339 /  4
+    unk_00, unk_04, unk_0C, unk_18, a[0].vx (park)   339 /  9
+    unk_0C, unk_04, unk_00, unk_18, a[0].vx          339 / 14
+```
+
+and the listing had said so outright: target word 55 is the `lhu` that READS the
+`unk_0C` source, four words before the `sw` that stores `unk_00`.
+
+A twelve-cell table over 5! = 120 orders covers 10% of the space, and if all
+twelve share a first element it covers **none** of the orders in which a
+different statement leads -- which is 4/5 of the space. **Before adding a
+thirteenth cell to someone else's order table, check which positions it actually
+varied.** This is the "exhaustive along an axis that cannot win" failure with a
+concrete shape: the axis was "everything after the first statement".
+
+## TWO INDEPENDENT `high` VALUES COMPETE FOR ONE DELAY SLOT, AND THE WORD COUNT CANNOT SEE WHICH ONE WON
+
+Measured on `func_s65_8002458C` (ovl_dng_s65, 873 words), where it is 16 of the
+32 remaining rows and where two agents had framed it as "cse will not share the
+symbol's high".
+
+An `if`/`else` whose two arms both reference one global AND both materialise one
+32-bit constant has **two** `high` parts in play: `%hi(SYM)` for the symbol and
+the constant's `lui`. cse's follow-jumps walk (`cse.c:8139`/`8150`, LABEL_NUSES
+== 1 and a BARRIER before the label) unifies one of them across the arms, and
+reorg then lifts the unified set into the gate's branch delay slot -- where it
+executes on both paths and both arms can use it. **Only one of the two can have
+that slot.**
+
+```
+    target   lui $v0, %hi(SYM) in the bnez delay slot, shared;
+             lui $a0, CONST>>16 duplicated, once per arm
+    built    lui CONST>>16 in the bne delay slot, shared;
+             lui %hi(SYM) duplicated, once per arm
+```
+
+One shared high plus two `ori`s, against two highs plus one shared `ori`: **the
+word count is identical either way**, and so is the instruction multiset. The
+only visible difference is 8 aligned register/position rows per site.
+
+**So "cse will not share this high" can be false while the symptom is real -- the
+sharing is working and has picked the other candidate.** The diagnostic is a
+standalone `tools/cdkgcc -S` of both and a count of each `high`'s occurrences;
+the question to then ask is not "how do I get this high into the dominator" but
+"how do I make the OTHER arm-common value not cse-equivalent across the arms".
+
+**And do not reach for a plain hoist.** Hoisting the global's dereference into
+the dominator block does put `%hi(SYM)` there -- the emitted block drops to one
+`lui %hi` -- but the same follow-jumps walk then deletes the far arm's `lw %lo`
+reload as well, costing two words per site (869 against a 873 target, 55 rows).
+The target needs the high shared and the loads NOT shared, and a hoist cannot
+separate them.
+
+## REUSING AN *EXISTING* LOCAL IS A DIFFERENT LEVER FROM INTRODUCING A NEW ONE, AND THE NEW ONE CAN BE WORTH NOTHING AT ALL
+
+`func_s65_8002458C` again, worth 18 of its 50 rows, and it is the cell that was
+missing from a park table that had the idea in it.
+
+Two stores of the shape `*(u32 *)(*(u8 **)(X - 0x14) + 0xC) = CONST;` were
+rewritten to go through a pointer local. Measured both ways:
+
+```
+    through a FRESH local (c3/c4), either or both sites    873 / 50
+      -- partition bit-identical to the park's
+         (30 register / 0 immediate / 6 opcode / 14 position)
+    through the function's EXISTING pointer local `c`
+      at the first site                                   873 / 45
+      at both sites                                        873 / 32
+```
+
+A fresh local is **NOT MEASURABLE** -- the same word count, the same rows and
+the same four-way split, because it is just a name for a temporary the compiler
+already had. Routing the same two statements through a local that the function
+*already sets four times elsewhere* closes one whole 11-row allocation group and
+converts a second group from register-plus-position to position only. What pays
+is the extra sets and the longer live range on an existing quantity, not the
+pointer local.
+
+**Two consequences.** First, "one pointer local per dress site" and this are not
+the same lever and a park that records the former has not tested the latter.
+Second, the park here had rejected "`c` and `cv` reused for these two stores" at
+873 / 56 -- six rows WORSE -- because it moved the *value* local `cv` at the same
+time; `cv` must not be shared (873 / 40 on its own, eight rows worse). **`c` yes,
+`cv` no.** A rejected cell that bundles two variables is evidence about the
+bundle and about neither variable.
