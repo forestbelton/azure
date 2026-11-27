@@ -291,7 +291,91 @@ void func_s25_80024340(u8 *p, UnkVec *b, u8 *c, u8 *d)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s25", func_s25_800244A0);
+/* ovl_dng_s25, the child-sprite spawner of the 0x7E07 effect. 117 words /
+   0 differing. LANDED by agent-h284, 2026-11-26, out of docs/dng-parks.
+
+   THE RESIDUE THIS PARK AND ITS s27 TWIN BOTH CARRIED -- the `%lo' addiu
+   scheduled LAST here and FIRST in the target, 2 aligned rows at 117/117 --
+   is `birthing_insn_p''s LAUNCH_PRIORITY boost in sched1, and the cure is to
+   TAKE THE BOOST AWAY by giving the pseudo that holds the symbol address a
+   SECOND, NON-CONSTANT set, so that reg_n_sets != 1. Here `t' is the
+   function address and then, eight statements later, the `b + 0x2' load.
+   Both halves live only in caller-saved windows, so the shared pseudo costs
+   no register: 117 words / 0.
+
+   Two things that do NOT work and are already measured on the twin: a second
+   set that is another CONSTANT (cse propagates both and the boost still
+   fires), and a DEAD second set (flow deletes it in the same pass that
+   counts reg_n_sets). See docs/matching-levers.md section on the `%lo'
+   transposition, which this landing rewrote.
+
+   WHAT THIS BODY IS. func_s25_800247D4's state 2 calls it ten times as
+   func_s25_800244A0(p, b, i * -25, i) and keeps each result in the actor's
+   +0x24 slot array. It allocates a 0x212 node, parks the caller's record
+   pointer at n + 0x20 so the node's own record starts there, fills that
+   record with the phase, a -6 - rand()%5 drift and the parent's x/y/z+0x20,
+   dresses the renderable from D_800DECF8 at frame i % 5, scales it 0x1000
+   both ways, and seeds the mover on a fresh rand()%4096 unit-circle angle.
+   func_s25_80024340 is the per-frame step it installs, and that body is
+   LANDED in this unit at 88 words / 0 differing -- the two interpret each
+   other, which is how the record offsets +0x4/+0x6/+0x8/+0xA/+0xC were read
+   rather than guessed.
+
+   THE RETURN SHAPE IS THE IN-UNIT SIBLINGS' FACT INVERTED. The landed
+   spawners func_s25_80024148 and func_s25_80024264 use
+   `else { return NULL; } return n;'; here `return (s32)n;' as the last
+   statement INSIDE the gate is what matches, as it was for the sibling
+   func_s25_800246D0. Do not restore the siblings' spelling.
+
+   THE PAYLOAD CURSOR MUST REUSE THE PARAMETER `p'. A separate single-set
+   local also fixes the rotation, but it costs a sixth callee-saved register
+   -- 119 words / 25 rows, measured on the s27 twin -- because with two
+   pseudos there is no anti-dependence holding `sw p, 0x20(n)' ahead of
+   `addiu cursor, n, 0x20', sched hoists the addiu above the store and the
+   two live ranges overlap.
+*/
+s32 func_s25_800244A0(u8 *p, UnkVec *b, s16 ph, s16 i)
+{
+    UnkNode *n;
+    u8 *m;
+    u8 *m2;
+    s16 r;
+    s32 t;
+
+    n = func_8003FC64(0x212);
+    if (n != NULL)
+    {
+        t = (s32)func_s25_80024340;
+        n->unk_10 = (u32)t;
+        *(u8 **)((u8 *)n + 0x20) = p;
+        p = (u8 *)n + 0x20;
+        *(s16 *)(p + 0x4) = ph;
+        *(s16 *)(p + 0x6) = -6 - rand() % 5;
+        t = *(u16 *)((u8 *)b + 0x2);
+        *(s16 *)(p + 0x8) = t;
+        *(s16 *)(p + 0xA) = *(u16 *)((u8 *)b + 0x6);
+        *(s16 *)(p + 0xC) = *(u16 *)((u8 *)b + 0xA) + 0x20;
+        m = (u8 *)n->unk_0C;
+        m[0xE] = 0x60;
+        m[0xD] = 0x60;
+        m[0xC] = 0x60;
+        *(s16 *)(m + 0x12) = 0x7E07;
+        *(u16 *)(m + 0x10) |= 0x60;
+        *(u16 *)(m + 0x14) |= 0x100;
+        func_8003DB94(m, D_800DECF8, i % 5);
+        *(s16 *)(m + 0x1E) = 0x1000;
+        *(s16 *)(m + 0x1C) = 0x1000;
+        func_8004491C(n, (u32)D_80045340);
+        m2 = (u8 *)n->unk_08;
+        r = rand() % 4096;
+        *(s16 *)(m2 + 0x2) = *(u16 *)(p + 0x8) + ((func_800644B8(r) << 1) >> 8);
+        *(s16 *)(m2 + 0x6) = *(u16 *)(p + 0xA) + ((func_80064584(r) << 1) >> 8);
+        *(s16 *)(m2 + 0xA) = *(u16 *)(p + 0xC);
+        return (s32)n;
+    }
+    return 0;
+}
+
 
 /* The step func_s25_800246D0 installs on the effect's single D_s25_80025214
    sprite: bump the owning node's +0x14 frame counter and re-roll its +0x1A

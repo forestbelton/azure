@@ -233,7 +233,91 @@ void func_s27_800242E0(u8 *p, UnkVec *b, u8 *c, u8 *d)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s27", func_s27_8002443C);
+UnkNode *func_s27_8002443C(u8 *v, UnkVec *q, s16 k, s16 a);
+
+/* ovl_dng_s27, the child-sprite spawner of the 0x7E09 effect. 117 words /
+   0 differing. LANDED by agent-h284, 2026-11-26, out of docs/dng-parks.
+
+   THE RESIDUE -- the `%lo' addiu scheduled LAST here and FIRST in the
+   target, 2 aligned rows at 117/117, carried identically by the sibling
+   func_s25_800244A0 -- is `birthing_insn_p''s LAUNCH_PRIORITY boost in
+   sched1, and the cure is to TAKE THE BOOST AWAY by giving the pseudo that
+   holds the symbol address a SECOND, NON-CONSTANT set, so that
+   reg_n_sets != 1. Here `t' is the function address and then, eight
+   statements later, the `q + 0x2' load. Both halves live only in
+   caller-saved windows, so the shared pseudo costs no register.
+
+   agent-h229's analysis of the mechanism was right and its conclusion was
+   wrong: it read the boost correctly but took the only escape to be a
+   single-set CURSOR, which does fix the rotation and costs a sixth
+   callee-saved register (119 w / 25 rows). The other escape is to unboost
+   the ADDRESS pseudo, which is free. Two ways that do not work, both
+   measured: a second set that is another CONSTANT (cse propagates both, the
+   boost still fires -- h229's `fptr' reused for D_80045340, 117 w / 2), and
+   a DEAD second set (flow deletes it in the same pass that counts
+   reg_n_sets). A second set whose value needs a CALLEE-SAVED register --
+   `r', `m', `m2' -- unboosts correctly but buys a sixth register instead
+   (119 w / 25), so the second set has to be a short-lived value that is not
+   live across a call.
+
+   THE PAYLOAD CURSOR MUST STILL REUSE THE PARAMETER `v', for the reason
+   h229 recorded: with two pseudos there is no anti-dependence holding
+   `sw v, 0x20(n)' ahead of `addiu cursor, n, 0x20', sched hoists the addiu
+   above the store, and the overlapping live ranges take a sixth register.
+
+   `return n' INSIDE the then-arm and `return NULL' after the gate is the
+   shape; the else-arm form is the landed func_s27_800241F8's shape in this
+   same unit, so that fact inverts between two bodies 0x244 apart.
+
+   `func_8003DB94(m, D_800DEC70, (s16)(a % 16))' -- the third argument is
+   sign-extended at the call, which with the unit's `s32' third parameter
+   needs the explicit cast. Declaring that parameter `s16' emits the same
+   code; the cast was preferred because it leaves the two landed callers of
+   func_8003DB94 in this unit untouched.
+*/
+UnkNode *func_s27_8002443C(u8 *v, UnkVec *q, s16 k, s16 a)
+{
+    UnkNode *n;
+    u8 *m;
+    u8 *m2;
+    s32 r;
+    s32 t;
+
+    n = func_8003FC64(0x212);
+    if (n != NULL)
+    {
+        t = (s32)func_s27_800242E0;
+        n->unk_10 = (u32)t;
+        *(u8 **)((u8 *)n + 0x20) = v;
+        v = (u8 *)n + 0x20;
+        *(s16 *)(v + 0x4) = k;
+        *(s16 *)(v + 0x6) = -6 - rand() % 5;
+        t = *(u16 *)((u8 *)q + 0x2);
+        *(s16 *)(v + 0x8) = t;
+        *(s16 *)(v + 0xA) = *(u16 *)((u8 *)q + 0x6);
+        *(s16 *)(v + 0xC) = *(u16 *)((u8 *)q + 0xA);
+        m = (u8 *)n->unk_0C;
+        m[0xE] = 0;
+        m[0xD] = 0;
+        m[0xC] = 0;
+        *(s16 *)(m + 0x12) = 0x7E09;
+        *(u16 *)(m + 0x14) |= 0xC;
+        *(u16 *)(m + 0x10) |= 0x20;
+        *(u16 *)(m + 0x14) |= 0x100;
+        func_8003DB94(m, D_800DEC70, (s16)(a % 16));
+        *(s16 *)(m + 0x1E) = 0x1000;
+        *(s16 *)(m + 0x1C) = 0x1000;
+        func_8004491C(n, (u32)D_80045340);
+        m2 = (u8 *)n->unk_08;
+        r = rand() % 4096;
+        *(s16 *)(m2 + 0x2) = *(u16 *)(v + 0x8) + ((func_800644B8(r) << 1) >> 8);
+        *(s16 *)(m2 + 0x6) = *(u16 *)(v + 0xA) + ((func_80064584(r) << 1) >> 8);
+        *(s16 *)(m2 + 0xA) = *(u16 *)(v + 0xC);
+        return n;
+    }
+    return NULL;
+}
+
 
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_s27", func_s27_80024610);
 
