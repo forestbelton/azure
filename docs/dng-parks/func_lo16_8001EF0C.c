@@ -252,6 +252,71 @@
    only the mode escape, which on MIPS costs the extension that IS word 155.
    Unless a pass after cse can be made to drop the `andi', this park's three
    rows are the price of the only two-pseudo shape the language gives.
+
+   ===================================================================
+   agent-h289, 2026-11-26. TWO OF h231's SENTENCES ARE WRONG, AND THE PARK
+   CAN HAVE ITS PLAIN `addu'. Baseline re-verified first: splice, widen
+   `csrc/ovl_dng_lo16.c:49's `u8 unk_02' to `s8' by hand (h231's repair, still
+   required), 264 words / 3 rows, 0.19 s a candidate on the whole unit -- no
+   standalone needed for this one.
+
+   1. RETRACTED: "every conversion on MIPS costs an instruction that is not
+      `addu'". A WIDENING does. A NARROWING DOES NOT. Swap the two widths so
+      the SHORT-LIVED local is the wide one:
+
+          u16 kr;  s32 k;   (as parked)   `k = kr' is zero_extend  ->  andi 0xffff
+          s32 kr;  u16 k;   NEW           `k = kr' is a truncation ->  PLAIN move
+
+      Measured: `s32 kr; u16 k;' is 264 words / 7 rows, and the `.combine'
+      dump of it carries exactly the insn the target wants --
+
+          (insn 474 (set (reg/v:SI 91) (reg:SI 2 v0)))
+          (insn 477 (set (reg/v:HI 89) (subreg:HI (reg/v:SI 91) 0))
+                    183 {movhi_internal2})
+
+      -- a `movhi_internal2' from a subreg, which the backend prints as
+      `move $s0,$a1'. The two pseudos survive for h231's reason (HI and SI are
+      never put in one equivalence class) and the copy costs NOTHING. Every
+      width row in h231's table moves `kr'; NONE of them moves `k', which is
+      why this was never seen. The park's own table said `u16 kr' -> `u16 k'
+      was 264/3 and h231 corrected that to 263/17: the correction stands, and
+      it is BECAUSE same-mode merges, not because narrow-to-narrow is wrong.
+
+   2. RETRACTED: "the cse-block axis is closed" / "it is NOT a cse decision".
+      It is a cse decision, just not a cse-BLOCK one. With `s32 kr; u16 k;'
+      the residue moves to the FIRST `& 0xFF', and the `.cse' dump names the
+      culprit directly -- insn 479, BEFORE combine ever runs:
+
+          (insn 477 (set (reg/v:HI 89) (subreg:HI (reg/v:SI 91) 0)))
+          (insn 479 (set (reg:SI 267) (and:SI (reg/v:SI 91) (const_int 255))))
+
+      cse has substituted the HImode local's recorded VALUE,
+      `(subreg:HI (reg:SI 91))', into `(k & 0xFF)' and folded the two masks,
+      so the first mask reads the CALL-RESULT pseudo (-> $a1) where the target
+      reads the copy (-> $s0). That is cse EXPRESSION substitution out of the
+      value table, not `make_regs_eqv' register canonicalisation, so the
+      `insert_regs' mode argument above does not cover it and
+      `-fno-cse-follow-jumps' cannot see it either. The later two masks are in
+      other basic blocks and are NOT folded -- which is why `move s0,a1'
+      survives at all, and why it lands at word 161 instead of 155: it is only
+      needed after the first guard, so sched2 sinks it.
+
+      The resulting 7 rows are: the first `andi' on $a1 instead of $s0, and
+      the five-word window it displaces. `ovlverify' masks the two
+      %hi/%lo rows, `aligndiff' counts them; neither is a real difference.
+
+   3. SO THE AXIS IS NOW NARROW AND NAMED, and it is NOT the copy's form any
+      more -- that is solved. It is: keep `s32 kr; u16 k;' and stop cse
+      substituting `kr' into the FIRST `k & 0xFF'. Untried, in the order I
+      would try them: a first use of `k' that is not a mask cse can fold into
+      the subreg; the three `continue' guards reordered so the first mask is
+      not in the copy's basic block (the target's statement order says no, so
+      price it and expect to reject it); `s16 k' (sign_extend instead of
+      zero_extend at the uses -- I did not measure it, and `(and (sign_extend
+      x) 0xff)' folds the same way on paper, so expect 7 again).
+
+      DO NOT go back to a same-mode pair. The 263-word rows in h231's table
+      are all the same fault and they are all one word short.
    Measurement harness note: `onefunc.py' drops the park's spliced
    DECLARATIONS (they sit after the unit's preamble), so add the 11 lines to
    the standalone preamble by hand or it will not compile; with them it

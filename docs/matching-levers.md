@@ -6267,6 +6267,40 @@ Note this applies only when the two constants are EQUAL. `func_8008CA20`,
 the min-search twin seeded with `0x7FFF`, has nothing to unify and does not
 need the narrow accumulator.
 
+### WHICH OF THE TWO YOU NARROW DECIDES WHETHER THE COPY IS FREE
+
+The mode break above is the right instrument for "the target keeps two
+registers where we have one", not only for two equal constants -- but it has a
+DIRECTION, and picking the wrong end buys the break and pays an instruction
+for it. Measured on `func_lo16_8001EF0C` (ovl_dng_lo16, park, 2026-11-26), a
+call result that the target holds in BOTH `$a1` (a store 30 insns later) and
+`$s0` (two masks, one past four calls), copied `$v0` -> `$a1` -> `$s0`:
+
+    u16 kr;  s32 k;   k = kr   is a WIDENING  -> `andi $s0,$a1,0xffff`
+    s32 kr;  u16 k;   k = kr   is a NARROWING -> `move $s0,$a1`  (what the
+                                                 target has)
+
+Both keep two pseudos, for the reason `insert_regs` gives (cse.c:1029-1046
+calls `make_regs_eqv` only for a class member with
+`GET_MODE (classp->exp) == GET_MODE (x)`, so a HI/SI pair is never unified and
+neither pseudo can be canonicalised onto the other). But only the narrowing is
+free: `(set (reg/v:HI 89) (subreg:HI (reg/v:SI 91) 0))` matches
+`movhi_internal2` and prints as a plain `move`, while the widening is a real
+`zero_extendhisi2`. **So narrow the SHORT-LIVED half's RIVAL -- make the long-
+lived local the narrow one -- and the break costs nothing.** All eleven width
+rows in that park's table had been taken on the other local, which is why a
+free `addu` sat unfound through two agents.
+
+AND THE MODE BREAK DOES NOT STOP cse SUBSTITUTING THE *VALUE*. Different
+classes only stop register canonicalisation. cse still records the narrow
+local's value as `(subreg:HI (reg:SI 91))` in its table and folds it into a
+following mask: on that body `(k & 0xFF)` comes out of `.cse` as
+`(and:SI (reg/v:SI 91) (const_int 255))` -- reading the WIDE pseudo -- before
+combine runs at all. Masks in other basic blocks are not folded, so the symptom
+is one mask on the wrong register and the copy sunk by sched2 to where it is
+first needed. Expect this whenever the narrow local's first use is a mask or a
+cast the subreg absorbs.
+
 ## STORES TO DISTINCT CONSTANT OFFSETS off one base do not pin source order
 
 Reach for this when the emitted store order does not match any statement
@@ -6978,6 +7012,51 @@ is then live on a fall-through, so reorg cannot steal an `addiu` from the
 branch's target thread into the delay slot and the function grows a word. An
 allocation choice with a WORD-COUNT consequence, which is the inverse of the
 usual tie-break case.
+
+### SWEEP *EVERY* abs IN THE BLOCK, NOT JUST THE FIRST -- AND THE REGISTER AND THE DELAY SLOT ARE ONE FAULT
+
+`func_b22_8017086C` (ovl_dng_b22, park, 2026-11-26) sat one word short for a
+day with nine spellings of its FIRST absolute value swept and its SECOND never
+touched. The block is the same shape as `func_8008C758`'s -- two absolute
+values and a maximum -- and the one-line change
+
+    if (x < 0) { x = -x; }      ->      x = x >= 0 ? x : -x;
+
+on the SECOND one took it 287 -> 288 words, the right length. fold turns
+`A >= 0 ? A : -A` into ABS_EXPR, ABS_EXPR expands to `abssi2`, and reorg stops
+seeing a branch there at all. The rule to carry away: when a body is one word
+SHORT and the listing shows `bgez`/`nop`/`negu`, price the ternary at **every**
+such triple, not just the first.
+
+AND THE SECOND HALF OF THE `func_8008C758` ENTRY IS NOW WITNESSED TWICE. On the
+same body, two spellings that differ only in where the `+0x5A` load is written
+differ in ONE allocno's priority, and that one difference moves BOTH the
+register and the delay slot:
+
+  | spelling                               | y's reg | word 71      | words/rows |
+  |---|---|---|---|
+  | `x` loaded above the first `if`        | `$v1`   | `move v1,v0` | 288 / 13   |
+  | `x` loaded below `y = w`               | `$a0`   | `nop`        | 289 /  5   |
+
+`.greg` line 4 names it exactly -- `;; regs to allocate: ... 200 92 91 90 ...`
+against `... 200 91 92 90 ...`, nothing else in 23 allocnos moving -- because
+turning the compare+`negu` pair into one `abssi2` insn costs that local one
+reference (6 -> 5, `floor_log2` still 2) and the two cross in
+`allocno_compare`. With the value in `$a0`, reorg's
+`fill_eager_delay_slots` cannot duplicate the following copy into the slot,
+because `fill_slots_from_thread`'s win test is
+`! insn_sets_resource_p (trial, &opposite_needed, 1)` and `$a0` is in the
+fall-through thread's live set. **So do not chase the duplicated delay-slot
+insn as its own bug: fix the allocation and it goes with it.**
+
+AND A WARNING THE SAME BODY PAID FOR: `w = abs(w); y = w;` DOES NOT GIVE YOU
+`abssi2` PLUS A COPY. combine substitutes the copy's source, so
+`(set w (abs w))` + `(set y w)` becomes one `(set y (abs w))` and the triple
+comes out `bgez`/`move`/`negu` -- three words where the target has four. A
+same-destination triple followed by a SEPARATE copy word therefore means the
+abs's result has ANOTHER use (witness: `func_800ADE74` at 0x800AF1B4, landed,
+where the abs value is also stored with `sh v1,24(sp)`), and if your body has
+no second use the abs you want there is the `if`.
 
 ## `sll`/`sll`/`slt` WITH NO `sra` means BOTH operands are 16-bit
 
