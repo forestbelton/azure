@@ -189,11 +189,103 @@
    other quantities.  That is the next reading, and it is cheaper than
    another spelling.
 
+   ===================================================================
+   CLOSED, agent-h299, 2026-11-26.  189 WORDS / 189, 0 ALIGNED DIFFERENCES,
+   0 INDEPENDENT ROWS, with NO DEVICE AND NO SPELLING CHANGE.  The one
+   missing word was never a missing COPY.  It is the ARGUMENT SETUP of a
+   TWO-ARGUMENT CALL, and the thing that hid it for three sessions is this
+   park's own LOUD PROTOTYPE NOTE.
+
+   THE CHANGE, in full:
+
+       -    if ((s16)func_800A2CB8_1(d) == 0)
+       +    if ((s16)func_800A2CB8(d, t) == 0)
+
+   and the `s16 func_800A2CB8_1(u8 *) __asm__("func_800A2CB8");' alias is
+   DELETED.  The unit's own `s16 func_800A2CB8(u8 *a, u8 *b);' -- the
+   declaration this park said "cannot be retyped" and worked around -- is
+   the right one, and it is the same arity csrc/ovl_dng_b43.c's landed
+   sibling func_b43_80171F24 calls it with.
+
+   RETRACTED: "this body calls func_800A2CB8 WITH ONE ARGUMENT."  It does
+   not.  The listing at 801725E0 is
+
+       jal   func_800A2CB8
+        addu $a0, $s4, $zero          <- only $a0 is set in the slot
+
+   and the park read "only $a0 is set" as "one argument".  $a1 IS ALREADY
+   SET: it holds `t', put there by the very insn this park was hunting --
+
+       801725AC  addu $a1, $v0, $zero     <- t = the call result, IN $a1
+       801725B0  bnez $a1, .Lb29_801725D4
+       801725B4   sw  $a1, 0x60($s4)
+       ...
+       801725E0  jal  func_800A2CB8
+       801725E4   addu $a0, $s4, $zero    <- $a1 untouched: it is argument 2
+
+   so the "missing move" and the "one-argument call" are ONE FACT READ
+   TWICE.  A second argument already in the right register costs no insn,
+   which is exactly why the call site looks like a one-argument call -- and
+   it is why every one of the twenty spellings below measured 188/8: they
+   all varied the ASSIGNMENT, and the word belongs to the CALL.
+
+   WHAT STAYS STANDING.  Every figure in this file is sound, and h296's
+   three disproofs are untouched and were the route in:
+
+     * `make_regs_eqv' prefers the pseudo, so cse never substitutes $v0 --
+       still true, and it is why the copy is a real insn at all.
+     * the copy survives `.cse', `.cse2', `.flow', `.combine', `.regmove'
+       and `.lreg' -- still true; it is `reload_cse_regs' (reload1.c:7938,
+       `reload_cse_noop_set_p') that turns it into NOTE_INSN_DELETED once
+       both ends get the same hard register, which this body's own `.greg'
+       dump shows at insn 280.
+     * the pass is register allocation -- still true, and h296's "price the
+       LIVE RANGE, not the spelling" was the right instruction.  The second
+       argument is what prices it: it makes `t' live out of block 6 into the
+       break-target block, so `t' stops being local-alloc's quantity (whose
+       only copy suggestion is $v0, which is free, which is why it kept
+       getting $v0 and the copy kept being deleted) and becomes a GLOBAL
+       allocno with a copy preference of $a1 from `(set (reg a1) (reg t))'.
+
+   HOW IT WAS FOUND, because the diagnostic is reusable.  `devsweep.py'
+   (the duplicated-arm/do-while sweep, which this park had never been run
+   through) found 189 WORDS / 3 ROWS from a duplicated arm `if (t) { s }
+   else { s }' round the `func_800C7930' call.  That is not a landing, but
+   it is the decisive measurement: THE COPY APPEARS AT THE RIGHT ADDRESS
+   and the ONLY residue is the register name.  Three positions, three
+   registers, and the gradient points straight at the answer:
+
+   | a free reference to `t' ...                      | words | rows | reg |
+   | none (the park's own body)                       |  188  |  8   |  -- |
+   | dup arm round `func_800C7930(...)'               |  189  |  3   | $s1 |
+   | dup arm round `if (func_800A2CB8_1(d) == 0)...'  |  189  |  3   | $a0 |
+   | as argument 2 of func_800A2CB8                   |  189  |  0   | $a1 |
+
+   $s1 because that reference is past a call, so `allocno_calls_crossed > 0'
+   and global.c:927 takes `call_used_reg_set' whole -- h296's own predicted
+   failure, measured.  $a0 because the condition of that duplicated arm is
+   evaluated BEFORE the `jal', so 0 calls are crossed and find_reg's scan
+   (no REG_ALLOC_ORDER on MIPS, so 0,1,2,...) stops at the first free
+   call-clobbered register.  $a1 only when something actually WANTS $a1,
+   and the only thing that can want it is an argument.
+
+   THE GENERAL LESSON, and it is cheap: A ONE-WORD RESIDUE THAT IS A
+   REGISTER-TO-REGISTER COPY INTO AN ARGUMENT REGISTER IS AN ARITY
+   QUESTION, NOT AN ALLOCATION QUESTION.  Before pricing a live range, read
+   the next call that could consume the value and check whether the register
+   the copy targets is one of ITS argument registers.  If it is, the call
+   takes one more argument than the listing appears to pass -- a delay slot
+   that sets only $a0 does not mean one argument.
+
+   MEASURED AND REJECTED is kept below as written; every row is still a
+   correct measurement of the spelling it names, and the twelve 188/8 rows
+   are still one fact.  What they held constant was the CALL'S ARITY.
+
 DECLARATIONS
 s32 func_800A44E0(u16, u16, s16, u32);
 u8 *func_8009B4B0(u8 *, u16, u16);
 s32 func_800BCB04(s32, s32, s16);
-s16 func_800A2CB8_1(u8 *) __asm__("func_800A2CB8");
+s16 func_800A2CB8(u8 *a, u8 *b);
 s32 func_800A2B5C(void *d);
 s32 func_800C7930(u8 *a, u8 *b, s16 c, s32 e);
 void func_80047784(u8 *, s32, s32);
@@ -262,7 +354,7 @@ s32 func_b29_80172438(u8 *p, UnkVec *b, u8 *c, u8 *d)
     {
         return 3;
     }
-    if ((s16)func_800A2CB8_1(d) == 0)
+    if ((s16)func_800A2CB8(d, t) == 0)
     {
         return 0;
     }

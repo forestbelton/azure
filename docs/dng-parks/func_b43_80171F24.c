@@ -435,6 +435,100 @@
    SHAPE and not its carrier.
 
    ===================================================================
+   ===================================================================
+   CLOSED, agent-h299, 2026-11-26.  123 WORDS / 123, 0 ALIGNED DIFFERENCES,
+   0 INDEPENDENT ROWS.  Nothing above is retracted; h296's two proofs are
+   what made it reachable.  BOTH remaining words are bought by the SAME
+   DEVICE, AND IT IS AN `__asm__' DEVICE -- SAID LOUDLY, because this tree
+   prefers plain C and twelve plain-C spellings for each of the two
+   questions are recorded above as failures.  Every one of them was
+   re-measured here or by h296.
+
+   THE DEVICE, and why it is the only one:
+
+   AN EMPTY `__asm__ __volatile__("")' IS A REAL NON-JUMP INSN AT jump2 TIME
+   THAT EMITS NO WORD.  That combination is what h296 proved could not
+   exist, and the proof was right about every insn it considered and wrong
+   about the class it did not:
+
+     * final.c emits nothing for an ASM_INPUT with an empty template, so it
+       costs 0 words -- unlike every store, load and ALU insn priced above.
+     * it is not dead code: a volatile asm is never removed by flow's
+       dead-store pass, by jump.c's after_regscan pass, or by reorg.
+     * `find_cross_jump' (jump.c:2581 in scratch/gcc-src/cdk-gcc-b18) breaks
+       at `if (i2 == 0 || GET_CODE (i1) != GET_CODE (i2)) break;' -- which
+       is BEFORE the jump-around-jump bonus at jump.c:2741 -- because i1 is
+       the asm INSN where i2 is S1's JUMP_INSN.  `minimum' stays 1 and the
+       S3 -> S1 merge fails.  So h296's "S3 ALWAYS collects the bonus" is
+       true and SUFFICIENT to deny the merge is NOT needed: the early
+       code-mismatch break never reaches the bonus at all.
+     * the only other zero-word insns are USE and CLOBBER, which no C
+       construct emits here, and a no-op reg-reg move, which final.c:1918
+       would skip but `reload_cse_regs' (reload1.c:7938) deletes long before
+       jump2.  Measured for the record: `unused[1] = unused[1]' is 124/6,
+       `t = t' and `e = e' are 121/7.
+
+   THE SAME INSN AS A CONSUMER BUYS THE THREE DEAD TAIL WORDS.  The tail's
+   `lhu' / `nop' / `andi 0x8000' need a consumer flow cannot delete and a
+   consumer that costs no word of its own; an asm INPUT operand is both.
+   The two statements are, in full:
+
+       the window arm:   __asm__ __volatile__("");
+       the tail:         __asm__ __volatile__("" ::"r"(*(u16 *)(p + 0x98) & 0x8000));
+
+   and the duplicated `d[0x85]' arm is gone -- a plain `d[0x85] = 0;'.
+   h49's note that `__asm__("" ::"r"(f));' AFTER an assignment to a local
+   `f' measures 121/19 ("the asm pins the value in $a3 and pins the
+   schedule") is correct and is NOT this: with the expression inlined as the
+   operand and no local, the value lands in $v0, which is where the ROM has
+   it.  With the local it is 122/5.
+
+   MEASURED HERE, all against the 123-word target, window arm named first:
+
+   | window arm device  | tail                        | words | rows |
+   | asm ""             | asm consumer after d[0x85]  |  123  |   0  | KEPT
+   | asm ""             | asm consumer before d[0x85] |  123  |   2  |
+   | asm ""             | dup arm kept + asm consumer |  123  |   0  |
+   | asm ""             | asm consumer before `e ='    |  123  |   0  |
+   | asm "" (volatile read in the consumer)           |  123  |   0  |
+   | asm ""             | nothing                     |  120  |   6  |
+   | asm "" + unused[1]=0 | asm consumer              |  121  |  10  |
+   | unused[1] = 0      | asm consumer                |  124  |   6  |
+   | (void)*(volatile u8 *)d | asm consumer           |  124  |   6  |
+   | unused[1]=unused[1]| asm consumer                |  124  |   6  |
+   | do {} while (0)    | asm consumer                |  121  |   7  |
+   | asm ""             | unused[0] = masked (h296's) |  123  |   6  |
+   | asm ""             | (void)(volatile read & mask)|  121  |   9  |
+   | asm ""             | volatile local = masked     |  124  |  33  |
+   | asm ""             | do { unused[0] = masked; }  |  124  |   4  |
+   | d[0x71] &= 0x7F (idempotent) | asm consumer      |  123  |  14  |
+
+   THE 120/6 ROW IS THE ONE TO READ.  With the asm in the window arm and
+   NOTHING in the tail the residue is EXACTLY rows 86, 87, 88 plus three
+   branch displacements -- the whole window-arm question (h147's rows 17,
+   37, 50, 59, 61, 67) is gone and the surplus `sw' at 61 with it.  That is
+   the measurement that says the window arm's device is free, and
+   120 + 3 = 123.
+
+   STILL NOT ESTABLISHED, and it is the only open fact left in this body:
+   WHY THE ROM COMPUTES `*(u16 *)(p + 0x98) & 0x8000' AND THROWS IT AWAY.
+   h49's "macro residue -- a two-table select that collapsed because this
+   bank's two facings are the same symbol" remains a HYPOTHESIS and is not
+   proved by this landing; the asm reproduces the bytes without explaining
+   the author's C.  Ruled out as consumers, from the ROM: it is not an
+   argument of either tail call.  `func_80047784' takes THREE arguments
+   ($a0/$a1/$a2, and $a2 is literally `addu $a2, $zero, $zero'), and
+   `func_8009C93C' takes FIVE ($a0..$a3 plus `sw $zero, 0x10($sp)'); both
+   are fully accounted for in the listing at 801720B4..801720E4, so the
+   masked value in $v0 is consumed by nothing and is killed by
+   `lui $v0, %hi(D_80083228)'.  IF A PLAIN-C CONSUMER IS EVER FOUND, BOTH
+   ASMS SHOULD BE REVISITED -- the window arm's is a separate question from
+   the tail's and either could be de-asmed alone.
+
+   The `s32 unused[2];' local is STILL LOAD-BEARING and is now entirely
+   unreferenced: it is what makes the frame 0x38 rather than 0x30 (36
+   aligned differences without it, measured by h49 and unchanged).
+
    DECLARATIONS
    u8 *func_800A04F0_r(u8 *p, s32 x, s32 y, s16 dir) __asm__("func_800A04F0");
    s16 func_800A0134(u8 *a, u8 *b);
@@ -480,7 +574,7 @@ s32 func_b43_80171F24(u8 *p, UnkVec *b, u8 *c, u8 *d)
     }
     if ((u16)(0x40 + -func_800A0134(t, d)) > 0x80)
     {
-        unused[1] = 0;
+        __asm__ __volatile__("");
         return 0;
     }
     if ((s16)func_800A2B5C(d) != 0)
@@ -497,14 +591,8 @@ s32 func_b43_80171F24(u8 *p, UnkVec *b, u8 *c, u8 *d)
     p[0x9B] = 0;
     *(s32 *)(p + 0x8C) = 0;
     d[0x84] = 0x7C;
-    if ((*(u16 *)(p + 0x98) & 0x8000) != 0)
-    {
-        d[0x85] = 0;
-    }
-    else
-    {
-        d[0x85] = 0;
-    }
+    d[0x85] = 0;
+    __asm__ __volatile__("" ::"r"(*(u16 *)(p + 0x98) & 0x8000));
     e = D_80173FB8;
     *(u8 **)(c + 0x2C) = e;
     func_80047784(c, e[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
