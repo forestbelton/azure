@@ -65720,3 +65720,269 @@ immediately above the body) are **identical** -- 339 / 2 on the parked body and
 339 / 0 on the closing body, both ways. Declaration position is a compile
 question, not a codegen one. `--alt` exists so that a park whose typedefs build
 on a unit struct declared further down can compile at all; it is not a cell.
+
+## A `(high SYM)` INSIDE A LOOP IS A `move_movables` SUCCESS YOU CAN DELETE BY WRITING A POINTER LOCAL, AND LOSING IT RAISES THE THRESHOLD FOR EVERY LATER MOVABLE
+
+Measured on `func_s27_80024610` (docs/dng-parks/func_s27_80024610.c), two `-da`
+dumps of the same body differing in one declaration.
+
+With the global read directly inside the loop, `probe.c.cse` has
+
+    (insn 59 (set (reg:SI 106) (high:SI (symbol_ref:SI ("*D_80083160")))))
+    (insn 62 (set (reg:SI 107) (mem/s:SI (lo_sum:SI (reg:SI 106)
+                                         (symbol_ref:SI ("*D_80083160"))))))
+
+and `probe.c.loop` reports `Insn 59: regno 106 (life 141), move-insn savings 1
+moved to 522`. That bare `high` is a movable in its own right and it is the
+**fifth** `move_movables` success in that loop. Because `threshold -= 3` after
+each success (loop.c:1818, :2003) from 29, and the gate is
+`(threshold * savings * m->lifetime) >= insn_count` (loop.c:1730):
+
+    with insn 59 moved, insn_count 177, five moves done:
+      the first argument-address movable at threshold 14: 14*13 = 182 >= 177  MOVES
+      the second                        at threshold 11: 11*13 = 143 <  177  STAYS   <- the target
+    with a `T *gg = &SYM' before the loop, insn_count 176, four moves done:
+      the first  at threshold 17: 17*13 = 221 >= 176  MOVES
+      the second at threshold 14: 14*13 = 182 >= 176  MOVES                  <- wrong
+
+A pointer local written **before** the loop deletes insn 59 outright, because
+the `high` is then already live in the preheader and loop.c has nothing to
+hoist. The body goes **231 words / 9 aligned rows (1 register) to 233 / 103
+(72 register)** -- and 233 is the *correct* word count, because the pointer
+local is also the only spelling that gives the target's three-word
+`lui` / `addiu %lo` / `lw 0x0` form instead of the folded two-word
+`lui` / `lw %lo`. **The two requirements are in conflict from C** and that is
+the whole residue of that park.
+
+Three corollaries, all measured on that body:
+
+* **It is the pointer local's EXISTENCE before the loop, not the number of
+  sites that use it.** Using it at only one of the two in-loop site groups
+  still costs the movable: 232 / 128 (89 register) for the `if`-block group
+  alone and 232 / 109 (74 register) for the loop-top group alone.
+* **Where the declaration sits does not matter.** Initialiser on the
+  declaration, initialiser with the declaration moved, and a plain assignment
+  statement before the loop are **indistinguishable** -- 233 / 103 with an
+  identical partition, all three.
+* **The same pointer local ASSIGNED INSIDE the loop keeps all five moves** --
+  the dump still shows insn 59, the first argument address moved and the
+  second `not desirable` -- and it is the only spelling with **zero** register
+  rows (231 / 26, `0r 3i 3o 20p`). But cse1 folds it into the MEM address
+  before loop.c ever sees a `lo_sum` insn, so it is still the two-word form.
+
+## A PLAIN-C LOCAL ON A LOOP-INVARIANT VALUE CANNOT BUY A loop.c MOVABLE OR RAISE `insn_count` -- NOW 5 FOR 5
+
+The natural remedy for the lever above is to supply the missing fifth movable
+from somewhere else, or to push `insn_count` into the window where the second
+argument address fails anyway ([183, 221] on that body). Four plain-C locals
+were tried for it on `func_s27_80024610`, each assigned **inside** the loop on
+a value that is loop-invariant:
+
+    u8  *rp;  rp = D_s27_8002588C;   (ramp base, then rp[j % 16])
+    u8  *bb;  bb = (u8 *)b;          (parameter alias, four reads off bb)
+    s32  hh;  hh = h;                (`j = i + hh')
+    s32  ww;  ww = w;                (four `t[..] * ww')
+
+All four read **233 words, 103 aligned rows, `72r 4i 1o 26p`** -- *bit-identical
+residues*, so this is ONE non-result and not four facts -- and every one of the
+four loop dumps printed `insn_count 176` with the same 8 moves. cse1 collapses
+the local before loop.c runs. With the earlier recorded attempt on the same
+body (four redundant `& 0xFFFF` masks on the stores, also folded by cse1) that
+is **five for five**. Look for a construct cse1 *cannot* fold, not for another
+local.
+
+## A THREE-QUANTITY `value / copy / value again` CHAIN NEEDS BOTH THE COPY AND AN EXPLICIT RESTORE -- AND THE COPY ALONE MEASURES FREE
+
+The largest single lever found on `func_s27_80024610`: **230 words / 32 aligned
+rows (19 register) to 231 / 9 (1 register)**, no device, in two statements.
+
+The target computes `u = (g << 16) / 255` into `$a0`, copies it to `$a3` in a
+`bgez` delay slot, multiplies with `mult $a0, $v0`, lets **`mflo $a0` clobber
+`$a0`**, then restores `addu $a0, $a3, $zero` and multiplies again from `$a0`.
+That is three quantities and two register-to-register copies.
+`local-alloc.c`'s `combine_regs` can only tie the `mflo` output to `u`'s
+register when `u` **dies at the multiply**, which happens only if the *second*
+multiply reads a different variable. So the C needs both halves:
+
+    uu = u;      /* the copy    -- gives the $a3 quantity          */
+    ...
+    u = uu;      /* the restore -- gives back the dying-at-mult    */
+
+and **one half alone is worth nothing**: `uu = u;` with the second product
+written `m1 = uu * ramp[...]` measures **FREE** (230 / 32 either way), because
+cse propagates `uu` back onto `u` and `u` stays live across the multiply. The
+restore statement is what makes the copy opaque. This is the brief's
+conjunction shape with the sharpest possible signature -- the two cells are not
+merely equal, one of them is *identical* to doing nothing.
+
+## A RELOAD-INHERITANCE FAULT PRESENTS AS "A PARAMETER RELOADED N TIMES", AND ITS CAUSE IS WHATEVER CLOBBERS THE REGISTER, NOT THE VALUE RELOADED
+
+`func_s27_80024610`'s park spent three spellings of a `b` alias -- a `u8 *bb`
+local inside the loop, the same local before it, and `u16` locals for the two
+fields -- on a residue it described as "`b` is reloaded four times instead of
+once, +4 words". Two of those spellings measure **44 rows, exactly the body
+they were added to**, and the third buys the word count the wrong way
+(228 / 69).
+
+The cause was forty words earlier. The target spells the four
+`(t[i] * w) >> 8` sites `mflo $v1` / `sra $v1, $v1, 8`, so the one
+`lw $t0, 0x54($sp)` reload of the spilled parameter survives and serves all
+four `lhu`; the park spelled them `mflo $t0` / `sra $v1, $t0, 8`, `$t0` is
+clobbered between the `lhu` groups, reload cannot inherit, and the parameter
+comes back off the stack three extra times -- **five words: three `lw` and two
+load-delay `nop`**. Splitting an *unrelated* statement 40 words earlier
+(`m0 = (u * ramp[j % 16]) >> 18` written as two statements) denies `$t0` to the
+multiply-result pseudos and removes all five words: **235 / 44 to 230 / 32**.
+
+**So: a reload you cannot inherit is a fact about what writes that hard
+register in between, and nothing addressed to the reloaded value can fix it.**
+Read the `mflo`/`mfhi` destinations and the scratch `lui`s in the window
+between the first reload and the last use.
+
+## A SPARE SPILLED ALLOCNO COSTS *TWO* STACK SLOTS, AND THE DIAGNOSTIC IS `.greg`'S SPILL **COUNT**, NOT ITS DISPOSITIONS
+
+Measured on `func_b12_80173FDC` (docs/dng-parks/func_b12_80173FDC.c), where it
+was worth **31 aligned rows** and took the park from "five words short" to
+word-exact with the target's own frame.
+
+Restoring a row-pointer copy the target has added **one** spilled allocno and
+**two** frame words (0x280 to 0x288). Every one of the ten prologue saves and
+ten epilogue restores then shifted by 8 and became an aligned row: 49 to 86,
+with register rows 10 to 25. The count is not in the dispositions line -- read
+it by subtraction:
+
+    parse `;; N regs to allocate:` and the `Register dispositions:` block;
+    the allocnos with NO disposition are the spilled ones.
+      359-word body: 29 allocnos, 12 spilled
+      364-word body: 30 allocnos, 13 spilled   <- one more member, two more slots
+
+**The fix was not to the pseudo that was added.** Shortening an entirely
+unrelated long-lived pointer local -- a scratchpad address passed as two
+arguments of one call, moved from before the enclosing `while` to the single
+statement immediately before that call -- took *it* off the spill list,
+restored frame 0x280 and the target's exact spill-slot set
+(0x238/0x240/0x244/0x248/0x24C/0x250/0x254), and gave **364 words / 55 rows**
+with 11 register rows.
+
+**And the position has to be inside the straight-line run that uses the
+value.** The same local assigned at the *top of the loop body* is
+loop-invariant there, loop.c hoists it, and it spills again: 86 rows, i.e.
+identical to not having done this at all.
+
+So when a frame is two words too big: do not hunt the pseudo you just added.
+Find the longest-lived **spilled pointer** you can shorten, and shorten it to
+the statement before its use.
+
+## TWO SPELLINGS THAT READ THE SAME NUMBER ARE *FREE* RATHER THAN NOT-MEASURABLE WHENEVER ONE `tools/cdkgcc -S` SETTLES IT
+
+On `func_b12_80173FDC`, a named pointer local assigned immediately before its
+only call and the same constant written inline at both argument positions both
+read **364 words / 55 rows with the same partition**. The decision procedure in
+this file says to compile both standalone before writing "free": they emit
+**byte-identical** output, so it is FREE, not NOT MEASURABLE --
+
+    tools/cdkgcc -O2 -G0 -I... -o out.s -S <copy>      # -o BEFORE -S
+    diff a/out.s b/out.s
+
+-- and the named local is the spelling to keep, because the target
+demonstrably has such a local (it materialises the constant once in the
+prologue and spills it). Two commands, and it turns a coin-flip into a
+recorded fact.
+
+## `onefunc.py` REPRODUCES A PARK'S FIGURE TO THE ROW, AND IT IS WHAT MAKES A 26-CELL TWO-BODY SESSION POSSIBLE
+
+Both parks worked on 2026-11-27 reproduced their unit figure exactly from a
+single-function standalone: `func_s27_80024610` 231 words / 9 aligned rows and
+`func_b12_80173FDC` 364 / 55, standalone and in the real unit copy, same
+partition both ways. A measurement costs **0.09 s** instead of ~25 s, and
+`tools/cdkgcc -da` on the probe gives a readable `.loop`/`.greg`/`.cse` for a
+body that is not first in its unit -- which a whole-unit `-da` cannot do at
+all. 26 pricing cells across two 230-to-364-word bodies in one session, with
+every figure re-measured in the real unit before it was written down.
+
+## A PARK'S OWN "NEXT STEP" IS A HYPOTHESIS, AND RETIRING ONE IS A RESULT: THE `[jj]`-ADDRESS HOIST IS DEAD
+
+`func_b12_80173FDC`'s park named, as the one `+1` reference that costs no insn
+for a pseudo losing an `allocno_compare` race by one part in a hundred,
+hoisting an array reference's address out as its own statement
+(`xw2 = xw + jj;` then `*(s32 *)(ln + 0x10) = *xw2;`). Measured from the body
+that proposed it:
+
+    as proposed, beside the store                        359 words,  50   (was 49)
+    with the hoist up beside `jj = (j + 1) & 7;'         358 words,  69
+    the same device on the OTHER (`[j]') side             359 words,  49   FREE
+
+One row worse where it was aimed, twenty worse hoisted higher, and free on the
+other side. It does not move the race. The park's *arithmetic* for why that
+pseudo loses is not in question; the remedy is, and it is now retired so the
+next reader does not spend the compile.
+
+## TO MAKE loop.c MOVE ONE INVARIANT AND NOT ITS TWIN, DELETE THE TWIN'S MOVABLE INSTEAD OF BUYING A FIFTH HOIST -- AND THE NAMED LOCAL IS WHICH ONE GETS HOISTED
+
+The practical companion to the `(high SYM)` entry above, and it closed
+`func_s27_80024610` from **9 aligned rows at 231 words to 6 at a word-exact
+233**, with **zero opcode and zero position rows**.
+
+The problem shape: two adjacent `&struct->field` addresses are passed as
+arguments 3 and 4 of a call inside a loop. Both are loop invariants, both
+print as `savings 1`, `life 13` in `.loop`, and `move_movables` either moves
+both or moves the first only, depending on how many hoists already spent the
+threshold. The target moves **one**. The obvious route -- supply a fifth hoist
+earlier in the loop so the threshold has dropped by 3 more when the second is
+tested -- is **five-for-five dead on plain C** (see the entry above: every
+local on a loop-invariant value is collapsed by cse1 before loop.c).
+
+**The second route works and costs one statement: name the one you want
+block-local, and its movable disappears entirely.**
+
+    a4 = &sp->unk_88;                 /* one named local, in the loop,       */
+    f(..., &sp->unk_84, a4);          /* immediately before the first call   */
+    f(..., &sp->unk_84, a4);
+
+`.loop` then prints **no `life 13` movable at all** and 7 moves instead of 8 --
+the count never matters again. 233 words / 6 rows, against 103 for the same
+body without it.
+
+Three things that are **not** interchangeable with it, all measured on that
+body at the same 233 words:
+
+| spelling                                                     | rows |
+| the named local on the OTHER address (arg3) instead          | 103  |
+| BOTH addresses named, arg3's assignment first                | 103  |
+| BOTH named, arg4's assignment first                          |  99  |
+| arg3 named, arg4 written as `a3 + 1`                         | 103  |
+| arg3 named, arg4 named with a second NON-CONSECUTIVE set     | 103  |
+| the local assigned at the LOOP TOP rather than before the call |  17  |
+
+So: **the named local becomes the HOISTED-and-SPILLED one and the inline
+expression becomes the block-local in a callee-saved register** -- which means
+naming the wrong one of a pair is not a near miss, it is the other outcome
+entirely, and naming both puts you back where you started. **And the
+assignment has to sit in the straight-line run that uses it**: at the loop top
+the same statement is itself an invariant, loop.c hoists it, and you get 12
+position rows.
+
+The residue that tells you you have named the wrong one is unmistakable and is
+worth recognising on sight: **two `immediate` rows that are just the two
+constants, plus a clean exchange of the two argument registers, with nothing
+moved and no opcode row** -- i.e. `aligndiff --breakdown` reporting
+`0 opcode, 0 position`. Also note that **an `li` (lui/ori) in the listing is
+NOT evidence the source wrote an integer constant**: it is what loop.c emits
+when it hoists `(plus (reg) (const_int))` off a base that is itself a
+constant. Writing the integer constant by hand lost a word and 90 rows on this
+body.
+
+## `aligndiff --breakdown` NOW SAYS "STRUCTURALLY COMPLETE", AND THAT LINE IS THE ONLY RANKING THAT MATTERS LATE IN A BODY
+
+Worth knowing it exists, because it changes how to read a small number. On a
+body with the right word count and `0 opcode, 0 position`, the tool prints
+
+    NOTE: right word count, no opcode and no position rows -- this body is
+    STRUCTURALLY COMPLETE and its whole residue is allocation. A rank by row
+    count understates it.
+
+`func_s27_80024610` hit that at 233 / 6 having passed through 233 / **103** on
+the immediately preceding change. A sweep that keeps only changes which lower
+the total row count cannot reach it: the step that fixed the word count was
+the worst figure in the whole table (9 -> 103), and the next single statement
+collected 97 rows back. **Price the pair.**

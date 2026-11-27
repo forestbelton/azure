@@ -1827,9 +1827,25 @@ that batch learned, which is worth more to you than the ratios:
   tells you which kind of order you are looking at.
 * **A NINTH WAY A MEASUREMENT LIES: A STALE BUILD.** `ovlverify` without a
   rebuild measures the PREVIOUS file state -- 45 differing against
-  `aligndiff`'s 0 on the same body. **The two tools disagreeing at EQUAL WORD
-  COUNTS is a stale build, never a compiler effect.** Never call either tool
-  except through whatever rebuilds your candidate.
+  `aligndiff`'s 0 on the same body. Never call either tool except through
+  whatever rebuilds your candidate.
+
+  **BUT THE TWO TOOLS DISAGREEING AT EQUAL WORD COUNTS HAS THREE CAUSES, NOT
+  ONE, AND THIS LINE USED TO CLAIM OTHERWISE** ("a stale build, never a
+  compiler effect"). An agent hit both of the others in one session, ruled
+  staleness out by re-running `aligndiff` immediately after each `ovlverify`,
+  and said so. The three:
+  1. **a stale build** -- the original case, and still the first thing to rule
+     out, which costs one re-run;
+  2. **a MASKED FIELD.** `ovlverify` masks a relocated word's low half, so an
+     `addiu %lo` whose field genuinely differs is one row in `aligndiff` and
+     none in `ovlverify` (5 against 6 on one body);
+  3. **POSITIONAL INFLATION.** `ovlverify` compares word-against-word, so a
+     transposition desynchronises both streams from that point -- 226 against
+     55 on a body with three large ones, at the *same* word count.
+
+  So: **rule staleness out by re-running, then trust `aligndiff`'s number and
+  read the partition.** `ovlverify`'s count is for the gate, not for ranking.
 * **AN EQUAL ROW COUNT CAN HIDE A DIFFERENT FAULT.** A park recorded a spelling
   as "FREE -- 2 rows either way". It is 2 rows either way and they are NOT THE
   SAME 2 ROWS: the store relocates and sched adds a dependence that was not
