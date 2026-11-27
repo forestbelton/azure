@@ -68389,3 +68389,99 @@ ASCENDING measures **0 rows** on both. The displacement fields are unmasked, so
 That is FREE and therefore **NOT A WITNESS** about what the original wrote --
 the inherited rule is about the spelling of the BASE, which still holds, and
 not about the order of the stores.
+
+## A HARD CONFLICT DELETES THAT REGISTER'S *PREFERENCE* TOO, SO ONE CONFLICT DOES TWO JOBS
+
+Found on `func_s36_8002401C` (agent-h338, 2026-11-27) while re-reading a park
+that had stated the requirement as a strict dichotomy -- "either a COPY
+preference on `$a0`, or hard conflicts on BOTH `$v0` and `$v1`". There is a
+third route and it is cheaper than either, because the conflict set and the
+preference set are not independent. `prune_preferences` (global.c) does
+
+    COPY_HARD_REG_SET (temp, hard_reg_conflicts[allocno]);
+    ... IOR in fixed_reg_set or call_used_reg_set, and the class complement ...
+    AND_COMPL_HARD_REG_SET (hard_reg_preferences[allocno], temp);
+    AND_COMPL_HARD_REG_SET (hard_reg_copy_preferences[allocno], temp);
+    AND_COMPL_HARD_REG_SET (hard_reg_full_preferences[allocno], temp);
+
+so a hard conflict on `$v0` both excludes `$v0` from `find_reg`'s scan AND
+removes `$v0` from the preference set that the post-scan rescan walks
+ASCENDING. Measured on that body: a source change that bought one `$v0`
+conflict took `;; 91 preferences: 2 3 4` to `;; 91 preferences: 3 4` in the
+same compile.
+
+**Why it matters: the preference rescan takes the LOWEST preferred register not
+in `used`, so a preference you cannot delete directly is deletable by giving
+the allocno a conflict on it.** The arithmetic of "how many registers must be
+excluded" therefore over-counts if you treat prefs and conflicts separately --
+on that body the stated requirement of two conflicts collapsed to one conflict
+plus one allocno-order swap.
+
+**And `regs_someone_prefers` cannot do this job**, which is the trap: the same
+function subtracts `hard_reg_full_preferences[allocno]` from every donor whose
+`allocno_size` is `<=` this allocno's, so any register the allocno itself
+fully-prefers is PROTECTED from that mask. With every allocno size 1 -- i.e.
+every SImode body -- a lower-priority conflicting allocno can never evict a
+register you prefer. Only `hard_reg_conflicts` can.
+
+## `combine_regs` HAS *TWO* SUGGESTION ARMS -- A PSEUDO COPIED INTO A HARD REGISTER GETS A COPY SUGGESTION
+
+A park had closed its suggestion branch with "`qty_phys_sugg` is set in
+`combine_regs` ONLY in the arm guarded by `if (ureg < FIRST_PSEUDO_REGISTER)`
+-- i.e. the *used* operand must be a HARD register and the *set* operand the
+pseudo." That is half the function. `local-alloc.c` has a second arm
+immediately after it, guarded by `if (sreg < FIRST_PSEUDO_REGISTER)`, which
+does the mirror image: the SET operand is the hard register and the USED
+operand is the pseudo, and it sets `qty_phys_copy_sugg[reg_qty[ureg]]` when
+`may_save_copy` is on.
+
+The caller (`local-alloc.c`, the `block_alloc` operand loop) passes
+`usedreg = r1` (an input operand) and `setreg = r0` (the output), and sets
+`may_save_copy` when `SET_DEST (body) == r0 && SET_SRC (body) == r1`, i.e. for
+a plain move. So:
+
+    (set (reg:SI 4 a0) (reg <pseudo>))      a call's FIRST ARGUMENT
+
+gives that pseudo's quantity a COPY SUGGESTION on `$a0`, and
+`find_free_reg`'s `just_try_suggested` round honours it --
+`IOR_COMPL_HARD_REG_SET (first_used, qty_phys_copy_sugg[qty])` restricts the
+scan to the suggested registers -- **before any liveness scan is consulted**.
+
+**So the test for "can this value reach `$aN`" is not "is it `recog_operand[0]`
+of an insn with a hard operand"; it is "is it ever copied BARE to or from a
+hard register", and in practice that means "is it ever passed as an argument".**
+The park's conclusion survived (nothing in that body passes the value it needed
+to move), but an agent applying the stated test would be looking for the wrong
+insn shape.
+
+## WHERE THE ROM PUTS TWO OF YOUR VALUES IN ONE HARD REGISTER, TRY WRITING THEM AS ONE VARIABLE
+
+The cheapest lever found on `func_s36_8002401C` in six agent-sessions, and it
+is a question about the LISTING, not about the compiler. The ROM held the
+decremented `*(u16 *)(p + 0x50)` in `$a0` (its `sh $a0, 0x50($s5)`, and the
+`sll $v0, $a0, 16` that sign-extends it one arm later) and held the switch's
+result `n` in `$a0` too, in a disjoint range. The park had them as TWO pseudos
+-- `.greg` showed one getting `$a0` with hard conflicts `2 3` and the other
+getting `$v0` with none -- and three agents had been hunting for a preference
+that would move the second one.
+
+Written as ONE variable,
+
+    n = *(u16 *)(p + 0x50) - 1;
+    *(u16 *)(p + 0x50) = n;
+    ...
+    case 1:  n = 0x14 - (s16)n;
+
+it is the **SAME WORD COUNT** (479 either way) and the pseudo inherits the
+conflicts of the longer range: the `$v0` hard conflict appears, the stale `$v0`
+preference is pruned by it (see the preference lever above), and the residue
+collapses to a single two-register EXCHANGE with every position already
+correct. **A preference problem became a priority race**, which has arithmetic
+attached (`floor_log2(R)*R/L`) where a missing preference has none.
+
+**The diagnostic, before any compile: two disjoint ranges in ONE hard register
+in the listing, where your source has two locals.** That is weak evidence on its
+own -- the ascending scan reuses a register freely -- but it costs one compile
+to test, it cannot lengthen the body if the ranges really are disjoint, and the
+failure mode is informative either way because it tells you what the merged
+pseudo conflicts with.
