@@ -19,6 +19,135 @@
    func_s72_800244BC (the 0x212 spawn head) and func_s72_80025CE8 (the
    s16-loop-counter idiom) as the sources of spelling.
 
+   ===================================================================
+   agent-h312, 2026-11-26.  STILL 277 / 18, BODY UNCHANGED.  **MECHANISM (a)
+   IS RETRACTED -- `adjust_priority' NEVER FIRES ON THAT SUBTRACTION -- AND
+   THE "ONE CAUSE WITH TWO PRESENTATIONS" IS RETRACTED TOO: THE POSITION ROW
+   AND THE 16 REGISTER ROWS ARE INDEPENDENT.**  Every measurement in this
+   header stands; three of its conclusions do not.  Read this first.
+
+   (1) RETRACTED: "the subtraction's destination is a single-set pseudo that is
+   still live, so `adjust_priority' boosts it to max_priority".  **The
+   subtraction's destination has TWO SETS, so `birthing_insn_p' returns 0 and
+   `adjust_priority' cannot reach the boost at all.**  `birthing_insn_p'
+   (sched.c) returns `reg_n_sets[i] == 1' and nothing else, and the `n_deaths'
+   switch above it is dead code (its own comment says REG_DEAD notes are
+   removed before it runs), so `case 0' + `birthing_insn_p' is the only path.
+   Proof, from `-da' on a single-function probe of THIS body:
+     * `.regmove' (the dump sched1 reads) has exactly two sets of the axis-2
+       dividend, `(insn 294 (set (reg:SI 172) (minus 94 95)))' and
+       `(insn 300 (set (reg:SI 172) (plus (reg 172) 3)))';
+     * the second set is `expand_inc (t1, abs_d - 1)' from `expand_divmod'
+       (expmed.c:3021) -- `copy_to_mode_reg' then `expand_inc' means the
+       dividend temp is ALWAYS multi-set for a signed power-of-two divide, in
+       every spelling, so this retraction is not specific to the park body.
+
+   (2) WHAT THE POSITION ROW REALLY IS, read off the scheduler's own trace.
+   Both insns are at PRIORITY 1 and the choice is the LUID tie-break, settled
+   in the batch brief.  `.sched' block 10 prints:
+
+       ;; insn[ 247]: priority = 1   (the `b = lo' copy)
+       ;; insn[ 294]: priority = 1   (the axis-2 `subu')
+       ;; ready list at T-9: 294 (1) 247 (1), now 294 247
+
+   `rank_for_schedule' therefore falls through priority (equal) and class
+   (both are class 3 against insn 259, which is `b + jp*w' and has no link to
+   294) to `INSN_LUID (tmp) - INSN_LUID (tmp2)'.  `.regmove' has 247 at line
+   585 and 294 at line 660, so LUID(294) > LUID(247): 294 sorts to `ready[0]',
+   is picked first, becomes the tail, and is EMITTED LAST.  **To get the
+   target's order the `b = lo' copy must have the HIGHER LUID, i.e. the axis-2
+   subtraction must come EARLIER in the RTL than `b = lo'.**  Neither priority
+   nor class can be used instead: max class is 3 and 294 has no dependence on
+   anything scheduled before it.
+
+   (3) THE HOIST AXIS IS MEASURED AND CLOSED -- TWO SPELLINGS, BOTH
+   BYTE-IDENTICAL TO THE PARK.  This is the axis the park's table never had:
+   it varied WHICH locals carry the dividend, never WHERE the subtraction is
+   written.
+
+   | cell                                                        |  w  | rows |
+   | PARK                                                        | 277 |  18  |
+   | A: per-axis `dv'/`dv2', `dv2 = hi2 - lo2' hoisted above     | 277 |  18  |
+   |    `b = lo' (`w2 = dv2 / 4' left at the axis-2 position)    |     |      |
+   |    -- BYTE-IDENTICAL to PARK                                |     |      |
+   | B: one shared `d' (the park's "shared dividend" row)        | 278 |  14  |
+   | C: shared `d' AND `d = hi2 - lo2' hoisted above `b = lo'    | 278 |  14  |
+   |    -- BYTE-IDENTICAL to B                                   |     |      |
+
+   **The hoist is inert because the subtraction is RE-SITED back down to the
+   divide.**  `expand_divmod' emits `t1 = copy_to_mode_reg (op0)' immediately
+   before the compare, and the dividend's setter is then folded into that copy
+   -- so the `minus' ends up wherever the DIVISION statement is, not where the
+   assignment is written.  Cell A shows this for a single-set local (combine
+   substitutes), cell C shows it still happens for a MULTI-SET shared local
+   (visible in `.flow': axis 2's `(set 103 (minus 94 95))' is gone, `(insn 295
+   (set (reg:SI 171) (minus 94 95)))' is in the copy's place, and the copy
+   itself is `(note 298 NOTE_INSN_DELETED)').  There is no basic-block boundary
+   available between the two -- the only label in that window is the axis-1
+   divide's, and putting the subtraction above it emits the `subu' around word
+   114 instead of 126 -- so **hoisting cannot lower that LUID and the axis is
+   spent.**
+
+   (4) RETRACTED: "all 18 rows are ONE cause with two presentations".  **Cell
+   B closes 14 of the 16 register rows WHILE THE POSITION ROW REMAINS** (the
+   `subu' is still emitted after `b = lo', at built 128 against target 126).
+   With a shared dividend, `j' = `$a0', `jp' = `$v1', `w'/`w2' = `$v0' and
+   `k2' = `$a2' all become the target's -- the entire 118-125 / 135-145 block
+   of register rows disappears -- and the transposition is untouched.  So the
+   register permutation does NOT follow from the transposition, and a future
+   agent can work the two halves separately.
+
+   (5) AND THE PARK OVERSTATES CELL B.  "the four SCRATCH registers then match
+   the target exactly" is not what it measures.  Cell B is 278 / 14 and its
+   residue is:
+     * ONE extra word, `move a1,v1' at 115 -- the surviving
+       `copy_to_mode_reg';
+     * the dividend's own register still wrong (`subu v1,...' + `addiu a1,v1,3'
+       against the target's `subu $a1,...' + `addiu $a1,$a1,3');
+     * **THREE CALLEE-SAVED REGISTERS PERMUTED**, which the park does not
+       mention at all: `hi'/`hi2'/`lo2' come out `$s5'/`$s6'/`$s4' where the
+       target has `$s6'/`$s4'/`$s5' (rows 94, 97, 105, 109, 111, 147).
+   So cell B trades 14 register rows for 1 word + 6 callee-saved rows + the
+   same position row.  It is a better STARTING POINT than the park body but it
+   is not "registers correct, one word long".
+
+   (6) WHERE CELL B's EXTRA WORD COMES FROM, exactly, because it is the one
+   word between 278 and 277.  Axis 2 costs nothing and axis 1 costs one word,
+   and the asymmetry is already present in `.flow' -- i.e. BEFORE combine runs:
+   for axis 1, cse has propagated the shared local `(reg 103)' into the `bgez'
+   AND into the `+3' insn (both read 103, not the divide temp 157), so 103 and
+   157 are live simultaneously over [236,240] and the copy `(insn 236 (set
+   (reg:SI 157) (reg/v:SI 103)))' can never be tied away; for axis 2 the same
+   pass instead rewrote the `minus' to set the divide temp directly and deleted
+   the copy.  **So the word is not `expand_divmod's fault but cse's choice of
+   which member of the equivalence class to propagate, and it is decided before
+   combine.**  If that one word can be removed, cell B is the 277-word body to
+   work from.
+
+   WHAT MY SWEEP HELD CONSTANT.  I varied only (i) whether the dividend is a
+   named local, (ii) per-axis vs shared, and (iii) WHERE the dividend
+   assignment is written relative to `b = lo'.  I did NOT vary: the two
+   `volatile' gates (both kept -- and note the park never priced ONE gate
+   volatile and the other not, which would be 276 words, so that cell is still
+   open), the `(s16)' cast, the `j'/`b' copies, the `jp'/`w' sharing, the
+   declaration order, the four corner stores, the colour block, the velocity
+   stores, the prologue or the tail.
+
+   GATE, agent-h312, 2026-11-26: `cfuncs' reports 21 DEFINITIONS and 1 stub
+   (func_s72_800247C0, the unit's other park) in the spliced copy, and
+   func_s72_800251F4 IS in the named set.  `ovlverify' over all 21 names
+   written literally on the command line -- 21 names, 21 rows, 20 at
+   `0 differing' and only func_s72_800251F4 at 18 (masked).  The same 20 names
+   on committed `csrc/ovl_dng_s72.c' are 20 rows all `0 differing', so the
+   CHANGED-ROW SET IS EMPTY apart from the body under test.  The standalone
+   `onefunc' probe reproduces 277 / 18 with the same partition and the same
+   rows as the real unit, so every dump cited above is from the compilation
+   being matched.  No prototype, arity, alias, `const' or width was touched,
+   and no shared struct field.  relocheck NOT RUN (it needs a build).
+   `parkcheck.py --splice' NOT RUN at the time of writing; see the hand-back.
+
+   ===================================================================
+
    THE WORD COUNT IS EXACT.  277 candidate words against 277 target words, and
    every instruction outside a 30-word window (rows 114..146, the two UV-axis
    arithmetic blocks) is bit-identical.  relcand: ok, 1 data symbol, 27 calls.

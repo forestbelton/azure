@@ -22,6 +22,162 @@
    D_800E3D7C at +0x60, and retire the actor.
 
    ===================================================================
+   agent-h312, 2026-11-26.  STILL 202 / 2, BODY UNCHANGED.  **h302's "ONLY
+   AXIS LEFT" IS NOW A PROOF WITH THREE BRANCHES, ALL THREE BLOCKED FOR ONE
+   STRUCTURAL REASON -- AND THE CONJUNCTION IS NO LONGER UNSATISFIABLE: CELL
+   E4 REACHES THE RIGHT REGISTER *AND* THE RIGHT POSITION AT 202 / 4.**
+   Read this before h302's section.  Every h302 and h300 MEASUREMENT stands;
+   what I retract is the claim that the register half is unreachable at A1's
+   placement, and I sharpen h302's counting argument into something that also
+   covers the sched1/sched2 gap it left open.
+
+   (0) WHAT THE RESIDUE ACTUALLY IS, read off `aligndiff -v' rather than the
+   partition.  There are TWO load-delay slots in that window, not one:
+
+       87  lw   $s1, 0xC($s2)      <- 89 uses $s1, so 88 is a delay slot
+       95  lhu  $a3, 0x18($sp)     <- 97 uses $a3, so 96 is a delay slot
+
+   and there is exactly ONE insn that can fill either -- the base load.  The
+   target fills 96 and nops 88; this body fills 88 and nops 96.  **That is
+   why both spellings are 202 words:** one nop is needed either way, so the
+   word count can never discriminate between them and h300's/h302's "201 vs
+   202" framing is about a *different* insn (`li a0,3'), not this one.
+
+   (1) THE PROOF THAT THE BASE CANNOT BE A LOCAL QUANTITY IN THE TARGET.
+   h302 argued from the target listing that only TWO values are live at words
+   96-98, so no liveness conflict can exclude `$v1'.  That argument has a hole
+   -- local-alloc reads the *sched1* order and sched2 reorders afterwards, so
+   the final listing need not show what local-alloc saw.  **The hole closes:**
+   `anti_dependence' (sched.c) has two escape clauses and both require
+   `! MEM_IN_STRUCT_P (m) && ! rtx_addr_varies_p (m)'; at sched2 every address
+   in this block is a hard register, so `rtx_addr_varies_p' is 1 and no escape
+   fires (h302's point 7, now applied at sched2 as well as sched1).  **Hence
+   the relative order of every MEMORY operation in this block is identical in
+   sched1's output and in the final words.**  The base load, the `lhu
+   0x14($s1)' and the `sh 0x14($s1)' are all memory operations, so the target's
+   89 / 93 / 96 order IS the order local-alloc saw, and `$v1' is provably free
+   over [96,98) in local-alloc's own view.  `find_free_reg' builds `used' only
+   from `fixed_reg_set' plus `regs_live_at[born..dead)' (local-alloc.c), so the
+   ascending scan must hand that quantity `$v1'.  **The target's base is not a
+   local quantity allocated by the scan.**
+
+   (2) THE SUGGESTION BRANCH IS DEAD, with the line.  `qty_phys_sugg' is set
+   in `combine_regs' ONLY in the arm guarded by `if (ureg <
+   FIRST_PSEUDO_REGISTER)' -- i.e. the *used* operand must be a HARD register
+   and the *set* operand the pseudo.  So a suggestion needs an insn whose
+   `recog_operand[0]' is the base and some other operand is hard `$a0'.  No
+   legal spelling of this body creates one (h302's half of this is right; this
+   is the other half, the hard-register requirement).
+
+   (3) THE GLOBAL-PREFERENCE BRANCH IS DEAD TWICE OVER, and this is the new
+   part.  Three mechanisms, all in global.c:
+     * `set_preference' (:1545) is called from `mark_reg_store' for EVERY
+       register set, with `src = SET_SRC', and it unwraps ONE level
+       (`if (GET_RTX_FORMAT (GET_CODE (src))[0] == 'e') src = XEXP (src, 0)').
+       It seeds a preference when, after that unwrap, one side is a hard
+       register OR a pseudo that LOCAL-ALLOC renumbered (`reg_renumber >= 0').
+       In this body it seeds `$a0' on `n' (from `(set (reg 4 a0) (reg n))',
+       func_8004491C's first argument) and on `s' (func_8003DB94's).
+     * `expand_preferences' (:783) merges `hard_reg_preferences' BOTH WAYS --
+       not only for copies -- across any insn whose `single_set' dest is an
+       allocno and which carries a REG_DEAD note for another allocno,
+       PROVIDED `! CONFLICTP' both ways.
+     * `prune_preferences' (:836) then strips the WHOLE of
+       `call_used_reg_set' from any allocno with `allocno_calls_crossed != 0'.
+   The order is expand (:523) -> qsort (:546) -> prune (:548) -> find_reg
+   (:564), so an inheritor that crosses no call KEEPS what a call-crossing
+   donor loses.  **`dump_conflicts' prints `hard_reg_preferences' AFTER
+   pruning, which is exactly why `.greg' shows no `;; preferences:' line for
+   `n' or `s' even though both are seeded with `$a0'.**  So the donors exist
+   and h302's "there is no preference anywhere" is a dump artefact, not a fact.
+   BUT the inheritance cannot land:
+     (a) the base's SET is `(set 89 (mem (plus (reg n) 8)))' -- `n' does not
+         die there, and the one-level unwrap reaches `(plus ...)', not a REG;
+     (b) the base's only USE is the address inside `(set (mem (plus 89 2))
+         ...)', whose dest is a MEM, so `mark_reg_store' is never called for it
+         and the insn is invisible to BOTH `set_preference' and
+         `expand_preferences';
+     (c) `n' and `s' are both LIVE at words 96-98, so `! CONFLICTP' fails even
+         if (a) were arranged;
+     (d) for the other direction, `regs_someone_prefers[base]' is the union of
+         `hard_reg_full_preferences' over LOWER-priority CONFLICTING allocnos
+         -- and **every allocno live at words 96-98 (`n', `s', `v', `q', `dx',
+         `dy', `dz') crosses a call**, so prune has already emptied all of them
+         of `$v1' and `$a0' alike.
+   **So the base participates in no preference merge in either direction, and
+   the one structural reason is that everything alive beside it crosses a
+   call.**  That is what a source change has to break: either give the base an
+   insn in which it DIES INTO A REG DESTINATION, or put a NON-call-crossing
+   allocno live across words 96-98.
+
+   (4) CELL E4 DOES THE SECOND OF THOSE, AND IT IS A NEW BRANCH AT 202 / 4.
+   This is h300's rejected `0x14 |= 0xC' SPLIT -- which h300 priced at 4 rows
+   in the PARK placement and set aside -- PAIRED WITH A1's placement, which
+   h300 and h302 never tried together:
+
+       u16 f14;                                  // new local
+       ...
+       s = (u8 *)n->unk_0C;
+       f14 = *(u16 *)(s + 0x14) | 0xC;           // read+or EARLY
+       *(s16 *)(s + 0x10) = 0x20;
+       b1 = (u8 *)n->unk_08;                     // A1: after the 0x10 store
+       *(s16 *)(b1 + 0x2) = *(u16 *)((u8 *)v + 0x2) + dx;
+       *(u16 *)(s + 0x14) = f14;                 // store AFTER the +0x2 store
+
+   | cell                                               |  w  | rows |
+   | PARK (b1 before both $s1 stores, no split)         | 202 |   2  |
+   | A1   (b1 after both $s1 stores, no split)          | 201 |  10  |
+   | E4   (A1 + the 0x14 split, store after +0x2)       | 202 |   4  |
+   | E5   (A1 + the 0x14 split, store BEFORE +0x2)      | 201 |  12  |
+
+   WHICH WORDS MOVED, FOR E4, AND WITH WHAT:
+     word 88  nop                       RESTORED (the base load no longer fills it)
+     word 96  `lw $a0, 0x8($s2)'        the target's word, IN $a0 AND AT 96
+     word 99  `addiu $a0, $zero, 0x3'   present, as the target has it
+     words 92/93 `ori'/`sh 0x14($s1)'   MOVED OUT, to 96/99 -- the whole residue
+   i.e. E4 closes BOTH of the park's rows and both of h302's halves at once.
+   `f14' is live from the `lhu' to its store, which spans the base load's
+   birth, so `regs_live_at' holds `$v1' over the base's range and the ascending
+   scan falls through to `$a0'; and with the base in `$a0', `li a0,3' has the
+   output dependence h295 described and lands at 99.  **The conjunction h302
+   called unsatisfiable is satisfiable; what is left is a two-insn position
+   fault, not a register fault.**
+
+   (5) AND THE E4 FAMILY'S FLOOR IS PROVED, so do not sweep its placements.
+   `f14' dies at its own store, so `f14' can only be live at the base load if
+   the `sh 0x14($s1)' FOLLOWS the base load.  Both are memory operations, so by
+   (1) that order is preserved into the final words -- the `sh' can therefore
+   NEVER sit at word 93 in any member of this family.  E5 is the measurement of
+   the other horn: moving the store before the +0x2 store does put the `sh' at
+   93, and the base immediately falls back to `$v1' with `li a0,3' hoisting
+   again (201 / 12).  **It is a strict either/or, and 202 / 4 is the family's
+   best.**  Any further progress needs a DIFFERENT value held live across words
+   96-98 -- one whose last use is NOT a memory operation, so that sched2 is
+   free to lift the `ori'/`sh' pair back to 92/93.  I could not find one in
+   this body: the only candidates are the three `v->unk_0X' reads and the
+   +0x6/+0xA base reads, and hoisting any of them moves words 100-105, which
+   already match.
+
+   WHAT MY SWEEP HELD CONSTANT.  I varied only (i) where the base's local is
+   assigned, (ii) whether the `0x14' read/modify/write is split into a named
+   `u16 f14', and (iii) where that split's STORE goes.  I did NOT vary: the
+   three velocity stores, the colour block, the two 0x1000 stores, the
+   prologue, the tail, the +0x6/+0xA inline re-reads, the declaration order of
+   `b1' or `f14', or the widths.  I did NOT re-run h302's barrier sweep, the
+   struct-flag spelling sweep, `shorten_lifetimes', or cells C8/D2.
+
+   GATE, agent-h312, 2026-11-26: `cfuncs' reports 21 DEFINITIONS and 1 stub
+   (func_s72_800251F4, the unit's other park) in the spliced copy, and
+   func_s72_800247C0 IS in the named set.  `ovlverify' over all 21 names
+   written literally on the command line -- 21 names, 21 rows, 20 at
+   `0 differing' and only func_s72_800247C0 at 2 (masked).  The same 20 names
+   on committed `csrc/ovl_dng_s72.c' are 20 rows all `0 differing', so the
+   CHANGED-ROW SET IS EMPTY apart from the body under test.  No prototype,
+   arity, alias, `const' or width was touched, and no shared struct field.
+   relocheck NOT RUN (it needs a build, and I must not run `make').
+   `parkcheck.py --splice' NOT RUN at the time of writing; see the hand-back.
+
+   ===================================================================
    agent-h302, 2026-11-26.  STILL 202 / 2, BODY UNCHANGED.  **h300's PASS IS
    RETRACTED -- IT IS LOCAL-ALLOC, NOT GLOBAL-ALLOC -- AND THE RESIDUE IS A
    CONJUNCTION WHOSE TWO HALVES ARE NOW BOTH PRICED.**  Read this before

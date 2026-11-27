@@ -13842,6 +13842,45 @@ This is the same formula as "WHICH LOOP A ONE-SET INVARIANT IS ASSIGNED IN IS
 AN ALLOCATION-PRIORITY LEVER" below -- two levers, one mechanism, and both
 move a callee-saved register by changing nothing but a live range.
 
+**AMENDMENT, agent-h310, 2026-11-26: a second witness, and the entry's "do
+not chase the immediates, it is the same lever" is now PROVED rather than
+observed -- which turns it into a STOPPING RULE.** `func_s60_80024D84`
+(ovl_dng_s60, 281 words) has the same shape: two in-loop colour chains
+`c1 = ((0x16 - i) * r >> 16 & 0xFF) * 0x10101;` and
+`c2 = ((0x1C - i) * r >> 16 & 0xFF) * 0x10101;`, identical
+instruction-for-instruction except the constant and the destination, and the
+residue was `c1` and the loop counter `i` holding each other's callee-saved
+register. Computing **c2 first** is worth
+
+    c1 first (the target's source order)   281 words, 11 rows, all register
+    c2 first                              281 words,  4 rows (2 imm + 2 reg)
+
+and `.lreg` moves `c1` from 9 refs / 113 insns to 9 / 107 while `c2` goes 8 / 76
+to 8 / 82, so `.greg`'s `;; 22 regs to allocate:` line flips from `86 84 85 87`
+to `86 85 84 87` -- the target's order -- and **every variable then holds the
+target's register**. The four rows that remain are the two `li` constants and
+the two `addu` destinations: the two chains in each other's emitted slots,
+exactly the derivative this entry warns about.
+
+**The proof that it is one lever and not two**, which is what the entry was
+missing: split `c1` so its chain STARTS first and only its final `* 0x10101`
+lands after `c2` (`k = (0x16 - i) * r >> 16 & 0xFF;` / `c2 = ...;` /
+`c1 = k * 0x10101;`). That is **byte-identical** -- 281 / 4, the same four
+rows. **The emitted slot order follows the order of the two SETS, not the
+order of the chains' first insns**, and the set is also what fixes the live
+range. So:
+
+**THE STOPPING RULE. When the target needs the FIRST-computed member of a
+symmetric pair to be the one with the SHORTER live range, this lever is
+exhausted and no statement order can reach it** -- the two requirements are
+the same variable. What is left is a reference-count change, and on
+`func_s60_80024D84` the arithmetic says the window is `c1` 9 refs -> 10 or 11
+(2654 or 2920, against `i`'s 2408 and `c2`'s 3157). Also measured there, and
+worth knowing generally: **hoisting `i = 0` out of a `for`-init to an earlier
+statement does NOT lengthen the counter's live range** -- 281 / 11
+byte-identical, `.lreg` still `11 times across 137 insns` -- because loop.c
+puts the `(set i 0)` in the preheader wherever the source puts it.
+
 ## THREE BYTE READ-MODIFY-WRITES ON ONE BASE COME OUT WITH THE SECOND AND THIRD SWAPPED
 
     prim->r0 = prim->r0 >> 2;   /* 0x4 */
@@ -24375,6 +24414,51 @@ observed; on another the predictions swap and again the broken sort was right.
 real sort and is therefore WRONG for three-quantity blocks.** It will tell you
 how far a priority is from flipping an order that cannot flip. The tool is
 unchanged; read the margins only where `next_qty >= 4`.
+
+**AMENDMENT, agent-h310, 2026-11-26: a second independent witness, a sharper
+form of the rule, and a measured negative on the "add a fourth quantity"
+escape.** `func_b29_80172FC0` (ovl_dng_b29, 492 words) sat parked for three
+agents on a ten-row all-register residue in one block, and the last park's
+"WHAT TO TRY NEXT" was explicitly a **one-dimensional search on one
+quantity's live range**. This entry closes that search in two minutes, and
+nobody had grepped for it -- so it is also a figure for "spend two minutes
+grepping before you spend an hour sweeping".
+
+**The sharper form, which is what you actually need at the listing.** Write
+`s1 = (PRI(q1) > PRI(q0))` and `s2 = (PRI(q2) > PRI(q1))` with q0, q1, q2 in
+BIRTH order. The four cases collapse to three orders because **steps 1 and 3
+test the same condition and cancel**:
+
+    s1 & s2    -> (q2, q1, q0)
+    s1 & !s2   -> (q0, q1, q2)
+    !s1 & s2   -> (q0, q2, q1)
+    !s1 & !s2  -> (q0, q1, q2)
+
+So, in one line: **the MIDDLE-BORN quantity can never be allocated first, and
+`PRI(q0)` only ever appears in a condition that is tested twice.** On
+`func_b29_80172FC0` the three quantities are born `high (symbol address)` <
+`the global's value` < `the struct field's value`, and the target's registers
+(`$v0` to the global's value, `$v1` to the field's, `$a0` to the `high`)
+require the order (q1, q2, q0) -- the middle-born first. **Unreachable, for
+any priorities whatsoever**, which is why four agent-sessions of live-range
+levers all returned the same ten rows.
+
+**What the body needs instead is a different BIRTH ORDER**, and that reframes
+the search usefully: with the field value born before the global's value, the
+target order becomes the reachable `(q2, q1, q0)` under exactly
+`L_high > 1.5 * L_field` and `L_global < L_field` (the reference counts are
+3/2/2 so `floor_log2` is 1 throughout and cancels). One measured spelling
+already satisfies the first (22 against 9) and fails only the second.
+
+**AND THE "ADD A FOURTH QUANTITY" ESCAPE IS NOT ALWAYS AVAILABLE.** The
+obvious way to buy one is to give a value its own block-local variable
+instead of reusing a function-scope one. On this body that **deleted a word**:
+492 -> 491, because the `addu $a1, $v0, $zero` copy vanished. A function-scope
+variable is a GLOBAL pseudo with `reg_qty == -1`, which `combine_regs`
+refuses; make it block-local and combine_regs ties the feeding load straight
+to it and deletes the copy. So **a redundant-looking copy in the target can be
+the evidence that a value is function-scope**, and where that copy is load-
+bearing the quantity count is fixed at three and the block is closed.
 
 ## CANONICALITY IS PAID AT cse1, THE REFERENCE COUNT AT flow -- SO A REFERENCE THAT DIES IN BETWEEN BUYS THE COPY WITHOUT THE COUNT
 
@@ -57542,6 +57626,60 @@ residue elsewhere).
 > the target listing must hold that range in the register you want. A partner
 > that satisfies only the first moves the residue instead of closing it.
 
+### THE NEGATIVE TEST FOR THE SAME CHAIN: `.greg`'s MISSING `;; preferences:` LINE IS NOT EVIDENCE, AND "EVERYTHING BESIDE IT CROSSES A CALL" KILLS BOTH ROUTES AT ONCE
+
+Measured on `func_s72_800247C0` (ovl_dng_s72, 202 words / 2 rows) by agent-h312
+on 2026-11-26, after three agents had read that body's `.greg` as having
+nothing to donate.
+
+**`dump_conflicts` (global.c:1657) prints `hard_reg_preferences` AFTER
+`prune_preferences` has run** -- the call order in `global_alloc` is
+`expand_preferences` (:523) -> `qsort` (:546) -> `prune_preferences` (:548) ->
+`dump_conflicts` (:551) -> `find_reg` (:564). A call-crossing allocno has the
+WHOLE of `call_used_reg_set` stripped at :836, so **a perfectly good donor
+prints no `;; preferences:` line whatsoever.** "`.greg` prints no preferences
+for any allocno in this function" therefore means only that every seeded
+allocno crosses a call -- it is the signature of a *live donor*, not of an
+empty one. Check which allocnos are the first argument of a call before
+concluding there is nothing to inherit.
+
+**And here is the cheap test that says when the chain is genuinely dead.** For
+a value V that you want moved off the register-order scan's choice, write down
+every allocno LIVE over V's range. If all of them cross a call, then:
+
+* `regs_someone_prefers[V]` is empty regardless of what you spell, because it
+  is the union of `hard_reg_full_preferences` over *conflicting* allocnos and
+  prune has already emptied every one of them; and
+* `expand_preferences` cannot hand V a bit from any of them either, because
+  that merge is guarded by `! CONFLICTP` both ways -- the very thing that put
+  them on the list disqualifies them.
+
+So the two routes fail for ONE reason and no amount of statement sweeping
+reaches either. What is left is to change the shape so that a value which
+crosses NO call is live across V's range (that is the sharing-partner test
+above), or to give V an insn in which it **dies into a REG destination** --
+because a value whose only use is an address inside a store is invisible to
+both `set_preference` (`mark_reg_store` is never called for a MEM dest) and
+`expand_preferences` (no `single_set` REG dest to hang the merge on). On
+`func_s72_800247C0` the first of those is what cell E4 does: naming the
+`|= 0xC` flag value as a local and moving its store past the first vector store
+keeps a non-call-crossing value in `$v1` across the base's range, and the
+ascending scan falls through to `$a0` -- 202 / 2 -> 202 / 4, both of the park's
+register/position rows closed and replaced by that pair's own position.
+
+**Its floor is provable, which is the reusable half:** a named flag local dies
+at its own store, so it can only be live at the value you are steering if that
+store FOLLOWS it; both are memory operations; and `anti_dependence`'s two
+escape clauses both require
+`! MEM_IN_STRUCT_P (m) && ! rtx_addr_varies_p (m)`, which no hard-register
+address satisfies. **So the relative order of memory operations is identical in
+sched1's output and in the final words, and sched2 can never lift the store
+back above the load.** It is a strict either/or: the measured other horn
+(store before the vector store) puts the `sh` at the target's word and the
+register straight back to `$v1`, 201 / 12. That same memory-order identity is
+also what lets you argue about local-alloc's liveness *from the final
+listing* -- normally you cannot, because local-alloc prices the sched1 order.
+
 ## A `combine_regs` TIE IS BROKEN BY MOVING THE SUBEXPRESSION *INTO THE LOOP*, NOT BY RESPELLING THE ARITHMETIC
 
 **LANDED: `func_b39_801708A4`, 167 words / 4 aligned rows -> 167 / 0, one
@@ -58177,6 +58315,30 @@ the emitted order.
   (`d = (t % 4) * 8;` put the `sll` at word 103) but drags that variable's
   other uses' registers with it: 283 words / 36 aligned rows, with rows at the
   variable's earlier sites.
+* **A SIGNED POWER-OF-TWO DIVIDE'S DIVIDEND TEMP IS NEVER BOOSTED, IN ANY
+  SPELLING -- so do not diagnose `x / 4`'s `subu`/`addu` as a birthing boost.**
+  `expand_divmod` (expmed.c:3021) emits `t1 = copy_to_mode_reg (op0)` and then
+  `expand_inc (t1, abs_d - 1)` for the `BRANCH_COST < 3` arm, i.e. the
+  `bgez`/`addiu +3`/`sra` sequence, so `t1` is set TWICE -- by the copy (into
+  which `combine` folds whatever computed `op0`) and by the increment --
+  and `reg_n_sets` is 2 before `birthing_insn_p` ever looks. Verified on
+  `func_s72_800251F4` (ovl_dng_s72): `.regmove` carries
+  `(insn 294 (set (reg:SI 172) (minus 94 95)))` and
+  `(insn 300 (set (reg:SI 172) (plus (reg 172) 3)))` for the same temp, and
+  `.sched` prints that insn at `priority = 1`, not at `max_priority`. That
+  park had attributed its one position row to this boost for a full session;
+  the real cause was the plain `INSN_LUID` tie-break between two
+  priority-1 insns (`;; ready list at T-9: 294 (1) 247 (1), now 294 247`).
+  **The corollary is a lever in the other direction:** because the dividend
+  temp is multi-set by construction, naming it in the source buys you nothing
+  for the boost -- and hoisting its assignment buys nothing either, since
+  `copy_to_mode_reg` sits immediately before the compare and the setter is
+  folded into it, so the `minus` is RE-SITED to wherever the DIVISION statement
+  is. Measured twice on that body, once with a single-set per-axis local
+  (`combine` substitutes) and once with a multi-set shared local (`cse` rewrites
+  the setter's destination instead, leaving `NOTE_INSN_DELETED` where the copy
+  was): both byte-identical to the unhoisted spelling. **To move a divide's
+  `subu` you must move the division statement, not the dividend's assignment.**
 
 On `func_s30_800241D4` the boost-free spelling
 (`w = (t % 4) * 8; ... w += 0x3F;`, setUV4 expanded) does put the `sll` at word
