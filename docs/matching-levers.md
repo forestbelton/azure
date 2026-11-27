@@ -65498,3 +65498,225 @@ every reuse destroyed it.
 `$a0` wanted. That is a usable gradient: if a merge moves the register in the
 right direction but not far enough, the residue is a conflict count and another
 conflict is the next cell, not a different name.
+
+## INSIDE A GROUP WHERE *EVERY* INSN IS BOOSTED, `adjust_priority` DECIDES NOTHING AND THE LUID TIE-BREAK DECIDES EVERYTHING -- AND AN ASSIGNMENT MOVED *INTO* THE EXPRESSION THAT USES IT IS THE ONLY WAY TO RAISE ITS LUID
+
+Measured 2026-11-27 on `func_s63_80024D58` (ovl_dng_s63), which it CLOSED at
+339 / 339 words, 0 aligned differences, from a park that had sat at 339 / 2
+through a whole batch with the fault named and the cause unknown.
+
+The residue was one insn: `addiu $s0, $s1, 0x1` (`m2 = k + 1`) emitted at word
+167 where the target has 174 -- **seven words early**, every register correct,
+every instruction present, and **flat under both orders of the arm's two
+statements**. The park's open question was "either `adjust_priority`'s boost is
+not firing or something else in the arm outranks it". `onefunc.py FUNC --src
+<copy>` plus `sched.py <probe> FUNC --sched1` answers it in one read:
+
+```
+;; insn[ 424]: priority =    1, ref_count =    2
+;; ready list at T-13: 448 (7f000001) 466 (1) 1172 (1) 424 (7f000001) 453 (7f000001)
+;;                     now 453 448 424 466 1172
+;; ready list at T-14..T-19: 424 (7f000001) stays in the list, 448/446/444/441/429/428 win
+;; ready list at T-20: 424 (7f000001) 466 (1) 1172 (1), now 424 466 1172
+```
+
+**The boost WAS firing** -- `(7f000001)` is printed beside insn 424 in every
+one of those eight cycles. It is also printed beside 428, 429, 441, 444, 446,
+448 and 453: the whole arm is single-set temporaries, so the whole arm is
+boosted. **A boost that everybody has is not a tie-break.** What decided it was
+LUID, and `m2` had the LOWEST LUID of the group because its assignment was a
+STATEMENT standing before the index expression. By the settled rule (lowest
+LUID -> picked LAST -> emitted FIRST) it came out seven words early.
+
+**The cure, and why statement order provably could not reach it.** `m2` is USED
+by the index expression, so no ordering of statements can put its RTL after the
+add inside that expression -- which is exactly the shape "flat under statement
+order" has. The only position later in RTL than the add is *inside the
+expression*:
+
+```
+    before:  m2 = k + 1;
+             r2 = *(s16 *)&rec.unk_18;
+             f(&b[k], &c[i + r2 - 1][i * 2 + r2 - m2], ...);        339 /  2
+    after:   r2 = *(s16 *)&rec.unk_18;
+             f(&b[k], &c[i + r2 - 1][i * 2 + r2 - (m2 = k + 1)], ...);  339 /  0
+```
+
+On the closed body `m2` is insn 452, still boosted, and is picked at T-14 right
+after the `i * 2 + r2` add (insn 450) is offered at T-13 -- so it is emitted
+AFTER it, which is the target's words 174/175.
+
+**Also measured on the same arm, all rejected, and the signs are instructive:**
+
+```
+a fresh local for the subexpression, `e2 = i * 2 + r2'     339 / 11
+the SAME cell through the already-present `e'              339 / 26
+`k++' increment with `(k + 1)' inlined in the subscript    340 / 13
+`m2 = k + 1' after `r2', no other change                   339 / 14
+```
+
+The first cell is the cure that closed **case 1** of the same function (split
+the subexpression OUT so the add gets a lower LUID). Case 2 needs the opposite
+-- the assignment pushed IN so `m2` gets a higher one. **The same residue shape
+has two opposite cures depending on which side of the dependence the misplaced
+insn is on**: if the misplaced insn PRODUCES a value the expression consumes,
+push it in; if it CONSUMES one, split the producer out.
+
+And note the existing-local version of that cell is **fifteen rows worse** than
+the fresh one, the opposite sign from `func_s65_8002458C`'s `c`-reuse result
+measured the same day. "Reuse an existing local" is a coin, not a direction.
+
+## A SHARED `high` BETWEEN TWO ARMS IS `dbr`'S DOING, NOT cse'S -- AND WHICH OF TWO COMPETING `high`S WINS THE DELAY SLOT IS DECIDED BY WHICH ONE LOST ITS `adjust_priority` BOOST
+
+Measured 2026-11-27 on `func_s65_8002458C` (ovl_dng_s65), 873 words exact, on
+the 16-row group two previous agents had framed as cse's follow-jumps walk.
+**That framing is wrong and the dumps refute it directly.** Two agents' write-ups
+said "cse will not share the symbol's high" and then "cse is sharing already --
+it has unified the WRONG one, by the same cse follow-jumps walk
+(cse.c:8139/8150)". Neither had built a probe.
+
+The block is an inner `if`/`else` where both arms materialise two values: the
+SYMBOL high `%hi(D_800814A8)` and the CONSTANT `0x80E080`'s high `lui 0x80`.
+The target shares the symbol and duplicates the constant; the build does the
+reverse, **at the identical word count** (one shared high + two `ori` against
+two highs + one shared `ori`), which is why no word-count signal exists.
+
+Read `dump.sh`'s collection for the probe and the story is unambiguous:
+
+* **`.jump2`** -- after cse, cse2, combine, sched1, reload, sched2 AND jump2 --
+  still has BOTH arms carrying their own copy: `insn 2249 (set (reg a0)
+  (const_int 8388608))` in the fall-through and `insn 2253`, identical, after
+  `code_label 353`. **cse unified nothing.**
+* **`.dbr`** prints `insn 2253` inside the `sequence` with `jump_insn 319`, i.e.
+  in the gate's delay slot, and `insn 2249` is gone (`note 338` points straight
+  at the next insn). So `fill_eager_delay_slots` lifted one thread's first insn
+  into the slot and `redundant_insn` deleted the other thread's copy.
+
+**So the question is never "which value does cse unify". It is "which insn is
+FIRST in the arm after scheduling", and `dbr` takes that one.** And that is
+decided by `adjust_priority`:
+
+```
+;; insn[2249]: priority = 1          <- the CONSTANT's high: NOT boosted
+;; insn[ 322]: priority = 1 (7f000001)  <- the SYMBOL's high: boosted
+;; insn[ 325]/[337]/[339]: (7f000001)
+```
+
+`birthing_insn_p` (sched.c:2513 in `scratch/gcc-src/cdk-gcc-b18`) is
+`reload_completed == 0` **and** `bb_live_regs[offset] & bit` **and**
+`reg_n_sets[i] == 1`. The constant's high sets `cv`, a local assigned six times
+in the function, so it is the one unboosted insn in the arm; it lingers to the
+last pick and the backward scheduler **emits it first**; `dbr` then shares the
+constant instead of the symbol.
+
+**The practical rule: the insn that ends up in a two-armed gate's delay slot,
+and therefore the value that gets shared across the arms, is the arm's
+UNBOOSTED insn -- the one whose destination has more than one set.** To change
+which value is shared you have to change which insn is unboosted, not anything
+about cse.
+
+**And the corollary that closed this line of attack.** A compiler-generated
+`(high (symbol_ref))` pseudo has exactly one set by construction, so **C cannot
+deny it the boost**; the only way to give it a second set is to make it live in
+the arms' dominator, and hoisting anything that loads the symbol's VALUE there
+makes cse delete both arms' `lw %lo` (measured: 869 words, four short).
+Eighteen spellings of the colour statement -- per-block locals, `if`/`else`,
+value and expression-statement ternaries, condition locals, per-site constant
+temps, swapped arms, duplicated stores -- were measured across two agents and
+**not one moves a single row**, six of them bit-identical in partition. If the
+residue is "which of two highs owns a delay slot", stop sweeping the statement:
+the lever is a set count on a pseudo the source does not name.
+
+## A STATEMENT'S POSITION AMONG *STORES* IS A LEVER THAT A SUBEXPRESSION SPLIT CANNOT SUBSTITUTE FOR -- AND FOUR CELLS REACHING THE SAME NUMBER WITH THE SAME PARTITION IS THE PROOF
+
+Measured 2026-11-27 on `func_s65_8002458C`, state 3's scale, 873 words exact.
+The previous agent's named next step was to SPLIT the subexpression
+(`k3 = 0x10 - *(s16 *)(p + 0x20);` then `k2 = k3 * 0x300 + 0xC00;`) because that
+split had closed the same residue shape on a sibling function. It does nothing.
+What pays is moving the `k2` STATEMENT above the three `0xFF` byte stores that
+follow it:
+
+```
+k2 after the three 0xFF stores (as parked)         873 / 32
+k2 moved above them                                873 / 27   <-- 5 rows
+split into a fresh k3, k3 above the stores         873 / 27   same partition
+split, both statements above the stores            873 / 27   same partition
+load-only split, k3 above the stores               873 / 27   same partition
+split into a fresh k3, both left below             873 / 32   no change at all
+split reusing another state's local, either side   873 / 39
+```
+
+**Four cells reaching 27 with a bit-identical partition is what tells you the
+split is inert and the position is the whole fault** -- and the one cell that
+splits without moving reproduces the parked figure exactly. The target says the
+same thing directly: its `lh` and its `addiu $v1, $zero, 0x10` sit BEFORE the
+three `sb` stores and the `subu` after them, i.e. the load and the constant are
+filling the slots in front of a run of stores.
+
+So when a sibling park's cure is a subexpression split, **measure the split and
+the move as separate cells**, because "split it" and "move it" are different
+levers that produce the same row count on the one body where both were applied
+at once.
+
+## RE-PRICE A "MUST NOT BE SHARED" RULE AFTER ANY CHANGE TO THE SAME VALUE'S OTHER USES -- ONE PARK'S FACT INVERTED FROM +1 ROW TO -9
+
+Measured 2026-11-27 on `func_s65_8002458C`. The park carried, as fact 5,
+"`e` must not be shared between state 3 and state 4 either -- split `e`/`e2`
+875 / 85, one shared `e` 875 / 86". Reproducible, and wrong as a rule:
+
+```
+park's body (873 / 32 at the time)                             873 / 32
+route state 3's -0x14 deref through `c' ALONE                  873 / 32   inert
+share one `e' between states 3 and 4 ALONE                     873 / 24   but 8
+                                                               opcode rows
+                                                               against the
+                                                               park's 6
+both together                                                  873 / 18   <-- 9 rows
+```
+
+Neither half is the fix and one half is *invisible*, so a one-at-a-time sweep
+discards the pair at step one -- the same shape as the recorded "a fix can be
+worse alone and necessary in combination" entry, except here the inert half is
+the one with the named mechanism and the sign-flipping half is the one the park
+had already ruled out in writing. **A "must not be shared" fact is a measurement
+on one body, not a property of the target**: this one's sign depends entirely on
+whether the OTHER local in the same block has been given its extra set yet.
+
+Related: the diagnosis attached to the inert half was also false. It read "the
+target's block uses $v0, $a0, $a1, $a2 and **never touches $v1**, so a long-lived
+value is absent from the source ... which is why every priority-shaped remedy
+prices flat". The listing has `lui $v1, (0x10000000 >> 16)` in the block's own
+`beqz` delay slot and `or $v0, $v0, $v1` four words later. **Check a "the target
+never touches register R" claim against the listing before building on it** --
+the measurement it was attached to was correct and the register map was not.
+
+## A VOLATILE READ PINS ITS OWN POSITION, SO A ROW NEXT TO ONE IS A SOURCE-ORDER ROW AND NOTHING ELSE
+
+Measured 2026-11-27 on `func_s65_8002458C`, state 4's tail: two position rows,
+registers already correct, `lw $a2, -0x14($a0)` one slot later than the target's.
+The neighbour is `*(volatile u16 *)(D_800814A8 + 0x98);`. `sched` never moves a
+volatile MEM, so the emitted order across that point IS the source order:
+
+```
+volatile read, then `c = *(u8 **)(D_800814A8 - 0x14);'   873 / 18   (as parked)
+`c' assigned first, then the volatile read               873 / 16   <-- kept
+volatile read moved after the store                      873 / 18
+`c' hoisted further, above an unrelated local            873 / 46
+```
+
+Two rows for swapping two adjacent lines. Worth a look whenever a park has a
+volatile access: the park in question had `c` before the volatile read in four
+colour arms and after it in the tail, i.e. it was inconsistent with itself, and
+the one site that differed from the others was the one with the rows.
+
+## A PARK'S DECLARATION *PLACEMENT* IS NOT A LEVER -- MEASURE IT ONCE AND STOP WONDERING
+
+`parksplice.py` prints `placement N of M` and tries each candidate until one
+compiles, so a park can sit for batches with "placement 2 is unmeasured by
+anyone" hanging over it. Measured 2026-11-27 on `func_s63_80024D58`, whose park
+reports `placement 1 of 2`: placement 1 (declarations after the
+`#include "ovl_dungeon_decls.h"` line) and placement 2 (`--alt`, declarations
+immediately above the body) are **identical** -- 339 / 2 on the parked body and
+339 / 0 on the closing body, both ways. Declaration position is a compile
+question, not a codegen one. `--alt` exists so that a park whose typedefs build
+on a unit struct declared further down can compile at all; it is not a cell.

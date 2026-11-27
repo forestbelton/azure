@@ -17,6 +17,20 @@ void func_s63_80024B20(u8 *p);
 s32 func_s63_80024D58(u8 *);
 extern u8 D_80083498[];
 extern u8 D_80082E80[];
+typedef struct UnkDngS63Rec
+{
+u8 *unk_00;
+u8 *unk_04;
+s16 unk_08;
+s16 unk_0A;
+u16 unk_0C;
+u8 pad_0E[0x2];
+u8 unk_10[0x8];
+s16 unk_18;
+s16 unk_1A;
+u8 pad_1C[0x4];
+} UnkDngS63Rec;
+void func_800DBA90(u8 *);
 extern u16 D_80082E94;
 
 /* The bank's five-state cutscene dispatcher, a JUMP TABLE on *(s16 *)(p + 0xA)
@@ -613,4 +627,121 @@ void func_s63_80024B20(u8 *p)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s63", func_s63_80024D58);
+s32 func_s63_80024D58(u8 *p)
+{
+    Unk80083160 *g = &D_80083160;
+    UnkNode *n;
+    u8 *q;
+    POLY_FT4 *t;
+    s32 i;
+    s32 j;
+    s32 k;
+    s32 r;
+    s32 r2;
+    s32 r3;
+    s32 d;
+    s32 m;
+    s32 m2;
+    s32 w;
+    s32 e;
+    SVECTOR a[16];
+    SVECTOR b[16];
+    s32 c[16][16];
+    UnkDngS63Rec rec;
+    s32 w0;
+    s32 w1;
+
+    d = -0x2D0;
+    while (1)
+    {
+        q = p;
+        for (k = 15; k >= 0; k--)
+        {
+            a[k].vy = k * 0x60 + d;
+        }
+        rec.unk_08 = rec.unk_0A = 0;
+        memcpy(rec.unk_10, q + 0x4, 8);
+        rec.unk_1A = 0;
+        for (i = 7; i >= 0; i--)
+        {
+            rec.unk_0C = *(u16 *)(q + i * 6 + 0x12);
+            rec.unk_00 = (u8 *)&a[i];
+            rec.unk_04 = (u8 *)&b[i];
+            rec.unk_18 = (8 - i) * 2;
+            a[0].vx = (*(s16 *)(q + 0x4) + i) * 0x40;
+            for (k = i; k < i + rec.unk_18; k++)
+            {
+                a[k].vx = i * 0x60 + d;
+                a[k].vz = *(u16 *)(q + i * 6 + 0x10);
+            }
+            for (j = 0; j < 4; j++)
+            {
+                func_800DBA90((u8 *)&rec);
+                switch (j)
+                {
+                case 0:
+                    for (k = i; k < i + rec.unk_18; k++)
+                    {
+                        RotTransPers(&b[k], (long *)&c[i][k], (long *)&w0, (long *)&w1);
+                    }
+                    break;
+                case 1:
+                    for (k = i; k < i + rec.unk_18; k = m)
+                    {
+                        r = *(s16 *)&rec.unk_18;
+                        w = i * 2;
+                        e = w + r;
+                        m = k + 1;
+                        RotTransPers(&b[k], (long *)&c[e - m][i], (long *)&w0, (long *)&w1);
+                    }
+                    break;
+                case 2:
+                    for (k = i; k < i + rec.unk_18; k = m2)
+                    {
+                        r2 = *(s16 *)&rec.unk_18;
+                        RotTransPers(&b[k], (long *)&c[i + r2 - 1][i * 2 + r2 - (m2 = k + 1)], (long *)&w0, (long *)&w1);
+                    }
+                    break;
+                case 3:
+                    for (k = i; k < i + rec.unk_18; k++)
+                    {
+                        r3 = *(s16 *)&rec.unk_18;
+                        RotTransPers(&b[k], (long *)&c[k][i + r3 - 1], (long *)&w0, (long *)&w1);
+                    }
+                    break;
+                }
+                rec.unk_0C = rec.unk_0C + 0x400;
+            }
+        }
+        for (j = 0; j < 15; j++)
+        {
+            for (k = 0; k < 15; k++)
+            {
+                t = (POLY_FT4 *)*(u32 *)(g->unk_00 + 0x8D0);
+                *(u32 *)(g->unk_00 + 0x8D0) = (u32)t + 0x28;
+                *(u32 *)&t->r0 = *(s32 *)(q + 0xC);
+                SetPolyFT4(t);
+                SetSemiTrans((u8 *)t, 1);
+                t->tpage = GetTPage(0, 3, 0x300, 0x100);
+                t->clut = GetClut(0x10, 0x1F8);
+                *(s32 *)&t->x0 = c[k][j];
+                *(s32 *)&t->x1 = c[k][j + 1];
+                *(s32 *)&t->x2 = c[k + 1][j];
+                *(s32 *)&t->x3 = c[k + 1][j + 1];
+                t->u0 = t->u1 = 0xC0;
+                t->u2 = t->u3 = 0xDF;
+                t->v0 = t->v2 = 0;
+                t->v1 = t->v3 = 0x1F;
+                addPrim((u32 *)(g->unk_00 + 0xB0), t);
+            }
+        }
+        n = *(UnkNode **)(p - 0x8);
+        if (n == NULL)
+        {
+            break;
+        }
+        p = (u8 *)n + 0x20;
+    }
+    return 0;
+}
+
