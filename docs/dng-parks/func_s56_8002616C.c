@@ -174,6 +174,20 @@
    falls through is the same cse extended basic block as its gate, and only a
    block with two predecessors keeps one.
 
+   **A SECOND BODY CONFIRMS THIS MECHANISM, FOUND INDEPENDENTLY THE SAME
+   DAY.**  docs/matching-levers.md's "A WIN THAT GIVES A POINTER A SECOND SET
+   PAYS FOR IT IN THE POSITION OF ITS `lui'/`addiu' PAIR" (agent-h320,
+   func_s66_8002401C) records the sched1 half of exactly this -- a pointer's
+   second set costs the symbol-address `lo_sum' its `adjust_priority' boost,
+   and the pair moves EARLY -- and calls it a THIRD DOOR beside the batch
+   brief's `ref_count == 0' hole-filler and the cse2 lifetime door.  That
+   park bought nine register rows and sold four position rows on one line,
+   which is the same trade priced in the table above.  So this is a cause and
+   not a coincidence: **two bodies, one mechanism**, and the half this body
+   adds is what makes it unfixable at sched2 -- the $v0 reuse that local-alloc
+   then creates welds the pair in place with a real output/anti dependence.
+   Read both entries together before sweeping either body.
+
    SO THE NEXT AGENT'S AXIS: find a way to keep the arm-2 UV load's base
    multi-set WITHOUT the D_80027374 lo_sum writing that same pseudo -- the
    two requirements are on one register only because one `d' carries both the

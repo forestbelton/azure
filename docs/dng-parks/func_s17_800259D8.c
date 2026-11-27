@@ -163,7 +163,22 @@
    already prefers it $v1 -- the register the target uses.  Whether
    global.c's `find_reg' or `expand_preferences' can be made to give the
    arm's subtraction temp the same $v1 (which would put the abs in place with
-   `dd' still cross-block, dissolving the contradiction) is **UNREAD**.
+   `dd' still cross-block, dissolving the contradiction) is **UNREAD BY ME**.
+   **But a sibling read `find_reg' the same day: docs/matching-levers.md's
+   "find_reg SCANS THE HARD REGISTERS TWICE, AND PASS 0 SKIPS EVERY REGISTER
+   A LOWER-PRIORITY CONFLICTING ALLOCNO PREFERS" (agent-h320,
+   func_s66_8002401C).**  Its point 1 -- that pushing an allocno off a
+   register needs only some LOWER-PRIORITY CONFLICTING allocno to prefer that
+   register, not a hard conflict -- and its point 2 -- that one preference can
+   move TWO allocnos, so a rotation is one fault and not three -- are exactly
+   the shape of this residue.  **CAVEAT I DID CHECK: that entry is about
+   `global_alloc', and the arm's subtraction temp (pseudo 213) is BLOCK-LOCAL,
+   so it is allocated by `local_alloc''s `find_free_reg', a different
+   function, before global_alloc runs at all.**  So read it for `dd' (93) and
+   for the quotient, and read local-alloc's own `find_free_reg' and
+   `qty_compare' order for 213.  Do not assume the global-alloc rules transfer
+   to a block-local quantity -- that confusion is what this park has already
+   paid for twice.
    Every spelling this park has tried in three sessions -- h217's 21,
    h390's 9, my 2 -- is a SCHEDULING spelling.  The register ladder has not
    been walked, and the batch brief's row for "all register-only, and `.greg'
