@@ -20,6 +20,132 @@
    s16-loop-counter idiom) as the sources of spelling.
 
    ===================================================================
+   agent-h338, 2026-11-27.  BODY UNCHANGED at 277 / 18.  **THIS PARK RULES
+   ITS OWN AXIS OUT AND THEN DOES NOT NOTICE.  h329's section (5) --
+   "Any spelling that moves a reference off `t1' must leave the donor live
+   across the copy, so: the ref-steal family cannot be 277 words" -- closes
+   the REFERENCE half of its own stated requirement, which leaves the LIVE
+   LENGTH half ("live length 9 or more, where it is 7") as the only route to
+   the 16 register rows.  And h329's own "WHAT MY SWEEP HELD CONSTANT"
+   paragraph shows the live length was NEVER VARIED.**  Every dump reading in
+   h329's and h312's sections re-taken on a fresh dump and reproduced
+   verbatim; nothing is retracted.  I add no new cell: I could not build the
+   one insn either, and this section says exactly what it would have to be.
+
+   (0) READINGS RE-TAKEN, because the dump directory was keyed on the basename
+   until today.  A fresh `-da' dump of a `onefunc' probe of the park body
+   (which measures 277 / 18 with the park's own eighteen rows) prints:
+       ;; 23 regs to allocate: 99 157 102 100 88 172 173 185 158 170 96 89 ...
+       Register  99 used 24 times across 17 insns
+       Register 157 used 10 times across  7 insns
+       Register 102 used  8 times across  6 insns
+       Register 100 used 12 times across 10 insns
+       Register  88 used 102 times across 193 insns
+       Register 172 used 10 times across 13 insns
+       Register  98 in 2.
+       ;; insn[ 247]: priority =    1, ref_count =    2
+       ;; insn[ 294]: priority =    1, ref_count =    1
+       ;; ready list at T-9: 294 (1) 247 (1), now 294 247
+   -- h329's figures to the digit, and `floor_log2(R)*R/L' on them reproduces
+   the printed order exactly, which is the calibration.  **`.shorten' prints
+   the IDENTICAL `used R times across L insns' lines**, so there is no second
+   set of lengths to worry about on this body (`shorten_lifetimes' does not
+   run on this target; the dump exists anyway).
+
+   (1) THE EXACT NUMERIC REQUIREMENT, with the truncation written out.
+   `allocno_compare' computes `pri = (double)(floor_log2(R)*R/L) * 10000 *
+   allocno_size' and every allocno here is size 1, so
+       157:  3*10/7  -> 42857        100 (j):  3*12/10 -> 36000
+   and 157 must come out BELOW 36000.  `30/L*10000 < 36000' gives
+   `L > 8.333', i.e. **live length 9 or more where it is 7 -- TWO MORE INSNS
+   INSIDE THE RANGE.**  (L = 8 is 37500 and still loses, so one insn is not
+   enough; that is sharper than "9 or more" reads.)
+
+   AND h329's "157 MUST SORT FOURTH" IS TIGHTER THAN THE REQUIREMENT.  Any
+   position below 100 gives the target's six, not only fourth.  Hand-simulating
+   `find_reg' on the printed conflict sets: with order `99 102 100 88 157 172
+   97' the scan gives 99->$v1, 102->$v1, 100->$a0, 88->callee-saved ($s0, it
+   crosses 25 calls), 157->$a1, 172->$a1, 97->$a2; and with 157 below 172,
+   `... 172 157 97', 172->$a1 and 157->$a1 as well, because h329 established
+   that 157 and 172 do not conflict.  **Both are the target's six.**  So the
+   target does not pin 157's rank, only that it is after `j'.  MARKED AS AN
+   INFERENCE: h329 verified the printed-order simulation against the built
+   body's six registers, and I verified the same simulation method against a
+   measured body on func_s36_8002401C today, but I did not measure a cell in
+   which 157 actually moves.
+
+   (2) WHAT THE TWO INSNS WOULD HAVE TO BE, AND WHY I COULD NOT MAKE THEM.
+   157's range in the emitted stream is seven insns, and the ROM's are the
+   same seven (listing lines 126-133, `aligndiff' words 114-120):
+       subu $a1,$s6,$s3 | bgez $a1 | andi $a2,$v0,0x3 | addiu $a1,$a1,0x3 |
+       .Ls72_800253CC: | addu $a0,$s1,$zero | addiu $v1,$a0,0x1 |
+       sra $v0,$a1,2
+   -- birth at the `subu', death at the `sra', with `k2's `andi' already
+   scheduled into the branch's shadow and `j'/`jp' already inside.  **Both ends
+   are fixed by `expand_divmod' and cannot be separated** (the copy/compare/
+   inc/shift sequence is emitted as a unit, and the `sra' is already as late as
+   it can go because `w' is per-axis and single-set, which is this park's
+   fact (3)).  So the two extra insns have to be insns the ROM ALREADY HAS,
+   moved into the window in the SCHED1 order only -- the final stream is
+   identical to the ROM's in that window apart from registers, so anything I
+   add is a word.  The only two candidates in the block are the axis-2 `subu'
+   (word 126) and `b = lo' (word 127), and h312 measured both hoists: cell A
+   and cell C are BYTE-IDENTICAL to their bases because `expand_divmod's
+   `copy_to_mode_reg' re-sites the `minus' back down to the division.  **So the
+   live-length axis has no handle I can find, and that is now the park's single
+   open question rather than one of three.**
+
+   (3) THE POSITION ROW IS DECIDED AT SCHED1, WHICH NOBODY HAD ESTABLISHED,
+   AND THE BOOST CAN NEVER SEPARATE THE PAIR.  `.sched' (sched1's OUTPUT) has
+   the chain `283 -> 247 -> 294 -> 259', and `.sched2' has the SAME relative
+   order `247 -> 294', so sched2 does not touch it and every sched1-only fact
+   is in scope for this row.  Both insns print `priority = 1` with no
+   `(7f000001)` beside either, i.e. **neither is boosted** -- and that is
+   forced, not incidental: `adjust_priority's `birthing_insn_p' wants
+   `reg_n_sets == 1`, `b' (reg 99) is multi-set because this park's fact (4)
+   requires it to be shared across the two axes, and the divide temp (reg 172)
+   is multi-set because `expand_divmod' always emits `expand_inc' on it
+   (h312's retraction (1)).  So the dispatcher's "two boosted insns tie
+   exactly" caveat does not apply here at all: this is a genuine priority-1
+   tie between two UNBOOSTED insns, and h329's three-route analysis of it --
+   LUID open-but-expensive, CLASS proved shut, PRIORITY open and precisely
+   stated -- is confirmed on a fresh dump and stands unchanged.
+
+   WHAT MY SWEEP HELD CONSTANT.  I measured no new cell on this body: I
+   re-took every dump reading and re-derived the arithmetic, and the one axis
+   I identified as untried (157's live length) has no source handle I could
+   construct.  I did NOT vary anything -- not the gates' `volatile', not the
+   dividend's scope, not the statement order, not the widths, not the
+   declaration order, not cell B.  Everything in h329's and h312's "held
+   constant" lists is still held constant.
+
+   IF THIS IS A FLOOR, HERE IS WHAT WOULD HAVE TO BE TRUE FOR THAT TO BE
+   WRONG.  (i) `expand_divmod's five references on `t1' could be reduced to
+   four by something other than cse's redirection -- h329 proved the
+   redirection route costs a word, but not that no other route exists; (ii)
+   a sched1-order difference of two insns inside the divide window could be
+   reachable from source and undone by sched2, which is the mechanism I am
+   asserting is unreachable and have NOT proved unreachable; or (iii) `j'
+   (allocno 100) could be lifted above 157 instead -- `3*12/L > 4.2857' needs
+   L <= 8 where it is 10, or 16 references where it has 12, and I did not
+   price either, nor did I check whether lifting `j' alone (leaving `jp' at
+   4.000, which is also below 157) gives the target's six at all.  (iii) is the
+   cheapest unexplored thing in this park.
+
+   GATE, agent-h338, 2026-11-27, run on
+   scratch/azure-dng/agent-h338/s72b/ovl_dng_s72.c: `cfuncs' reports 21
+   DEFINITIONS and 1 STUB (func_s72_800247C0, the unit's other park), and
+   func_s72_800251F4 IS in the named set.  `ovlverify' over all 21 names
+   written literally on the command line -- 21 names, 21 rows, 20 at
+   `0 differing' and only func_s72_800251F4 at 18 (masked), 277 candidate
+   words against 277 target words.  `diff' against committed
+   csrc/ovl_dng_s72.c is exactly one hunk (845c845,967), this body plus its
+   declarations, so the CHANGED-ROW SET IS EMPTY apart from the body under
+   test.  relcand: ok, 1 data symbol and 27 calls, 0 mismatches.  declcheck
+   --src: 0 warnings, 0 that did not compile standalone.  relocheck NOT RUN
+   (it needs a build).  `make' was never run and the permuter was never run.
+
+   ===================================================================
    agent-h329, 2026-11-27.  BODY UNCHANGED at 277 / 18.  **THE PARK'S LAST
    UNPRICED CELL IS CLOSED, THE 16 REGISTER ROWS ARE NOW ONE PIECE OF
    ARITHMETIC ABOUT ONE ALLOCNO'S POSITION IN `allocno_order', TWO OF THE

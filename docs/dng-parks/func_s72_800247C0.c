@@ -22,6 +22,145 @@
    D_800E3D7C at +0x60, and retire the actor.
 
    ===================================================================
+   agent-h338, 2026-11-27.  STILL 202 / 2, BODY UNCHANGED.  **h329's
+   CONJUNCTION IS CONFIRMED STRAIGHT OFF THE ROM'S WORDS; THE PASS THAT
+   DECIDES IT IS ESTABLISHED AS SCHED1; h312's REASON FOR CLOSING THE
+   SUGGESTION BRANCH IS RETRACTED (combine_regs HAS A SECOND ARM h312 DID NOT
+   READ) WHILE ITS CONCLUSION STANDS; AND h312's BRANCH (3) IS NOW CLOSED
+   STRUCTURALLY RATHER THAN PER-SPELLING.**  One new cell, a cross of t9 and
+   E4 that neither agent tried: 202 / 7.  Nothing is retracted by measurement;
+   both figures I re-ran (t9 201/7, E4 202/4) reproduced exactly.
+
+   (A) THE CONJUNCTION, READ OFF THE ROM RATHER THAN OFF THE PARK.  The
+   target's own words are
+       97   lw   $s1, 0xC($s2)
+       98   nop                      <- THE ROW IN QUESTION
+       99   lhu  $v1, 0x14($s1)
+      100   addiu $v0, $zero, 0x20
+      101   sh   $v0, 0x10($s1)
+      102   ori  $v1, $v1, 0xC
+      103   sh   $v1, 0x14($s1)
+      104   lhu  $v0, 0x2($s4)
+      105   lhu  $a3, 0x18($sp)
+      106   lw   $a0, 0x8($s2)       <- the base load, in $a0, AFTER the stores
+      107   addu $v0, $v0, $a3
+      108   sh   $v0, 0x2($a0)
+      109   addiu $a0, $zero, 0x3    <- cannot precede 106: it would clobber
+   (listing line numbers; `aligndiff' calls 97 word 87 and so on).  Both of
+   h329's candidates are unavailable for word 98 and the ROM shows why without
+   any dump: the base load at 106 is BELOW the two `$s1' stores, so it carries
+   the memory dependence on them, and `addiu $a0, $zero, 0x3' at 109 is BELOW
+   the base load's write of `$a0' and its read at 108, so it cannot be hoisted
+   past either.  **The park's two OPCODE rows are one insn's POSITION and the
+   dispatcher's reading is right.**
+
+   (B) THE PASS IS SCHED1, AND THAT IS NEW.  Nobody had established which
+   scheduler places the park body's base load.  A fresh `-da' dump of a
+   `onefunc' probe of the park body gives, as the `.sched' (sched1 OUTPUT)
+   order of that block:
+       insn 212  (set (reg 86) (mem (plus (reg 83) 12)))   s = n->unk_0C
+       insn 215  (set (reg 89) (mem (plus (reg 83) 8)))    b1 = n->unk_08
+       insn 223  (set (reg:HI 147) (mem (plus (reg 86) 20)))
+       insn 218  (set (reg:HI 146) (const_int 32))
+       insn 220  (set (mem (plus (reg 86) 16)) (reg 146))
+       insn 224  (set (reg 148) (ior (reg 147) 12))
+       insn 226  (set (mem (plus (reg 86) 20)) (reg 148))
+       insn 229  (set (reg:HI 149) (mem (plus (reg 81) 2)))
+       insn 231  (set (reg 150) (plus (reg 149) (reg 90)))
+       insn 233  (set (mem (plus (reg 89) 2)) (reg 150))
+   -- i.e. **sched1 already puts the base load immediately after the `0xC'
+   load, which is exactly where the built words have it.**  The emitted stream
+   and sched1's chain agree in that window, so sched2 did not move it.  Any
+   statement about sched2 ordering is therefore not about this row, and the
+   sched1-only facts (`adjust_priority's boost, the flat-constant first key)
+   ARE in scope here.
+
+   (C) RETRACTED, BY READING THE SOURCE: h312's "(2) THE SUGGESTION BRANCH IS
+   DEAD, with the line.  `qty_phys_sugg' is set in `combine_regs' ONLY in the
+   arm guarded by `if (ureg < FIRST_PSEUDO_REGISTER)'".  **`combine_regs' has
+   TWO such arms** (local-alloc.c, the second immediately after the first and
+   introduced by its own comment, "Similarly for SREG a hard register and UREG
+   a pseudo register"):
+       if (sreg < FIRST_PSEUDO_REGISTER)
+         { if (may_save_copy && ! TEST_HARD_REG_BIT (qty_phys_copy_sugg[...
+   and its caller passes `usedreg = r1' (an input operand) with
+   `setreg = r0' (the output), setting `may_save_copy' when the insn is a
+   plain move.  So `(set (reg:SI 4 a0) (reg base))' -- the base passed as a
+   call's FIRST ARGUMENT -- gives the base's QUANTITY a COPY SUGGESTION on
+   $a0, and `find_free_reg's `just_try_suggested' round then hands it $a0
+   before the ascending liveness scan is consulted at all
+   (`IOR_COMPL_HARD_REG_SET (first_used, qty_phys_copy_sugg[qty])').
+   **THE CONCLUSION SURVIVES FOR THIS BODY** -- the only bare-REG copies into
+   a hard register in that loop are `n' into $a0 for func_8004491C and `s'
+   into $a0 for func_8003DB94, and no legal spelling makes `n->unk_08' an
+   argument -- but the TEST is different from h312's: it is not "is the base
+   `recog_operand[0]' of an insn with a hard operand", it is "is the base ever
+   copied bare to or from a hard register".  An agent applying h312's version
+   would be looking for the wrong insn shape.
+
+   (D) h312's BRANCH (3) IS CLOSED STRUCTURALLY, not per-spelling.  h312 wrote
+   that the plain-preference merge cannot land because "`n' does not die
+   there".  **It can never die there.**  `expand_preferences' needs an insn
+   whose `single_set' dest is the base's allocno and which carries a REG_DEAD
+   for an allocno that prefers $a0, with `! CONFLICTP' both ways -- and the
+   only $a0-preferring allocno in the loop is `n' (seeded by the
+   func_8004491C argument copy).  The ROM's own words forbid it: lines 111 and
+   115 are two more `lw $v1, 0x8($s2)' and line 129 is `lw $s1, 0xC($s2)', all
+   off `$s2' = `n', ALL AFTER the base load at 106.  So `n' is provably live
+   past the base load in the target, `CONFLICTP (base, n)' is forced, and no
+   placement of the base's statement can make `n' die into it.  That is a
+   proof about the ROM, not about a spelling, so branch (3) needs no further
+   cells.
+
+   (E) ONE NEW CELL -- THE CROSS h329 AND h312 NEVER TRIED.  h329 priced t9
+   (one base local serving BOTH the +0x2 and +0x6 stores) at 201 / 7, ONE WORD
+   SHORT, and h312 priced E4 (A1 + the `0x14' read/or hoisted into `f14' with
+   its store after the +0x2 store) at 202 / 4, the right word count.  t9's
+   missing word and E4's extra word are the obvious pair, and the brief's
+   "price PAIRS" rule says to cross them.  Measured in the probe, with both
+   halves reproduced first:
+
+   | cell                                                     |  w  | rows |
+   | t9   (A1 + one base local for +0x2 and +0x6)             | 201 |   7  |
+   | E4   (A1 + the f14 split, store after the +0x2 store)    | 202 |   4  |
+   | t9 + E4 together                                  NEW    | 202 |   7  |
+
+   **The word counts DO cancel -- 202, the target's -- and the rows do not.**
+   Which words moved, for the cross: the `ori'/`sh 0x14($s1)' pair sinks out
+   of 92/93 exactly as in E4 (two rows), and the shared base adds three more
+   -- the +0x6 store comes out `sh $v0, 0x6($a0)' off the shared local where
+   the target has `sh $v0, 0x6($v1)', the target's own second base load
+   (`lw $v1, 0x8($s2)') is missing with a `nop' in its place, and `li a0,3'
+   lands one word late.  So the cross is NEGATIVE and the E4 family's 4 rows
+   remain the best in the A1 placement.
+
+   WHAT MY SWEEP HELD CONSTANT.  I varied only (i) whether one base local
+   serves the +0x2 and +0x6 stores, and (ii) whether the `0x14' read/or is
+   split into `f14' with its store after the +0x2 store -- i.e. the 2x2 of t9
+   and E4, of which three cells are now measured (the fourth is A1 itself at
+   201/10, h329's figure, which I did not re-run).  I did NOT vary: the park
+   body itself, the prologue, the tail, the colour block, the velocity stores,
+   the two 0x1000 stores, the declaration order, any width, `volatile'
+   anywhere, h302's barrier sweep, or cells C8/D2.
+
+   IF THIS IS A FLOOR, HERE IS WHAT WOULD HAVE TO BE TRUE FOR THAT TO BE
+   WRONG.  Every route now closed depends on the base being a quantity that
+   `find_free_reg's ascending scan prices.  It would be wrong if (1) a
+   block-local quantity exists that satisfies h329's inequality -- size 4 with
+   FOUR source references and a live range under 17 insns, live somewhere
+   inside the base's [96,98) -- which I also failed to build; or (2) the base
+   can be made a call argument, which would seed the copy suggestion in (C)
+   outright; or (3) the base's local quantity can be TIED by `combine_regs' to
+   some other quantity that carries an $a0 suggestion, which I did not
+   investigate at all and which is the one arm of local-alloc I have NOT
+   established for this body.
+
+   GATE, agent-h338, 2026-11-27: see the GATE paragraph for h329 below -- the
+   park body is byte-identical to what h329 measured and I re-ran the whole
+   unit gate on my own copy; the figures are in my hand-back and in the
+   agent-h338 line at the foot of this header.
+
+   ===================================================================
    agent-h329, 2026-11-27.  STILL 202 / 2, BODY UNCHANGED.  **h312's "WHAT A
    NEXT AGENT MUST CREATE" IS NOW ARITHMETIC, AND THE NAIVE FORM OF ITS FIRST
    BRANCH IS REFUTED BY MEASUREMENT: A VALUE THAT SPANS THE BASE NECESSARILY
@@ -632,6 +771,23 @@
    `0 differing' and only this body at 2.  The same 20 names on committed
    csrc/ovl_dng_s72.c are also all `0 differing', so the changed-row set is
    empty.  relocheck NOT RUN (it needs a build).
+
+   GATE, agent-h338, 2026-11-27, run on
+   scratch/azure-dng/agent-h338/s72a/ovl_dng_s72.c: `cfuncs' reports 21
+   DEFINITIONS and 1 STUB (func_s72_800251F4, the unit's other park), and
+   func_s72_800247C0 IS in the named set.  `ovlverify' over all 21 names
+   written literally on the command line -- 21 names, 21 rows, 20 at
+   `0 differing' and only func_s72_800247C0 at 2 (masked), 202 candidate words
+   against 202 target words.  `diff' against committed csrc/ovl_dng_s72.c is
+   exactly one hunk (520c520,629), this body plus its declarations, so the
+   CHANGED-ROW SET IS EMPTY apart from the body under test.  relcand: ok, 6
+   data symbols and 8 calls, 0 mismatches.  declcheck --src: 0 warnings, 0
+   that did not compile standalone.  The `onefunc' probe reproduces 202 / 2
+   with the park's own two rows, and every cell in section (E) was measured in
+   that probe with both of its halves reproduced first (t9 201/7, E4 202/4,
+   h329's and h312's figures to the row).  No prototype, arity, alias, `const'
+   or width was touched, and no shared struct field.  relocheck NOT RUN (it
+   needs a build).  `make' was never run and the permuter was never run.
 
 DECLARATIONS
 void func_s72_800247C0(u8 *p, UnkVec *v, u8 *c);

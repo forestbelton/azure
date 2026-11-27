@@ -22,6 +22,138 @@
    in $v0, exactly as the ROM has them.
 
    ================================================================
+   agent-h338, 2026-11-27.  BODY UNCHANGED at 479 / 7.  **h325's "THE
+   REQUIREMENT IS EXACTLY ONE OF TWO THINGS" IS RETRACTED: THERE IS A THIRD,
+   IT IS CHEAPER THAN BOTH, AND HALF OF IT IS NOW BOUGHT AT NO WORD COST.
+   THE NEW BASE IS 479 WORDS / 17 ROWS AND ITS WHOLE RESIDUE IS ONE
+   allocno_order SWAP WITH ARITHMETIC ATTACHED.**  Every h325 dump reading
+   re-taken on a fresh dump and reproduced exactly; nothing else of h325's is
+   retracted.
+   ================================================================
+
+   (0) READINGS RE-TAKEN, because the dump directory was keyed on the basename
+   until today and every dump claim through it was suspect.  Fresh dump of a
+   `onefunc' probe of the park body prints, verbatim:
+       ;; 23 regs to allocate: 89 90 87 398 86 91 99 93 92 95 365 377 364 ...
+       ;; 91 conflicts: 80 81 82 83 84 85 91 29
+       ;; 91 preferences: 2 3 4
+   -- h325's three figures, unchanged.  `.lreg' gives 91 = 5 refs / 8 insns
+   and 99 = 7 refs / 12 insns, and the whole printed order is reproduced by
+   `floor_log2(R)*R/L' on the printed figures, which is the calibration.
+   The probe measures 479 / 7 with the park's seven rows, same as the unit.
+
+   (1) RETRACTED: "the requirement is EXACTLY ONE OF (a) a copy preference on
+   $a0, (b) hard conflicts on BOTH $v0 and $v1".  There is a THIRD, and h325
+   missed it because it treated the conflict set and the preference set as
+   independent.  They are not: `prune_preferences' (global.c) does
+       COPY_HARD_REG_SET (temp, hard_reg_conflicts[allocno]);  ...
+       AND_COMPL_HARD_REG_SET (hard_reg_preferences[allocno], temp);
+   so **a hard conflict on $v0 both excludes $v0 AND DELETES THE $v0
+   PREFERENCE.**  One conflict therefore does two jobs, and the requirement
+   becomes: a hard conflict on $v0 (leaving prefs {3,4}) PLUS a hard conflict
+   on $v1 -- or, equivalently, one allocno allocated before `n' that conflicts
+   with it and takes $v1.
+
+   (2) THE SOURCE CHANGE THAT BUYS THE $v0 CONFLICT FOR NOTHING, READ OFF THE
+   ROM.  The ROM holds the DECREMENTED `*(u16 *)(p + 0x50)' value in **$a0** --
+   word 21 is `sh $a0, 0x50($s5)' and word 28 is `sll $v0, $a0, 16', the
+   sign-extension case 1 consumes -- and it holds `n' in $a0 as well.  The park
+   has those as TWO pseudos (398, which `.greg' shows getting $a0 with hard
+   conflicts `2 3', and 91, which gets $v0 with none).  **The ROM's register is
+   the same register because it is ONE VARIABLE.**  Written that way:
+
+       n = *(u16 *)(p + 0x50) - 1;
+       *(u16 *)(p + 0x50) = n;
+       ...
+       case 1:
+           n = 0x14 - (s16)n;
+
+   it is **479 words / 17 aligned rows** -- the SAME word count as the park,
+   and the entire residue is ONE TWO-REGISTER EXCHANGE: `n' and the selector
+   come out $v1 / $a0 where the ROM has $a0 / $v1, with every position already
+   correct (all 17 rows are register-class rows; words 16, 21, 28 and 45 are
+   the exchange showing through).  Measured in the `onefunc' probe AND
+   re-measured in the real unit copy: 479 / 17 both.
+
+   WHY THAT IS THE BETTER BASE THOUGH 17 > 7.  Its `.greg' reads
+       ;; 22 regs to allocate: 89 90 87 396 86 91 98 93 92 95 ...
+       ;; 91 conflicts: 80 81 82 83 84 85 91 98 2 29
+       ;; 91 preferences: 3 4
+       ;; 98 conflicts: 80 81 82 83 84 85 91 98 2 29     (98 = the selector)
+   -- the hard conflict on $v0 is there and **the $v0 preference h325 could
+   not account for is GONE**, pruned by it.  91 and 98 now CONFLICT, which is
+   the thing h325 needed and could not get: whichever of the two is allocated
+   first takes $v1 and hands the other $a0.
+
+   (3) WHAT IS LEFT IS ONE allocno_order SWAP, AND THE MODEL REPRODUCES BOTH
+   SIDES.  Hand-simulating `find_reg' on the printed sets:
+     -- printed order (91 sixth, 98 seventh): 91 has used {$v0,$sp}, the
+        ascending pass-0 scan gives $v1, the plain-preference rescan over
+        {3,4} & ~used takes the FIRST, 3, so 91 -> $v1; 98 then has $v0 and
+        $v1 excluded and takes $a0.  **That is the built body, exactly.**
+     -- swapped order (98 before 91): 98 has no preference line, its scan
+        gives $v1; 91 then has used {$v0,$v1}, pass 0 gives $a0, and the
+        rescan over {3,4} & ~used = {4} confirms $a0.  **That is the ROM,
+        exactly, including the selector in $v1.**
+   So the model is calibrated on the body I can measure and predicts the body
+   I want.  `allocno_compare' on `.lreg's figures:
+       91 (n)         8 refs / 20 insns -> floor_log2(8)*8/20 = 1.200
+       98 (selector)  7 refs / 12 insns -> floor_log2(7)*7/12 = 1.1667
+   and 91 wins by three parts in a hundred.  ANY ONE of these four flips it:
+       98 gains ONE reference          3*8/12 = 2.000
+       98 loses ONE insn of length     2*7/11 = 1.273
+       91 gains ONE insn of length     3*8/21 = 1.143
+       91 loses ONE reference          2*7/20 = 0.700
+   (`shorten_lifetimes' does not run on this target; `.shorten' prints the
+   same figures as `.lreg' for every allocno here, so there is no second set
+   of numbers to worry about.)
+
+   (4) CELLS MEASURED ON TOP OF (2), all in the probe:
+
+   | cell                                                   |  w  | rows |
+   | (2) as written above -- the NEW BASE                   | 479 |  17  |
+   | + the decrement pair hoisted above `e = *(u8 **)p'     | 479 |  24  |
+   | + the decrement pair between `e =' and `f ='           | 479 |  24  |
+   | + `g = (UnkNode *)(e - 0x20)' moved below the store    | 479 |  17  |
+   | + `do { } while (0)' round the SWITCH alone            | 479 |  17  |
+
+   The two hoists are 24 because they add a POSITION fault -- `lw $s4, 0x0($s5)'
+   moves -- so the park's statement order e / f / g / decrement is right and is
+   now measured from this base as well.  Moving `g' alone is BYTE-IDENTICAL,
+   which is the measurement that kills the length route below.  The
+   `do { } while (0)' cell is the reference-bump attempt on the selector (its
+   five dispatch tests double, 7 -> 12 refs, 3*12/12 = 3.0, which should put it
+   far above 91): it does NOT work -- the selector lands in **$a1**, so the
+   bump moved something else in its conflict set too.  I did not dump it, so
+   that cell is a measurement without a mechanism.
+
+   (5) WHY I COULD NOT BUILD THE ONE INSN, stated so the next agent does not
+   re-walk it.  91's eight references are exactly the four arm sets, the
+   decrement set, the store use, the `(s16)n' use and the `a = n' use -- and
+   the ROM emits all eight (four `addiu $a0' words, `sh $a0, 0x50($s5)',
+   `sll $v0, $a0, 16', `addu $s3, $a0, $zero'), so the count is not free to
+   move in either direction.  The selector's seven are its `lh' plus the
+   `blez' and the five tests of the compare tree, and the tree's shape is
+   fixed by the case set {1, 2, 0xF0, 0xF1}.  **And the live length cannot be
+   changed by adding an insn, because the emitted stream is already identical
+   to the ROM's except for registers** -- any insn I add is a word.  It would
+   have to be a SCHED1-ORDER difference of one insn that sched2 undoes, and
+   `g' is the only independent insn in that window: byte-identical.
+   ASSUMPTION I HAVE NOT ESTABLISHED: whether a one-insn sched1-order
+   difference in block 0 is reachable from source at all.
+
+   WHAT MY SWEEP HELD CONSTANT.  I varied only (i) whether the decremented
+   p+0x50 value and `n' are one variable or two, (ii) where that statement
+   pair sits among `e'/`f'/`g', (iii) where `g' sits, and (iv) a
+   `do { } while (0)' round the switch.  I did NOT vary: the loc[2] local
+   (h325 exhausted it), the six 0x14 spellings (h325), the selector door
+   (h325), the loop shape, case 0, any width, any cast, the prototypes or the
+   declaration order.  I did NOT re-price anything h325 measured.
+
+   GATE, agent-h338, 2026-11-27: see the UNIT GATE paragraph at the foot of
+   this header; it was re-run on my own copy.
+
+   ================================================================
    RETRACTED: h322's KEPT SPELLING CANNOT REACH 0, AND THE LISTING PROVES IT
    ================================================================
 
@@ -252,13 +384,25 @@ END DECLARATIONS
    declarations listed here; parksplice drops them automatically and says so,
    which is expected, not park rot.
 
-   UNIT GATE, run on scratch/azure-dng/agent-h410/ovl_dng_s36.c: 6 definitions
-   and 0 stubs (cfuncs.py --stubs prints nothing), func_s36_8002401C IS in the
-   named set, names 6 == rows 6, five matches of `0 differing' for the five
-   siblings, my body 479/479 with 7 differing.  Every sibling is unmodified
-   against committed csrc/ovl_dng_s36.c -- `diff' shows exactly one hunk and
-   it is this body plus its declarations.  relcand: ok, 6 data symbols and 19
-   calls, 0 mismatches.  declcheck --src: 0 warnings. */
+   UNIT GATE, agent-h325, run on scratch/azure-dng/agent-h410/ovl_dng_s36.c:
+   6 definitions and 0 stubs (cfuncs.py --stubs prints nothing),
+   func_s36_8002401C IS in the named set, names 6 == rows 6, five matches of
+   `0 differing' for the five siblings, my body 479/479 with 7 differing.
+   Every sibling is unmodified against committed csrc/ovl_dng_s36.c -- `diff'
+   shows exactly one hunk and it is this body plus its declarations.  relcand:
+   ok, 6 data symbols and 19 calls, 0 mismatches.  declcheck --src: 0 warnings.
+
+   UNIT GATE, agent-h338, 2026-11-27, re-run on
+   scratch/azure-dng/agent-h338/s36/ovl_dng_s36.c: cfuncs reports 6
+   DEFINITIONS and 0 STUBS, func_s36_8002401C IS in the named set, 6 names ==
+   6 rows written literally on the command line, five at `0 differing'
+   (145/145, 97/97, 71/71, 252/252, 47/47) and only this body at 7 (masked),
+   479 candidate words against 479 target words.  `diff' against committed
+   csrc/ovl_dng_s36.c is exactly one hunk (12c12,264), this body plus its
+   declarations.  relcand: ok, 6 data symbols and 19 calls, 0 mismatches.
+   declcheck --src: 0 warnings, 0 that did not compile standalone.  relocheck
+   NOT RUN (it needs a build).  `make' was never run and the permuter was
+   never run. */
 void func_s36_8002401C(u8 *p, UnkVec *v, UnkSlot *s)
 {
     u8 *e;
