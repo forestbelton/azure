@@ -114,6 +114,81 @@
         move changing what else hoists).  Batch 34's "a fix can be worse alone
         and necessary in combination" is the shape of this.
 
+   ===================================================================
+   UPDATE, agent-h296, 2026-11-26.  STILL 188 WORDS / 8 ALIGNED ROWS -- no
+   word gained -- but THE STATED MECHANISM IS WRONG AND IS RETRACTED, and
+   the axis the twenty spellings held constant is named.  Every FIGURE above
+   is sound; only the cause is.
+
+   RETRACTED: "cse records `(set (reg t) (reg $v0))' as a register
+   equivalence; `make_regs_eqv' makes the HARD register the quantity's first
+   register, every later use of `t' is canonicalised to $v0, and flow then
+   deletes the dead copy."  All three clauses are false.
+
+   (a) `make_regs_eqv' (cse.c) does the OPPOSITE.  Its comment is "Prefer
+       fixed hard registers to anything.  PREFER PSEUDO REGS TO OTHER HARD
+       REGS", and $v0 is not `FIXED_REGNO_P', so for `(set t $v0)' the
+       condition's `firstr < FIRST_PSEUDO_REGISTER' disjunct is true and the
+       PSEUDO becomes `qty_first_reg'.  cse can never substitute $v0 into the
+       uses.  (docs/matching-levers.md already says this under "A CALL
+       RESULT'S STORE READS WHICHEVER REGISTER ITS PSEUDO GOT".)
+
+   (b) flow does not delete it either.  Reproduced in a 12-line standalone
+       probe (`u8 *t = f(d,1,2); *(u8 **)(d+0x60) = t; if (t) break;' in a
+       loop) and dumped with `tools/decomp/dump.sh': the copy
+
+           (insn 35 (set (reg/v:SI 82) (reg:SI 2 v0)) {movsi_internal2})
+
+       is PRESENT in `.cse', `.cse2', `.flow', `.combine', `.regmove' AND
+       `.lreg', and the emitted code still reads $v0 at both uses.
+
+   (c) So the pass that loses it is REGISTER ALLOCATION.  local-alloc.c's
+       `combine_regs' does not tie a pseudo to a hard register at all -- for
+       a hard UREG it writes `qty_phys_copy_sugg[qty(t)] |= $v0' and returns
+       0 so the two lifespans stay disjoint -- and then `find_free_reg'
+       takes that suggestion because $v0 IS FREE:
+
+           for (ins = born_index; ins < dead_index; ins++)
+             IOR_HARD_REG_SET (used, regs_live_at[ins]);
+
+       $v0 dies at the copy, so it is not in `used', the suggestion wins, `t'
+       gets $v0 and the copy becomes `move $v0,$v0' and is dropped.
+
+   THE AXIS NO ROW VARIED.  All twenty spellings above vary the STATEMENT --
+   the local's type, the store's form and position, the loop's shape, the
+   gate's polarity.  `find_free_reg' does not read any of that.  It reads
+   `t''s live range and WHICH HARD REGISTERS ARE LIVE INSIDE IT.  The target
+   puts `t' in $a1, which with no REG_ALLOC_ORDER on this target (there is
+   none in mips.h, so the order is 0,1,2,...) means $v0, $v1 AND $a0 were all
+   excluded over `t''s range -- either live there, or already taken by three
+   higher-priority quantities of the same block.  Nothing in the table moves
+   either of those.
+
+   SO THIS IS AN ALLOCATION RESIDUE, NOT A LENGTH-SPELLING ONE, and the
+   dispatcher should price it as such.  The two directions that follow from
+   the mechanism rather than from more spellings:
+
+     1. make a hard register live across `t''s range.  NOT by making `t'
+        cross a call: `find_free_reg' then takes `call_used_reg_set' whole
+        and `t' would land in an `$s' register, where the target has $a1.
+     2. the mirror lever is already in the corpus and is worth reading before
+        the permuter: docs/matching-levers.md, "A DEAD INITIALISER MAKES cse
+        KEEP A REG-REG COPY -- `regno_first_uid < cse_basic_block_start'",
+        which landed func_b08_80170E7C at 462/0 on exactly this shape (two
+        pseudos, one dying at the store and tied to the return register, one
+        living on).  THAT body needed the store to read the RAW $v0 and ours
+        needs BOTH uses to read the COPY, so the lever is the mirror image
+        and does not transfer unchanged -- but it is the one place in this
+        project where this family was beaten, and its retraction note is the
+        same shape as this one: a flat sweep plus a plausible mechanism read
+        straight to "impossible".
+
+   NOT ESTABLISHED: why the target's quantity avoids $v0/$v1/$a0.  I did not
+   dump the ROM-order allocation (there is nothing to dump -- the target is
+   bytes) and I did not read `qty_compare`'s ordering against this block's
+   other quantities.  That is the next reading, and it is cheaper than
+   another spelling.
+
 DECLARATIONS
 s32 func_800A44E0(u16, u16, s16, u32);
 u8 *func_8009B4B0(u8 *, u16, u16);

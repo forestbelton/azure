@@ -356,6 +356,85 @@
    together with the two `d[0x85]' / p+0x98 statements in the tail.
 
    ===================================================================
+   UPDATE, agent-h296, 2026-11-26.  STILL 121 WORDS / 123, but the row count
+   is 10 ONLY BECAUSE five of those rows are branch-rendering noise -- the
+   REAL residue is the two words h147 named and nothing else, confirmed from
+   the current unit.  Nothing above is retracted.  Two things are added: the
+   tail carrier's surplus `sw' is NOT a position problem, and the window
+   arm's device CANNOT be free, which is provable from jump.c.
+
+   RE-MEASURED (tools/decomp/parkresidue.py, current csrc/ovl_dng_b43.c):
+
+       built 121 words, target 123 words, 10 aligned differences
+       17, 37, 42, 50, 59, 67   branch TEXT only (objdump `bnez v0,17c8'
+                                against the listing's `bnez $v0, .Lb43_...');
+                                these six are rendering, not words
+       61                       the device's `sw zero, 0x1C(sp)', SURPLUS
+       86, 87, 88               the dead `lhu' / `nop' / `andi 0x8000'
+
+   and 121 - 1 + 3 = 123, exactly as h147 computed.
+
+   (2) THE TAIL CARRIER'S `sw' IS NOT FREE ANYWHERE IN THE TAIL.  h147 left
+   open whether the carrier store could reach a delay slot the way it does
+   inside the window arm.  It cannot: every candidate position costs the
+   word, and ALL FOUR jal delay slots in the ROM's tail are already occupied
+   by real arguments (`addu $a2,$zero,$zero' for func_80047784 and
+   `sw $zero,0x10($sp)' -- the fifth argument -- for func_8009C93C), so
+   there is no slot for reorg to sink it into.  Measured, carrier spelled
+   `unused[0] = *(u16 *)(p + 0x98) & 0x8000;' with the window device in
+   place, against the 123-word target:
+
+   | carrier AFTER  `d[0x85] = 0'                  | 124 words, 12 rows |
+   | carrier BEFORE `d[0x85] = 0'                  | 124 words, 14 rows |
+   | carrier before the func_80047784 call         | 125 words, 15 rows |
+   | carrier after  the func_80047784 call         | 124 words, 31 rows |
+   | carrier with the window device `unused[1]=0'  | 124 words, 12 rows |
+
+   AND h147's OWN NEXT STEP IS NOW MEASURED AND IT FAILS: passing the ANDed
+   value as func_80047784's THIRD argument,
+   `func_80047784(c, e[...], *(u16 *)(p + 0x98) & 0x8000)', is
+   122 words / 13 rows.  It does emit the `lhu'/`andi' for free (the value
+   lands in the slot's `addu $a2'), but the ROM's third argument is LITERALLY
+   `addu $a2, $zero, $zero', so the slot word is then wrong and the `nop' is
+   still missing.  One word closer, three rows worse; not the route.
+
+   (1) THE WINDOW ARM'S DEVICE CANNOT COST NOTHING, from jump.c and
+   reorg.c, which closes h147's open question (1) in the negative:
+
+     * h147's fix needs a REAL non-jump insn between the guard and the
+       `set v0 0', present at jump2 time (toplev.c:3690, the only
+       `cross_jump = 1' call, after reload AND sched2).  Only `dbr' and
+       `shorten_branches' run after that, and the only thing `dbr' can do to
+       such an insn is move it into a delay slot.
+     * S3's block has exactly TWO slots in the ROM: the guard `bnez'`s,
+       which holds the ROM's `nop' at word 60 and which
+       `fill_slots_from_thread' can only fill from the TAKEN thread
+       (= the continue path), and the `j'`s, which holds the ROM's
+       `addu $v0, $zero, $zero'.  Both are already spent.
+     * so whichever of {device, `set v0 0'} reorg puts in the `j'`s slot, the
+       other one stays, and the block is one word longer than the ROM's
+       `j' + `addu'.  That is the surplus word at index 61 and it is
+       structural, not a spelling.
+
+   WHICH MEANS THE ROM'S S3 BLOCK WAS NOT PROTECTED BY AN EXTRA INSN, and
+   h147's jump.c reading should be re-opened rather than extended.  Note
+   that S3 ALWAYS collects jump.c:2513's jump-around-jump bonus -- its own
+   guard `bnez .Lb43_80172020' has `prev_real_insn(.Lb43_80172020) == S3's
+   j' by construction -- so denying it the CODE_LABEL bonus of 2409 is not
+   enough on its own, and that is consistent with every "no change" row in
+   h147's table.  The unexplored question is therefore not "which device"
+   but WHY THE ROM'S S3 SURVIVED AT ALL with both bonuses available, i.e.
+   whether `find_cross_jump's `minimum' accounting is what h147 modelled.
+   I did not re-derive it; I only showed that the device route is closed.
+
+   FOR THE DISPATCHER: unchanged recommendation -- a permuter run over the
+   window arm and the two `d[0x85]'/p+0x98 tail statements of the 121/10 body
+   below.  What is new is that two of the three hand routes h147 left open
+   (the tail carrier reaching a delay slot, and func_80047784's third
+   argument) are now measured and closed, so the search space is the arm's
+   SHAPE and not its carrier.
+
+   ===================================================================
    DECLARATIONS
    u8 *func_800A04F0_r(u8 *p, s32 x, s32 y, s16 dir) __asm__("func_800A04F0");
    s16 func_800A0134(u8 *a, u8 *b);

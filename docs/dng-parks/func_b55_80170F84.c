@@ -1,5 +1,9 @@
-/* PARKED: func_b55_80170F84 -- ovl_dng_b55, 106 target words, 105 candidate
-   words, 8 ALIGNED DIFFERENCES. 1 copy (dngfam.py: one-member family).
+/* PARKED: func_b55_80170F84 -- ovl_dng_b55, 106 target words, 106 candidate
+   words (SEE THE 2026-11-26 UPDATE -- the length is now RIGHT and the whole
+   residue is ONE ADJACENT TRANSPOSITION, 2 aligned rows).
+   The figures in the body of this header are h?'s 105-word measurements and
+   are kept because their table is what bracketed the answer.
+   1 copy (dngfam.py: one-member family).
    No jump table and no rodata of its own -- the listing opens at `glabel'.
 
    WHAT IT IS. The banked room script's SPAWNER for this bank's 0x112 actor:
@@ -110,6 +114,119 @@
    twelve functions of this batch's b55 list all verify at 0 differing with
    it stubbed.
 
+   ===================================================================
+   UPDATE, agent-h296, 2026-11-26.  THE MISSING WORD IS FOUND AND THE BODY
+   BELOW IS 106 WORDS AGAINST A 106-WORD TARGET, 2 ALIGNED ROWS.  Nothing
+   above is retracted; the table above is sound and its LAST THREE ROWS
+   really do bracket the answer -- what it never varied is named below.
+
+   THE AXIS THE TABLE HELD CONSTANT: every row either put ONE set on `g'
+   and left `h' with a SINGLE set, or put TWO sets on `g'.  No row gave
+   `h' A SECOND SET SITTING BETWEEN THE COPY AND `g''s USE.  That is the
+   whole mechanism, and it is combine.c's, not cse's:
+
+       can_combine_p (combine.c):
+         || (! all_adjacent
+             && (((GET_CODE (src) != MEM || ! find_reg_note (insn, REG_EQUIV, src))
+                  && use_crosses_set_p (src, INSN_CUID (insn)))
+                 ...
+
+   For the copy i2 = `(set g h)' with its single consumer i3 = `(plus g -400)',
+   combine substitutes h for g and deletes i2 -- UNLESS `h' is SET between
+   i2 and i3, which is exactly `use_crosses_set_p'.  Write the -0x20 as an
+   IN-PLACE decrement of `h' and the copy survives as a real `movsi'.
+
+   AND IT NEEDS BOTH HALVES.  Measured in a standalone probe with
+   `tools/cdkgcc -O2 -G0 -S' (five insns is the baseline, six is the target):
+
+   | locals     | the -0x20 written as          | words | the extra insn   |
+   | `u16 h,g'  | `h -= 0x20;' (clobber)        |   5   | none             |
+   | `u16 h; s32 g' | `h -= 0x20;'              |   5   | none             |
+   | `s16 h,g'  | `h -= 0x20;'                  |   5   | none             |
+   | `s32 h,g'  | NO clobber, `h - 0x20' inline |   5   | none             |
+   | `s32 h,g'  | `h -= 0x20;' (clobber)        | **6** | `move $3,$2'     |
+   | `u32 h,g'  | `h -= 0x20;'                  | **6** | `move $3,$2'     |
+
+   So the WORD-MODE declaration makes the copy a plain `movsi' (a `u16'
+   source gives `zero_extendhisi2' -> `andi', which is the table's
+   two-uses/106-word row), and the SECOND SET ON `h' is what stops combine
+   deleting it.  Either alone is five words.  The same six variants all hold
+   with `g -= 0x190;' in place or `g - 0x190' inline, and with the copy
+   before or after the first store.
+
+   IN THE UNIT, the body below gives
+
+       built 106 words, target 106 words, 2 aligned differences
+       72/73   built  `move $v1,$v0' then `sh $v0,0xA($s1)'
+               target `sh $v0,0xA($s1)' then `addu $v1,$v0,$zero'
+
+   -- the SAME TWO INSTRUCTIONS, TRANSPOSED, and nothing else.  Register
+   assignment, opcodes and every other word match: `addiu $v0,$v0,-0x20' is
+   in place on the load's register and `addiu $v1,$v1,-0x190' is on the
+   copy, which is the tie the original header said was unreachable.
+   Residue split: 0 register-only, 0 opcode, 2 POSITION.
+
+   WHY THE TRANSPOSITION IS NOT A SOURCE QUESTION -- read off the dumps and
+   then off sched.c.  `tools/decomp/sched.py' on this body:
+
+       sched1  ;; ready list at T-22: ... 158 (6) 161 (6), now 161 158 ...
+               ;; insn 158 has a greater potential hazard, now 158 161 ...
+       sched2  ;; ready list at T-22: ... 158 (6) 161 (6), now 161 158 ...
+               ;; insn 158 has a greater potential hazard, now 158 161 ...
+
+   158 is the `sh' and 161 the `move'.  `rank_for_schedule' ALREADY ranks the
+   move first; `schedule_select' then overrides it, and that override is
+   unconditional for this pair:
+
+     * `potential_hazard' (sched.c:1349) returns 0 for an insn that uses no
+       function unit and a nonzero cost for one that does.  mips.md gives
+       `(define_function_unit "memory" 1 0 (eq_attr "type" "store") 1 0)',
+       so EVERY store beats EVERY ALU insn inside one priority group.
+     * `actual_hazard' cannot save it: all four "memory" units have
+       ISSUE-DELAY 0, so a store is never queued.
+     * the two cannot be split into different priority groups.  `priority'
+       (sched.c:1456) is the longest path from the block START, anti/output
+       edges contribute `priority(x) - 1' because mips.h's ADJUST_COST zeroes
+       them, and BOTH insns hang off the same `lhu' (priority 5) through a
+       data edge of cost 2.  Both are therefore exactly 6 and no spelling of
+       the three statements moves either: the store's value IS the loaded
+       value, so its edge cannot be made cheaper, and the move's only data
+       predecessor is that same `lhu', so its priority cannot be raised.
+     * and they cannot be made dependent on each other: in the backward pass
+       the store would have to be a DEPENDENT of the move, which for a
+       reg-reg `addu' means the store must write a register the move reads --
+       the target's store writes memory and reads `$v0'/`$s1'.
+
+   MEASURED IN THE UNIT, all 106 words / 2 rows with a BIT-IDENTICAL residue,
+   so they are ONE fact and not eight:
+
+   | `s32 h,g', store/copy/`h-=`/`g-=`/store/store  (the body below) | 2 |
+   | copy BEFORE the first store                                     | 2 |
+   | `g - 0x190' inline instead of `g -= 0x190'                      | 2 |
+   | `g -= 0x190' before `h -= 0x20'                                 | 2 |
+   | the copy between the two subtractions                           | 2 |
+   | `u32 h,g'                                                       | 2 |
+   | `g' declared before `h'                                         | 2 |
+   | `h = (s32)D_8008378A;'                                          | 2 |
+   | the first store as `*(u16 *)' instead of `*(s16 *)'             | 2 |
+   | `h' and `g' renamed so the lhu lands in the other local         | 2 |
+
+   AND TWO THAT MOVE IT, both worse:
+   | the two m+0xA stores swapped (`g' stored first)   | 105 words, 9 rows |
+   | the first m+0xA store DROPPED, `= g' moved later  | 105 words, 2 rows |
+
+   The second of those is the informative one: gcc DELETES the earlier of two
+   stores to the same address with no intervening read, and with the
+   competitor gone the `move' lands at the target's index 73 and EVERY other
+   word aligns.  So the move's own position is right; only the store's is.
+
+   NOT ESTABLISHED, and it is where a permuter run belongs: whether the ROM's
+   order is reachable at all from this compiler.  I could not construct a
+   dependence or a priority split that yields it, and the three bullets above
+   are a proof sketch, not a proof -- `blockage_range'/`insn_unit' for
+   `movhi_internal2' versus `movsi_internal2' were read from mips.md, not
+   from a dump of the unit's own `potential_hazard' values.
+
 DECLARATIONS
 extern u8 D_80083498[];
 extern u8 D_80045340[];
@@ -134,7 +251,8 @@ u8 *func_b55_80170F84(s16 a, u16 b, u16 c, s16 d)
     u8 *p;
     u16 u;
     u16 v;
-    u16 h;
+    s32 h;
+    s32 g;
 
     p = NULL;
     n = func_8003FD64(0x112, D_80083498);
@@ -162,8 +280,11 @@ u8 *func_b55_80170F84(s16 a, u16 b, u16 c, s16 d)
         func_800AA36C(p, m, r, p);
         h = D_8008378A;
         *(s16 *)((u8 *)m + 0xA) = h;
-        *(s16 *)((u8 *)m + 0x16) = h - 0x20;
-        *(s16 *)((u8 *)m + 0xA) = h - 0x190;
+        g = h;
+        h -= 0x20;
+        g -= 0x190;
+        *(s16 *)((u8 *)m + 0x16) = h;
+        *(s16 *)((u8 *)m + 0xA) = g;
         u = *(u16 *)((u8 *)r + 0x1C);
         v = *(u16 *)((u8 *)r + 0x1E);
         *(s16 *)((u8 *)r + 0x1C) = 0;
