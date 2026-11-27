@@ -34,6 +34,64 @@ def _norm(t):
     return re.sub(r"\s+", "", t)
 
 
+def _strip_comments(t):
+    """The unit text with comments blanked, for matching declarations in.
+
+    EVERY REGEX IN `drop_known' SEARCHES THE UNIT FOR A DECLARATION, AND A
+    UNIT IS FULL OF PROSE THAT LOOKS LIKE ONE. An agent hit this on 2026-11-26:
+    the "unit:" side of a PROTOTYPE warning was a line of COMMENT text, and the
+    park's figures reproduced exactly, so the warning was pure noise. The same
+    text in a comment can also make the `already present' test at the top drop
+    a declaration the park genuinely needs -- the silent direction of the same
+    bug, and the one that costs words.
+
+    Newlines are preserved so `(?m)^' anchors and relative offsets still mean
+    what they did.
+    """
+    out, i, n = [], 0, len(t)
+    while i < n:
+        if t.startswith("/*", i):
+            j = t.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            out.append(re.sub(r"[^\n]", " ", t[i:j]))
+            i = j
+        elif t.startswith("//", i):
+            j = t.find("\n", i)
+            j = n if j < 0 else j
+            out.append(" " * (j - i))
+            i = j
+        else:
+            out.append(t[i])
+            i += 1
+    return "".join(out)
+
+
+def _sig(t):
+    """A prototype's identity: return type, name and PARAMETER TYPES.
+
+    Parameter NAMES and whitespace are dropped, because `f(s32 n)' and
+    `f(s32)' are the same declaration and warning about the pair is noise --
+    which is exactly what parksplice did until 2026-11-26, when an agent
+    checked three reported divergences by hand and found all three spurious.
+    A real width or type change still differs here, so the loud case stays
+    loud.
+    """
+    t = t.strip().rstrip(";")
+    i, j = t.find("("), t.rfind(")")
+    if i < 0 or j <= i:
+        return _norm(t)
+    params = []
+    for raw in t[i + 1:j].split(","):
+        toks = re.sub(r"\*", " * ", raw).split()
+        # A BARE TRAILING IDENTIFIER IS A PARAMETER NAME -- but only when a
+        # type precedes it, so `s32' and `void' keep their single token and a
+        # `u8 **' keeps both stars.
+        if len(toks) > 1 and re.fullmatch(r"[A-Za-z_]\w*", toks[-1]):
+            toks = toks[:-1]
+        params.append("".join(toks))
+    return _norm(t[:i]) + "(" + ",".join(params) + ")"
+
+
 def decl_units(text):
     """Whole declarations: a typedef spans lines and must not be split.
 
@@ -68,6 +126,8 @@ def drop_known(decls, unit, func="", quiet=False):
     it: a measured ranking of 40 parks skipped FOUR of them for exactly that
     redefinition, and `parksplice' spliced the same parks cleanly.
     """
+    # SEE _strip_comments: every match below is against code, never prose.
+    unit = _strip_comments(unit)
     unit_norm = _norm(unit)
     # MATCHING BY EXACT TEXT WAS NOT ENOUGH. A unit that has since REFINED a
     # typedef the park also declares -- renamed a field, resized a pad -- no
@@ -201,8 +261,21 @@ def drop_known(decls, unit, func="", quiet=False):
                     dropped.append(t.split("\n")[0])
                     continue
             if um:
-                protos.append((fn, " ".join(t.split()),
-                               " ".join(um.group(0).split())))
+                # COMPARE BEFORE WARNING. This appended unconditionally, so
+                # the "N PROTOTYPE(S) THE UNIT DECLARES DIFFERENTLY ... THIS
+                # PARK'S RECORDED FIGURES MAY NOT REPRODUCE" banner fired
+                # whenever the unit declared the function AT ALL -- identical
+                # text included. An agent chased three of them by hand on
+                # 2026-11-26, found every one spurious, and the figures
+                # reproduced. A warning that cries wolf is worse than none,
+                # because the next agent stops reading it.
+                #
+                # The park's prototype is still dropped either way, which is
+                # what has to happen for the splice to compile; only the
+                # banner is conditional now.
+                if _sig(t) != _sig(um.group(0)):
+                    protos.append((fn, " ".join(t.split()),
+                                   " ".join(um.group(0).split())))
                 dropped.append(t.split("\n")[0])
                 continue
         m = re.search(r"\b(?:struct|union|enum)\s+([A-Za-z_]\w*)\s*\{", t)
