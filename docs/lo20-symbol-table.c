@@ -88,6 +88,19 @@
    a screen, and 80025198 and 80027A20 are the two that have been confirmed
    body by body.
 
+   THAT CENSUS IS PRE-SPLIT AND TWO OF ITS COUNTS ARE NOW STALE -- read it as
+   a count over the ORIGINAL symbol extent, not over today's listings.
+   800253C0's "(2)" was 48w + 37w over 0x800253C0..0x80025514; the 37-word
+   half is now its own symbol func_lo20_80025480 (LANDED) and the remaining
+   func_lo20_800253C0 listing is ONE function -- one prologue, one `jr $ra',
+   nothing past the delay slot (LANDED 2026-11-26, 48w / 0 differing).
+   800255AC's "(2)" split the same way into 9w + 11w (func_lo20_800255D0),
+   and both halves are landed.  800274A8's "(2)" was already retracted in
+   csrc by the agent that landed it ("the stale note that used to sit here was
+   from the bad carve -- this listing has one prologue and one `jr $ra'").
+   So a nonzero count here means "check the extent", not "this listing has
+   two bodies".
+
    ---------------------------------------------------------------- the list
 
    A. func_lo20_8001E814 -- 0 words, NOT CODE AT ALL.

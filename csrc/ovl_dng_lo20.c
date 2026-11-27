@@ -33,7 +33,6 @@ extern u8 D_80029544[];
 extern u8 D_800789B8[];
 extern u8 D_lo20_80027F34[];
 extern u8 D_lo20_800287EC[];
-extern u8 D_lo20_80025548[] __asm__("func_lo20_8002553C + 0xC");
 
 void func_8004B1A4(s32);
 void func_8004B248(u32 *);
@@ -47,16 +46,15 @@ char *func_lo20_80025040_4(char *, s32, s32, s32) __asm__("func_lo20_80025040");
    a real word, not a dead load.  Declared under a second C name so the
    landed prototype is untouched. */
 void func_lo20_800283B4_2(u8 *, s32) __asm__("func_lo20_800283B4");
-/* Both are still INCLUDE_ASM in this unit: func_lo20_8002553C is the 3-word
-   getter at its own address (`lw $v0, 0x48($a0)'), and func_lo20_80025514 the
-   4-word setter -- see docs/lo20-symbol-table.c section C. */
-s32 func_lo20_8002553C(u8 *);
-void func_lo20_80025514(u8 *);
 /* Defined further down this file; declared here because the newly-split small
    bodies at 0x800255D0..0x800257C0 call them from ABOVE their definitions, and
    without these the calls make implicit `int' declarations that then conflict
    with the real definitions (declcheck reports both halves). */
 void func_lo20_8002654C(u8 *p);
+void func_lo20_80026340(u8 *p);
+void func_lo20_80026294(u8 *p);
+void func_lo20_80026B94(u8 *p);
+void func_lo20_800285B0(u8 *p);
 u8 *func_lo20_80027110(s32 a, s32 j);
 s32 func_lo20_80026CCC(u8 *p);
 void func_lo20_800262EC(u8 *p);
@@ -65,6 +63,12 @@ void func_lo20_80028320(u8 *p, s32 b);
    address with `lui %hi' + `addiu %lo' and indexes it `sll 2'/`addu', which is
    the same array-of-pointers shape as D_800294D0 above. */
 extern s32 (*D_800294A8[])(s32, s32);
+/* The second dispatch table, 0x10 further on and the same shape: the 20-word
+   second body inside func_lo20_8002553C's listing builds its address with
+   `lui %hi' + `addiu %lo', indexes it `sll 2' / `addu' and `jalr's the loaded
+   word with one argument.  splat/dungeon.bin_undefined_syms_auto.txt:343
+   carries the symbol, as it does D_800294A8 above. */
+extern void (*D_800294B8[])(u8 *);
 /* func_80069E58 and func_80069E68 by their splat/common_syms.txt names.
    `strcmp' is spelled with `const' to agree with gcc's built-in declaration --
    PSY-Q's strings.h:30 leaves it UNPROTOTYPED ("to avoid conflicting"), and a
@@ -123,6 +127,16 @@ void func_lo20_80028620(u8 *);
 extern u8 D_80082E6Aa[] __asm__("D_80082E6A");
 extern u8 *D_80029498[];
 void func_800DBF38(void);
+void func_800DBF5C(void);
+/* EMPTY PAREN, deliberately, and the one new source fact in this landing:
+   func_8004A464 is DEFINED with one parameter in csrc/unk_1C540.c:1053, but
+   func_lo20_800253C0 calls it three times with TWO -- each `jal' carries an
+   `addu $a1, $zero, $zero' in its delay slot, which an arity-1 call has
+   nothing to put there.  docs/undeclared-callees.md's rule for exactly this
+   disagreement (ovl_dng_b21's five func_800Axxxx callees) is the empty-paren
+   declaration: the original source cannot have had a prototype here either,
+   or it would not have compiled. */
+void func_8004A464();
 s32 func_8004A330(u32, s16, s16, s16, s16, s16, s32, u8 *);
 void func_lo20_800250B4(u8 *, u8 *, s32);
 void func_lo20_800253C0(u8 *);
@@ -257,8 +271,70 @@ void func_lo20_800253A0(u8 *p, u8 *b, u8 *c, u8 *d)
     func_lo20_80025198(p, b, c, d, 0);
 }
 
-/* Two functions under one symbol. */
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800253C0);
+/* 48 words, 0 differing.  First compile.  The head of what the carve merged
+   into one 85-word symbol with func_lo20_80025480 (48 + 37 = 85, exactly
+   0x800253C0..0x80025514); both have their own symbol and listing now, and
+   THIS LISTING IS ONE FUNCTION -- one prologue, one `jr $ra', nothing past
+   the delay slot.  docs/lo20-symbol-table.c's prologue census still reads
+   "800253C0 (2)"; that count is from before the split and is stale.
+
+   The teardown for the record at `p': release the three sub-objects at
+   p + 0x20 / 0x24 / 0x28 through their own releasers, the three at
+   p + 0x2C / 0x30 / 0x34 through the shared one, run func_800DBF5C unless
+   D_80082E6A is 1, and for kind 0x13 in state 2 or 0x39 copy the name at
+   p + 0x4 into the fixed buffer at 0x80010238.  func_80069E78 is `strcpy'
+   (splat/common_syms.txt:217).
+
+   0x80010238 IS AN INTEGER CONSTANT, NOT A SYMBOL, and that is byte-confirmed
+   rather than inferred three ways: the pair is `lui' + `ori' and not
+   `lui' + `addiu'; relcand reports ONE data symbol for the whole body
+   (D_80082E6A) and eight calls; and in `ovlverify --raw' words 39 and 42
+   carry no relocation and match the target unmasked.
+
+   D_80082E6A is spelled through this unit's array alias D_80082E6Aa so the
+   test emits `lui %hi' + `lbu %lo' rather than a materialised scalar address.
+   That device is CITED from func_lo20_80025480, which prices it; it was not
+   re-measured here.
+
+   THE FRAME: one callee-saved ($s0) against one live parameter (`p') = no
+   long-lived locals, and there are none.  Written that way first.
+
+   NOT MEASURABLE, not free -- the control flow.  THREE spellings emit
+   BYTE-IDENTICAL words (`ovlverify --raw' candidate columns diffed over all
+   48, not "all three read 0"), so the 0 is NOT a witness to what the author
+   wrote:
+     nested `if's, `||' over the two state tests      48w / 0 aligned diffs
+     the two levels joined by `&&'                   48w / 0, same bytes
+     a local for the twice-read p + 0x1C             48w / 0, same bytes
+   Second witness in this unit for func_lo20_80025480's three-spelling result
+   and the same mechanism: the tests read different objects, so fold_truthop
+   never applies and jump threading flattens all three to one CFG.
+
+   DECLARATIONS: func_lo20_80026294, func_lo20_80026B94 and
+   func_lo20_800285B0 are defined further down this unit and called from
+   above it, so they need the forward declarations added to the block.
+   `void func_8004A464();' is EMPTY-PAREN on purpose -- see its own note
+   there.  relocheck NOT RUN, it needs a build. */
+void func_lo20_800253C0(u8 *p)
+{
+    func_lo20_80026294(*(u8 **)(p + 0x20));
+    func_lo20_800285B0(*(u8 **)(p + 0x24));
+    func_lo20_80026B94(*(u8 **)(p + 0x28));
+    func_8004A464(*(u8 **)(p + 0x2C), 0);
+    func_8004A464(*(u8 **)(p + 0x30), 0);
+    func_8004A464(*(u8 **)(p + 0x34), 0);
+    if (D_80082E6Aa[0] != 1)
+    {
+        func_800DBF5C();
+    }
+    if (*(s32 *)(p + 0x14) == 0x13)
+    {
+        if ((*(s32 *)(p + 0x1C) == 2) || (*(s32 *)(p + 0x1C) == 0x39))
+        {
+            strcpy((char *)0x80010238, *(char **)(p + 0x4));
+        }
+    }
+}
 
 /* 37 words, 0 differing.  First compile.  One of the five symbols that
    spimdisasm merged because this unit stores its handlers as pointers rather
@@ -304,13 +380,32 @@ void func_lo20_80025480(u8 *p)
     D_800814A0 |= 0x8000;
 }
 
-/* TWO frameless leaves, 4w + 3w. The inner entry at 0x80025524 is referenced
-   nowhere, so it gets a plain function symbol; found with the reachability test
-   (is the address after a return a branch target from inside the listing?) and
-   not by counting returns, which finds early returns too. */
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80025514);
+/* 4 words, 0 differing.  First compile.  The first of the TWO frameless
+   leaves that shared the 7-word symbol; the inner entry at 0x80025524 is
+   referenced nowhere, so it was promoted to a plain function symbol
+   (splat/dungeon.bin_symbol_addrs.txt:206-207) and each half is now an
+   ordinary ovlverify measurement.
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80025524);
+   It installs func_lo20_80025480 at p + 0x10, and that handler is a FUNCTION
+   symbol rather than a `D_lo20_' data alias -- which the masked ovlverify
+   row cannot see, so it is confirmed with `objdump -r': R_MIPS_HI16 and
+   R_MIPS_LO16 against func_lo20_80025480 with a zero addend.
+   func_lo20_80025598 below is the same store with a `p + 0x2C' clear in
+   front of it, at 5 words. */
+void func_lo20_80025514(u8 *p)
+{
+    *(u8 **)(p + 0x10) = (u8 *)func_lo20_80025480;
+}
+
+/* 3 words, 0 differing.  First compile.  The second frameless leaf, and
+   func_lo20_80025530's accessor at 0x40 instead of 0x44; the `nop' in the
+   delay slot is the load delay, not something to fill.  Nothing in the tree
+   calls it, so the `s32' return is func_lo20_80025530's spelling and not a
+   read off a caller. */
+s32 func_lo20_80025524(u8 *p)
+{
+    return *(s32 *)(p + 0x40);
+}
 
 /* 3 words, 0 differing.  First compile.  A plain accessor; the `nop' in the
    delay slot is the load delay, not something to fill. */
@@ -319,24 +414,106 @@ s32 func_lo20_80025530(u8 *p)
     return *(s32 *)(p + 0x44);
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_8002553C);
+/* 23 words over TWO C definitions, 3w + 20w, 0 differing, measured with
+   `PAIRVERIFY_SPLIT=1 pairverify.py <copy> func_lo20_8002553C
+   D_lo20_80025548'.
 
-/* 5 words, 0 differing.  First compile.  Installs the handler at 0x80025548
-   -- see the D_lo20_80025548 __asm__ alias in the declaration block, which is
-   how the unnamed second function inside func_lo20_8002553C's listing is
-   reached.  Verified with `ovlverify --raw' plus `objdump -r': the two words
-   carry R_MIPS_HI16/LO16 against func_lo20_8002553C with 0xC in the
-   immediate, matching splat's `%hi(func_lo20_8002553C + 0xC)'. */
+   PLAIN ovlverify CANNOT MEASURE THIS SYMBOL and does not say so: it takes
+   the candidate's extent from the head symbol, so it compares 3 candidate
+   words against the 23-word listing and reports "candidate 3 words, 20
+   differing" however right both bodies are.  `aligndiff' and `relcand' are
+   built on the same extent and are just as blind; the second half's
+   relocations were audited with `objdump -r' on the object instead
+   (R_MIPS_HI16/LO16 against D_800294B8, nothing else).  So this pair is NOT
+   gateable by `dngland.py', whose verify_many requires one `func_...:' row
+   per name with ` 0 differing ' -- it must be gated by pairverify by hand.
+
+   The symbol stays MERGED, with two C definitions under it, because the
+   second body's address is referenced from this unit, so it keeps splat's
+   data-label spelling D_lo20_80025548 -- see
+   splat/dungeon.bin_symbol_addrs.txt:199-205.  That name is load-bearing:
+   func_lo20_80025598 installs it.
+
+   This first half is the 3-word getter at the symbol's own address, and
+   func_lo20_80025530's accessor again at 0x48. */
+s32 func_lo20_8002553C(u8 *p)
+{
+    return *(s32 *)(p + 0x48);
+}
+
+/* The second body under func_lo20_8002553C's symbol -- 20 of its 23 words,
+   measured with that pair, never alone.  It dispatches on the kind at
+   p + 0xC through the table at D_800294B8, hands the handler the pointer at
+   p + 0x20 + kind * 4, and then clears p - 0x10.  Same array-of-pointers
+   shape as D_800294A8 in func_lo20_80025480, 0x10 further on.
+
+   THE FRAME NAMED THE ONE FACT BEFORE A ROW WAS READ, and it is worth
+   3 WORDS / 19 differing: the `p - 0x10' clear must come AFTER the call.
+   One callee-saved ($s0) against one live parameter = no long-lived locals,
+   so $s0 exists only because `p' is live ACROSS the call -- and the only
+   thing that uses `p' after the call is that store.  Written before the call
+   instead, `p' dies at the argument loads, everything stays in caller-saved
+   registers and the body is 20 words with no $s0 save, restore or `addu'
+   at all.
+
+   THAT IS THE OPPOSITE DIRECTION FROM THIS UNIT'S "store before the `jal'"
+   FACT (func_lo20_800262EC, 9 differences / 13 words), AND THE FRAME IS WHAT
+   TELLS THEM APART: there `p' is dead after the call, so the store can only
+   reach the delay slot from in front of it; here `p' is live after the call,
+   so the store is what keeps it live and has to follow.  Read the frame
+   first -- the direction is not a property of the unit.
+
+   THREE spellings are BYTE-IDENTICAL (`pairverify --raw' candidate columns
+   diffed, not "they all read 0"), so the 0 is NOT a witness to any of them:
+     the index inline twice          against a `s32 i' local
+     `*(u8 **)(p + 0x20 + i * 4)'    against `((u8 **)(p + 0x20))[i]'
+     `i * 4'                         against `i << 2'
+   cse unifies the two reads of p + 0xC and the shared `sll'/`addu' pair is
+   not evidence of a source local -- the same retraction shape as
+   func_lo20_800255FC's `o = k * 0x13'.  In particular this body does NOT
+   witness the unit's "row address inline, not in a cursor local" lever: the
+   index here dies before the call and spans nothing. */
+void D_lo20_80025548(u8 *p)
+{
+    D_800294B8[*(s32 *)(p + 0xC)](*(u8 **)(p + 0x20 + *(s32 *)(p + 0xC) * 4));
+    *(s32 *)(p - 0x10) = 0;
+}
+
+/* 5 words, 0 differing.  Installs the handler at 0x80025548, which is now a
+   REAL C DEFINITION in this unit (D_lo20_80025548, the second body under
+   func_lo20_8002553C's symbol) rather than the `extern u8 D_lo20_80025548[]
+   __asm__("func_lo20_8002553C + 0xC")' alias this header used to describe.
+   That alias is gone -- it would be a conflicting declaration of the name the
+   definition now takes -- and the reference is the plain function cast, the
+   same device as func_lo20_800274A8's store of D_lo20_80027E10.
+
+   THE ONE CHANGE TO A LANDED BODY IN THAT LANDING, and it is a RELOCATION
+   change: `objdump -r' used to show R_MIPS_HI16/LO16 against
+   func_lo20_8002553C with 0xC in the immediate and now shows them against
+   D_lo20_80025548 with a zero addend.  Same address either way, and the body
+   re-measures at 5 words / 0 differing / 0 aligned differences with the
+   whole unit's other 113 landed bodies unmoved (118 names, 118 rows, 0 rows
+   changed against committed csrc). */
 void func_lo20_80025598(u8 *p)
 {
     *(s32 *)(p + 0x2C) = 0;
-    *(u8 **)(p + 0x10) = D_lo20_80025548;
+    *(u8 **)(p + 0x10) = (u8 *)D_lo20_80025548;
 }
 
-/* Two functions under one symbol -- the case read by eye to confirm the
-   reachability test: each half has its own `addiu $sp, $sp, -0x18' prologue,
-   its own $ra save and its own epilogue, with nothing branching between. */
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800255AC);
+/* 9 words, 0 differing.  First compile.  The FIRST half of what used to be
+   the 20-word symbol func_lo20_800255AC; func_lo20_800255D0 below is the
+   other 11, and each half has its own `addiu $sp, $sp, -0x18' prologue, its
+   own $ra save and its own epilogue with nothing branching between -- so both
+   are now separate symbols and plain ovlverify measures each.  Read a field,
+   hand it to a worker: exactly the shape func_lo20_800255D0's own header
+   predicted for "the 9-word wrapper above it".
+
+   func_lo20_80026340 is defined further down this unit and called from above
+   it, so it needs the forward declaration added to the declaration block. */
+void func_lo20_800255AC(u8 *p)
+{
+    func_lo20_80026340(*(u8 **)(p + 0x40));
+}
 
 /* 11 words, 0 differing.  First compile.  The second half of what used to be
    the 20-word symbol func_lo20_800255AC (docs/lo20-symbol-table.c section C);
@@ -344,8 +521,9 @@ INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800255AC);
    plain ovlverify measures it.
 
    func_lo20_8002553C is the 3-word getter at its own address
-   (`lw $v0, 0x48($a0)'), still an INCLUDE_ASM, hence the forward declaration
-   at the top of this unit.  The same shape as the 9-word wrapper above it:
+   (`lw $v0, 0x48($a0)'), now LANDED above as the head of its merged symbol,
+   so the forward declaration that used to sit at the top of this unit for it
+   is gone.  The same shape as the 9-word wrapper above it:
    read a field, hand it to a getter, hand that to a worker.  `return 1' is
    the `addiu $v0, $zero, 0x1' that reorg puts in the `jr $ra' delay slot. */
 s32 func_lo20_800255D0(u8 *p)
@@ -475,7 +653,7 @@ void func_lo20_800255FC(char *p, s32 kind, s32 c)
    this unit with `const char *' to agree with gcc's built-in; PSY-Q's
    strings.h:30 leaves it unprototyped on purpose, and a plain `char *'
    prototype draws `conflicting types for built-in function'.
-   func_lo20_80025514 is the 4-word setter still carried as an INCLUDE_ASM. */
+   func_lo20_80025514 is the 4-word setter, now LANDED above. */
 s32 func_lo20_8002573C(u8 *p)
 {
     u8 *q;

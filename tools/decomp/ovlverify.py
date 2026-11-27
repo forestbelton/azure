@@ -438,8 +438,31 @@ def main():
     # 0x80400000 twin is built by tools/psx272gcc and everything else by
     # tools/cdkgcc. Same silent-failure shape as a wrong -G -- see
     # asmlib.cc1_for_unit.
+    # AND THE SAME TRAP ONE LEVEL UP: this picks the compiler from the FIRST
+    # name, so an unclassifiable first name killed the run before the loop's
+    # per-name guard could report anything -- ZERO rows printed for a long list,
+    # with the traceback on stderr where a `| tail' hides it. The agent that
+    # found it had `D_lo20_80025BD4' first after sorting its 118 names, and only
+    # noticed because it asserted rows == names.
+    #
+    # Classifying the whole list and using the first name that works is right
+    # rather than merely safe: every name in one run belongs to one unit, so any
+    # classifiable name picks the same compiler.
+    _unit = None
+    for _f in args.funcs:
+        try:
+            _unit = overlay_for(_f)
+            break
+        except Exception:
+            continue
+    if _unit is None:
+        print("none of the %d name(s) given can be classified to an overlay -- "
+              "ovlverify needs at least one `func_<tag>_<8hex>'. A merged "
+              "symbol's parts and __asm__ aliases have none; measure that "
+              "symbol with pairverify.py." % len(args.funcs))
+        return 2
     words, relocs = asmlib.build(args.src, gasG=0, cflags=(f"-G{args.G}",),
-                                 unit=overlay_for(args.funcs[0]))
+                                 unit=_unit)
     # Recover each function's extent from the object's symbol table: objdump
     # gives one flat .text, so the candidate has to be cut at the symbols.
     # asmlib.procdir(), NOT asmlib.SP: e6ff081 moved compile intermediates
