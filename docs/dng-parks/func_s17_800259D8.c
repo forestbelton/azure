@@ -254,6 +254,190 @@
    spliced unit first -- 791/13 both ways, identical rows.  relocheck NOT RUN
    (it needs a build).
 
+   ================  FIFTH AGENT, agent-h340, batch 38.  791 / 13.  ================
+
+   FIGURE UNCHANGED: 791 built words against 791 target, 13 aligned differences,
+   partition 7 register-only / 0 immediate / 0 opcode / 6 position.  THE BODY
+   BELOW IS UNCHANGED from h390's and I moved no rows either.  Reproduced twice
+   -- parksplice into the real unit and a tools/decomp/onefunc.py standalone --
+   791/13 both ways with IDENTICAL rows.
+
+   WHAT THIS SESSION ADDS: h328's open question is ILL-POSED, the quantity that
+   decides arm 1 is one NO agent has named, the proof is free off the listing,
+   and the residue is now a SINGLE requirement that is provably self-cancelling
+   in C.  Also: ARM 2 IS AT ZERO ROWS and all 13 rows are arm 1.
+
+   ==== THE SENTENCE THAT RULES THE AXIS OUT, AND IT IS h328's OWN
+
+   h328 ends with three candidates and "exactly one of them must be wrong",
+   having shown that local-alloc's `used' set cannot know about a pseudo
+   global-alloc has not reached.  That reasoning is correct.  The question is
+   ill-posed because of an assumption made before it: that the quantities
+   competing in the arms are the ones h328 listed.  They are not.  The quantity
+   that takes $v0 in the TARGET's arm 1 is the INDEX CHAIN, and h328's register
+   budget does not contain it as a competitor at all -- it reads the index chain
+   as `$v0' in arm 1 and `$a0' in arm 2 without asking how one variable does
+   that.
+
+   ==== THE PROOF, FREE OFF THE LISTING, NO COMPILE
+
+   The same source variable `k' holds DIFFERENT HARD REGISTERS in the two arms
+   of the target:
+
+       80025D48  lh $v0, 0x80($s4)     arm 1
+       80025D78  lh $a0, 0x80($s4)     arm 2
+
+   A global allocno has ONE hard register for its whole live range.  Therefore
+   the original's index value is NOT a cross-block variable: it is BLOCK-LOCAL
+   TO EACH ARM.  In this body `k' is declared at function scope and assigned in
+   both arms, so it is a global allocno -- confirmed from `.greg':
+   `;; 30 regs to allocate: 341 350 90 89 88 95 ...', where 95 is `k',
+   allocated 6th of 30, and it still gets $a0.
+
+   AND NO GLOBAL-SIDE CHANGE CAN FIX THAT.  local_alloc runs before
+   global_alloc, so arm 1's two block-local quantities are committed first and
+   `find_free_reg' ascends from $v0: $v0 and $v1 are gone before global_alloc
+   reaches `k'.  `k' can only ever get $a0 while it is global.  So h328's
+   pointer at local-alloc is right and the remedy is a SCOPE change, not a
+   priority or lifetime change.
+
+   ==== THE `move' / `nop' IS NOT A FAULT OF ITS OWN -- RETRACTED AS A TARGET
+
+   h328 reads the misplaced `move' as needing an in-place abs in the SOURCE.
+   It does not.  `abssi2' emits `bgez / move $0,$1 / negu' when operand 0 and
+   operand 1 differ after allocation and `bgez / nop / negu' when they coincide.
+   THIS BODY'S ARM 2 ALREADY EMITS THE `nop' FORM from the identical source
+   spelling `dd = __builtin_abs(a - b)', at zero rows.  So the `nop' is a
+   CONSEQUENCE of dd_pre and dd landing in one hard register, and h328's
+   in-place-abs spelling is not required -- which is why it priced 20 and 22.
+
+   ==== WHAT I MEASURED, AND WHAT IT PROVED
+
+   Per-arm block-scope index locals (fresh `k1' / `k2', function-scope `k'
+   removed) -- h328's "per-arm block-scope index locals 792/25" shape with
+   fresh names instead of a reused `k':
+
+       791 / 13   the body below, as parked
+       792 / 23   per-arm block-scope index locals k1 / k2
+
+   Worse, and it is the informative failure.  ARM 1's REGISTERS GO CORRECT:
+   A becomes $v1, the index becomes $v0, the shift is in place, the abs loses
+   its `move' and gains the `nop', and row 218 closes.  The emitted arm 1 is
+
+       lh $v1,2($s6) / lh $v0,2($s1) / nop / subu $v1,$v1,$v0 / lh $v0,0x80($s4)
+       / bgez / negu $v1 / sll $v0,$v0,2 / addu $v0,$sp,$v0 / lh $v0,0x28($v0)
+
+   against the target's
+
+       lh $v1,2($s6) / lh $a0,2($s1) / lh $v0,0x80($s4) / subu $v1,$v1,$a0
+       / sll $v0,$v0,2 / addu $v0,$sp,$v0 / lh $v0,0x28($v0) / bgez / nop / negu
+
+   The one remaining arm-1 fault is that B takes $v0 where the target has $a0,
+   because the index load has moved BELOW the subtraction and no longer overlaps
+   B; the unfilled load-delay `nop' that follows is the one extra word.  Arm 2
+   regresses from 0 rows to 7.
+
+   ==== WHY THE INDEX LOAD MOVES, READ OUT OF `.sched' AND NOT INFERRED
+
+       ;; ready list at T-6: 376 (7f000001) 365 (7f000001), now 376 365
+       ;; insn 365 has a greater potential hazard, now 365 376
+
+   365 is the index load, 376 the subtraction.  BOTH are boosted to the flat
+   `max_priority' 0x7f000001, so they tie EXACTLY, and `schedule_select's
+   "select the first one with the largest potential hazard" arm then promotes
+   the LOAD to ready[0].  ready[0] is picked first and the scheduler builds the
+   block from its end, so the load is EMITTED LAST -- after the subtraction.
+
+   In the PARKED body the index load is NOT boosted: `k' is set in both arms, so
+   `reg_n_sets != 1', so `birthing_insn_p' returns 0.  It is then picked last
+   and emitted FIRST, which is exactly the target's order.  Confirmed in
+   `.lreg': parked order 370(A) 374(B) 365(k) 376(subu); k-local order
+   370 374 376 365, with EVERYTHING ELSE IDENTICAL.
+
+   ==== THE RESIDUE AS ONE REQUIREMENT, AND IT IS SELF-CANCELLING
+
+   The index pseudo must be SIMULTANEOUSLY
+
+     (a) BLOCK-LOCAL, so local_alloc ranks it by `QTY_CMP_PRI' and
+         `find_free_reg' hands it $v0 ahead of the A / dd chain; and
+     (b) MULTI-SET, so `adjust_priority's boost does not fire and sched1 emits
+         its load BEFORE the subtraction.
+
+   In C those pull opposite ways: a pseudo assigned in two basic blocks is not
+   block-local, and a pseudo assigned once is boosted.  THAT IS THE WHOLE
+   RESIDUE, and it is why every cell in this park's four tables reads 13, 20,
+   22, 23 or 25 and none reads 0.
+
+   ==== CELLS I MEASURED (each restored to byte-identical before the next)
+
+   | spelling                                              | words | rows |
+   |-------------------------------------------------------|-------|------|
+   | the body below, as parked                             |  791  |  13  |
+   | `ee' read BEFORE `dd' in arm 1 only                   |  791  |  13  |
+   |   -- BIT-IDENTICAL.  New: h328 only tried this ON TOP |       |      |
+   |      of the in-place chain.  Arm-internal statement   |       |      |
+   |      order is inert on the PARKED body too            |       |      |
+   | per-arm block-scope index locals k1 / k2              |  792  |  23  |
+   | + the index local doubled in place, `k1 = k1 * 2'     |  792  |  23  |
+   |   -- BIT-IDENTICAL, and `.sched' shows insn 365 STILL |       |      |
+   |      boosted: combine absorbs the second set into the |       |      |
+   |      index, so it is NOT a second `reg_n_sets'        |       |      |
+   | + `ee' before `dd' on the k-local body                |  792  |  23  |
+   |   -- BIT-IDENTICAL                                    |       |      |
+
+   ==== IF THIS IS A FLOOR, WHAT WOULD HAVE TO BE TRUE FOR THAT TO BE WRONG
+
+   A C spelling that gives the ARM-LOCAL index pseudo a SECOND SET inside the
+   same basic block, surviving cse AND combine, at ZERO word cost.  Three were
+   tried and all were absorbed.  Two more are ruled out BY READING rather than
+   by measurement, and both readings should be checked before they are trusted:
+     an in-place ADDRESS bump (`tp = (u8 *)t; tp += ...') forces offset 0 in the
+       load, where the target folds 0x28 into it -- so it costs a word, and it
+       is arm 2's emitted shape rather than arm 1's;
+     a `volatile' reload adds a real load and costs a word outright.
+   NOT ESTABLISHED: whether `reg_n_sets' is recomputed after combine.  I read
+   the boost's EFFECT in `.sched', not the counter itself, so "combine absorbs
+   the second set" is an inference from a flag, not a reading of a count.
+
+   ==== WHAT THIS SWEEP HELD CONSTANT
+
+   The division stays SHARED in the join in every cell.  `dd' and `ee' stay
+   cross-block in every cell.  I varied ONLY the index value's scope, its set
+   count, and the arm's statement order.  I did NOT vary the two arms'
+   address spellings, and that asymmetry is load-bearing and already correct:
+   arm 1's 0x28 is folded into the load off `((s16 *)t)[k * 2]' while arm 2's is
+   a materialised `addiu $v0, $sp, 0x28' off `t[k].unk_02', and both match the
+   target.  I also did not re-test h318's `minimum = 2' cross-jump rule.
+
+   ==== CARRIED, NOT RE-MEASURED BY ME
+
+   Every "CARRIED" item of h217, h318, h390 and h328 stands unchanged, and the
+   whole of h328's cell table stands -- I reproduced its baseline exactly and
+   contradicted none of its figures, only its framing.  PROTOTYPE / ARITY /
+   ALIAS / const / WIDTH: I touched NONE, added no shared struct field, and did
+   not re-check the `func_s17_80024098_3' three-argument alias.
+
+   OWNS jtbl_s17_80024078 -- unchanged by this run.  I added, removed, reordered
+   and re-gated no arm, and every cell above is 791 or 792 words with the switch
+   untouched.  The body did not reach 0, so the standalone-compile arm-order
+   check did not trigger; it MUST be run before this body is ever landed.
+
+   ==== GATE (agent-h340, 2026-11-27)
+
+   ovlverify over all ELEVEN definitions in the unit copy, named literally on
+   the command line.  cfuncs describe_functions: 11 definitions;
+   describe_stubs: 0 stubs, so nothing is subtracted; `func_s17_800259D8'
+   asserted present in that DEFINITION list by name.  11 names, 11 rows, ten at
+   0 differing: func_s17_80024098 60/0, func_s17_80024188 351/0,
+   func_s17_80024704 21/0, func_s17_80024758 543/0, func_s17_80024FD4 21/0,
+   func_s17_80025028 148/0, func_s17_80025278 48/0, func_s17_80025338 78/0,
+   func_s17_80025470 233/0, func_s17_80025814 113/0, and func_s17_800259D8
+   791 words / 12 differing masked (13 aligned).  EXIT STATUS READ DIRECTLY,
+   NOT THROUGH A PIPELINE: ovlverify exits 1, accounted for ENTIRELY by the
+   parked body's non-zero count -- the captured output contains no refusal, no
+   stub message and no traceback (grep count 0).  relocheck NOT RUN (needs a
+   build).
+
    DECLARATIONS
    extern u8 D_s17_80026634[];
    extern u8 D_80026640[];

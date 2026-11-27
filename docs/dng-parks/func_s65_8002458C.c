@@ -713,6 +713,178 @@
    `8388608' + `ior 57472' pair -- it is absent from `.regmove' and present in
    `.sched', so it runs between them, and I did not pin it down.
 
+   ================  FIFTH AGENT, agent-h340, batch 38.  873 / 16.  ================
+
+   FIGURE UNCHANGED: 873 built words against 873 target, 16 aligned differences
+   (ovlverify: 18 differing masked), partition 2 register-only / 0 immediate /
+   6 opcode / 8 position.  THE BODY BELOW IS UNCHANGED from h406's and I moved
+   no rows.  Reproduced twice -- parksplice into the real unit and a
+   tools/decomp/onefunc.py standalone -- 873/16 both ways.
+
+   WHAT THIS SESSION ADDS: item 32's closure is REFUTED BY MEASUREMENT, its
+   "whatever closes one closes both" is REFUTED, its named next step rests on a
+   claim about the DECLARATION that is wrong twice, and the 16 rows are ONE
+   decision per block rather than a group of four kinds.
+
+   ==== ITEM 32's RULING-OUT SENTENCE, AND IT IS WRONG TWICE
+
+   Item 32 ends: "Everything cheaper has to come from the DECLARATION of
+   D_800814A8 (`extern u32 D_800814A8;' in include/structs.h), and that is a
+   tree-wide prototype-shaped change and therefore the dispatcher's call, not an
+   agent's."
+
+   1. IT IS NOT TREE-WIDE AND NEVER WAS.  A unit-local `__asm__' alias gives any
+      declared type for one unit with no effect outside it, and THIS PARK'S OWN
+      declared-symbol block at the end of this header ALREADY DOES EXACTLY
+      THAT, two lines from the end:
+      `extern UnkDngS65Pt D_80083780p __asm__("D_80083780");'.  Facts 2, 6 and 7
+      are all built on that device.  So the axis was never the dispatcher's
+      call.
+   2. BUT THE DECLARATION IS THE WRONG AXIS ANYWAY.  Facts 2 and 6 are about a
+      symbol used as an ADDRESS, where the declared type decides whether the
+      first offset folds into the symbol.  `D_800814A8' is used as a VALUE:
+      `*(u8 **)(D_800814A8 - 0x14)' offsets the LOADED WORD, not the symbol.  So
+      no declared type changes `lui %hi' + `lw %lo', and the whole next step
+      pointed at a lever that cannot reach this residue.
+      MARKED AS A READING, NOT A MEASUREMENT -- I did not compile an alias cell.
+
+   ==== THE CLOSURE IS REFUTED: THE OTHER SIDE OF THE SAME TIE WAS NEVER TRIED
+
+   Item 32's "WHY NO SPELLING OF THE COLOUR STATEMENT CAN DO IT" rests on
+   needing the `(high (symbol_ref D_800814A8))' pseudo to have more than one set
+   or not be live -- i.e. it only ever considered making the SYMBOL's high
+   UNBOOSTED.  The tie has two sides.  The untried side is to make the
+   CONSTANT's set BOOSTED, which needs ITS pseudo single-set.  `cv' cannot be
+   single-set while a shared join store reads it -- but the FLAT ARM's constant
+   can be, if that arm stores directly.
+
+   MEASURED, from the 873/16 body: ternary arm keeps `cv' and gains its own
+   store, flat arm stores the literal, the shared join store removed, in BOTH
+   colour blocks:
+
+       873 / 16   the body below, as parked
+       876 / 32   that cell
+
+   +3 words, so it is NOT a landing.  BUT THE DBR DECISION MOVES, AND THAT IS
+   THE RESULT: target word 134, `lui $v0, %hi(D_800814A8)' in the inner gate's
+   delay slot, NOW MATCHES.  State 2's `lui' insert/delete pair is GONE and its
+   `lui 0x80' row degrades from an OPCODE row to a REGISTER row.  So a source
+   change DOES reach which of the two highs owns the delay slot, item 32's
+   MECHANISM is confirmed, and its CLOSURE is wrong.
+
+   ==== AND "WHATEVER CLOSES ONE CLOSES BOTH" IS REFUTED BY THE SAME CELL
+
+   Item 32 and the third agent both say the two colour blocks are
+   byte-identical to each other so whatever closes one closes both.  In that
+   cell STATE 2's `lui' pair closed and STATE 3's DID NOT -- rows
+   `- 521 lui $v0, %hi(D_800814A8)' and `+ 523 lui v0,0x0' survive, with state
+   3 also keeping its own `+ 536 lui v0,0x0'.  The blocks are identical in
+   SOURCE and not equivalent in CONTEXT.  Price both, every time.
+
+   ==== THE 16 ROWS ARE ONE DECISION PER BLOCK, NOT FOUR KINDS
+
+   Grouped by address, each colour block contributes exactly four things and
+   three of them are downstream of the first:
+     one `lui' insert/delete PAIR          -- the displaced high (2 position)
+     `ori' against `nop' at 137 / 143      -- the load-delay slot fill (2 opcode)
+     `ori' against `lui 0x80' at 149 / 148 -- the same displacement (1 opcode)
+     the volatile +0x98 read's DESTINATION  -- $v0 ours, $v1 target (1 register)
+   Times two blocks, that is the stated 2 / 0 / 6 / 8 exactly.  The 8 position
+   rows are NOT a second fault; they are the same displacement the 6 opcode rows
+   are.
+
+   ==== WHICH PASS DECIDES -- CHECKED, AND IT IS SCHED1 OR EARLIER
+
+   The dispatcher asked for this because `adjust_priority's boost is sched1-only
+   and does not reach a sched2-decided fault.  Read out of `.sched' for the
+   first colour block, the constant's high is ALREADY FIRST IN BOTH ARMS at
+   sched1: then-arm insn 2249 before insn 322, flat arm insn 2253 before insn
+   356.  So the order is set at or before sched1 and NOT at sched2, and item 32
+   is on the right pass.  Also read from `.sched', and worth having: the
+   then-arm's `cv = 0x80E080' is the ternary arm gcc HOISTS above the comparison
+   (insns 2249 / 2250), with `cv = 0x709070' conditional below the branch
+   (2251 / 2252) -- the `jump.c:927' behaviour this park's own fact 3 records.
+
+   ==== RULED OUT BY READING, SO DO NOT SPEND A MEASUREMENT ON IT
+
+   The OUTER gate's sense with the arm bodies exchanged -- the brief's "check
+   which arm is the `then'" one-character cell, which none of the four tables
+   contains.  It cannot be right: the target's fall-through at 0x800247A8 is the
+   TERNARY arm and its `bnez $v0, .Ls65_800247D8' already has that sense, which
+   this body matches.  Inverting makes the flat arm the fall-through and
+   relocates both blocks.
+
+   ==== NEW NAMED NEXT STEP, AND IT IS NARROW
+
+   The question is now "a SINGLE-SET pseudo for the flat arm's 0x80E080 at ZERO
+   word cost".  The +3 words in the cell above are two duplicated
+   `sw $a0, 0xC($a2)' plus one `j'.  The target has ONE `sw' reached from both
+   outer arms, which jump2 can only produce by CROSS-JOINING the two copies, and
+   that needs both arms' `sw' to agree on registers.  In the measured cell they
+   do not: `sw v1,12(a2)' against `sw a0,12(a2)'.  So the cell to run is the
+   store duplicated in BOTH arms with the two arms' value and pointer pseudos
+   forced into the same registers.  Park item 15 asserts that cannot be done --
+   but item 15 was priced on the 873/50 body with two other faults live, so by
+   this park's own rule that a figure measured against a body with a live fault
+   is not a price, IT IS DUE A RE-MEASUREMENT FROM THE 16-ROW BODY.  h406's
+   eighteen colour-statement spellings are not wasted; they all kept `cv'
+   multi-set, which is the one thing that has to change.
+
+   ==== CELLS I MEASURED (each restored to byte-identical before the next)
+
+   | spelling                                              | words | rows |
+   |-------------------------------------------------------|-------|------|
+   | the body below, as parked                             |  873  |  16  |
+   | `cv = 0x80E080;' FIRST in the two FLAT arms only      |  873  |  16  |
+   |   -- h406 measured `cv' first in ALL FOUR arms at     |       |      |
+   |      871/65; the flat-arm-only variant is INERT, the  |       |      |
+   |      control that shows the boost dominates source    |       |      |
+   |      order here                                       |       |      |
+   | flat arm stores the literal, ternary arm stores `cv', |  876  |  32  |
+   |   shared join store removed, both blocks              |       |      |
+   |   -- the `lui %hi' reaches the delay slot in STATE 2  |       |      |
+
+   ==== WHAT THIS SWEEP HELD CONSTANT
+
+   `c', the volatile reads, the `+0x60' blocks, state 3's scale, state 4's tail
+   and every one of facts 1-31 are untouched in every cell.  I varied ONLY where
+   the colour value is stored and how many sets its pseudo has.  I did NOT
+   measure a declaration alias for D_800814A8, and I did NOT try to force the
+   two arms' store registers to agree, which is the named next step.
+
+   ==== ASSUMPTIONS AND WHAT I HAVE NOT ESTABLISHED
+
+   Facts 1-31 are taken on trust; I re-derived only the colour block's row
+   grouping off `aligndiff' and the sched1 insn order off `.sched'.  The pass I
+   have ESTABLISHED is that the arms' internal order is fixed at or before
+   sched1.  NOT ESTABLISHED: `reg_n_sets' for `cv' as a counter (I read the
+   boost's effect, not the count); which pass splits the constant into
+   0x800000 plus the `ori' -- the same gap h406 reports; and whether the
+   `ori'-against-`nop' slot fill at 137 / 143 is gcc's or gas's.
+
+   PROTOTYPE / ARITY / ALIAS / const / WIDTH: I touched NONE and added no shared
+   struct field.  `func_s65_800243E4_3', `D_80083780p' and func_8003DF74's
+   signature are carried unchanged.
+
+   OWNS jtbl_s65_80024048 -- unchanged by this run.  I added, removed, reordered
+   and re-gated no arm.  h321's and h406's standalone-compile reading
+   (`.word $L28 / $L29 / $L33 / $L54 / $L72', strictly ascending emitted-address
+   order) stands and was NOT re-run by me, because the body did not reach 0.  It
+   MUST be re-run before this body is ever landed.
+
+   ==== GATE (agent-h340, 2026-11-27)
+
+   ovlverify over all FIVE definitions in the unit copy, named literally on the
+   command line.  cfuncs describe_functions: 5 definitions; describe_stubs: 0
+   stubs, so nothing is subtracted; `func_s65_8002458C' asserted present in that
+   DEFINITION list by name.  5 names, 5 rows, four at 0 differing:
+   func_s65_8002405C 42/0, func_s65_80024104 184/0, func_s65_800243E4 67/0,
+   func_s65_800244F0 39/0, and func_s65_8002458C 873 words / 18 differing masked
+   (16 aligned).  EXIT STATUS READ DIRECTLY, NOT THROUGH A PIPELINE: ovlverify
+   exits 1, accounted for ENTIRELY by the parked body's non-zero count -- the
+   captured output contains no refusal, no stub message and no traceback (grep
+   count 0).  relocheck NOT RUN (needs a build).
+
 DECLARATIONS
 typedef struct UnkDngS65Pt
 {
