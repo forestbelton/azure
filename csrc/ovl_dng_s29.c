@@ -66,7 +66,60 @@ void func_s29_80024024(u8 *p)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s29", func_s29_80024088);
+extern u32 D_800814A0;
+
+void func_s29_80024088(u8 *p, UnkVec *b, u8 *c)
+{
+    s32 w;
+    s32 t;
+
+    *(s16 *)(*(u8 **)p + 0x14) = *(u16 *)(*(u8 **)p + 0x14) + 1;
+    *(s16 *)(p + 0x4) = *(u16 *)(p + 0x4) + 1;
+    w = *(s16 *)(p + 0xA) << 11;
+    if (*(s16 *)(p + 0x4) >= 0x20)
+    {
+        t = (u32)((0x40 - *(s16 *)(p + 0x4)) * w) >> 16;
+    }
+    else
+    {
+        t = (u32)(*(s16 *)(p + 0x4) * w) >> 16;
+    }
+    *(s16 *)(p + 0x8) = t;
+    if (*(s16 *)(p + 0x4) >= 0x40)
+    {
+        *(u16 *)(p - 0x2) |= 0x8000;
+        D_800814A0 |= 0x8000;
+        return;
+    }
+    if (*(s16 *)(p + 0x4) < 0x10)
+    {
+        p[0xE] = p[0x4] * 8;
+    }
+    else if (*(s16 *)(p + 0x4) < 0x30)
+    {
+        p[0xE] = 0x80;
+    }
+    else
+    {
+        p[0xE] = -0x80 - (*(s16 *)(p + 0x4) - 0x30) * 8;
+    }
+    switch (*(s16 *)(p + 0x4) % 4)
+    {
+    case 0:
+        *(s16 *)(p + 0xC) = 0x7DCF;
+        break;
+    case 1:
+        *(s16 *)(p + 0xC) = 0x7E00;
+        break;
+    case 2:
+        *(s16 *)(p + 0xC) = 0x7E01;
+        break;
+    case 3:
+        *(s16 *)(p + 0xC) = 0x7E02;
+        break;
+    }
+}
+
 
 /* The per-slot walk of the fan node func_s29_800247B0 spawns, and the only
    renderer in this object: FOUR gouraud-textured POLY_GT4 blades per call,
