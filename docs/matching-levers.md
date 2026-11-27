@@ -2434,6 +2434,35 @@ negative displacements (13 DIFF). Respelling the trailing stores as fresh
 writing the leading conditions inline so `r` is not computed first costs 14
 words, because cse does not share the index chain.
 
+AND THE SAME EMISSION RULE MAKES THE BIV'S SOURCE POSITION A LEVER ON THE
+LATCH -- 6 ROWS, FREE. The giv increments are emitted BEFORE the biv's own
+increment insn, so the whole pair travels with wherever `n++` is written. In
+`func_lo16_80018464`'s outer room loop the latch is three statements -- the
+cursor advance, the cursor copy and `n++` -- and moving `n++` to the FRONT was
+the whole residue:
+
+    q += 2;  p = q;  n++;      387 words / 6 aligned rows
+    n++;  q += 2;  p = q;      387 words / 0            KEPT
+
+Identical seven insns either way (`addiu $a1,$a1,0x14` for the strength-reduced
+`&D_800E2970_s[n]`, `addiu $s3,$s3,1`, `addiu $s0,$s0,2`, the copy, the test's
+`lhu`, its `bnez`, one nop) -- only the order and ONE BASE REGISTER differ, and
+the two follow from each other:
+
+  * with `n++` last the copy `p = q` precedes the loop's bottom test, so the
+    test reads through `p` (`lhu $v0, 0x4($a2)`) and reorg takes the nearest
+    branch-independent insn, `addiu $s3,$s3,1`, for the delay slot;
+  * with `n++` first the test still reads through `q` (`lhu $v0, 0x4($s0)`,
+    which is the target) and the copy is what reorg sinks into the slot --
+    the target's `addu $a2, $s0, $zero`.
+
+So a counter-increment position decides BOTH the delay slot's occupant AND the
+base register of a bottom test, at a constant word count. That makes it the
+fourth case in this file where a block of register-looking rows was statement
+order: check it before pricing a conflict. The park had already named this axis
+as "the one axis left" and had not run it -- twenty-one earlier spellings all
+varied the cursor and never the counter.
+
 ### A degenerate loop AROUND ONE STATEMENT weights that reference by 2
 
 The other thing the same construct does, and it is NOT the boundary -- read
@@ -4694,6 +4723,32 @@ takes the first legal register in `REG_ALLOC_ORDER`, which for MIPS is plain
 ascending register number because mips.h does not define one. So a pseudo with
 NO preference lands on the lowest non-conflicting register, and a pseudo with
 one lands on that instead.
+
+AND THE COROLLARY THAT CLOSES OFF THREE OF THE FOUR CURES: FOR A CALLER-SAVED
+REGISTER, `regs_someone_prefers` IS USUALLY EMPTY, so only a HARD CONFLICT can
+move the scan along. `prune_preferences` (global.c:852) ORs `call_used_reg_set`
+into the mask it strips from the preferences of any allocno that CROSSES A
+CALL, and `regs_someone_prefers[a]` is built only from the surviving
+`hard_reg_full_preferences` of the lower-priority allocnos that conflict with
+`a`. So when everything conflicting with your allocno is a long-lived
+parameter or local that spans calls -- the normal case -- their $a0..$a3
+preferences are already gone and `regs_someone_prefers` contributes NOTHING in
+the caller-saved range. Nor can a preference rescue a register the scan
+skipped: both post-passes start with `AND_COMPL_HARD_REG_SET
+(hard_reg_<kind>_preferences[allocno], used)`, so they can only move `best_reg`
+to a register pass 0 already left free.
+
+The witness is `func_b05_801728C4`, parked at 509/509 words with SIX
+register-only rows and nothing else: its slot pointer `q` is pseudo 90, the
+dump prints `;; 90 conflicts: 80 81 82 83 86 90 94 2 29` and NO preferences
+line at all, so the scan goes $zero/$at fixed, $v0 conflict, $v1 free and takes
+$v1 where the target has $a0. All six of 90's conflicting allocnos are
+p/b/c/d/g/k and all six cross calls. Hoisting q's load so it is live across
+`tbl` (local-allocated to $v1) AND `g[0]` (local-allocated to $a0) moves it to
+$a1 -- 508 words / 15 rows -- which proves the scan is walking 2,3,4 to 5 and
+that the register is reachable from the C. What that park needs is an occupant
+for $v1 ALONE; twenty-one priced spellings all left q's live range the same
+shape, which is why they all read 509/6.
 
 TWO DIFFERENT WAYS A COPY DISAPPEARS, AND THEY TAKE DIFFERENT CURES. This
 distinction is what the missing-copy row in carved-sweep has been circling, and
