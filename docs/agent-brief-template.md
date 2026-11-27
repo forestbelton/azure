@@ -1,5 +1,37 @@
 # BATCH 35 BRIEF
 
+## START HERE: WHAT YOU OBSERVED -> WHAT TO GREP
+
+**`docs/matching-levers.md` holds 1951 levers and is searchable:
+`tools/decomp/leverindex.py --grep WORD` searches headings AND bodies.** Nobody
+finds the right entry by reading, and the file is keyed on CAUSES while all you
+have is a RESIDUE. On 2026-11-26 an agent spent three sessions on a body whose
+lever was already in the corpus under a heading it never thought to search; it
+had one symptom where the two recorded witnesses have three, so the diagnoses
+did not look alike. **Spend two minutes grepping before you spend an hour
+sweeping.**
+
+Every row below is a real closure from 2026-11-26, not a guess:
+
+| What `aligndiff` shows you | What it turned out to be | grep for |
+|---|---|---|
+| A missing word **plus** 2 register-only rows on one value, 0 opcode rows | the call takes **one more argument than the park thought** -- the "missing" word IS the argument setup | `arity` |
+| Rows only at **positions** (insert/delete pairs), 0 register, 0 opcode | statement order -- and specifically a **counter-increment's position** in a loop latch, which drags a strength-reduced cursor's increment with it | `latch` |
+| All register-only, and `.greg` prints **no `;; preferences:` line** for that allocno | **merge two locals with disjoint live ranges** so one's existing copy-preference lands on the other's allocno; no live range needs to change | `preference` |
+| All register-only, and the value's last use is a **store** | `expand_preferences` merges into a REG destination only, so **a value that dies in a store inherits nothing** -- costs the word it adds | `expand_preferences` |
+| Exactly 2 **adjacent** rows, one of them touching memory, and the word multiset already matches | a store/ALU transposition. **DEAD END** -- a store beats an ALU insn every time and they cannot be split into priority groups | `schedule_select` |
+| One word short, and the body computes an absolute value anywhere | `abs` spelled as a conditional is ONE insn that emits its own delay slot; spelled as an `if` it emits three through a real label whose slot gets filled. **Sweep every abs triple, not just the first** | `abssi2` |
+| A length fault **and** several branch rows | **no grep -- run `aligndiff --breakdown`.** Branch displacements are derivative of the length fault, so your real count is smaller; two parks read 8 and 10 and were really 3 and 4 | -- |
+| Register rows where the target **reloads** a field your body keeps cached | a missing RELOAD, not allocation: `COMPONENT_REF` sets `MEM_IN_STRUCT_P` unconditionally, a cast deref of a constant base does not | `MEM_IN_STRUCT_P` |
+| A `lui`/symbol-address row, or a `(high)` in the wrong place | the symbol's `(high)` **lifetime**: once loop.c hoists it, cse2 rewrites the hoist off any live `(high SYM)` and promotes a local quantity to a block-spanning allocno | `cse2` |
+| The park already carries a `do { } while (0)` or an `__asm__` device | **the device may BE the residue.** Twice on 2026-11-26 -- one sat *on a call*, and a loop note attaches to the first insn AFTER it, so the barrier landed on the call's own argument setup | `LOOP_BEG` |
+| **Every** single change prices flat | price **PAIRS**. One park needed two changes each wholly inert alone; 23 cells, a five-slot sweep and 205,805 permuter iterations all returned the same number | `each half` |
+| The park **rejected** a change with a terrible figure | try it **paired anyway**. One park rejected a hoist measured at 223 words / 58 rows; that hoist was half of the change that closed the body at 0 | `rejection` |
+
+**And read the residue's own partition before any of this.** Register-only,
+opcode, and position rows are three different problems, and the split alone
+usually names the family.
+
 ## USE THE cfuncs MCP TOOLS FOR C -- DO NOT WRITE A SCRIPT FOR IT
 
 **Before you write any Python to find, read or edit a function, check for these

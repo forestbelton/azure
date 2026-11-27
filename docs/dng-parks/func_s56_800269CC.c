@@ -1,4 +1,77 @@
-/* func_s56_800269CC -- ovl_dng_s56, 119 words.
+/*
+   CLOSED at 119/119, 0 ALIGNED DIFFERENCES, and 0 differing in ovlverify's
+   MASKED mode.  agent-h349, 2026-11-26.  Ten rows: 10 independent, 0 branch
+   displacements.
+
+   THE PARK'S MASKED-MODE WARNING IS DISCHARGED.  In `ovlverify --raw' the
+   only 7 differing words are the three D_80083160 %hi/%lo words, three
+   `jal's and one `j' -- all relocation-bearing and unresolved in a .o.  Every
+   scratchpad store word, displacement off the 0x1F800000 constant base
+   included, matches BIT FOR BIT.
+
+   THREE CHANGES, each load-bearing when reverted from the landed body:
+   * `c = *(u8 **)(s + 0x8)' moved from the TOP of the loop body to AFTER
+   the third word copy (after `sp->unk_70[2]'): revert -> 118 words/2 rows
+   * the 0x28 word copy SPLIT so its LOAD is its own statement,
+   `w3 = *(u32 *)(p + 0x28);', placed immediately after c's load:
+   revert -> 120 words / 9 rows
+   * the 0x28 STORE, `*(u32 *)&sp->unk_70[3] = w3;', moved to AFTER the
+   0x84 (vz2) copy: revert -> 119 words / 2 rows
+
+   WHAT THIS PARK'S SWEEP HELD CONSTANT: it only ever moved c's load as a
+   WHOLE STATEMENT and never split a copy into a load and a store, so the 0x28
+   copy's load could not be separated from its own store at all.  Its position
+   sweep for c was also read as exhausted ("in ANY slot between the stores the
+   body comes out 120 WORDS and 91-93 differing") -- re-measured here, the
+   nine positions read 10, 10, 9, 8, 10, 10, 31, 31, 37 rows, so one slot DOES
+   improve on the park's own axis and the blanket statement is wrong.
+
+   THE MECHANISM, read off `tools/decomp/dump.sh' -- the `-da' the park named
+   in its own closing line and never ran -- and it is NOT a dependence nobody
+   could find: every one of the eight scratchpad stores carries
+   `REG_DEP_ANTI 40' on insn 40, c's load.  sched.c schedules a basic block
+   BACKWARD, and an insn becomes ready only once every insn that depends on it
+   is already placed -- so c's load cannot be placed until ALL EIGHT stores
+   are, which pins it to the TOP of the block in every spelling that leaves it
+   above them.  (The scheduler's own trace then shows it taken for the first
+   load-delay slot by rank_for_schedule's CLASS tie-break: it is the only
+   ready insn independent of the store just placed.)  The target has it at
+   word 29, after the 0x70/0x78/0x80 stores and before the 0x74 one; moving
+   its statement below those three turns exactly those three from
+   anti-dependences that wait on it into true dependences it waits on, and it
+   lands on word 29.  The same argument applied to the 0x28 copy says why no
+   statement ORDER can reproduce the target's eight-instruction gap between
+   `lw $v1, 0x28($s3)' and `sw $v1, 0x88($s2)': written as one assignment the
+   load is anti-depended-on by every later store and can only be placed
+   immediately before its own store.  It needs its own statement.  The $v1 the
+   target uses for it is an EFFECT, not a cause -- sched1 runs before both
+   allocators, so the long live range is what denies it the $v0 the other
+   seven copies reuse.
+
+   RETRACTED, WITH ITS PROOF LEFT STANDING: "THE SCRATCHPAD STORE ORDER IS
+   w0, w1, w2, vz0, vz1, w3, vz2, vz3 -- the emitted store order, and the
+   stores are NOT transposable here because each pair shares the quad."  The
+   three order measurements (119/12, 119/13, 119/18) reproduce, but BOTH
+   halves of the conclusion are false.  The landed body's SOURCE order is
+   w0, w1, w2, vz0, vz1, vz2, w3, vz3 while the EMITTED order is still
+   ...vz1, w3, vz2, vz3 -- so the source order is not the emitted order, and
+   the scheduler transposes the 0x88 and 0x84 stores freely.  It can: the two
+   addresses are the same base pseudo plus a different constant, which
+   memrefs_conflict_p compares and disproves, so there is no store chain to
+   respect.  With no dependence and equal priority, rank_for_schedule falls
+   through to `INSN_LUID (tmp) - INSN_LUID (tmp2)' (sched.c), and a backward
+   scheduler taking the highest LUID first places the LATEST source statement
+   LAST -- which is why the store's own source position is the lever.
+
+   The park's $s0 = q + 7 combine_givs note, its `&sp->unk_70[i]'-not-the-
+   integer-constant fact, its MEM_IN_STRUCT_P measurements and its
+   three-parameter signature with `v' unused ALL STAND and were not re-opened.
+   No prototype of a landed body changed; the only declaration this adds to
+   the unit is the park's own UnkDng24EF4SP typedef.
+
+   EVERYTHING BELOW IS THE PARK AS IT STOOD.  The body is the landed one. 
+
+   func_s56_800269CC -- ovl_dng_s56, 119 words.
    PARKED at 119 words / 12 differing (ovlverify) / 10 aligned (agent h179,
    batch 35).  dngfam: one-member family.
 
@@ -112,19 +185,21 @@ s32 func_s56_800269CC(u8 *p, UnkVec *v, u8 *s)
     POLY_FT4 *t;
     UnkNode *n;
     u8 *c;
+    u32 w3;
 
     t = (POLY_FT4 *)*(u32 *)(D_80083160.unk_00 + 0x8D0);
     sp->unk_20 = D_80083160.unk_00 + 0xB0;
     for (;;)
     {
-        c = *(u8 **)(s + 0x8);
         *(u32 *)&sp->unk_70[0] = *(u32 *)(p + 0x10);
         *(u32 *)&sp->unk_70[1] = *(u32 *)(p + 0x18);
         *(u32 *)&sp->unk_70[2] = *(u32 *)(p + 0x20);
+        c = *(u8 **)(s + 0x8);
+        w3 = *(u32 *)(p + 0x28);
         sp->unk_70[0].vz = *(u16 *)(p + 0x14);
         sp->unk_70[1].vz = *(u16 *)(p + 0x1C);
-        *(u32 *)&sp->unk_70[3] = *(u32 *)(p + 0x28);
         sp->unk_70[2].vz = *(u16 *)(p + 0x24);
+        *(u32 *)&sp->unk_70[3] = w3;
         sp->unk_70[3].vz = *(u16 *)(p + 0x2C);
         sp->unk_C0 = RotTransPers4(&sp->unk_70[0], &sp->unk_70[1], &sp->unk_70[2],
                                    &sp->unk_70[3], (s32 *)&t->x0, (s32 *)&t->x1,
