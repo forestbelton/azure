@@ -1,8 +1,13 @@
 /* func_s65_8002458C -- PARK.  WHAT IS KEPT, AND WHAT THE BODY BELOW MEASURES:
-   873 built words against 873 target, 32 ALIGNED DIFFERENCES
-   (tools/decomp/aligndiff.py; ovlverify: 35 differing masked), batch 35,
-   agent h321.  Three faults remain -- see the THIRD AGENT section at the end,
-   which is the section to read first.  Every other figure in this header
+   873 built words against 873 target, 16 ALIGNED DIFFERENCES
+   (tools/decomp/aligndiff.py; ovlverify: 18 differing masked), batch 35,
+   agent h406.  ONE fault remains and it is the colour blocks -- read the
+   FOURTH AGENT section at the end, which supersedes the third agent's items
+   24 and 26.
+
+   PREVIOUS FIGURE, for the record: 873 / 32 with three faults, batch 35,
+   agent h321 -- see the THIRD AGENT section, which is still the record of
+   what was tried.  Every other figure in this header
    belongs to a SUPERSEDED body: the author's was 875 / 85, the second agent's
    873 / 50, and most of the "N words / N rows" numbers below price spellings
    that were REJECTED, so do not read one as a current measurement.  Both
@@ -492,6 +497,222 @@
    actually unifies, only which one survives into the emitted stream.  A
    single-function probe would settle it and I did not build one.
 
+   ================  FOURTH AGENT, batch 35 (h406).  873 / 16.  ================
+
+   NEW FIGURE: 873 built words against 873 target, 16 aligned differences
+   (ovlverify: 18 differing masked), partition 2 register-only / 0 immediate /
+   6 opcode / 8 position.  The park arrived at 873 / 32.  TWO of the three
+   faults are CLOSED OUTRIGHT and so is the state-4 tail; the whole residue is
+   now the two colour blocks.  The body below is the new one and differs from
+   the third agent's in FOUR places: state 3's `k2' statement moved, state 3's
+   `+0x60' block rewritten, state 4's tail reordered, and the now-unused
+   `u8 *e2;' declaration dropped (bit-identical, measured).
+
+   EVERY FIGURE BELOW IS FROM THE REAL UNIT.  The sweep ran on the
+   one-function probe (`onefunc.py'), whose baseline reproduced the park
+   exactly (873 / 32, identical partition), and all three winning changes were
+   then re-measured on the spliced `ovl_dng_s65.c': 32 -> 27 -> 18 -> 16,
+   identical to the probe at every step.
+
+   29. STATE 3's SCALE, 5 ROWS, CLOSED -- AND **NOT** BY THE SPLIT THE THIRD
+       AGENT NAMED.  Its next step said to try
+       `k = 0x10 - *(s16 *)(p + 0x20);' then `k2 = k * 0x300 + 0xC00;'.  That
+       split alone does nothing.  What pays is MOVING THE `k2' STATEMENT ABOVE
+       THE THREE `0xFF' BYTE STORES, and once it is moved the split is inert:
+           park's order (k2 after the three 0xFF stores)        873 / 32
+           k2 moved above the three 0xFF stores                 873 / 27  <-- kept
+           split into a fresh `k3', k3 above the stores         873 / 27  (same
+                                                               partition --
+                                                               the split is
+                                                               INERT)
+           split, both statements above the stores              873 / 27  (same)
+           `k3 = *(s16 *)(p + 0x20);' above, subtract later     873 / 27  (same)
+           split into a fresh `k3', both statements left below  873 / 32  (no
+                                                               change at all)
+           split reusing state 0's `k', below the stores        873 / 39
+           split reusing state 0's `k', above the stores        873 / 39
+       Four distinct cells reach 27 with a BIT-IDENTICAL partition, so the
+       statement's POSITION is the whole fault and the subexpression's shape is
+       not part of it.  The target says so directly: 0x80024F00/04 are
+       `lh $a0, 0x20($s2)' and `addiu $v1, $zero, 0x10' sitting BEFORE the three
+       `sb $v0, 0xE/0xD/0xC($a3)' at 0x80024F08..0x80024F10, with the `subu' at
+       0x80024F14 after them -- the load and the constant fill the slots in
+       front of the stores.  **And park fact 4 still holds**: reusing state 0's
+       `k' is 12 rows worse than a fresh local, so the "its own local" rule was
+       right; it is the position that nobody varied.
+
+   30. STATE 3's `+0x60' BLOCK, 9 ROWS, CLOSED -- AND IT NEEDED A **PAIR**, SO A
+       ONE-AT-A-TIME SWEEP PROVABLY CANNOT REACH IT.  Two changes:
+         (a) state 3's actor pointer must be the SAME local as state 4's -- `e',
+             not `e2';
+         (b) its `-0x14' dereference must go through `c', exactly as item 23 did
+             for state 4.
+           park's body                                          873 / 32
+           (b) alone -- `c' in state 3's +0x60 block             873 / 32  (NOT
+                                                               MEASURABLE,
+                                                               confirming the
+                                                               third agent)
+           (a) alone -- one shared `e'                           873 / 24  (but
+                                                               with EIGHT
+                                                               opcode rows
+                                                               where the park
+                                                               has six)
+           (a) + (b) together                                   873 / 18  <-- kept
+           (a) + (b) + the colour value through a fresh `cv3'    873 / 34  (+2 w)
+           (a) + the colour value through `cv'                   875 / 28  (+2 w)
+       On top of fact 29's 27-row body the pair reads 27 -> 18.  **PARK FACT 5
+       IS RETRACTED AS A CONCLUSION AND KEPT AS AN OBSERVATION.**  It says "e
+       must not be shared between state 3 and state 4 either -- split e / e2
+       875 / 85, one shared e 875 / 86".  That measurement is reproducible and
+       the one-row penalty was real ON THAT BODY; from a body with the
+       `+0x60' dereference routed through `c' the sign INVERTS and sharing is
+       worth nine rows.  Its proof stands; its rule does not.
+
+       **AND ITEM 24's STATED REASON IS FALSE -- RETRACTED WITH ITS PROOF
+       STANDING.**  Item 24 says "the target's block uses $v0, $a0, $a1, $a2 and
+       **never touches $v1**, so something is live in $v1 across it that this
+       body does not have ... a long-lived value absent from the source".  The
+       listing contradicts it: 0x800250BC is `lui $v1, (0x10000000 >> 16)' in
+       the `beqz $a1' delay slot and 0x800250C8 is `or $v0, $v0, $v1', so the
+       target touches $v1 twice inside the block -- it is the `|= 0x10000000'
+       constant, which this body has as well.  Item 24's MEASUREMENT (reusing
+       `c' alone is not measurable) is correct and reproduced above; its
+       diagnosis was built on a misread register map, and the fault was an
+       allocation one after all -- just one that needed `e''s range extended
+       before `c''s extra set could be seen.
+
+   31. STATE 4's TAIL, 2 ROWS, CLOSED.  `c = *(u8 **)(D_800814A8 - 0x14);' must
+       come BEFORE the `*(volatile u16 *)(D_800814A8 + 0x98);' read, not after
+       it.  The target emits `lw $a2, -0x14($a0)' at 0x800251A0 and the volatile
+       `lhu $v0, 0x98($a0)' at 0x800251A4; a volatile MEM is never reordered by
+       sched, so the source order IS the emitted order and this row was a pure
+       source-order fault.
+           park's order (volatile read first)                   873 / 18
+           `c' assigned first, then the volatile read           873 / 16  <-- kept
+           volatile read moved AFTER the store                  873 / 18
+           `c' hoisted above `h = &D_80083460;'                 873 / 46
+           volatile first and `c' hoisted above `h'             873 / 32
+       Note the colour arms already have `c' before the volatile read, so this
+       is the one site where the park was inconsistent with itself.
+
+   32. THE COLOUR BLOCKS' 16 ROWS: THE MECHANISM IS **NOT cse**, IT IS **dbr**,
+       AND THE SOURCE-LEVEL SEARCH SPACE IS CLOSED.  Item 26 attributes the
+       shared-`high' inversion to "the same cse follow-jumps walk
+       (cse.c:8139/8150)".  **That is wrong, and the dumps say so outright.**  I
+       built the single-function probe item 26's own assumptions section says it
+       did not build and read `rtl', `cse', `cse2', `combine', `regmove',
+       `sched', `greg', `jump2' and `dbr' for one colour block:
+
+         * IN `.jump2' -- i.e. after cse, cse2, combine, sched1, reload, sched2
+           and jump2 have all run -- **BOTH ARMS STILL HAVE THEIR OWN COPY** of
+           the constant's high.  The then-arm has `insn 2249 (set (reg a0)
+           (const_int 8388608))' and the else-arm (code_label 353) has
+           `insn 2253 (set (reg a0) (const_int 8388608))'.  cse unified nothing.
+         * IN `.dbr' the else-arm's `insn 2253' has been MOVED INTO THE INNER
+           GATE'S DELAY SLOT -- it is printed inside the `sequence' with
+           `jump_insn 319' -- and the then-arm's `insn 2249' is simply GONE
+           (`note 338' now points straight at `insn 322').  So the sharing is
+           `dbr''s: `fill_eager_delay_slots' takes the FIRST insn of one thread
+           into the slot and `redundant_insn' then deletes the other thread's
+           identical copy.
+         * **WHICH of the two `high' values gets shared is therefore decided by
+           WHICH INSN sched1/sched2 EMITTED FIRST IN THE ARM**, and that is
+           decided by `adjust_priority':
+
+               ;; insn[2249]: priority = 1   <- NOT boosted
+               ;; insn[ 322]: priority = 1   -> boosted, prints (7f000001)
+               ;; insn[ 325]/[337]/[339]     -> boosted, print (7f000001)
+
+           `insn 2249' sets `cv', and `birthing_insn_p' (sched.c:2513 in
+           scratch/gcc-src/cdk-gcc-b18) returns `reg_n_sets[i] == 1' only when
+           `bb_live_regs[offset] & bit' -- `cv' is set six times in this
+           function, so the constant's high is the ONE unboosted insn in the
+           arm, it lingers in the ready list to the last pick, and the backward
+           scheduler **emits it FIRST**.  `insn 322', the symbol's high, is
+           single-set and boosted, so it is emitted later.  `dbr' then takes the
+           constant.  The target needs the reverse.
+
+       **WHY NO SPELLING OF THE COLOUR STATEMENT CAN DO IT.**  To emit the
+       symbol's high first, `insn 322' would have to be the lingerer -- i.e.
+       the `(high (symbol_ref D_800814A8))' pseudo would have to have MORE THAN
+       ONE SET, or not be live at that point.  Both are properties of a
+       compiler-generated pseudo that C cannot address: the only way to give
+       that `high' a second set is to have it computed in two places into one
+       pseudo, which means it must live in the arms' DOMINATOR -- and the park
+       already measured the only hoist that puts it there at 869 / 55, four
+       words short, because cse then deletes the far arm's `lw %lo' too.
+       ELEVEN further spellings were measured from the 873 / 16 body and NOT ONE
+       moves a single row:
+           per-block `cv' / `cv2'                               873 / 16  (same
+                                                               partition)
+           `if'/`else' on `cv' in the then-arm                   873 / 16  (same)
+           the ternary condition through a fresh `k3' local      873 / 16  (same)
+           `cv = 0x80E080;' then `if (cond) cv = 0x709070;'      873 / 16  (same)
+           `((...) != 0) ? (cv = A) : (cv = B)'                  873 / 16  (same)
+           the else-arm's constant via a per-block temp          873 / 16  (same)
+         and these COST WORDS:
+           arms swapped, `(... == 0) ? 0x80E080 : 0x709070'      875 / 42
+           the volatile 0x98 read before `c' in all four arms    875 / 29
+           `cv = 0x80E080;' hoisted into the dominator           875 / 23
+           store duplicated into both ternary arms, no `cv'      879 / 41
+           store duplicated via `if'/`else', no `cv'             879 / 41
+           store in both ternary arms + a shared join store      879 / 45
+           the then-arm's constant via a per-block temp          875 / 42
+           both arms' constants via per-block temps             875 / 42
+       The last three re-price park item 15 from a clean body: duplicating the
+       store is **+6 words**, not the +2 the park estimated.
+
+       **NEW NAMED NEXT STEP FOR THIS GROUP, and it is narrow and it is not a
+       colour-statement sweep.**  The question is: what statement can be put in
+       the ARMS' DOMINATOR (between `if (gate1) {' and `if (gate2)') that
+       materialises `(high D_800814A8)' there and NOTHING ELSE -- no `lw %lo',
+       because the moment the loaded VALUE is available in the dominator cse
+       deletes both arms' reloads and the block loses two words.  The park's
+       `u32 *dp = &D_800814A8' is `lui'+`addiu' and costs a word; the `c' hoist
+       is the 869 / 55 failure.  Everything cheaper has to come from the
+       DECLARATION of D_800814A8 (`extern u32 D_800814A8;' in
+       include/structs.h), and **that is a tree-wide prototype-shaped change and
+       therefore the dispatcher's call, not an agent's** -- see the loud note in
+       my hand-back.  Do NOT sweep the colour statement again; the eighteen
+       spellings in this park and the third agent's table have exhausted it.
+
+   WHAT THE 16 ROWS ARE, priced from the 873-word body.
+
+     * 16 rows, 8 in each colour block (target words 134..152 and 521..539):
+       item 32.  No word delta, no instruction missing, one `dbr' decision.
+       The two blocks are byte-identical to each other, so whatever closes one
+       closes both.
+     * Nothing else.  State 3's scale, state 3's `+0x60' block and state 4's
+       tail are all at ZERO rows.
+
+   CHECKS RUN.  `aligndiff': 873/873, 16 rows, partition 2/0/6/8.  `ovlverify':
+   18 differing (masked).  `declcheck.py s65 --src <copy>': clean, 0 warnings.
+   Unit gate over `ovl_dng_s65.c': 5 definitions, 0 stubs, 5 names, 5 rows, the
+   four committed siblings all at `0 differing',
+   `func_s65_8002458C' asserted present in the defined-body name set, and the
+   differential against committed `csrc/ovl_dng_s65.c' shows NO committed body's
+   row moved and this body as the only addition.
+   **JUMP TABLE RE-SETTLED BY COMPILING, because a zero is not proof for a table
+   owner and I changed statements inside three arms.**  A standalone
+   `tools/cdkgcc -O2 -G0 -Iinclude -Ipsyq/include -Icsrc -S -o out.s <copy>'
+   emits `.rdata' / `.align 3' / `.word $L28 / $L29 / $L33 / $L54 / $L72', and
+   those five labels occur in the emitted text at lines 526, 565, 666, 1175 and
+   1516 -- STRICTLY ASCENDING emitted-address order, which is what the listing's
+   table is (0x800245F0 < 0x80024674 < 0x8002478C < 0x80024D98 < 0x8002512C).
+   Five words, five distinct targets, no disagreement; identical to the third
+   agent's reading, so the arm order is unchanged and still correct.
+
+   ASSUMPTIONS, marked as such.  Facts 1-22 and item 23 are taken on trust; I
+   re-derived only state 3's scale window (0x80024EFC..0x80024F2C), state 3's
+   `+0x60' block (0x800250A4..0x800250F0), state 4's tail (0x80025180..0x800251AC)
+   and the colour block (0x8002478C..0x800247F0) off the listing.  The passes I
+   have ESTABLISHED in this section are sched1's boost (from `.sched' plus
+   `birthing_insn_p' in the compiler source) and `dbr''s delay-slot fill plus
+   redundant-insn deletion (from `.jump2' against `.dbr').  I have NOT
+   established which pass splits the `const_int 8446080' into the
+   `8388608' + `ior 57472' pair -- it is absent from `.regmove' and present in
+   `.sched', so it runs between them, and I did not pin it down.
+
 DECLARATIONS
 typedef struct UnkDngS65Pt
 {
@@ -523,7 +744,6 @@ void func_s65_8002458C(u8 *p, UnkVec *v, UnkSlot *s)
     UnkNode *n;
     u8 *q;
     u8 *e;
-    u8 *e2;
     u8 *o;
     UnkVec *m;
     UnkSlot *r;
@@ -816,10 +1036,10 @@ void func_s65_8002458C(u8 *p, UnkVec *v, UnkSlot *s)
                     *(s16 *)((u8 *)m + 0x2) += D_80083780p.unk_02;
                     *(s16 *)((u8 *)m + 0x6) += D_80083780p.unk_06;
                     *(s16 *)((u8 *)m + 0xA) += D_80083780p.unk_0A;
+                    k2 = (0x10 - *(s16 *)(p + 0x20)) * 0x300 + 0xC00;
                     *((u8 *)r + 0xE) = 0xFF;
                     *((u8 *)r + 0xD) = 0xFF;
                     *((u8 *)r + 0xC) = 0xFF;
-                    k2 = (0x10 - *(s16 *)(p + 0x20)) * 0x300 + 0xC00;
                     r->unk_1E = k2;
                     r->unk_1C = k2;
                     *(UnkDngS58Name12 *)((u8 *)n + 0x92) = *(UnkDngS58Name12 *)D_80025348;
@@ -858,11 +1078,12 @@ void func_s65_8002458C(u8 *p, UnkVec *v, UnkSlot *s)
                 }
             }
         }
-        e2 = *(u8 **)(D_800814A8 + 0x60);
-        if (e2 != NULL)
+        e = *(u8 **)(D_800814A8 + 0x60);
+        if (e != NULL)
         {
-            *(u32 *)(e2 + 0x1C) |= 0x10000000;
-            *(u32 *)(*(u8 **)(e2 - 0x14) + 0xC) = ((g->unk_04 & 1) != 0) ? 0x80FF80 : 0;
+            *(u32 *)(e + 0x1C) |= 0x10000000;
+            c = *(u8 **)(e - 0x14);
+            *(u32 *)(c + 0xC) = ((g->unk_04 & 1) != 0) ? 0x80FF80 : 0;
         }
         if ((D_80082E94 & 0x8000) == 0)
         {
@@ -891,8 +1112,8 @@ void func_s65_8002458C(u8 *p, UnkVec *v, UnkSlot *s)
             *(u32 *)((u8 *)h + 0xC) = 0;
             D_80082E86 = 0;
             *(s16 *)((u8 *)h + 0xA) = *(u16 *)((u8 *)h + 0xA) - 1;
-            *(volatile u16 *)(D_800814A8 + 0x98);
             c = *(u8 **)(D_800814A8 - 0x14);
+            *(volatile u16 *)(D_800814A8 + 0x98);
             *(u32 *)(c + 0xC) = 0x808080;
             *(u16 *)(p - 0x2) |= 0x8000;
             D_800814A0 |= 0x8000;

@@ -1,4 +1,9 @@
-/* PARK -- func_s63_80024D58.  WHAT IS KEPT, AND WHAT THE BODY BELOW MEASURES:
+/* CLOSED -- func_s63_80024D58 IS AT 339 TARGET / 339 BUILT WORDS, 0 ALIGNED
+   DIFFERENCES, ovlverify 0 differing (masked), batch 35, agent h406.  The body
+   below IS the landing and `parksplice' reproduces it.  READ THE FOURTH AGENT
+   SECTION AT THE END; everything above it describes superseded bodies.
+
+   PARK -- func_s63_80024D58.  WHAT THE BODY BELOW MEASURED BEFORE THE CLOSE:
    339 words target, 339 words built, 2 ALIGNED DIFFERENCES (ovlverify: 8
    differing masked), batch 35, agent h321.  The residue is ONE fault -- case
    2's `addiu $s0, $s1, 0x1' emitted seven words early -- and it is described
@@ -440,6 +445,119 @@
    `a[0].vx' reading and the `d' / `q' facts are correct.  I re-derived none of
    them and every change above is additive to that body.
 
+
+   ================  FOURTH AGENT, batch 35 (h406).  339 / 0.  CLOSED.  ================
+
+   NEW FIGURE: 339 built words against 339 target, 0 ALIGNED DIFFERENCES,
+   ovlverify 0 differing (masked).  The park arrived at 339 / 2.  ONE LINE
+   CLOSED IT.  The body below is the new one and differs from the third
+   agent's in case 2 only.
+
+   27. THE THIRD AGENT'S OPEN QUESTION IS ANSWERED AND THE ANSWER IS THE
+       OPPOSITE OF BOTH ITS HYPOTHESES.  It wrote: "`m2' is single-set, so by
+       `adjust_priority' it should be boosted and emitted LAST, which is the
+       target's behaviour and not this body's -- so either the boost is not
+       firing here or something else in the arm outranks it.  I have NOT
+       established which".  I built the probe it named
+       (`onefunc.py func_s63_80024D58 --src <copy>' then
+       `sched.py <probe> func_s63_80024D58 --sched1') and read basic block 24,
+       which is case 2's loop body.  **THE BOOST IS FIRING.**  The park's own
+       insn prints `(7f000001)' beside it in every ready list:
+
+           ;; insn[ 424]: priority =    1, ref_count =    2
+           ;; ready list at T-13: 448 (7f000001) 466 (1) 1172 (1)
+                                  424 (7f000001) 453 (7f000001),
+                                  now 453 448 424 466 1172
+           ;; ready list at T-14: 448 (7f000001) 424 (7f000001) ..., now 448 424 ...
+           ;; ready list at T-15: ... 446 (7f000001), now 446 424 466 1172
+           ;; ready list at T-16: ... 444 (7f000001), now 444 424 466 1172
+           ;; ready list at T-17: ... 441 (7f000001), now 441 424 466 1172
+           ;; ready list at T-18: ... 429 (7f000001), now 429 424 466 1172
+           ;; ready list at T-19: ... 428 (7f000001), now 428 424 466 1172
+           ;; ready list at T-20: 424 (7f000001) 466 (1) 1172 (1), now 424 466 1172
+
+       insn 424 is `(set (reg/v:SI 94) (plus:SI (reg/v:SI 88) (const_int 1)))',
+       i.e. `m2 = k + 1'.  It is boosted from the first cycle and STILL sits in
+       the ready list for eight consecutive cycles, because EVERY OTHER INSN IN
+       THE ARM IS BOOSTED TOO -- 428, 429, 441, 444, 446, 448 and 453 all print
+       `(7f000001)'.  Inside one boosted group the boost decides nothing and the
+       LUID TIE-BREAK decides everything, and `m2' had the LOWEST LUID of the
+       group because its assignment was a STATEMENT before the index expression.
+       Lowest LUID -> picked LAST (T-20) -> **emitted FIRST**, seven words early.
+
+       **SO THE CURE IS TO RAISE `m2''s LUID ABOVE THE INDEX ADD'S, AND THE ONLY
+       PLACE THAT IS LATER IN RTL THAN THE ADD IS INSIDE THE INDEX EXPRESSION
+       ITSELF.**  `m2' is USED by that expression, so no statement order can put
+       it after the add -- which is exactly why both orders of case 2's two
+       statements measured flat.  Writing the assignment INTO the subscript does
+       it:
+
+           case 2:
+               for (k = i; k < i + rec.unk_18; k = m2)
+               {
+                   r2 = *(s16 *)&rec.unk_18;
+                   RotTransPers(&b[k],
+                       (long *)&c[i + r2 - 1][i * 2 + r2 - (m2 = k + 1)],
+                       (long *)&w0, (long *)&w1);
+               }
+               break;
+
+           m2 = k + 1 as its own statement, m2 first (the park's)  339 /  2
+           m2 = k + 1 as its own statement, m2 after r2            339 / 21
+           `(m2 = k + 1)' inside the subscript                     339 /  0  <-- kept
+
+       Confirmed on the closed body: `m2' is now insn 452, still boosted, and it
+       is picked at T-14 immediately after insn 450 (`addu $a1, $s5, $a1', the
+       `i * 2 + r2' add) is offered at T-13 -- so it is EMITTED AFTER the add,
+       which is target words 174/175.  The dump reading is what made this one
+       line findable; the row count alone said nothing about which direction to
+       push.
+
+   ALSO MEASURED, from the 339 / 2 body, and all REJECTED -- do not re-derive:
+       `e2 = i * 2 + r2' local, then `c[i + r2 - 1][e2 - m2]'      339 / 11
+       the same through the EXISTING `e' local                     339 / 26
+       `k++' increment with `(k + 1)' inlined in the subscript     340 / 13
+       `m2 = k + 1' after `r2' with no other change                339 / 14
+   The `e2' cell is the s63 case-1 cure (fact 20) applied to case 2 and it is
+   NOT the same fault: case 1 needed the ADD split OUT to lower its LUID, case 2
+   needs `m2' pushed IN to raise its own.  Note also that the existing-local
+   version of the same cell is FIFTEEN ROWS WORSE than the fresh one here, the
+   opposite sign from the sibling park func_s65_8002458C's fact 23 -- so
+   "reuse an existing local" is not a direction, it is a coin that has to be
+   measured each time.
+
+   28. THE PARK'S "FREE REPAIR" WAS ALREADY APPLIED -- NOTHING TO DO.  Fact 22
+       says the `RotTransPers' argument casts are free and needed; they are
+       present in the park's own body and `declcheck.py s63 --src <copy>' is
+       clean (0 warnings) on BOTH the park body and the closed body.  A brief
+       that asks for them again is reading fact 22 as a to-do rather than as
+       done.
+
+   CHECKS RUN ON THE CLOSING BODY.  `aligndiff': 339/339, 0 aligned differences,
+   partition 0 register-only / 0 immediate / 0 opcode / 0 position.  `ovlverify':
+   0 differing (masked).  `declcheck s65'-style run for s63 with `--src': clean.
+   Unit gate over ovl_dng_s63: 6 definitions, 0 stubs, 6 names, 6 rows, all 6 at
+   `0 differing', `func_s63_80024D58' asserted present in the name set, and the
+   differential against committed `csrc/ovl_dng_s63.c' shows NO committed body's
+   row moved and this body as the only addition.  This function owns no jump
+   table and its listing has no `.rodata' block (checked), so the table hazard
+   does not apply.
+
+   PLACEMENT 2 IS NOW MEASURED.  The brief noted `parksplice' reports
+   "placement 1 of 2" with placement 2 never measured by anyone.  Both
+   placements were measured: placement 1 (declarations after the
+   `#include "ovl_dungeon_decls.h"' line) and placement 2 (`--alt',
+   declarations immediately above the body) are IDENTICAL -- 339 / 2 on the
+   park body and 339 / 0 on the closing body, both ways.  The declaration
+   PLACEMENT is not a lever for this park; stop wondering about it.
+
+   ASSUMPTION, marked as one: everything the first three agents established --
+   the local map, the `UnkDngS63Rec' typedef, the four index-arithmetic arms,
+   the `a[0].vx' reading, `d', `q', `w', `e', the three per-arm `r' locals and
+   the phase-C store order -- is taken on trust.  I re-derived none of it; my
+   change is additive to the third agent's body and the only pass I ESTABLISHED
+   is sched1's (from the `.sched' dump and gcc's own `birthing_insn_p').
+
    DECLARATIONS
    typedef struct UnkDngS63Rec
    {
@@ -534,9 +652,8 @@ s32 func_s63_80024D58(u8 *p)
                 case 2:
                     for (k = i; k < i + rec.unk_18; k = m2)
                     {
-                        m2 = k + 1;
                         r2 = *(s16 *)&rec.unk_18;
-                        RotTransPers(&b[k], (long *)&c[i + r2 - 1][i * 2 + r2 - m2], (long *)&w0, (long *)&w1);
+                        RotTransPers(&b[k], (long *)&c[i + r2 - 1][i * 2 + r2 - (m2 = k + 1)], (long *)&w0, (long *)&w1);
                     }
                     break;
                 case 3:
