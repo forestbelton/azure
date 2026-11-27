@@ -124,6 +124,7 @@ extern s16 D_8006CCD8[];
 extern s16 D_8006CCE8[];
 u16 func_800A6D30(void);
 extern u8 D_80082E80[];
+void func_80067F20(u32 *, s32, s32, s32, s32);
 s32 func_800A19E4(s32 a, u8 *b, s16 c, s16 d, u8 *out);
 u8 *func_800A02AC(u8 *p, u16 x, u16 y);
 s32 func_800A0818(s16 a, s16 b, s16 c, s16 d, u16 *f);
@@ -233,7 +234,108 @@ void func_800AA258(u8 *, void *, u8 *, u8 *);
 void func_800AA888(u8 *, void *, u8 *, u8 *);
 void func_b22_801759A0(u8 *p, UnkVec *b, u8 *c, u8 *d);
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b22", func_b22_8017086C);
+void func_b22_8017086C(u8 *p, UnkVec *v, UnkSlot *s, s16 d)
+{
+    UnkDng74334SP *sp = (UnkDng74334SP *)0x1F800000;
+    Unk80083160 *g;
+    MATRIX m;
+    u8 *q;
+    u8 *q2;
+    s32 i;
+    s32 n;
+    s32 x;
+    s32 y;
+    s32 w;
+    s32 f;
+
+    g = &D_80083160;
+    sp->unk_24 = g->unk_00 + 0xB0;
+    sp->unk_74.t[0] = *(s16 *)((u8 *)v + 0x2);
+    sp->unk_74.t[1] = *(s16 *)((u8 *)v + 0x6);
+    sp->unk_74.t[2] = *(s16 *)((u8 *)v + 0xA);
+    s->unk_14 |= 0x8000;
+    PushMatrix();
+    sp->unk_34.vx = sp->unk_34.vy = sp->unk_34.vz = 0x2000;
+    sp->unk_A4.vx = s->unk_16;
+    sp->unk_A4.vz = s->unk_1A;
+    sp->unk_A4.vy = s->unk_18;
+    RotMatrix(&sp->unk_A4, &sp->unk_74);
+    ReadRotMatrix(&m);
+    CompMatrix(&m, &sp->unk_74, &sp->unk_54);
+    ScaleMatrix(&sp->unk_54, &sp->unk_34);
+    SetTransMatrix(&sp->unk_54);
+    SetRotMatrix(&sp->unk_54);
+    sp->unk_28 = s->unk_14;
+    w = *(s16 *)(p + 0x5E);
+    x = *(s16 *)(p + 0x5A);
+    w = w >= 0 ? w : -w;
+    y = w;
+    x = x >= 0 ? x : -x;
+    if (y < x)
+    {
+        y = x;
+    }
+    w = y;
+    n = w / 16;
+    if (n == 0)
+    {
+        n = 1;
+    }
+    i = 0;
+    while (i < n)
+    {
+        {
+            q = *(u8 **)(g->unk_00 + 0x8D0);
+            *(u32 *)(g->unk_00 + 0x8D0) = (u32)q + 0x10;
+            sp->unk_B0[0].vx = sp->unk_B0[2].vx = *(s16 *)(p + 0x5A) * i / n;
+            sp->unk_B0[1].vx = sp->unk_B0[3].vx = *(s16 *)(p + 0x5A) * (i + 1) / n;
+            sp->unk_B0[0].vy = sp->unk_B0[2].vy = *(s16 *)(p + 0x5E) * i / n;
+            sp->unk_B0[1].vy = sp->unk_B0[3].vy = *(s16 *)(p + 0x5E) * (i + 1) / n;
+            sp->unk_B0[0].vz = sp->unk_B0[2].vz = *(s16 *)(p + 0x62) * i / n;
+            sp->unk_B0[1].vz = sp->unk_B0[3].vz = *(s16 *)(p + 0x62) * (i + 1) / n;
+            sp->unk_100 = RotAverage4(&sp->unk_B0[0], &sp->unk_B0[1], &sp->unk_B0[2],
+                                      &sp->unk_B0[3], (s32 *)(q + 0x8), (s32 *)(q + 0xC),
+                                      (s32 *)(q + 0x8), (s32 *)(q + 0xC), &sp->unk_D0,
+                                      &sp->unk_D4) -
+                           d - 6;
+            if ((sp->unk_28 & 0x8) != 0)
+            {
+                if ((sp->unk_28 & 0x4) != 0)
+                {
+                    s->unk_0C[3] |= 0x2;
+                }
+                else
+                {
+                    s->unk_0C[3] &= 0xFD;
+                }
+            }
+            *(s32 *)(q + 0x4) = *(s32 *)((u8 *)s + 0xC);
+            q[3] = 3;
+            q[7] = 0x40;
+            if ((sp->unk_28 & 0x8) != 0)
+            {
+                f = sp->unk_28 & 0x4;
+                if (f == 0)
+                {
+                    f = 0x40;
+                }
+                else
+                {
+                    f = 0x42;
+                }
+                q[7] = f;
+            }
+            i++;
+            addPrim(sp->unk_24 + sp->unk_100 * 4, q);
+        }
+    }
+    q2 = *(u8 **)(g->unk_00 + 0x8D0);
+    *(u32 *)(g->unk_00 + 0x8D0) = (u32)q2 + 0xC;
+    func_80067F20((u32 *)q2, 0, 0, GetTPage(0, 1, 0, 0), 0);
+    addPrim(sp->unk_24 + sp->unk_100 * 4, q2);
+    PopMatrix();
+}
+
 
 /* Walk the tag chain from `p` and hand every node to func_b22_8017086C with a
    zero fourth argument.  21 words, 0 differing, first compile.
