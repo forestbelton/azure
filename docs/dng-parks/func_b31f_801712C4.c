@@ -1,4 +1,61 @@
-/* PARK: func_b31f_801712C4 (ovl_dng_b31f) -- 82 words / 82 words /
+/*   ================================================================
+   LANDED 2026-11-27 by h339 (batch 37): 82 words / 82 words /
+   0 ALIGNED DIFFERENCES / 0 differing.  The body below IS the landing and
+   the unit copy handed back is
+   scratch/azure-dng/agent-h339-parks/both/ovl_dng_b31f.c (136 defined
+   bodies, 136 rows, every row 0).  Unit gate, relcand, declcheck and an
+   `ovlverify --raw' read of every displacement all clean.
+   ================================================================
+
+   WHAT LANDED IT, AND THE MECHANISM IS THE ALIAS ESCAPE IN ALL THREE
+   DEPENDENCE PREDICATES.  `true_dependence', `anti_dependence' and
+   `output_dependence' (sched.c:854-911, cdk-gcc-b18) each drop a conflict
+   when one MEM has MEM_IN_STRUCT_P set with a VARYING address and the other
+   has it CLEAR with a FIXED one, provided the excusing side is not QImode.
+   `rtx_varies_p' treats a LO_SUM's operand 0 as constant (rtlanal.c:104), so
+   D_800E296C's load and store are FIXED non-struct scalars while the
+   +0xB2/+0xB0 stores -- through a pointer loaded from D_b31f_80174CD8 --
+   VARY.  Writing that pair as ARRAY REFS therefore excuses the whole
+   D_800E296C group against them, which is this park's entire residue.  The
+   witness is direct: with ONLY that change, F's source position becomes NOT
+   MEASURABLE, 35 rows in all eight slots.
+   The g-block has to be flagged too, because its base is a PSEUDO and so
+   varies as well: left as plain casts it is the `fixed non-struct scalar'
+   the pair gets excused against, and the whole 0x3714/0x371A/0x371C block
+   floats to the top of the function (36 rows).
+
+   Priced one at a time FROM THE BODY AT 0, flipping one member back:
+       the +0xB2/+0xB0 pair as `*(s16 *)(q + 0xB2)'            16 rows
+       the three zero stores as `*(s16 *)(g + 0x371x)'         19 rows
+       the 0x371C publish as `*(s32 *)(g + 0x371C)'            36 rows
+       the 0x3714 RMW as `*(u16 *)(g + 0x3714)'                26 rows
+   And from the PARKED body the +0xB2 pair alone is 35 -- WORSE than 16 --
+   so a one-at-a-time sweep discards the decisive member at step one.  The
+   30-order table below held all four sites constant.
+
+   RETRACTED -- "F's POSITION SWEPT ACROSS ALL NINE SLOTS: 16, 16, 16, 16,
+   28, 28, 23, 23, 23 ... 16 is the floor".  Two things are wrong.  The
+   re-measured sweep is TEN slots and reads 16, 16, 16, 16, 16, 28, 28, 23,
+   23, 23 -- F before the 0x3714 RMW is also 16, and F AFTER THE COPY is 28,
+   not 23, so the dispatcher's "F-after-E (23 alone)" lead was pointing at
+   the wrong cell.  And from the LANDED body the same sweep is
+   0, 0, 0, 0, 0, 0, 0, 0, 16, 28: F's position is FREE anywhere up to the
+   zero stores.  The whole order table was pricing one live fault, not a
+   shape.  The body below is therefore the PLAIN SOURCE READING
+   G A B C D E F H I J, which this park priced at 28.
+
+   RE-PRICED FROM THE BODY AT 0 -- HELD: `i' must be `s32' here (`s16' is
+   83 words / 24); the RMW as `(x & ~0x10) | 9' is 3 rows; `q' SET TWICE is
+   7 rows (this park priced the same change at 22, so the direction held and
+   the magnitude did not).  NOW FREE, so NOT A WITNESS: the three zero stores
+   written ASCENDING (0) -- the descending requirement inherited from
+   func_b31f_8016DC8C does not reach this body once they are array refs.
+
+   EVERYTHING BELOW THIS LINE IS THE PARK AS IT STOOD, kept as the record of
+   what was tried.  Its row counts were all measured against a body with a
+   live fault.
+   ----------------------------------------------------------------
+ PARK: func_b31f_801712C4 (ovl_dng_b31f) -- 82 words / 82 words /
    16 ALIGNED DIFFERENCES.  Agents h173 (batch 35) then h308 (batch 36).
    One-member family.  OWNS NO JUMP TABLE.  `--breakdown': 2 register-only,
    0 immediate/displacement, 4 opcode, 10 position; 16 independent and
@@ -175,18 +232,18 @@ void func_b31f_801712C4(void)
     s32 i;
 
     g = (u8 *)0x80010000;
-    D_800E296C |= 0x8000000;
     D_b31f_80174AB4 = (s32)D_b31f_80174B38;
     q = D_b31f_80174CD8 + 0x20;
     D_b31f_80174AB8 = 0;
-    *(s16 *)(q + 0xB2) = 1;
-    *(s16 *)(q + 0xB0) = 1;
+    ((s16 *)q)[0x59] = 1;
+    ((s16 *)q)[0x58] = 1;
     *(UnkDngB31fName4 *)0x80013720 = *(UnkDngB31fName4 *)D_b31f_80174C58;
-    *(u16 *)(g + 0x3714) = (*(u16 *)(g + 0x3714) | 9) & ~0x10;
-    *(s16 *)(g + 0x371A) = 0;
-    *(s16 *)(g + 0x3718) = 0;
-    *(s16 *)(g + 0x3716) = 0;
-    *(s32 *)(g + 0x371C) = (s32)D_b31f_80174C58;
+    D_800E296C |= 0x8000000;
+    ((u16 *)g)[0x1B8A] = (((u16 *)g)[0x1B8A] | 9) & ~0x10;
+    ((s16 *)g)[0x1B8D] = 0;
+    ((s16 *)g)[0x1B8C] = 0;
+    ((s16 *)g)[0x1B8B] = 0;
+    ((s32 *)g)[0xDC7] = (s32)D_b31f_80174C58;
     for (i = 0; i < 2; i++)
     {
         if (*(u8 **)(D_800E3D7C + i * 4 + 0xAC) != NULL)

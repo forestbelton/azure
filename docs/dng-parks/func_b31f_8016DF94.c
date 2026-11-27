@@ -1,4 +1,50 @@
-/* PARK: func_b31f_8016DF94 (ovl_dng_b31f) -- 99 words / 99 words /
+/*   ================================================================
+   LANDED 2026-11-27 by h339 (batch 37): 99 words / 99 words /
+   0 ALIGNED DIFFERENCES / 0 differing.  The body below IS the landing and
+   the unit copy handed back is
+   scratch/azure-dng/agent-h339-parks/both/ovl_dng_b31f.c (136 defined
+   bodies, 136 rows, every row 0).  Unit gate, relcand, declcheck and an
+   `ovlverify --raw' read of every displacement all clean.
+   ================================================================
+
+   WHAT LANDED IT: a FOUR-SITE conjunction no one-at-a-time sweep can reach.
+   Four MEMs in the entry block become ARRAY REFS through a cast pointer
+   instead of plain `*(T *)(g + K)' casts, and the 0x371C publish reads the
+   table INLINE instead of through a hoisted `s32 *t'.  Priced one at a time
+   FROM THE BODY AT 0, flipping one member back:
+       the 0x371C publish through `t' instead of inline        8 rows
+       the 0x371C store as `*(s32 *)(g + 0x371C)'              7 rows
+       the three zero stores as `*(s16 *)(g + 0x371x)'        14 rows
+       the 0x3714 read-modify-write as `*(u16 *)(g + 0x3714)' 23 rows
+   The 24-spelling table below held ALL FOUR constant, which is why it read
+   15 as a floor.
+
+   THE THREE-LINE DELTA IS RETRACTED, NOT KEPT.  Added to the landed body the
+   park's `p' SET TWICE spelling costs 20 rows.  Its stated gain was closing
+   fault A; the array refs close A, B and C together.
+
+   WHAT THE PARK GOT RIGHT, RE-TAKEN AFTER THE 2026-11-27 DUMP FIX: the
+   reload's sched1 LOG_LINKS really are {the (high), the +0xD2 `sb'} and
+   nothing else -- and they are BYTE FOR BYTE THE SAME in the parked and the
+   landed body.  So the alias escape that explains the sibling
+   func_b31f_801712C4 is NOT what moved this body, and what the flags do to
+   this schedule is NOT ESTABLISHED.
+
+   FACTS RE-PRICED FROM THE BODY AT 0 -- HELD: `i' must be `s16' (`s32' is
+   98 words / 28); the RMW as `(x & ~0x10) | 9' is 2 rows; the statement
+   order is the floor (D_800DCF4D before the slot read 13, the `r'/`q' block
+   early 28, `D_80083460h[5]' last 31).  NOW FREE, so NOT A WITNESS: the
+   three zero stores written ASCENDING (0); `(u16)m >> 9' (0); the loop as
+   `do { } while' (0); `*(u8 *)(D_b31f_80174704 + 0xD2) = 1' (0, because the
+   excusing side must not be QImode, sched.c:856, so no `sb' site can carry
+   this lever); `((s16 *)q)[0x15] = m' (0).  `D_80083460h[5] -= 1' through a
+   pointer cast is 98 words / 25, so that array ref IS load-bearing.
+
+   EVERYTHING BELOW THIS LINE IS THE PARK AS IT STOOD, kept as the record of
+   what was tried.  Its row counts were all measured against a body with
+   three live faults.
+   ----------------------------------------------------------------
+ PARK: func_b31f_8016DF94 (ovl_dng_b31f) -- 99 words / 99 words /
    15 ALIGNED DIFFERENCES.  Agents h173 (batch 35) then h308 (batch 36).
    1 member (one-member family, no replication).  OWNS NO JUMP TABLE
    (jtcheck: the unit's three tables belong to 8016B778, 8016E528 and
@@ -258,20 +304,18 @@ void func_b31f_8016DF94(void)
     u8 *q;
     u8 *r;
     u8 *e;
-    s32 *t;
     u16 m;
     u16 x;
     s16 i;
 
     g = (u8 *)0x80010000;
     D_b31f_80174704[0xD2] = 1;
-    *(s16 *)(g + 0x371A) = 0;
-    *(s16 *)(g + 0x3718) = 0;
-    *(s16 *)(g + 0x3716) = 0;
+    ((s16 *)g)[0x1B8D] = 0;
+    ((s16 *)g)[0x1B8C] = 0;
+    ((s16 *)g)[0x1B8B] = 0;
     D_80083460h[5] -= 1;
-    *(u16 *)(g + 0x3714) = (*(u16 *)(g + 0x3714) | 9) & ~0x10;
-    t = &D_b31f_801748C8[(D_800834E2 >> 9) & 7];
-    *(s32 *)(g + 0x371C) = *t;
+    ((u16 *)g)[0x1B8A] = (((u16 *)g)[0x1B8A] | 9) & ~0x10;
+    ((s32 *)g)[0xDC7] = D_b31f_801748C8[(D_800834E2 >> 9) & 7];
     r = *(u8 **)(D_b31f_80174704 + 0xC);
     q = D_b31f_80174704 + 0x20;
     D_800DCF4D = -1;
