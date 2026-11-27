@@ -182,7 +182,7 @@
    s32 func_800A0818(s16, s16, s16, s16, u16 *);
    s16 func_800BCAD0(u8 *);
    s16 func_8009A350(s16, s16, s32, u16 *);
-   s16 func_800A45D8(u16, u16);
+   s16 func_800A45D8(u16, u16, s32);
    s16 func_800A5690(void);
    s32 func_800A56E0(s32);
    s32 func_800A6D30(void);
@@ -191,6 +191,118 @@
    UnkNode *func_s24_80024134(u8 *p, UnkVec *q, s16 d);
    UnkNode *func_s24_800243BC(u8 *p, UnkVec *q);
    END DECLARATIONS
+*/
+/*
+   ==== SECOND PASS, agent-h306, batch 35.  CLOSED AT 482 WORDS / 482 WORDS /
+   0 ALIGNED DIFFERENCES / 0 INDEPENDENT.  ovlverify 0 differing (masked),
+   relcand ok (7 data symbols, 15 calls).  TABLE RE-CONFIRMED on the closing
+   body by standalone compile: the emitted .rdata table is
+   [$L3, $L4, $L28, $L30, $L35, $L37] and those labels sit at strictly
+   ascending text positions (66 < 115 < 486 < 530 < 611 < 636), 1:1 positional
+   against the ROM's ascending [.Ls24_80024554 .. .Ls24_80024C00].  Unit gate,
+   differential against committed csrc/ovl_dng_s24.c: my copy 5 names / 5 rows,
+   csrc 4 names / 4 rows, rows that MOVED: none, names only in mine:
+   [func_s24_800244F0] at (482, 482, 0).
+
+   THE PARK'S HEADLINE IS RETRACTED: "no word is missing, no word is extra"
+   is wrong.  `aligndiff --breakdown' on the parked body prints an INSERT and
+   a DELETE inside the 14 --
+       +  404   move a0,v1                  (candidate only)
+       -  409   addu $v0, $a0, $zero        (target only)
+   -- so the word COUNT matched while a word pair did not.  A park that quotes
+   a row count and calls them all register names can hide that; read the
+   breakdown's tags, not its total.
+
+   THREE FACTS CLOSED IT.  The first two are a PAIR and each is worthless
+   alone, which is why 13 priced spellings all read 14.
+
+   1 + 2.  THE CLAMP: ONE read of p+0x9 AND a clamp destination NARROWER than
+   the dividend, with the copy as its OWN statement.
+
+       n  = func_800A6D30() & 3;          (s32 n)
+       kb = *(u8 *)(p + 0x9);             (u8  kb)
+       k  = (kb >> 1) + (kb << 1) + n + 0x10;
+       kk = k;                            (u8  kk)
+       if (k >= 0x100) { kk = 0xFF; }
+       m[0x29] = m[0x28] = kk;
+
+     | spelling                                          | words | rows |
+     | the park's body                                   |  482  |  14  |
+     | call hoisted, two reads kept                      |  482  |  14  | bit-identical
+     | `(u32)' on the first read, two reads              |  482  |  14  | bit-identical
+     | `kk = k; if (k >= 0x100) kk = 0xFF;' with s32 kk  |  482  |  14  | bit-identical
+     | ONE read (u8 kb), ternary clamp                   |  481  |  20  |
+     | ONE read, ternary into a `u8 kk'                  |  481  |  20  |
+     | ONE read, `(k < 0x100) ? (u8)k : (u8)0xFF'        |  484  | 118  |
+     | ONE read + `u8 kk' + the copy as a statement      |  482  |   2  | KEPT
+     | ONE read + `s16 kk' + the copy as a statement     |  482  |   2  |
+
+   WHY THE PARK'S "make the ternary's copy survive combine_regs" HYPOTHESIS
+   NEVER FIRED, and it is a new lever: the copy is not deleted by local-alloc
+   at all.  It is deleted by `cse.c:7485', "Special handling for (set REG0
+   REG1) where REG0 is the cheapest".  For `(set kk k)' where the IMMEDIATELY
+   PRECEDING insn sets k and `qty_first_reg[reg_qty[k]] == REGNO (kk)', cse
+   REWRITES THE PREVIOUS INSN'S SET_DEST to kk, turns the copy into a dead
+   store and deletes it.  Verified in the dumps: at `.cse' the `addiu ... 0x10'
+   insn's destination has changed from reg/v 92 to the clamp temp and the copy
+   insn is gone, with k and kk one pseudo from there on.  Its first guard is
+   `GET_CODE (SET_SRC (sets[0].rtl)) == REG', so a QImode or HImode
+   destination makes the copy's source a SUBREG and the whole rewrite is
+   refused -- which is the entire content of fact 2.  The expansion ORDER the
+   park wanted was already right: expr.c's COND_EXPR `singleton' path does
+   `store_expr (singleton, temp, 0)' and only then `jumpifnot', so the copy is
+   emitted ABOVE the compare in `.rtl' for the ternary too.
+
+   AND TWO ROUTES THAT LOOK LIKE THE LEVER AND ARE NOT, both measured at
+   482/14 bit-identical, so do not retry them:
+     * a DEAD FINAL REFERENCE to k after the stores (to beat
+       `make_regs_eqv's' `last_uid[new] > last_uid[firstr]' and stop kk
+       becoming canonical).  `jump1' DELETES the dead store before `reg_scan'
+       runs for cse, so the reference does not exist by the time it would
+       matter -- the mirror of the `A DEAD INITIALISER MAKES cse KEEP A
+       REG-REG COPY' lever, which works because `reg_scan' runs after jump1
+       and a dead INITIALISER survives it.  A dead FINAL use does not.
+     * the clamp value shared with the preceding func_8009A350 call's third
+       argument, to splice an $a2 copy preference onto its allocno.
+
+   WHY THE TWO READS ARE NOT CSE'd, which is why fact 1 needs a local:
+   `*(u8 *)(p + 0x9) >> 1' is NARROWED TO QImode, so cse splits the first load
+   into `(set (reg:QI) (mem:QI))' + `(set (reg:SI) (zero_extend (reg:QI)))'
+   while the second stays `(set (reg:SI) (zero_extend (mem:QI)))'.  The two
+   loads are then not the same expression.  A `(u32)' cast on the first read
+   does NOT fix it (measured bit-identical).  `reload_cse' turns the surviving
+   second load into `move a0,v1', which is the park's extra word.
+
+   3.  THE LAST TWO ROWS WERE A CALL'S ARITY, and the park's own declaration
+   was the fault.  `func_800A45D8' is `s16 func_800A45D8(u16, u16, s32);' in
+   ELEVEN landed units, whose call sites all pass the vector's +0xA field as
+   the third argument; this park declared it with TWO.  The target's
+       lh $a2, 0xA($s1) / nop / slti $v0, $a2, 0x201 / bnez
+   block is the `else if (w->unk_0A > 0x200)' test AND the third argument's
+   setup: cse forwards the one `lh' to both, and $a2 survives the branch into
+   the call's block.  With the third argument written the body is 482/0.
+
+     | spelling                                                  | rows |
+     | 2-arg call (the park's), everything else closed           |   2  |
+     | 3rd argument `*(s16 *)((u8 *)w + 0xA)'                    |   0  | KEPT
+     | 3rd argument `w->unk_0A'                                  |   0  |
+
+   The two third-argument spellings are FREE against each other, PROVEN BY
+   COMPILE: `tools/cdkgcc -O2 -G0 -S' on both emits byte-identical assembly
+   (the only textual difference is the `.file' directive's own path).  So the
+   0 is not a witness to which one the author wrote.
+
+   THE SYMPTOM-TABLE ROW THIS REFINES: the brief's arity row reads "a missing
+   word PLUS 2 register-only rows".  Here there is NO missing word, because
+   the argument's setup IS the compare's own load.  Two register-only rows on
+   one value in a short test block, where the target puts that value in an
+   ARGUMENT register and the candidate in $v0, is an arity tell on its own --
+   and the cheapest check is not a sweep but `grep' for the callee's other
+   declarations.
+
+   NOT RE-PRICED: the park's whole first-pass table, including its
+   MEM_IN_STRUCT_P fact, the D_800814A8 index spelling and the twelve-local
+   count.  All of them are still in the closing body as the park kept them.
 */
 void func_s24_800244F0(u8 *p, UnkVec *b, u8 *c, u8 *d)
 {
@@ -205,6 +317,9 @@ void func_s24_800244F0(u8 *p, UnkVec *b, u8 *c, u8 *d)
     u8 *m;
     s32 i;
     s32 k;
+    s32 n;
+    u8 kb;
+    u8 kk;
 
     s = *(u8 **)(p + 0x0);
     *(s16 *)(p + 0x10) = *(u16 *)(p + 0x10) + 1;
@@ -283,7 +398,8 @@ void func_s24_800244F0(u8 *p, UnkVec *b, u8 *c, u8 *d)
             *(s32 *)((u8 *)w + 0x8) = *(s16 *)(D_800814A8 + 0x88) << 16;
             *(s16 *)(p + 0xA) = 5;
         }
-        else if (func_800A45D8(*(u16 *)((u8 *)w + 0x2), *(u16 *)((u8 *)w + 0x6)) != 0)
+        else if (func_800A45D8(*(u16 *)((u8 *)w + 0x2), *(u16 *)((u8 *)w + 0x6),
+                               *(s16 *)((u8 *)w + 0xA)) != 0)
         {
             *(s32 *)((u8 *)w + 0x8) = *(s16 *)(D_800814A8 + 0x88) << 16;
             *(s16 *)(p + 0xA) = 5;
@@ -349,9 +465,15 @@ void func_s24_800244F0(u8 *p, UnkVec *b, u8 *c, u8 *d)
                 m = func_800D2CB4(*(u8 *)(p + 0x1C), *(s16 *)(p + 0x16), *(s16 *)(p + 0x18),
                                   *(s16 *)(p + 0x1A));
                 func_80042640((Unk42710 *)m, 0x35);
-                k = (*(u8 *)(p + 0x9) >> 1) + (*(u8 *)(p + 0x9) << 1) + (func_800A6D30() & 3) +
-                    0x10;
-                m[0x29] = m[0x28] = (k < 0x100) ? k : 0xFF;
+                n = func_800A6D30() & 3;
+                kb = *(u8 *)(p + 0x9);
+                k = (kb >> 1) + (kb << 1) + n + 0x10;
+                kk = k;
+                if (k >= 0x100)
+                {
+                    kk = 0xFF;
+                }
+                m[0x29] = m[0x28] = kk;
                 func_8003DB94(*(u8 **)(m - 0x14), D_800DEF08,
                               *(s8 *)(*(u8 **)(*(u8 **)(p + 0x20) + 0xC) + 0x4));
             }

@@ -475,6 +475,101 @@
    NOT RE-PRICED: the first author's byte-dressing order table.  The body
    below is unchanged from h148's pass, which is unchanged from the author's.
 */
+/*
+   ==== FOURTH PASS, agent-h306, batch 35.  CLOSED AT 243 WORDS / 243 WORDS /
+   0 ALIGNED DIFFERENCES / 0 INDEPENDENT.  ovlverify 0 differing (masked),
+   relcand ok (1 data symbol, 6 calls), no table.  The three sections above
+   are intact; the body below is the closing one.  Unit gate, differential
+   against committed csrc/ovl_dng_s10.c: my copy 16 names / 16 rows, csrc 15
+   names / 15 rows, rows that MOVED: none, names only in mine:
+   [func_s10_80024930] at (243, 243, 0).
+
+   THE CLOSING CHANGE IS TWO LINES AND IT IS THE SAME DEVICE TWICE:
+
+       t  = 0;  t  += ((i << 8) + d) % 0x1000;
+       t2 = 0;  t2 += (((i + 1) % 0x10) * 0x100 + d) % 0x1000;
+
+   RETRACTED: `BLOCK 1 IS NOT REACHABLE WITH AN SImode t, AND THIS IS A
+   PROOF, NOT A SWEEP'.  ITS PROOF STANDS AND IS STILL WORTH READING -- the
+   four ways `target' dies at expmed.c:2760-2771, `REG_FUNCTION_VALUE_P' being
+   unarrangeable, op1 being a const_int, and expr.c:4820 making the DIVIDEND a
+   fresh pseudo at -O2 are all correct, and I reproduced every figure.  What
+   the proof is missing is a premise, not a step: `target' is `t's' pseudo
+   ONLY WHEN THE MODULO IS THE WHOLE RIGHT-HAND SIDE.  expr.c computes
+   `subtarget = (target != 0 && GET_CODE (target) == REG
+   && ! preserve_subexpressions_p ()) ? target : 0', and
+   `preserve_subexpressions_p' returns 1 unconditionally at -O2 under
+   flag_expensive_optimizations -- the SAME fact the third pass used to prove
+   the dividend is fresh.  So every operand of an enclosing binary operation
+   is expanded with target 0, and ANY enclosing operation reaches
+   `target == 0' for the modulo.  Block 1, t2 kept SPLIT, measured here:
+
+     | t spelling                                        | words | rows |
+     | `((i << 8) + d) % 0x1000'            (the park's) |  243  |  14  |
+     | `t = 0; t += ((i << 8) + d) % 0x1000;'            |  243  |   7  |
+     | `... % 0x1000 + ((i + i) - i - i)'                |  243  |   7  |
+     | `(... % 0x1000) | ((i + i) - i - i)'              |  243  |   7  |
+     | `... % 0x1000 - ((i + i) - i - i)'                |  243  |   7  |
+     | `... % 0x1000 + ((d + d) - d - d)'                |  242  |  64  |
+
+   Four devices, one figure: block 1 goes WORD-EXACT (rows 84-98 gone) and the
+   whole remaining residue is block 2's seven rows.  So the park's own
+   `WHAT TO TRY NEXT' item 1 -- "this is a permuter job" -- was answered by
+   reading one more line of expr.c, and the `u16 t' / 244-word base in item 2
+   was never needed.
+
+   BLOCK 2 IS THE SAME DEVICE AND A DIFFERENT REASON, AND THIS IS THE NEW
+   LEVER.  The third pass read block 2 as needing `target' ALIVE because the
+   target's `sra'/`sll'/`subu' all write $s0, which is t2's register.  That
+   reading is wrong, and the listing says why: the target's whole chain
+       addu $s0,$v0,$zero / addiu $s0,$v0,0xFFF / sra $s0,$s0,12 /
+       sll $s0,$s0,12 / subu $s0,$v0,$s0
+   is ONE register, which is a `combine_regs' TIE CHAIN, not a `tquotient ==
+   target' coincidence.  local-alloc can only tie into t2 if t2 is a LOCAL
+   QUANTITY, and local_alloc marks a pseudo eligible only when
+   `reg_basic_block[i] >= 0 && reg_n_deaths[i] == 1'.  With `target' alive
+   expand_divmod sets t2 TWICE (the `sra' and the `subu'), so t2 has two
+   deaths, `reg_qty' is -1 and nothing can tie to it -- which is exactly what
+   the park's 7-row and 51-row bodies show.  With `target == 0' t2 is set
+   once, becomes a local quantity, the chain ties into it, AND THE QUANTITY
+   CROSSES THE TWO func_800644B8/func_80064584 CALLS, so local-alloc must
+   give it a CALL-PRESERVED register -- $s0.  q (a global allocno) then cannot
+   have $s0 over that range and keeps $s1, which is the park's whole LAYER 3.
+   So layer 2 and layer 3 were never separate problems and no reference bump
+   was needed.
+
+     | t          | t2                                           | words|rows|
+     | plus0      | SPLIT                                        | 243  |  7 |
+     | plus0      | `t2 = 0; t2 += (...) % 0x1000;'              | 243  |  0 |
+     | phantom(i) | `t2 = 0; t2 += (...) % 0x1000;'              | 243  |  0 |
+     | phantom(i) | `(...) % 0x1000 + ((i + i) - i - i)'         | 247  | 44 |
+     | phantom(i) | `(...) % 0x1000 | ((i + i) - i - i)'         | 247  | 44 |
+     | phantom(i) | `(...) % 0x1000 + ((t + t) - t - t)'         | 243  | 42 |
+     | phantom(i) | ONE expression (the park's)                  | 243  | 51 |
+     | phantom(i) | `u = sum; t2 = u % 0x1000;'                  | 243  | 51 |
+     | phantom(i) | `t2 = sum; t2 = (t2 + phantom(t2)) % 0x1000' | 243  |  7 |
+     | phantom(i) | `t2 = sum; t2 = (t2 + 0x1000) % 0x1000'      | 244  |  9 |
+     | phantom(i) | `t2 = ((i+1)%0x10)*0x100; t2 = (t2+d)%0x1000'| 243  | 52 |
+
+   TWO CORRECTIONS TO THE DEVICE ITSELF, measured:
+     * `x = 0; x += MOD' is FREE IN BOTH BLOCKS (243 words).  `flow' deletes
+       the dead `x = 0' and cse folds `0 + MOD', so the enclosing PLUS costs
+       nothing while still having been an enclosing PLUS at expand time.
+     * A PHANTOM ZERO IS NOT CONTEXT-FREE.  `((i + i) - i - i)' is free on
+       block 1 (243) and costs FOUR WORDS on block 2 (247).  Do not carry a
+       phantom's price from one statement to another.
+     * The phantom zero INSIDE a dividend (`t2 + ((t2+t2)-t2-t2)') does make
+       the dividend a fresh pseudo -- the third pass read it as inert because
+       it measured the same 14, but at 7 rows it is visibly target-alive.  It
+       is the SAME VARIABLE case that folds: `((d+d)-d-d)' and `((t+t)-t-t)'
+       are not reassociated against t2 and both move the figure.
+
+   WHAT IS STILL NOT ESTABLISHED, marked as such: I did not read `.greg' for
+   the closing body, so the claim that the tie chain is what puts the block-2
+   quantity in $s0 is a MECHANISM INFERRED from the listing plus
+   local-alloc.c's eligibility test, confirmed only by the 0.  The park's own
+   byte-dressing order table and its eleven free spellings were NOT re-priced.
+*/
 s32 func_s10_80024930(u8 *a, UnkVec *b, u8 *c, s16 d, s32 e, s16 f, u8 g, u8 h)
 {
     UnkDngS10QuadSP *sp = (UnkDngS10QuadSP *)0x1F800000;
@@ -522,11 +617,12 @@ s32 func_s10_80024930(u8 *a, UnkVec *b, u8 *c, s16 d, s32 e, s16 f, u8 g, u8 h)
         q->r3 = h;
         q->g3 = h;
         q->b3 = h;
-        t = ((i << 8) + d) % 0x1000;
+        t = 0;
+        t += ((i << 8) + d) % 0x1000;
         sp->unk_64[0].vx = sp->unk_64[2].vx =
             *(u16 *)((u8 *)b + 0x2) + ((func_800644B8(t) >> 4) * f >> 8);
-        t2 = ((i + 1) % 0x10) * 0x100 + d;
-        t2 = t2 % 0x1000;
+        t2 = 0;
+        t2 += (((i + 1) % 0x10) * 0x100 + d) % 0x1000;
         sp->unk_64[1].vx = sp->unk_64[3].vx =
             *(u16 *)((u8 *)b + 0x2) + ((func_800644B8(t2) >> 4) * f >> 8);
         sp->unk_64[0].vy = sp->unk_64[2].vy =
