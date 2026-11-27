@@ -32,6 +32,40 @@ Every row below is a real closure from 2026-11-26, not a guess:
 opcode, and position rows are three different problems, and the split alone
 usually names the family.
 
+## SETTLED: sched's LUID TIE-BREAK -- HIGHER LUID IS PICKED FIRST AND EMITTED *LAST*
+
+Two parks carried **opposite signs** for this and agents were sweeping off
+whichever they happened to read. One agent flagged the contradiction rather than
+asserting either way, which was the right call. Settled from `sched.c` in
+`scratch/gcc-src/cdk-gcc-b18`, on two independent witnesses:
+
+1. **`rank_for_schedule` takes its arguments SWAPPED** -- `tmp = *y; tmp2 = *x;`
+   -- and returns `INSN_LUID (tmp) - INSN_LUID (tmp2)`, i.e. `LUID(*y) -
+   LUID(*x)`. qsort sorts `*x` first when that is negative, so the **higher**
+   LUID sorts to the front and becomes `ready[0]`, which is what gets picked.
+   The swapped arguments are the whole reason the sign reads backwards.
+2. **`/* The first insn scheduled becomes the new tail. */`** -- the comment is
+   in the source, above `tail = insn` on the first pick. The scheduler builds
+   the block from its END, and `blockage_range`'s own comment says "the
+   scheduler is operating in reverse".
+
+So: **higher LUID -> `ready[0]` -> picked first -> becomes the tail -> EMITTED
+LAST.** An agent independently reconstructed the same thing from the dumps
+("sched1's output order is the reverse of the pick order") and reproduced another
+agent's hand-derived indices exactly, so source and measurement agree.
+
+**The practical form:** to move an insn EARLIER in the emitted stream, it has to
+be picked LATER -- which means a LOWER LUID, i.e. earlier in RTL order, or a
+lower priority, or a worse class against the last-scheduled insn.
+
+**What is NOT settled, and do not infer it from the above:** how the `T-n`
+labels in the dump map onto emitted indices in any particular table. The
+countdown means a higher `T` is an earlier pick and therefore a LATER word, but
+one park's table has that mapping the other way round, and whether that is a
+transcription error or two insns that never reached the LUID tie-break at all
+(different priority, or different class) has **not** been checked. Settle it with
+`tools/decomp/sched.py` on the body in front of you before relying on a T label.
+
 ## USE THE cfuncs MCP TOOLS FOR C -- DO NOT WRITE A SCRIPT FOR IT
 
 **Before you write any Python to find, read or edit a function, check for these
