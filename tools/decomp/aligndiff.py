@@ -218,6 +218,60 @@ if '--breakdown' in sys.argv:
             print("    %s word %-4d built %-10s target %-10s%s"
                   % (tag, gi, gs, ts,
                      "   <- READ AS EQUAL" if tag == '=' else ""))
+    # THE PARTITION EVERY AGENT COMPUTES BY HAND, straight off the encoded
+    # words. Register-only, immediate, opcode and position rows are four
+    # different problems and the split is what names the family -- it is the
+    # first thing every brief asks for, and it was being done by eye.
+    #
+    # It also fixes a RANKING fault. On 2026-11-26 a park went from 7 rows to
+    # 10 deliberately: every word, opcode, displacement and position in a
+    # 492-word body became the target's, leaving a residue that is purely three
+    # values holding each other's register. That body is CLOSER than it was and
+    # parkresidue ranked it lower, because the headline counts rows and not
+    # what kind they are.
+    def _parts(w, rel):
+        """(kind, fixed, regs) -- `fixed' is what is NOT a register field.
+
+        A relocated word's immediate is unresolved until link time, so it is
+        dropped from `fixed' exactly as wordeq drops it.
+        """
+        op = w >> 26
+        if op == 0:
+            return ('R', (op, w & 0x3F, (w >> 6) & 0x1F),
+                    ((w >> 21) & 0x1F, (w >> 16) & 0x1F, (w >> 11) & 0x1F))
+        if op in (2, 3):
+            return ('J', (op,) if rel else (op, w & 0x3FFFFFF), ())
+        return ('I', (op,) if rel else (op, w & 0xFFFF),
+                ((w >> 21) & 0x1F, (w >> 16) & 0x1F))
+
+    kinds = {'register': 0, 'immediate': 0, 'opcode': 0, 'position': 0}
+    for tag, gi, tj in out:
+        if tag == '=':
+            continue
+        if gi is None or tj is None:
+            kinds['position'] += 1
+            continue
+        gw, tw = got[gi][1], tgt[tj][0]
+        rel = ((got[gi][0] in grel) or bool(RELOC.search(got[gi][2]))
+               or bool(RELOC.search(tgt[tj][1])))
+        gk, gf, gr = _parts(gw, rel)
+        tk, tf, tr = _parts(tw, rel)
+        if gk != tk or gf[0] != tf[0]:
+            kinds['opcode'] += 1
+        elif gf != tf:
+            kinds['immediate'] += 1
+        elif gr != tr:
+            kinds['register'] += 1
+        else:
+            kinds['immediate'] += 1      # differed only in a masked field
+    print("partition: %d register-only, %d immediate/displacement, %d opcode, "
+          "%d position (insert/delete)"
+          % (kinds['register'], kinds['immediate'], kinds['opcode'],
+             kinds['position']))
+    if nd and kinds['position'] == 0 and kinds['opcode'] == 0 and len(got) == len(tgt):
+        print("    NOTE: right word count, no opcode and no position rows -- "
+              "this body is STRUCTURALLY COMPLETE and its whole residue is "
+              "allocation. A rank by row count understates it.")
     deriv = 0
     for tag, gi, tj in out:
         if tag == '=' or gi is None or tj is None:
