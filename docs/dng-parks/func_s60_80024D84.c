@@ -1,31 +1,138 @@
-/* PARK: func_s60_80024D84, csrc/ovl_dng_s60.c, agent-h278 then agent-h363,
-   2026-11-26.
+/* PARK: func_s60_80024D84, csrc/ovl_dng_s60.c, agent-h278, then agent-h363,
+   then agent-h310, 2026-11-26.
 
-   TARGET 281 words.  BEST BUILT 281 words, 11 ALIGNED DIFFERENCES, ALL
-   ELEVEN REGISTER-ONLY (tools/decomp/aligndiff.py --breakdown: 11
-   independent, 0 branch displacements).  The body below is UNCHANGED from
-   agent-h278's; what is new is that THE ARITHMETIC IS SOLVED and the park's
-   two closing claims about it are retracted below, with the correct
-   computation and a measurement that flips the order.
-
-   VERDICT (unchanged, and it is right): ALLOC, and it is ONE PAIR OF
-   REGISTERS.  Every opcode, immediate and displacement matches and nothing
-   is moved.  The loop counter `i' and the top-vertex colour `c1' hold each
-   other's callee-saved register: the target has i in $s6 and c1 in $s5, this
-   body has i in $s5 and c1 in $s6.  The 11 rows are words 105, 117, 141,
-   207, 211, 214, 216, 228, 235, 250 and 253 -- every site either variable is
-   named at.
+   TARGET 281 words.  THE BODY BELOW BUILDS 281 words / 11 ALIGNED
+   DIFFERENCES, ALL ELEVEN REGISTER-ONLY, 0 opcode and 0 position
+   (`aligndiff --breakdown': "this body is STRUCTURALLY COMPLETE and its whole
+   residue is allocation").
 
    ========================================================================
-   RETRACTED: "the arithmetic that would say how big a nudge is needed is not
-   available from any dump this body produces".  IT IS AVAILABLE, IT IS
-   `.lreg''s OWN TWO NUMBERS, AND IT REPRODUCES THE DUMPED ORDER EXACTLY.
+   agent-h310: THE ALLOCATION IS SOLVED.  A 281 / 4 BODY EXISTS, THE PARK'S
+   WINDOW ARITHMETIC IS CONFIRMED BY IT, AND THE REMAINING TASK IS ONE LINE.
    ========================================================================
 
-   global.c's allocno_compare priority is
-   floor_log2 (n_refs) * n_refs / live_length, and `.lreg''s header line
-   gives both terms ("Register N used R times across L insns").  For this
-   body:
+   READ THIS BEFORE THE 11-ROW BODY BELOW.  Computing c2 BEFORE c1 inside the
+   loop -- i.e. swapping the two colour statements to
+
+       c3 = c2;
+       t1 = c1;
+       c2 = ((0x1C - i) * r >> 16 & 0xFF) * 0x10101;
+       c1 = ((0x16 - i) * r >> 16 & 0xFF) * 0x10101;
+       func_s60_80024A30(t1, c1, c3, c2);
+
+   measures 281 words / 4 ALIGNED DIFFERENCES and GIVES EVERY VARIABLE THE
+   TARGET'S REGISTER.  `.lreg' then reads
+
+       c1  reg 85   9 refs / 107 insns   (was 113)   -> 2523
+       c2  reg 86   8 refs /  82 insns   (was  76)   -> 2926
+       i   reg 84  11 refs / 137 insns   unchanged   -> 2408
+       c3  reg 87   7 refs /  62 insns   unchanged   -> 2258
+
+   and `.greg' prints `;; 22 regs to allocate: ... 86 85 84 87' -- the
+   target's order, c2, c1, i, c3.  All eleven of the old rows are gone: c1 is
+   $s5, c2 is $s4, i is $s6, exactly as the target has them.
+
+   SO THE PARK'S WHOLE WINDOW TABLE IS CONFIRMED BY MEASUREMENT, not just
+   computed: c1 at 9 refs and length 107 sits inside the predicted 86..112
+   window and the order flips exactly as predicted.  The 19-parts-in-10000 gap
+   is real and the arithmetic is the right arithmetic.
+
+   WHY IT IS STILL PARKED, and this is the new fact: the four remaining rows
+   are the two colour chains sitting in each other's EMITTED SLOTS --
+
+       206  li v1,28   (target  addiu $v1, $zero, 0x16)
+       210  li v1,22   (target  addiu $v1, $zero, 0x1C)
+       228  addu s4    (target  addu $s5, $v0, $v1)
+       234  addu s5    (target  addu $s4, $v0, $v1)
+
+   -- and the slot order and c1's live length ARE THE SAME LEVER.  THE EMITTED
+   SLOT ORDER FOLLOWS THE ORDER OF THE TWO SETS, NOT THE ORDER OF THE CHAINS'
+   FIRST INSNS.  Proof (vC): split c1 so its chain STARTS first and only its
+   final `* 0x10101' lands after c2 --
+
+       k = (0x16 - i) * r >> 16 & 0xFF;
+       c2 = ((0x1C - i) * r >> 16 & 0xFF) * 0x10101;
+       c1 = k * 0x10101;
+
+   -- and it measures 281 / 4 with THE SAME FOUR ROWS, byte-identical to the
+   swap.  `li 0x16' is first in RTL and still lands in the second slot.
+
+   CONSEQUENCE, AND IT NARROWS THE PARK TO ONE LINE: c1's live length is NOT
+   REACHABLE FROM STATEMENT ORDER AT ALL.  Its set cannot move later without
+   flipping the emitted slot order (measured twice above), nothing else in the
+   loop can move above it (every `sp->unk_*' store is already above the colour
+   block), its last use is pinned at the call's argument setup (agent-h278
+   measured `t1 = c1' and `c3 = c2' in either order as byte-identical), and
+   the pre-loop set is pinned by the shared multiply chain (agent-h363).  So
+   the ONLY remaining route is the +1 or +2 REFERENCE on c1 -- 9 -> 10 or 11,
+   length unchanged at 113 -- that is free in words and leaves no pseudo alive
+   at `global_alloc'.  The blocker list below stands unchanged.
+
+   AND THE "i length 137 -> 139..146" COLUMN OF THE WINDOW TABLE IS CLOSED.
+   Writing `i = 0;' as a statement three statements earlier (before
+   `sp->unk_60 = sp->unk_50;', loop written `for (; i < 0x17; i++)') is
+   BYTE-IDENTICAL: 281 / 11, the same eleven rows, and `.lreg' still prints
+   `Register 84 used 11 times across 137 insns'.  loop.c puts the `(set i 0)'
+   in the preheader wherever the source puts it, so i's live length is exactly
+   as immovable as c1's.  Any use of i BEFORE the loop would lengthen it but
+   also add a reference, which moves i's priority the WRONG WAY (12 refs at
+   143 insns is 2727, above c1 rather than below).
+
+   WHY THE 4-ROW BODY IS NOT THE PARKED BODY, stated loudly because the
+   ranking will disagree: the two immediate rows are a CERTAIN fault -- the
+   target demonstrably computes the 0x16 chain in the first slot -- whereas
+   the 11-row body's source order is certainly the target's and only its
+   allocation is wrong.  A future agent should start from the 11-row body
+   below and spend its effort on the one reference, using the swap only as the
+   proof that the arithmetic and the window are right.
+
+   THE MECHANISM BEHIND THE `$s7' COST, for the reference hunt: `reg_n_refs'
+   AND `reg_basic_block' are computed by flow (flow.c:2128, `reg_n_refs[regno]
+   += loop_depth'), which runs BEFORE combine.  That is why a reference
+   combine later deletes still COUNTS -- and it is also why its temp still
+   gets an allocno, since global.c builds allocnos from `reg_n_refs != 0'.
+   The two facts are the same fact, so "free in words" and "no allocno" are
+   genuinely separate requirements and the park's three placements of
+   `c1 | (c1 & 0xFE000000)' all satisfy the first and fail the second.
+
+   agent-h310's ROWS, all off the 281 / 11 body below:
+
+   | spelling                                                | words | rows |
+   |---------------------------------------------------------|-------|------|
+   | in-loop c2 computed BEFORE c1 (vA)                      |  281  |   4  |
+   |    2 immediate + 2 register; .lreg 9/107 and 8/82; .greg 86 85 84 87;
+   |    c1 $s5, c2 $s4, i $s6 -- THE TARGET'S ASSIGNMENT
+   | c1 split, `k = (0x16 - i) * r >> 16 & 0xFF' then
+   |   `c2 = ...;' then `c1 = k * 0x10101;' (vC)             |  281  |   4  |
+   |    BYTE-IDENTICAL to vA -- the emitted slot follows the SET
+   | `i = 0;' hoisted out of the for-init, three statements
+   |   earlier, `for (; i < 0x17; i++)' (vB)                 |  281  |  11  |
+   |    BYTE-IDENTICAL to the body below; `.lreg' 11/137 unchanged
+
+   WHAT agent-h310's SWEEP HELD CONSTANT: the six pre-loop vertex
+   assignments, the switch, the divisor, the `sp' typedef, the subscript form
+   of the ten loop reads, and `t1'.  I varied ONLY the in-loop order of the
+   c1/c2 assignments, the split of c1's `* 0x10101' tail, and the placement
+   of `i = 0'.  The unit gate was 15 names / 15 rows with exactly one non-zero
+   row (this body).
+
+   ========================================================================
+   agent-h363's SECTIONS FOLLOW -- the arithmetic, now confirmed.
+   ========================================================================
+
+   VERDICT: ALLOC, and it is ONE PAIR OF REGISTERS.  Every opcode, immediate
+   and displacement matches and nothing is moved.  The loop counter `i' and
+   the top-vertex colour `c1' hold each other's callee-saved register: the
+   target has i in $s6 and c1 in $s5, this body has i in $s5 and c1 in $s6.
+   The 11 rows are words 105, 117, 141, 207, 211, 214, 216, 228, 235, 250 and
+   253 -- every site either variable is named at.
+
+   RETRACTED by agent-h363: "the arithmetic that would say how big a nudge is
+   needed is not available from any dump this body produces".  IT IS
+   AVAILABLE, IT IS `.lreg''s OWN TWO NUMBERS, AND IT REPRODUCES THE DUMPED
+   ORDER EXACTLY.  global.c's allocno_compare priority is
+   floor_log2 (n_refs) * n_refs / live_length, and `.lreg''s header line gives
+   both terms ("Register N used R times across L insns").  For this body:
 
        c2  reg 86   8 refs / 76 insns   floor_log2 8 = 3   ->  3157
        i   reg 84  11 refs / 137 insns  floor_log2 11 = 3  ->  2408
@@ -34,56 +141,42 @@
 
    and `.greg' prints `;; 22 regs to allocate: ... 86 84 85 87' -- c2, i, c1,
    c3, which is that list in descending priority, EXACTLY.  The target needs
-   86 85 84 87.  So the whole park is a 19-parts-in-10000 gap between c1 and
-   i, and it is a NUMBER, not a mystery.
+   86 85 84 87.  (agent-h310 re-ran this on a one-function probe and got the
+   same four lines and the same `.greg' line.)
 
-   WHY THE PREVIOUS PARK CONCLUDED OTHERWISE, because the mistake is worth
-   knowing: it reported "c3 scores highest of the four on them and is
-   allocated LAST" and took that as proof the numbers were the wrong ones.
-   c3 scores LOWEST (2258) and is allocated last, which is agreement, not
-   contradiction.  Drop the floor_log2 factor and you get exactly the
-   inverted ranking the park reported -- 7/62 = .1129 > 8/76 = .1053 >
-   11/137 = .0803 > 9/113 = .0796 -- so the park was ranking bare
-   refs/length.  THE floor_log2 FACTOR IS THE WHOLE DIFFERENCE between a
+   WHY THE FIRST PARK CONCLUDED OTHERWISE: it reported "c3 scores highest of
+   the four and is allocated LAST" and took that as proof the numbers were the
+   wrong ones.  c3 scores LOWEST (2258) and is allocated last, which is
+   agreement.  Drop the floor_log2 factor and you get exactly the inverted
+   ranking the park reported -- 7/62 = .1129 > 8/76 = .1053 > 11/137 = .0803 >
+   9/113 = .0796.  THE floor_log2 FACTOR IS THE WHOLE DIFFERENCE between a
    dump that disagrees with you and a dump that tells you the answer.
-   (Also retracted with it: the inference that "the two priorities are NOT
-   equal, so allocno_compare's `return v1 - v2' tie-break is never reached".
-   The premise is true and the figures above confirm it -- 2408 against
-   2389 -- but it was reached from a declaration-order sweep rather than
-   from the numbers, and it is the 19-point gap that matters.)
 
-   THE WINDOWS, computed from those four figures.  Anything that puts c1
-   strictly above i and strictly below c2 closes this park:
+   THE WINDOWS.  Anything that puts c1 strictly above i and strictly below c2
+   closes this park:
 
        c1 refs 9 -> 10, length unchanged   3*10/113 = 2654   IN WINDOW
        c1 refs 9 -> 11                     3*11/113 = 2920   IN WINDOW
        c1 refs 9 -> 12                     3*12/113 = 3185   OVERSHOOTS c2
        c1 length 113 -> 112 or below       27/112   = 2410   IN WINDOW
-         (the whole window is length 86..112 at 9 refs)
+         (the whole window is length 86..112 at 9 refs -- CONFIRMED at 107)
        i length 137 -> 139..146            33/139   = 2374   IN WINDOW
-         (below 139 it does not pass c1; above 146 it falls below c3)
+         (CLOSED by agent-h310: unreachable, see above)
        i refs 11 -> 10                     3*10/137 = 2189   FALLS BELOW c3
 
    THAT c1 NEEDS ONE MORE REFERENCE IS MEASURED, NOT INFERRED.  Spelling the
-   final `func_s60_80024770(c1, c2, c3)' argument as
-   `c1 | (c1 & 0xFE000000)' -- a mask against bits the value provably cannot
-   carry -- takes c1 to 10 refs / 115 insns in `.lreg' and `.greg' then
-   prints
+   final `func_s60_80024770(c1, c2, c3)' argument as `c1 | (c1 & 0xFE000000)'
+   takes c1 to 10 refs / 115 insns in `.lreg' and `.greg' then prints
+   `;; 23 regs to allocate: ... 86 85 84 87' -- THE TARGET'S ORDER.  Why that
+   bump is not the answer: it is free in WORDS (281) but its two pseudos are
+   still live at global_alloc -- 23 allocnos where the clean body has 22 --
+   $s7 is saved, the frame goes from -0x38 to -0x40, and the body measures 24
+   to 38 rows.  Same for the bump inside the loop (281 / 24) and at the
+   opening call (281 / 24).
 
-       ;; 23 regs to allocate: ... 86 85 84 87
-
-   i.e. c2, c1, i, c3 -- THE TARGET'S ORDER.  So the diagnosis is closed and
-   the park is now a search for a CHEAP bump, not for a mechanism.  Why that
-   particular bump is not the answer: it is free in WORDS (281, so combine
-   does delete the and/or) but its two pseudos are still live at global_alloc
-   -- 23 allocnos where the clean body has 22 -- $s7 is saved, the frame goes
-   from -0x38 to -0x40, and the body measures 24 to 38 rows.  Same for the
-   bump placed inside the loop (`t1 = c1 | (c1 & 0xFE000000);', 281 / 24,
-   $s7 again) and at the opening call (281 / 24).
-
-   SO THE REMAINING TASK IS EXACTLY THIS, and it is one sentence: find a
-   reference to `c1' that SURVIVES cse1, is COUNTED by flow, and leaves NO
-   PSEUDO ALIVE AT global_alloc.  What blocks the obvious candidates:
+   SO THE REMAINING TASK IS EXACTLY THIS: find a reference to `c1' that
+   SURVIVES cse1, is COUNTED by flow, and leaves NO PSEUDO ALIVE AT
+   global_alloc.  What blocks the obvious candidates:
 
      - a mask on the REGISTER (`c1 &= 0x1FFFFFF;') cannot be folded by
        combine, because `set_nonzero_bits_and_sign_copies' only records
@@ -93,7 +186,7 @@
        0x01FFFFFF, since combine.c's MULT arm adds the two widths 8 + 17 --
        but it adds no reference to the REGISTER, which is what is counted.
      - a plain copy (`t1 = c1;' outside the loop) is propagated away by cse1
-       before flow ever counts it; this is already in the corpus.
+       before flow ever counts it.
      - a `do { } while (0)' round the c1 assignment doubles the set's weight
        to the right number and loses far more to sched.c's loop_notes
        barrier: 281 / 46.  agent-h278's `do { t1 = c1; } while (0)' inside
@@ -103,20 +196,21 @@
        allowed -- it just has to be free.
 
    RETRACTED, WITH ITS REPLACEMENT PROOF: "shortening c1's live range" by
-   STATEMENT ORDER.  Not stated by the previous park, but it is the obvious
-   next move from the window above and it does not work, so it is recorded
-   here rather than left for the next agent.  Moving BOTH the `c1 = ...' and
-   `c3 = ...' assignments below the three `sp->unk_38/48/58' stores is
-   BYTE-IDENTICAL -- 281 / 11, the same 11 rows, and `.lreg' still reads
-   11/137, 9/113, 8/76, 7/62 and `.greg' still prints 86 84 85 87.  The
-   reason is that REG_LIVE_LENGTH is measured on the POST-cse RTL, where the
-   position of `(set c1 ...)' is fixed by the shared multiply chain and not
-   by the source statement order.  AND c1 MUST BE ASSIGNED BEFORE c3: swap
-   them and the body measures 281 / 24, because the target computes 24r as
-   `sll 1 / addu / sll 3' and then 23r as `subu 24r - r' (target words
-   108..111), and reversing the two assignments breaks that CSE chain.  That
-   is also a new fact about the body: the three colour constants 23, 24 and
-   29 share one multiply chain seeded by 24r.
+   STATEMENT ORDER.  Moving BOTH the `c1 = ...' and `c3 = ...' assignments
+   below the three `sp->unk_38/48/58' stores is BYTE-IDENTICAL -- 281 / 11,
+   the same 11 rows, `.lreg' still 11/137, 9/113, 8/76, 7/62 and `.greg'
+   still 86 84 85 87.  REG_LIVE_LENGTH is measured on the POST-cse RTL, where
+   the position of `(set c1 ...)' is fixed by the shared multiply chain and
+   not by the source statement order.  AND c1 MUST BE ASSIGNED BEFORE c3:
+   swap them and the body measures 281 / 24, because the target computes 24r
+   as `sll 1 / addu / sll 3' and then 23r as `subu 24r - r' (target words
+   108..111), and reversing the two assignments breaks that CSE chain.  The
+   three colour constants 23, 24 and 29 share one multiply chain seeded by
+   24r.  (agent-h310's in-loop swap is NOT a counter-example: the two in-loop
+   chains, `(0x16 - i) * r' and `(0x1C - i) * r', share nothing -- the target
+   emits two independent `li' / `subu' pairs at 206/207 and 210/211 -- which
+   is exactly why the in-loop order is a real lever where the pre-loop one is
+   not.)
 
    WHAT THE FUNCTION IS (agent-h278, unchanged).  It builds a 23-segment
    translucent ribbon in the PSX scratchpad: `sp' is the UnkDngS60PolySP at
@@ -151,7 +245,7 @@
 
    MEASUREMENT TABLE.  agent-h278's rows are MID-FIGHT (the body never
    reached 0, so each prices its spelling AND the live exchange together);
-   agent-h363's rows are all off the 281 / 11 body below.
+   agent-h363's and agent-h310's rows are all off the 281 / 11 body below.
 
    | spelling                                                | words | rows |
    |---------------------------------------------------------|-------|------|
@@ -174,6 +268,10 @@
    | `t1 = c1 | (c1 & 0xFE000000);' inside the loop           |  281  |  24  | same
    | `c1 | (c1 & 0xFE000000)' at the opening call             |  281  |  24  | same
    | do { c1 = (r * 23 >> 16 & 0xFF) * 0x10101; } while (0)   |  281  |  46  | loop_notes barrier
+   | --- agent-h310 ---                                       |       |      |
+   | in-loop c2 computed BEFORE c1                            |  281  |   4  | ALLOCATION SOLVED; .lreg 9/107, 8/82; .greg 86 85 84 87
+   | c1's `* 0x10101' tail split below c2's chain             |  281  |   4  | BYTE-IDENTICAL to the swap
+   | `i = 0;' hoisted out of the for-init                     |  281  |  11  | BYTE-IDENTICAL; .lreg 11/137 unchanged
    | NOT MEASURABLE, identical 11 rows and identical rows:    |       |      |
    |   declaring i first among the s32 locals, or last        |  281  |  11  |
    |   t1 = c1 and c3 = c2 in either order                    |  281  |  11  |
@@ -199,13 +297,13 @@
 
    WHAT IS STILL NOT ESTABLISHED, marked as such.  (a) Whether the target's
    source differs from this body at all: every window above could also be
-   reached by a spelling that changes c1's reference count naturally, and I
-   did not find one, so "this body plus one free reference" is a HYPOTHESIS
-   about the author, not a fact.  (b) Whether `.lreg''s refs and length are
-   still the numbers global_alloc sees after regmove and local_alloc have run
-   -- they reproduce the order for this body, which is evidence but not proof,
-   and the brief's standing warning that they are the wrong units should be
-   read as "check, do not assume" rather than as "do not compute".
+   reached by a spelling that changes c1's reference count naturally, and no
+   agent has found one, so "this body plus one free reference" is a HYPOTHESIS
+   about the author, not a fact.  (b) agent-h363's "whether `.lreg''s refs and
+   length are still the numbers global_alloc sees" is now ANSWERED YES for
+   this body on two more witnesses (the swap and the split both predicted
+   their own `.greg' order from `.lreg''s four lines), but it remains evidence
+   rather than a reading of global.c's recompute.
 
    DECLARATIONS
    s32 func_800644B8(s32);

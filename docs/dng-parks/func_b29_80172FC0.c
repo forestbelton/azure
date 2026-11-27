@@ -1,25 +1,176 @@
 /* PARKED at 492 target / 492 candidate words / 10 ALIGNED DIFFERENCES,
-   ALL TEN REGISTER-ONLY.  agent-h363, 2026-11-26, rewritten from the
-   agent-h2xx park whose body measured 492/7.
+   ALL TEN REGISTER-ONLY.  agent-h363, then agent-h310 (2026-11-26), who did
+   not change the body and did change what is known about it.
 
    READ THIS FIRST: THE HEADLINE COUNT WENT UP 7 -> 10 ON PURPOSE, and
-   `parkresidue' will now rank this park lower than it deserves.  The 7-row
-   body had 1 opcode row, 4 position rows and 2 register rows and a WRONG
-   stated mechanism.  This body has ZERO position and ZERO opcode rows: every
-   word, every opcode, every displacement and every instruction POSITION in
-   the whole function is now the target's, and the entire residue is that
-   three values hold each other's register in one basic block.  The old
-   spelling is one line away (see the table) if a count is ever wanted back.
+   `parkresidue' will rank this park lower than it deserves.  `aligndiff
+   --breakdown' now says so itself: "right word count, no opcode and no
+   position rows -- this body is STRUCTURALLY COMPLETE and its whole residue
+   is allocation."  Every word, opcode, displacement and instruction POSITION
+   is the target's.
+
+   ========================================================================
+   agent-h310's HEADLINE: THE ARITHMETIC IS SOLVED, IT REPRODUCES ALL THREE
+   MEASURED BODIES, AND IT PROVES THIS BODY'S SHAPE CANNOT CLOSE.
+   ========================================================================
+
+   RETRACTED (both halves), proofs below: "`.lreg''s `used N times across M
+   insns' is flow's REG_LIVE_LENGTH, computed before sched1, so plugging it
+   into QTY_CMP_PRI gives an order that does not reproduce either observed
+   assignment."
+
+   (a) IT IS NOT FLOW'S NUMBER.  One compile, one function, two dumps:
+
+           reg   .flow says        .lreg says
+           352   3 refs /  8       3 refs / 12
+           356   2 refs /  2       2 refs /  8
+           350   3 refs /  5       3 refs /  7
+            89   5 refs / 11       5 refs /  7
+
+       The recompute is `shorten_lifetimes (insns)' at toplev.c:3568 -- a
+       CYGNUS LOCAL (mentoropt/law) pass that runs BETWEEN sched1 and
+       local_alloc and has its own `.shorten' dump (which is why cc1psx emits
+       a `.shorten' that upstream 2.7.2 has no suffix for).  So `.lreg''s
+       numbers ARE post-sched1 and ARE the ones local-alloc prices.
+
+   (b) IT DOES REPRODUCE THE ASSIGNMENT -- on three bodies -- once the right
+       SORT is applied.  block_alloc does NOT qsort when the block has
+       exactly three quantities.  local-alloc.c:1593-1618 hand-rolls that
+       case, and the comparisons pass the LITERAL indices 0, 1, 2 as QUANTITY
+       NUMBERS while EXCHANGE permutes qty_order:
+
+           step 1   if (qty_compare (0, 1) > 0) EXCHANGE (0, 1);
+           step 2   if (qty_compare (1, 2) > 0) EXCHANGE (2, 1);
+           step 3   if (qty_compare (0, 1) > 0) EXCHANGE (0, 1);
+
+       STEPS 1 AND 3 TEST THE SAME CONDITION, so they cancel.  With q0, q1, q2
+       in BIRTH order, s1 = (PRI(q1) > PRI(q0)) and s2 = (PRI(q2) > PRI(q1)),
+       the only reachable allocation orders are
+
+           s1 & s2    -> (q2, q1, q0)
+           s1 & !s2   -> (q0, q1, q2)
+           !s1 & s2   -> (q0, q2, q1)
+           !s1 & !s2  -> (q0, q1, q2)
+
+       -- THREE of the six permutations, and THE MIDDLE-BORN QUANTITY CAN
+       NEVER BE ALLOCATED FIRST.
+
+   THE MODEL, stated so it can be used without hand-counting:
+
+       PRI(q) = (int) ((double) (floor_log2 (refs) * refs * size)
+                       / live * 10000)
+
+       refs = `.lreg''s "used N times"; size = 1 for SI (PSEUDO_REGNO_SIZE is
+       in WORDS); live = `.lreg''s "across N insns" FOR THE PSEUDO THAT BORE
+       THE QUANTITY.  combine_regs merges the ior's destination into the
+       load's quantity, so take the LOAD's printed length and ignore the ior
+       pseudo's own 2-insn line.  find_free_reg then scans ascending, so
+       first-allocated takes $v0, second $v1, third $a0 (there is no
+       REG_ALLOC_ORDER in config/mips/mips.h).
+
+       Hand-counting also works and is worth knowing: birth = 2 * (the insn's
+       index among the block's non-NOTE insns, from 1), death = 2 * (index of
+       the last use), read off the `.lreg' RTL.  That reproduces the PRINTED
+       length exactly for the D value and the n value in all three bodies and
+       is 2 LESS for the `high' pseudo in all three (12 v 10, 22 v 20, 8 v 6).
+       USE THE PRINTED NUMBER.  Why the `high' is +2 is NOT ESTABLISHED; it is
+       the one pseudo carrying a REG_EQUIV note, which is what
+       update_equiv_regs looks at, but I did not read that pass.
+
+   THREE WITNESSES (all computed from `.lreg', all confirmed against the
+   emitted registers):
+
+   | body | birth order         | refs/live            | sort  | observed |
+   |------|---------------------|----------------------|-------|----------|
+   | this | high, D, n          | 3/12, 2/6, 2/8       |[0,1,2]| high $v0, D $v1, n $a0 |
+   | vN1  | high, n, D          | 3/22, 2/6, 2/14      |[0,1,2]| high $v0, n $v1, D $a0 |
+   | vN3  | n, high, D          | 2/3, 3/8, 2/4        |[0,2,1]| n $v0, D $v1, high $a0 |
+
+   WHY THIS BODY CANNOT CLOSE, AND IT IS A PROOF, NOT A FIGURE.  The three
+   quantities are born high (insn 958) < D value (961) < n value (982).  The
+   target's assignment (D value $v0, n value $v1, high $a0) requires the
+   allocation order (D, n, high) -- the middle-born first -- which the sort
+   above cannot produce for ANY values of the three PRIs.  So the previous
+   park's "WHAT TO TRY NEXT: lengthen 352's life ... it is a ONE-DIMENSIONAL
+   search now" is DISPROVED: PRI(high) appears only in the s1/s3 condition,
+   which is tested twice and cancels, so changing it alone cannot move the
+   high off $v0.  The only thing it can buy is (n, D, high) -- n in $v0 --
+   which is not the target either.
+
+   WHAT IS ACTUALLY NEEDED, and it is still one-dimensional but on a
+   DIFFERENT axis: THE n VALUE MUST BE BORN BEFORE THE D VALUE.  Then the
+   birth order is (high, n, D), the target order is (q2, q1, q0), and the
+   conditions are exactly
+
+       PRI(n) > PRI(high)   i.e.  L_high > 1.5 * L_n
+       PRI(D) > PRI(n)      i.e.  L_D    < L_n
+
+   (refs are fixed at 3 for the high and 2 for each value, so floor_log2 is 1
+   throughout and the refs cancel.)  vN1 ALREADY SATISFIES THE FIRST --
+   L_high 22 against 1.5 * 6 = 9 -- and fails ONLY the second, 14 against 6.
+   So the search is: the n chain spread over >= 3 insn slots, the D chain
+   (lw / ori / sw) CONTIGUOUS, and the `high' still at the top of the block.
+
+   THE ASSUMPTION IS NOW CONFIRMED, not assumed: 98/355 and 356/357 ARE each
+   ONE quantity, so next_qty is 3 and the quirk sort applies.  Proof: price
+   the no-combine alternative (5 quantities, proper qsort) and it predicts 356
+   in $v1 with 357 in $v0 -- two registers for one ior chain -- while the
+   emitted code is `lhu a0,30(a1); ori a0,a0,0x8000; sh a0,30(a1)', one
+   register.  (Retract "consistent with both combine_regs merging them and
+   with disjoint births".)
+
+   agent-h310's MEASUREMENTS, all off the 492/10 body below:
+
+   | spelling                                                | words | rows |
+   |---------------------------------------------------------|-------|------|
+   | vN1  n read+store ABOVE the three clears, array clears  |  492  |  14  |
+   |      6 register + 8 position; high $v0, n $v1, D $a0; .lreg 3/22, 2/6, 2/14
+   | vN2  the same with CAST clears                          |  492  |  14  |
+   |      BYTE-IDENTICAL to vN1.  So park fact 2 (the three array refs) is
+   |      CONDITIONAL on the clears sitting BEFORE the D load: once the n
+   |      chain is above them, `w = D_800814A0' is first in RTL and the
+   |      anti-dependence alone keeps it there, so cast v array costs nothing.
+   | vSPLIT  a separate local `n2' for case 6's node pointer  |  491  |  16  |
+   |      ONE WORD SHORT: the `addu $a1,$v0,$zero' copy is GONE, because a
+   |      block-local destination lets combine_regs tie the test load to it
+   |      and delete the copy.  THE TARGET'S NODE POINTER MUST THEREFORE BE
+   |      THE FUNCTION-SCOPE `n' (a global pseudo, reg_qty -1, which
+   |      combine_regs refuses) -- that is what keeps the copy alive.  A
+   |      fourth quantity cannot be bought this way.
+   | vN3  n RMW split (`v = n->unk_1E' then `n->unk_1E = v | 0x8000'), one
+   |      clear between the two, `w = D_800814A0' moved below all three
+   |      clears, cast clears                                |  493  |  18  |
+   |      The layout asked for WAS delivered -- `.lreg' block 52 reads copy,
+   |      lhu, clear, ior-n, sh, clear, clear, high, lw, ior-D, sw -- but
+   |      sched1 put the `high' at position 8 instead of 1, L_high fell to 8,
+   |      and the order came out (q0, q2, q1).  Also lost the delay slot (a
+   |      `nop' appears) and the `lui' left the `beqz' slot.
+
+   NOT ESTABLISHED, and it is the next agent's one question: whether any C
+   spelling pins the `(set r (high SYM))' insn at the TOP of the block while
+   its `lw' stays at the BOTTOM.  The insn has no operands, so nothing can
+   depend on it; vN1 has it at position 1 and vN3 at position 8 with no
+   source change aimed at it.  That is a sched.c priority/LUID question --
+   read `.sched' with tools/decomp/sched.py rather than sweeping C.
+
+   WHAT agent-h310's SWEEP HELD CONSTANT: every variant kept the three
+   clears, the `do { } while (0)' device, the `n->unk_1E' field form, the `w'
+   local's type and all of cases 0-5.  I varied ONLY the case-6 statement
+   order, the clears' cast-versus-array spelling, the node pointer's scope,
+   and whether the n read/modify/write was one statement or three.  The unit
+   gate was 50 names / 50 rows with exactly one non-zero row (this body).
+
+   ========================================================================
+   EVERYTHING BELOW IS agent-h363's AND STILL HOLDS.
+   ========================================================================
 
    THE PREVIOUS PARK'S MECHANISM IS DISPROVED, and its proof stands as a
    measurement of something else.  It said: "It is a sched2 tie: both chains
    have the same critical path, so rank_for_schedule falls through to
-   INSN_LUID ... TWENTY-TWO SPELLINGS MEASURED AND REJECTED, and because they
-   all leave the same seven rows they are ONE fact and not twenty-two."  The
-   twenty-two figures are real.  The conclusion is not: nothing in that list
-   could have won, because the thing that pinned the schedule was a REGISTER,
-   not a tie.  Read `-da' `.sched2' on a one-function probe and the `high'
-   insn carries
+   INSN_LUID ... TWENTY-TWO SPELLINGS MEASURED AND REJECTED."  The twenty-two
+   figures are real.  The conclusion is not: nothing in that list could have
+   won, because the thing that pinned the schedule was a REGISTER, not a tie.
+   Read `-da' `.sched2' on a one-function probe and the `high' insn carries
 
        (insn 976 ... (set (reg:SI 2 v0) (high:SI (symbol_ref "D_800814A0")))
             157 {high} (insn_list:REG_DEP_ANTI 959 (nil)))
@@ -27,17 +178,16 @@
    -- an ANTI-DEPENDENCE on insn 959, the `n' copy, because local-alloc had
    put the `high' in $v0, which is the register the copy READS.  The target
    has the `high' in $a0.  So the D_800814A0 chain could not be scheduled
-   ahead of the copy in ANY statement order: it was not allowed to be.  The
-   park had the right basic block, the right two chains and the wrong pass.
+   ahead of the copy in ANY statement order: it was not allowed to be.
    WHAT ITS SWEEP HELD CONSTANT: all 22 spellings varied STATEMENT ORDER and
    the shape of the `n' copy; not one of them changed which register the
    `high' pseudo could be given, and the register is upstream of the schedule
-   (toplev.c: sched1 :3548, local_alloc :3585, global_alloc :3617, sched2
-   :3661 -- the allocators sit BETWEEN the two schedulers).
+   (toplev.c: sched1 :3548, shorten_lifetimes :3568, local_alloc :3585,
+   global_alloc :3617, sched2 :3661 -- the allocators sit BETWEEN the two
+   schedulers).
 
-   THE PARK'S DEVICE IS NOT THE RESIDUE, measured rather than assumed.  The
-   brief's "the park's own do { } while (0) may BE the residue" was checked:
-   moving the bump off `*(s32 *)(p + 0xA0) = 0;' and onto the park's other
+   THE PARK'S DEVICE IS NOT THE RESIDUE, measured rather than assumed.
+   Moving the bump off `*(s32 *)(p + 0xA0) = 0;' and onto the park's other
    priced scope, `*(s16 *)(p + 0xB2) = z;' in case 2, measures 492 words / 8
    rows AND THE SAME 8 ROWS on the body below's predecessor -- byte-identical
    output.  The two scopes are interchangeable and the loop note's barrier
@@ -69,6 +219,8 @@
       stops depending on the three clears and moves from 403 to 399.
       ALL THREE MUST BE ARRAY REFS: one or two of the three measures 492 / 8
       and reverts to the pre-hoist shape (vC2/vC3/vC4 below, identical rows).
+      AMENDED BY agent-h310: free ONLY while the clears precede the D load --
+      see vN2 above.
 
    3. `D_800814A0' READ AND STORED THROUGH A LOCAL -- `w = D_800814A0;' as the
       FIRST statement of the block and `D_800814A0 = w | 0x8000;' later.  This
@@ -77,10 +229,8 @@
       the `beqz' delay slot.  The park REJECTED this at "splitting D_800814A0
       into a load local and a late store 500 words / 32" -- re-measured here
       it is 493 / 8 with the n-store first and 492 / 8 with the D-store first,
-      so that rejection line is wrong by 7 words; I cannot tell whether the
-      park's 500 came from reusing the existing `x' local (whose live range
-      spans case 0 and ten calls) or from a different statement order, but the
-      brief's "try a rejected change paired anyway" fired exactly as written.
+      so that rejection line is wrong by 7 words; the brief's "try a rejected
+      change paired anyway" fired exactly as written.
 
    THE WHOLE RESIDUE IS ONE local-alloc TIE.  The ten rows are five
    instructions and they are a THREE-WAY ROTATION of $v0/$v1/$a0:
@@ -94,43 +244,17 @@
 
    and the test load is DERIVATIVE: 350 is a global allocno, global_alloc runs
    after local_alloc, and it only takes $v1 because local_alloc has already
-   put the `high' in $v0 over an overlapping range.  So ONE decision decides
+   put the `high' in $v0 over an overlapping range.  (agent-h310 confirmed the
+   mechanism both ways: in the target the `high' holds $a0 over [8,18) so $v0
+   is free for 350's range, which ends at the copy.)  So ONE decision decides
    all ten rows: WHICH LOCAL QUANTITY local_alloc ALLOCATES FIRST in block 52.
-   find_free_reg (local-alloc.c:2229) scans hard registers ASCENDING and the
-   MIPS backend defines no REG_ALLOC_ORDER, so first-allocated takes $v0,
-   second $v1, third $a0.  The target's order is therefore
-   (D value, n value, high); this body's is (high, D value, n value).
+   The target's order is (D value, n value, high); this body's is (high,
+   D value, n value).
 
-   THE ARITHMETIC, AND WHY I COULD NOT FINISH IT.  block_alloc sorts by
-   QTY_CMP_PRI (local-alloc.c:1693)
-
-       (int) ((double) (floor_log2 (qty_n_refs) * qty_n_refs * qty_size)
-              / (qty_death - qty_birth) * 10000)
-
-   descending (qty_compare returns PRI(q2) - PRI(q1); qty_order[0] is
-   allocated first), ties broken on qty NUMBER, earlier-born first.  The
-   direction is confirmed by the pair vD/vV below: with cast clears the
-   `high' pseudo 352 lives "across 18 insns" (`.lreg') and is allocated LAST
-   -> $a0; with all three clears as array refs sched1 hoists them to the top
-   of the block, 352's life falls to 12 insns, its PRI rises above the other
-   two and it is allocated FIRST -> $v0.  That is the whole trade this park is
-   now stuck in, and it is a real trade, not a sweep artefact: THE HOIST THAT
-   FIXES THE POSITIONS IS THE SAME HOIST THAT SHORTENS THE high's LIFE.
-   What I could NOT do is predict the crossing point, because
-   `qty_birth'/`qty_death' are local-alloc's own half-insn indices and NO DUMP
-   PRINTS THEM -- `.lreg''s "used N times across M insns" is flow's
-   REG_LIVE_LENGTH, computed before sched1, so plugging it into QTY_CMP_PRI
-   gives an order that does not reproduce either observed assignment.  This is
-   the same unit-mismatch the brief records for global_alloc, one pass down.
-   ASSUMPTION, NOT ESTABLISHED: that 98/355 and 356/357 are each ONE quantity
-   (they share a register in every variant, which is consistent with both
-   combine_regs merging them and with disjoint births at the `ior').
-
-   WHAT TO TRY NEXT, and it is a ONE-DIMENSIONAL search now: make the `high'
-   quantity's PRI fall below the n value's WITHOUT losing the hoist -- i.e.
-   lengthen 352's life (its 3 refs are fixed: set, lw, sw) by one or two
-   local-alloc slots, or shorten the n value's.  What I measured and what it
-   cost:
+   THE REF-BUMP ROUTE IS CLOSED BY THE BARRIER: a `do { } while (0)' would
+   double qty_n_refs (local-alloc weights a reference by loop_depth the same
+   way flow does), but all three placements lose more to sched.c's loop_notes
+   barrier than they gain -- 12, 9 and 18 rows.
 
    | spelling (all on the 492 / 10 body below unless said)   | words | rows |
    |---------------------------------------------------------|-------|------|
@@ -157,21 +281,13 @@
    | D statement second, no w local (vA)                     |  494  |  20  |
    | D-first with `w = &D' + array clears (vG/vY3)           |  494  |   8  |
 
-   THE REF-BUMP ROUTE IS CLOSED BY THE BARRIER, and that is a finding: a
-   `do { } while (0)' would double qty_n_refs (local-alloc weights a reference
-   by loop_depth the same way flow does), but all three placements lose more
-   to sched.c's loop_notes barrier than they gain -- 12, 9 and 18 rows.  The
-   bump has to come from a reference that survives to local-alloc and costs no
-   note, i.e. combine's deleted-operation trick, and I did not find one here.
-
-   EVERYTHING ELSE THE PREVIOUS PARK ESTABLISHED STILL HOLDS and is unchanged
-   by this rewrite: the two jump tables, the b21 donor, the five measured
-   facts (the D_80176490 table named twice, the 0x14-before-0x10 store order
-   in case 5, the four-deep c + 0x28 chain, out[2] through `z', and
-   `n->unk_1E' as the struct field -- that last one re-checked on THIS body:
-   as `*(u16 *)((u8 *)n + 0x1E) |= 0x8000' it is still two words longer).  The
-   two "not levers" (&& versus nested ifs, 0xBFFFFFFF versus ~0x40000000) were
-   not re-priced on this body and should be treated as unpriced.
+   EVERYTHING ELSE THE PREVIOUS PARK ESTABLISHED STILL HOLDS: the two jump
+   tables, the b21 donor, the five measured facts (the D_80176490 table named
+   twice, the 0x14-before-0x10 store order in case 5, the four-deep c + 0x28
+   chain, out[2] through `z', and `n->unk_1E' as the struct field -- that last
+   one re-checked: as `*(u16 *)((u8 *)n + 0x1E) |= 0x8000' it is still two
+   words longer).  The two "not levers" (&& versus nested ifs, 0xBFFFFFFF
+   versus ~0x40000000) were not re-priced on this body and are UNPRICED.
 
    WHAT IT IS: the actor's +0x9B seven-state machine for the three-slot carry.
    State 0 picks the slot triple out of (d + 0x46) & 0x3FFF and hands it to
@@ -180,10 +296,10 @@
    in csrc/ovl_dng_b21.c (286 words), via CALLEE.txt at 13-of-19 symbols.
    OWNS TWO JUMP TABLES, jtbl_b29_80170850 (8 words, states 0..6 + 1 pad) and
    jtbl_b29_80170870 (7 words, case set 1..7, entry index 3 carrying the
-   DEFAULT label .Lb29_801730DC).  ARM ORDER NOT RE-CHECKED BY COMPILE in this
-   session -- ovlverify cannot see it, so a future agent must run
-   `tools/cdkgcc -S' and read the .rdata labels in address order before
-   landing.  dngfam: 1 member, so landing it lands one body.
+   DEFAULT label .Lb29_801730DC).  ARM ORDER STILL NOT RE-CHECKED BY COMPILE
+   -- ovlverify cannot see it, so a future agent must run `tools/cdkgcc -S'
+   and read the .rdata labels in address order before landing.  agent-h310
+   did not run it either.  dngfam: 1 member.
 
    DECLARATIONS
    extern u8 D_80176460[];
