@@ -40,6 +40,11 @@ extern s16 D_8006CCD8[];
 extern s16 D_8006CCE8[];
 extern s16 D_8006CD00[];
 extern u8 D_80082E80[];
+s32 func_80042900(s8 *, s8);
+void func_80042B68(s8 *, s8);
+s16 func_8009FD40(u8 *, u8 *);
+void func_b39_80174424(u8 *p, UnkVec *b, u8 *c, u8 *d);
+void func_b39_8017382C(u8 *p, UnkVec *b, u8 *c, u8 *d);
 extern const u8 D_b39_8017089C[];
 void func_800DBA90(u8 *);
 s32 func_b39_80174B98(u8 *p, UnkVec *b, u8 *c);
@@ -2390,7 +2395,323 @@ void func_b39_801737F4(u8 *p)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b39", func_b39_8017382C);
+/* func_b39_8017382C -- LANDED 442/442 words, 0 differing, agent-h309, 2026-11-26.
+   Parked at 442/22 by agent-h198 (batch 34); this closes it.
+   dngfam: 1 member, 442 words -- the closure pays for its own body only.
+   Owns NO jump table (no .rodata in the listing), and the 40 %hi/%lo
+   relocations match the listing symbol-for-symbol IN ORDER, so the masked
+   zero is not hiding a wrong bank-local table.
+
+   WHAT THE PARK HAD RIGHT.  Every opcode, immediate, displacement, call and
+   branch shape; the `goto' back edges (a `while' pays 4 words per scan loop
+   through duplicate_loop_exit_test); GetClut's two arms; the `s16 x' + u16
+   read; the three dress sites written out rather than reached by goto.  Its
+   VERDICT (`ALLOC') and its three-site diagnosis were right too.  What it did
+   not have is that two of the three sites are ONE mechanism.
+
+   THE MECHANISM IS A combine_regs CHAIN BREAK, NOT A PRIORITY SWEEP.
+   local-alloc.c:472 gives a pseudo a local quantity only if
+   `reg_basic_block[i] >= 0 && reg_n_deaths[i] == 1'; otherwise reg_qty is -1
+   and global_alloc gets it.  combine_regs (local-alloc.c:1831) then REFUSES a
+   tie when the used reg has reg_qty < 0 or the set reg has reg_qty == -1.
+   The park's residue was the `i*2 -> i*3 -> i*12' chain tied into ONE
+   quantity in $v0 -- `.greg' prints `117 in 2  118 in 2  119 in 2  120 in 2'
+   -- where the target has i*2 alone in $a1.  Those three pseudos are
+   expand_mult's OWN temps (each carries a REG_EQUAL `(mult (reg 98) 2/3/12)'
+   note), so NO spelling of an `i * 0xC' value can name them: that is why the
+   park's four tail-index spellings all priced 26, and why a `w = i * 2' local
+   written in the TAIL is inert -- measured 442/22, with `w' surviving as a
+   non-local pseudo carrying `;; 100 preferences: 2', so it takes $v0 anyway.
+
+   THE FIX IS TO COMPUTE i*2 IN THE LOOP TEST BLOCK, where it conflicts with
+   the loop's byte temp and the cursor and is forced off $v0/$a0 onto $a1.
+   `w = i * 2' as the first statement after the `scanN:' label, PER LOOP.
+   reorg then steals the `sll' into the exit branch's delay slot exactly as
+   the target has it, so it costs NOTHING.  The park named this mechanism
+   ("in the target that temp is live across the loop body") and never found a
+   spelling for it.
+
+   AND THE PARK'S OWN do-while HAD TO MOVE, NOT GO.  Its `do { } while (0)'
+   around loop 1's TAIL STORE comes off and goes around the in-loop
+   `w = i * 2' instead -- the wrapped statement must be one that references
+   `i' INSIDE the loop.  Taking it off the tail store alone is 441 words, one
+   SHORT: that missing word is the target's own nop at 0x801738C0, which my
+   build was filling by hoisting the `lw $a0, 0x8($s2)'.  The head order
+   repairs exactly that word.
+
+   PRICED FROM THIS BODY AT 0, ONE REVERT AT A TIME.  These are the only
+   figures worth trusting; the park's table was CUMULATIVE ("... + x" rows
+   stack on the row above), which is why several of its axes read flat.
+
+   | revert from the body below                            | words | rows |
+   |-------------------------------------------------------|-------|------|
+   | THE BODY BELOW                                        |  442  |   0  |
+   | `w'/`w2' dropped, `i * 0xC' inline in both loops      |  442  |  13  |
+   | the `do { } while (0)' around `w = i * 2' dropped     |  442  |   7  |
+   | that do-while put back on loop 1's tail store instead |  443  |  16  |
+   | head order back to `q =' first                        |  441  |   7  |
+   | `m' split back into m/m2/m3                           |  442  |   8  |
+   | ONE shared `w' instead of per-loop `w'/`w2'           |  442  |  14  |
+
+   SO THE PER-LOOP `w' IS LOAD-BEARING: a single `w' shared by both scan loops
+   is 14 rows.  Each loop needs its own.
+
+   DRESS SITE 1 WAS THE LAST 8 ROWS AND THE PARK'S PREDICTION FOR IT IS
+   FALSE.  The park predicted "fixing (1) puts $a1 into regs_used_so_far and
+   (2) should follow".  It does not: the loop fix put $a1 in and site 1 stayed
+   at $a0 for all 8 rows.  What fixed it is merging m, m2 and m3 into ONE `m'
+   -- one allocno, one register, and the two already-correct sites carry the
+   third.  b43's "two locals per site" rule is about the &D_80083460 locals
+   (h/k/k2/k3/g, still separate here), NOT about `m'.
+
+   MEASURED AND REJECTED FROM THE PARK BODY -- all new axes, none in the park:
+   | the `*(u8 **)(c + 0x2C) = D_80175298' store hoisted    |  442  |  31  |
+   | ... hoisted above the whole scan loop                  |  443  |  46  |
+   | no `m' local at site 1 (offsets off `n' directly)      |  441  |  31  |
+   | one shared (x, u) pair for case 1 and case 3           |  442  |  38  |
+   | `w = i + i' instead of `i * 2'                         |  442  |  15  |
+   | `i++' before `q += 0xC' in loop 1                      |  442  |  18  |
+   | `m = (u8 *)n + 0x20' inside the `if (n != NULL)' gate  |  442  |  12  |
+   | a `do { } while (0)' around dress site 1's first store |  442  |   9  |
+   | y/y2/y3 merged into one `y'                            |  442  |  36  |
+
+   NOT IN DOUBT, do not re-derive: the goto loops, the three written-out dress
+   sites, the separate n/n2/n3 and the separate D_80083460 locals, GetClut's
+   0x100/0x102 arms, and the `s16 x = *(u16 *)(p + 0xAE)' read.
+*/
+void func_b39_8017382C(u8 *p, UnkVec *b, u8 *c, u8 *d)
+{
+    UnkNode *n;
+    UnkNode *n2;
+    UnkNode *n3;
+    u8 *q;
+    u8 *q2;
+    u8 *e;
+    u8 *g;
+    u8 *h;
+    u8 *k;
+    u8 *k2;
+    u8 *k3;
+    u8 *m;
+    s32 i;
+    s32 i2;
+    s32 w;
+    s32 w2;
+    s32 v;
+    s16 y;
+    s16 y2;
+    s16 y3;
+    s16 x;
+    s16 u;
+    s16 x2;
+    s16 u2;
+
+    switch (p[0x9B])
+    {
+    case 0:
+        if ((*(u16 *)(c + 0x14) & 0xE000) == 0)
+        {
+            return;
+        }
+        *(s16 *)(p + 0xAE) = *(u16 *)(c + 0x12);
+        i = 0;
+        q = *(u8 **)(c + 0x8);
+    scan1:
+        do
+        {
+            w = i * 2;
+        } while (0);
+        if ((q[0] & 0x20) != 0)
+        {
+            q += 0xC;
+            i++;
+            goto scan1;
+        }
+        *(s16 *)(p + 0xAC) = *(u16 *)(*(u8 **)(c + 0x8) + (w + i) * 4 + 0x6) & 0xFFC0;
+        *(u8 **)(c + 0x2C) = D_80175298;
+        func_80047784(c, D_80175298[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
+        h = (u8 *)&D_80083460;
+        *(u16 *)(h + 0xA) -= 1;
+        n = func_8003FD64(0x10, D_80083498);
+        m = (u8 *)n + 0x20;
+        if (n != NULL)
+        {
+            n->unk_10 = (u32)func_b39_80174424;
+            *(s16 *)(m + 0xA0) = 0;
+            y = *(u16 *)(p + 0xAC);
+            *(s16 *)(m + 0xA4) = 0x100;
+            *(s16 *)(m + 0xA6) = 1;
+            *(s16 *)(m + 0xA8) = 8;
+            *(s16 *)(m + 0xA2) = y >> 6;
+            *(s16 *)(p + 0x96) = 8;
+            *(s16 *)(m + 0x96) = 0;
+            *(s16 *)(m + 0x9E) = 0;
+        }
+        p[0x9B] += 1;
+        return;
+    case 1:
+        x = *(u16 *)(p + 0xAE);
+        u = x % 8;
+        *(s16 *)(c + 0x12) = GetClut(((u >> 2) << 6) + 0x340, (x >> 3) + 0x100) - *(u16 *)(p + 0xAC);
+        *(s16 *)(p + 0x96) = *(u16 *)(p + 0x96) - 1;
+        if (*(s16 *)(p + 0x96) > 0 && (*(u16 *)(c + 0x14) & 0x8000) == 0)
+        {
+            return;
+        }
+        *(s16 *)(c + 0x12) = *(u16 *)(p + 0xAE) - 0x40;
+        p[0x9B] += 1;
+        return;
+    case 2:
+        if (*(s16 *)(p + 0xAC) == 0)
+        {
+            i2 = 0;
+            q2 = *(u8 **)(c + 0x8);
+        scan2:
+            w2 = i2 * 2;
+            if ((q2[0] & 0x20) != 0)
+            {
+                q2 += 0xC;
+                i2++;
+                goto scan2;
+            }
+            do
+            {
+                *(s16 *)(p + 0xAC) = *(u16 *)(*(u8 **)(c + 0x8) + (w2 + i2) * 4 + 0x6) & 0xFFC0;
+            } while (0);
+        }
+        if ((s16)func_80042900((s8 *)d, 1) == 0)
+        {
+            *(u8 **)(c + 0x2C) = D_80175298;
+            func_80047784(c, D_80175298[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
+            n2 = func_8003FD64(0x10, D_80083498);
+            m = (u8 *)n2 + 0x20;
+            if (n2 != NULL)
+            {
+                n2->unk_10 = (u32)func_b39_80174424;
+                *(s16 *)(m + 0xA0) = 0;
+                y2 = *(u16 *)(p + 0xAC);
+                *(s16 *)(m + 0xA4) = 0x100;
+                *(s16 *)(m + 0xA6) = 1;
+                *(s16 *)(m + 0xA8) = 8;
+                *(s16 *)(m + 0xA2) = y2 >> 6;
+                *(s16 *)(p + 0x96) = 8;
+                *(s16 *)(m + 0x96) = 0;
+                *(s16 *)(m + 0x9E) = 1;
+            }
+            *(s16 *)(p + 0xAE) = *(u16 *)(c + 0x12) + 0x40;
+            k = (u8 *)&D_80083460;
+            *(u16 *)(k + 0xA) += 1;
+            p[0x9B] += 1;
+            return;
+        }
+        g = (u8 *)&D_80083460;
+        if ((*(u16 *)(g + 0x2) & 0x1000) != 0)
+        {
+            return;
+        }
+        if (*(s16 *)(d + 0x64) != 0 && func_800AA6B4(p, b, c, NULL) != 0)
+        {
+            return;
+        }
+        if (d[0x25] == 0)
+        {
+            if ((*(u16 *)(g + 0x2) & 0x2008) != 0)
+            {
+                return;
+            }
+            func_800AA79C(p, b, c, d);
+            return;
+        }
+        if ((s16)func_800A2C34(d) != 0)
+        {
+            return;
+        }
+        v = *(s32 *)(d + 0x1C);
+        if ((v & 0x100) != 0)
+        {
+            func_800AA258(p, b, c, d);
+            return;
+        }
+        if ((v & 0x80000) != 0)
+        {
+            func_800AA888(p, b, c, d);
+            func_b39_80174250(p, (u8 *)b, c, d);
+            return;
+        }
+        if (*(s8 *)(d + 0x6D) == 0)
+        {
+            return;
+        }
+        if ((s16)func_800A2C34(d) != 0 &&
+            (s16)func_8009A180(d, *(u8 **)(D_800814A8 + 0x58) + 0x20) != 0)
+        {
+            return;
+        }
+        func_800A9A0C(d);
+        func_800A9A04(d);
+        if ((s16)func_80042900((s8 *)d, 1) != 0)
+        {
+            e = D_80082E80;
+            if (*(s8 *)(c + 0x26) != *(s8 *)(e + 0x26) || *(s8 *)(c + 0x26) < 0)
+            {
+                if ((s16)func_8009FD40(e, c) >= 2)
+                {
+                    goto again;
+                }
+            }
+            if ((func_800A6D30() & 7) == 0)
+            {
+                func_80042B68((s8 *)d, 1);
+            }
+        }
+    again:
+        if ((s16)func_80042900((s8 *)d, 1) != 0)
+        {
+            return;
+        }
+        *(u8 **)(c + 0x2C) = D_80175298;
+        func_80047784(c, D_80175298[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
+        n3 = func_8003FD64(0x10, D_80083498);
+        m = (u8 *)n3 + 0x20;
+        if (n3 != NULL)
+        {
+            n3->unk_10 = (u32)func_b39_80174424;
+            *(s16 *)(m + 0xA0) = 0;
+            y3 = *(u16 *)(p + 0xAC);
+            *(s16 *)(m + 0xA4) = 0x100;
+            *(s16 *)(m + 0xA6) = 1;
+            *(s16 *)(m + 0xA8) = 8;
+            *(s16 *)(m + 0xA2) = y3 >> 6;
+            *(s16 *)(p + 0x96) = 8;
+            *(s16 *)(m + 0x96) = 0;
+            *(s16 *)(m + 0x9E) = 1;
+        }
+        k2 = (u8 *)&D_80083460;
+        *(u16 *)(k2 + 0xA) += 1;
+        p[0x9B] += 1;
+        *(s16 *)(p + 0xAE) = *(u16 *)(c + 0x12) + 0x40;
+        return;
+    case 3:
+        x2 = *(u16 *)(p + 0xAE);
+        u2 = x2 % 8;
+        *(s16 *)(c + 0x12) = GetClut(((u2 >> 2) << 6) + 0x340, (x2 >> 3) + 0x102) - *(u16 *)(p + 0xAC);
+        if ((*(u16 *)(c + 0x14) & 0x8000) == 0)
+        {
+            *(s16 *)(p + 0x96) = *(u16 *)(p + 0x96) - 1;
+            if (*(s16 *)(p + 0x96) > 0)
+            {
+                return;
+            }
+        }
+        k3 = (u8 *)&D_80083460;
+        *(u16 *)(k3 + 0xA) -= 1;
+        *(s32 *)(d + 0x1C) &= ~0x200;
+        *(u32 *)(p + 0x8C) = (u32)func_b39_80170F6C;
+        *(s16 *)(c + 0x12) = *(u16 *)(p + 0xAE);
+        return;
+    }
+}
+
 
 /* The banked twin of the resident overlay's func_800DA398
    (csrc/ovl_dungeon_800D50FC.c): the three-state tail of the handler
