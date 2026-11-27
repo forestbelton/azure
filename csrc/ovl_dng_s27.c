@@ -20,6 +20,35 @@ s32 func_s27_80024DF4(u8 *p, UnkVec *b, u8 *c, u8 *d);
 extern u8 D_80045340[];
 extern u32 D_800814A0;
 extern u8 D_800DEC70[];
+extern u8 D_s27_8002588C[];
+void func_80067F20(u32 *, s32, s32, s32, s32);
+
+typedef struct UnkDngS14LineSP
+{
+    u8 pad_00[0x18];
+    u8 *unk_18;
+    u8 pad_1C[0x48];
+    u16 unk_64;
+    u16 unk_66;
+    u16 unk_68;
+    u8 pad_6A[0x2];
+    u16 unk_6C;
+    u16 unk_6E;
+    u16 unk_70;
+    u8 pad_72[0x12];
+    s32 unk_84;
+    s32 unk_88;
+    u8 pad_8C[0x28];
+    s32 unk_B4;
+    u8 pad_B8[0x20];
+    u16 unk_D8;
+    u16 unk_DA;
+    u16 unk_DC;
+    u16 unk_DE;
+    u8 pad_E0[0x14];
+    s32 unk_F4;
+    s32 unk_F8;
+} UnkDngS14LineSP;
 
 /* Raise the actor's +0x64 pool by func_800A6870's scale of the second
    parameter plus 8, a quarter more when the actor's +0x28 has bit 2, then
@@ -318,8 +347,120 @@ UnkNode *func_s27_8002443C(u8 *v, UnkVec *q, s16 k, s16 a)
     return NULL;
 }
 
+/* func_s27_80024610 -- 233 words, 0 differing. Landed by agent-h328 out of a park
+   that had been at 235 words / 44 aligned rows (agent-h196) and then 233 / 6
+   (agent-h324). Sixteen semi-transparent LINE_G2 primitives projected through the
+   0x1F800000 scratchpad; the shape, the `uu' carrier pair and the `gg' pointer all
+   come from the park unchanged and are NOT re-measured here.
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s27", func_s27_80024610);
+   THE ONE LINE THAT CLOSED IT: `a5 = (long *)&sp->unk_DC;' as a named local for the
+   SECOND call's second argument. It is not an allocation fact and it buys no
+   movable -- `a5' never appears in loop.c's movable list at all. What it does is
+   take ONE INSN OUT OF THE SPAN between the FOURTH argument's address set and that
+   pseudo's last use, which drops its `m->lifetime' from 13 to 12 and so fails
+   move_movables' gate (loop.c:1730) `threshold * savings * lifetime >= insn_count'
+   at 14 * 1 * 12 = 168 < 176. The third argument's named local `a4' keeps lifetime
+   15 and still passes at 17 * 1 * 15 = 255 >= 176. Net: 0x1F800084 is hoisted and
+   spilled to 0x20($sp) and 0x1F800088 stays in the loop in $s0, which is the ROM's
+   assignment. Dump-verified on a onefunc probe: `Insn 267 ... (life 15) moved',
+   `Insn 277 ... (life 12) not desirable'.
+
+   WHY THE PARK'S 6 ROWS WERE ONE LUID AND NOT AN ALLOCATION: argument register $a3
+   is loaded AFTER $a2, so an inline FOURTH-argument address always lives exactly
+   one LUID longer than an inline third-argument one. Measured on this body:
+   named-as-arg3 life 15, named-as-arg4 life 16, inline-as-arg3 life 12,
+   inline-as-arg4 life 13. 14*13 = 182 >= 176 moves; 14*12 = 168 < 176 stays. That
+   one LUID is the park's entire residue, and it retires the park's open question
+   ("which pass decides the exchange"): it is loop.c's move_movables, not
+   allocation and not the scheduler.
+
+   MEASURED AND REJECTED, all from this body with aligndiff --breakdown:
+     the park's body (`a4 = &sp->unk_88', arg3 inline)        233 w,   6 rows
+     `a4 = &sp->unk_84', arg4 inline, nothing else            233 w, 103 rows
+     + `s32 gw = g' read at the shift and both colour stores
+       (buys a FIFTH movable of life 41, so arg4 instead
+       fails at threshold 11 -- roles correct, but the
+       hoisted zero_extend becomes a real `andi')             234 w,  13 rows
+     + the same with `gw' at the colour stores only
+       (BIT-IDENTICAL to the row above: ONE non-result)       234 w,  13 rows
+     + `u8 gw' instead of `s32 gw'                            237 w,  68 rows
+     + both call results carried in locals and stored after
+       the second call (reaches lifetime 12 too and has ZERO
+       register rows, but the carrier costs a `move')         234 w,   5 rows
+     + only the first result carried                          234 w,   5 rows
+     + `s32 k0..k3' locals for the four (t[i] * w) >> 8       232 w, 147 rows
+   MEASURED AND FREE, so NOT a reason this lands: `(long *)' casts rather than
+   `(s32 *)' on all four RotTransPers pointer arguments -- 233 / 0 either way.
+   `(long *)' is kept because it is the house idiom (85 call sites against 15) and
+   it clears declcheck's six `incompatible pointer type' warnings.
+
+   insn_count is 176 and did NOT move under any of the six spellings above, so
+   raising it was never the route. Owns no jump table (jtcheck: 0 tables for this
+   function; the unit's only table belongs to func_s27_80024E64, still a stub).
+   relcand ok, 2 data symbols, 4 calls. */
+s32 func_s27_80024610(u8 *p, UnkVec *b, u8 *c, s16 w, s32 e, s32 *t, u8 g, s16 h)
+{
+    UnkDngS14LineSP *sp = (UnkDngS14LineSP *)0x1F800000;
+    Unk80083160 *gg = &D_80083160;
+    LINE_G2 *q;
+    u8 *dm;
+    s32 i;
+    s32 j;
+    s32 u;
+    s32 uu;
+    s32 m0;
+    s32 m1;
+    long *a5;
+    long *a4;
+
+    sp->unk_18 = D_80083160.unk_00 + 0xB0;
+    sp->unk_68 = sp->unk_70 = e;
+    for (i = 0xF; i >= 0; i--)
+    {
+        q = *(LINE_G2 **)(gg->unk_00 + 0x8D0);
+        *(LINE_G2 **)(gg->unk_00 + 0x8D0) = q + 1;
+        setlen(q, 4);
+        setcode(q, 0x52);
+        u = g << 16;
+        u = u / 255;
+        uu = u;
+        j = i + h;
+        u = u * D_s27_8002588C[j % 16];
+        m0 = u >> 18;
+        q->g0 = g;
+        q->r0 = m0;
+        q->b0 = m0;
+        u = uu;
+        u = u * D_s27_8002588C[(j + 1) % 16];
+        m1 = u >> 18;
+        q->g1 = g;
+        q->r1 = m1;
+        q->b1 = m1;
+        sp->unk_64 = *(u16 *)((u8 *)b + 0x2) + ((t[i] * w) >> 8);
+        sp->unk_6C = *(u16 *)((u8 *)b + 0x2) + ((t[i + 1] * w) >> 8);
+        sp->unk_66 = *(u16 *)((u8 *)b + 0x6) + ((t[i + 17] * w) >> 8);
+        sp->unk_6E = *(u16 *)((u8 *)b + 0x6) + ((t[i + 18] * w) >> 8);
+        a4 = (long *)&sp->unk_84;
+        a5 = (long *)&sp->unk_DC;
+        sp->unk_F4 = RotTransPers((SVECTOR *)&sp->unk_64, (long *)&sp->unk_D8, a4,
+                                  (long *)&sp->unk_88);
+        sp->unk_F8 = RotTransPers((SVECTOR *)&sp->unk_6C, a5, a4, (long *)&sp->unk_88);
+        q->x0 = sp->unk_D8;
+        q->y0 = sp->unk_DA;
+        q->x1 = sp->unk_DC;
+        q->y1 = sp->unk_DE;
+        sp->unk_B4 = (sp->unk_F4 + sp->unk_F8) / 2;
+        if ((u32)sp->unk_B4 < 0x1E0)
+        {
+            addPrim(sp->unk_18 + sp->unk_B4 * 4, q);
+            dm = *(u8 **)(gg->unk_00 + 0x8D0);
+            *(u32 *)(gg->unk_00 + 0x8D0) = (u32)dm + 0xC;
+            func_80067F20((u32 *)dm, 0, 0, GetTPage(0, 1, 0, 0), 0);
+            addPrim(sp->unk_18 + sp->unk_B4 * 4, dm);
+        }
+    }
+    return 0;
+}
 
 /* The first of the effect's three dresser arms, reached from
    func_s27_80024DF4's jump table case 4. Builds a 17-entry sine and a

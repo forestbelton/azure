@@ -66372,3 +66372,459 @@ array: one body needs `j` kept inside the address to block a loop reversal,
 the other needs the base kept OUT of a callee-saved register. **Do not carry a
 sibling's array-ref-versus-pointer fact across bodies even inside one unit,
 and do not treat the SELECTION class as inversion-proof.**
+
+## A MOVABLE'S `lifetime` IS SOURCE-REACHABLE, AND ONE LUID DECIDES WHETHER loop.c HOISTS AN ADDRESS
+
+Added 2026-11-27 (agent-h328). This closed `func_s27_80024610` (ovl_dng_s27,
+233 words) at 0 differing out of a park that two agents had left at 44 and
+then 6 aligned rows, and the whole residue was ONE LUID.
+
+`move_movables`' gate is (loop.c:1730)
+
+    threshold * savings * m->lifetime  >=  insn_count
+
+with `threshold = (loop_has_call ? 1 : 2) * (1 + n_non_fixed_regs)`
+(loop.c:631) -- **29 on this target whenever the loop contains a call** --
+`threshold -= 3` after each success (loop.c:1818, :2003),
+`m->savings = n_times_used[regno]` (loop.c:893) and
+
+    m->lifetime = uid_luid[regno_last_uid[regno]] - uid_luid[regno_first_uid[regno]]
+
+(loop.c:891). Three of those four are fixed by the body. **The fourth is a
+LUID DISTANCE, so any statement you move out from between a pseudo's set and
+its last use shortens it** -- and the gate is an integer comparison that can
+sit one unit from flipping.
+
+The witness. Two scratchpad addresses are passed as the third and fourth
+arguments of the same call, twice. The ROM hoists and spills the THIRD and
+keeps the FOURTH in the loop in `$s0`. The park's body did the opposite and
+read 233 / 6: two immediate rows for the two constants and four register rows
+for the resulting `$a2`/`$a3` exchange.
+
+**ARGUMENT REGISTERS ARE LOADED IN ASCENDING INDEX, so an inline FOURTH
+argument's address pseudo lives exactly ONE LUID LONGER than an inline THIRD
+argument's would** -- its last use is the second call's `(set (reg $a3) ...)`
+rather than the `(set (reg $a2) ...)` one insn earlier. Measured on this one
+body from four loop dumps:
+
+    named as arg3   life 15        named as arg4   life 16
+    inline as arg3  life 12        inline as arg4  life 13
+
+and at `insn_count` 176 with five earlier moves, so `threshold` 14:
+
+    14 * 1 * 13 = 182 >= 176   MOVES   (wrong -- both addresses hoisted, 103 rows)
+    14 * 1 * 12 = 168 <  176   STAYS   (right)
+
+**That is the entire asymmetry a park had recorded as inexplicable:** naming
+the fourth address leaves the inline third at life 12 so it never moves (the
+right structure, the wrong roles, 6 rows); naming the third leaves the inline
+fourth at life 13 so it does move (103 rows). The park had filed this as "NOT
+ESTABLISHED: which pass decides the exchange" and had ruled allocation
+priority out correctly on a declaration permutation. **The pass is loop.c's
+`move_movables`.**
+
+**THE CURE IS A NAMED LOCAL FOR AN ARGUMENT OF THE *SECOND* CALL**, which
+takes one insn out of the span without touching anything else:
+
+    a5 = (long *)&sp->unk_DC;            /* arg2 of the second call   */
+    ... = f(..., (long *)&sp->unk_D8, a4, (long *)&sp->unk_88);
+    ... = f(..., a5,                  a4, (long *)&sp->unk_88);
+
+The address insn now sits at the STATEMENT position, before the first call,
+instead of inside the second call's argument expansion. Lifetime 13 -> 12,
+the fourth address stays in the loop, 233 words / 0 differing. **`a5` is NOT
+a movable** -- it never appears in the movable list -- so the preheader is
+unchanged and the word count cannot move, which is what makes this cheaper
+than every other route.
+
+**THE THREE WAYS TO FAIL THE GATE, in increasing cost:**
+
+1. **shorten `lifetime`** -- free, as above;
+2. **buy one more earlier move** so `threshold` drops by 3. Also works here
+   (`s32 gw = g` read at the shift and both colour stores gives insn 84's
+   `zero_extend(g)` a lifetime of 41 so it moves, and the address then fails
+   at `threshold` 11: `11 * 13 = 143 < 176`) but it **costs a word**, because
+   the hoisted `zero_extend` becomes a real `andi` in the preheader where
+   combine folds it into the `sll` if it stays in the loop: 234 / 13;
+3. **raise `insn_count`** -- real, but already spent on this body. The
+   existing entry "READ `move_movables`' THRESHOLD OUT OF `-dL` INSTEAD OF
+   GUESSING IT -- AND ARRAY INDEXING IS HOW YOU PUSH `insn_count` PAST IT"
+   gives the route: `arr[i]` instead of a pointer walk adds the
+   pre-strength-reduction scaling insns. **This loop already indexes
+   throughout** (`t[i]`, `t[i + 1]`, `t[i + 17]`, `t[i + 18]`, and the ramp
+   by `j % 16`), so the route is taken before you arrive, and `insn_count`
+   read **176 under all seven spellings measured** -- including explicit
+   temps for the four products, which is a statement-splitting change and
+   not an addressing one. **So check whether a body is already in the
+   indexed spelling before counting `insn_count` as a lever**, and read the
+   needed window as an interval: here arg3 passing at `threshold` 17 caps it
+   at `17 * 15 = 255` while failing arg4 at 14 needs `>= 183`, so only
+   [183, 255] would have worked.
+
+**AND COUNT THE MOVE YOU ARE BUYING: a movable printed with a `forces`
+partner moves as a PAIR.** On this body the `(high SYM)`/`(lo_sum)` pair and
+the `sll 16`/`sra 16` sign-extension pair each cost two decrements, so the
+only reachable +1 was a LONE insn. Two extra moves drop the third address to
+`threshold` 11 where `11 * 15 = 165 < 176` and **it fails too** -- which is
+exactly what the park's one-statement `u = (g << 16) / 255` row at 233 / 181
+is: three extra moves, `threshold` 8, both addresses fail.
+
+**A DEDUCTION THAT WAS WRONG, RECORDED BECAUSE ITS PREMISE EARNED ITS KEEP.**
+From "any extra movable adds an instruction to the preheader" plus "the park
+body's preheader is byte-identical to the ROM's", I concluded the original
+must have had `insn_count >= 183`. The premise is right and it is what ruled
+route 2 out before I paid for it; the conclusion was wrong, because I had
+assumed only `threshold` and `insn_count` were reachable. **When a gate has
+four terms, enumerate all four before deducing that a body is unreachable.**
+
+A side observation from the same dumps, not chased into the source: **a
+single-use `(plus (reg) (const_int))` is not a movable CANDIDATE at all,
+while a two-use one is.** The first call's own argument addresses never
+appear in the list, not even as "not desirable", while the address shared by
+both calls does.
+
+## AN IN-PLACE `abs` NEEDS NO `combine_regs` TIE -- PUT THE LOAD, THE SUBTRACTION AND THE `abs` ON ONE VARIABLE
+
+Added 2026-11-27 (agent-h328), from `func_s17_800259D8` (ovl_dng_s17, 791
+words), where it fixes the structural half of a residue three agents had been
+treating as unreachable.
+
+`abssi2` is ONE insn whose template emits three words, and **it emits
+`move dst,src` in the branch's delay slot when `dst != src` and a `nop` when
+`dst == src`.** So
+
+    bgez $v1 / nop / negu $v1, $v1          operand == destination
+    bgez $v0 / move $v1,$v0 / negu $v1,$v1  operand != destination
+
+are the same length and different code. The park's diagnosis of why the
+built got the second form was right: `dd` is assigned in both arms of an
+`if`, so `reg_n_deaths > 1`, `local_alloc` sets `reg_qty[dd] = -1`, and
+`combine_regs` refuses to tie `(set dd (abs t))`'s destination (this file's
+"A VARIABLE SET IN SEVERAL BLOCKS CAN NEVER BE TIED BY `combine_regs`").
+**What does not follow -- and what that park concluded -- is that the in-place
+form therefore needs `dd` block-local.** No tie is needed at all:
+
+    dd = *(s16 *)((u8 *)v + 0x2);        /* was: dd = __builtin_abs(      */
+    dd = dd - *(s16 *)(m + 0x2);         /*        *(s16 *)((u8 *)v+0x2)  */
+    dd = __builtin_abs(dd);              /*      - *(s16 *)(m+0x2));      */
+
+gives `(insn (set (reg/v:SI 93) (abs:SI (reg/v:SI 93))))` in `.lreg` -- one
+pseudo, nothing to tie -- where the one-expression form gives
+`(set (reg/v:SI 93) (abs:SI (reg:SI 213)))`. The misplaced `move` disappears,
+the `nop` matches, the word count does not move and the opcode partition
+stays 0. **So a park that reaches "the abs is not in place and local-alloc
+cannot tie it" has a SOURCE answer, not a contradiction.** The same park's
+`find_cross_jump` `minimum = 2` rule is untouched by this: the arms keep
+their own abs triples and the division stays shared in the join.
+
+**WHAT IT COSTS, AND IT IS WORTH KNOWING BEFORE YOU SPEND IT.** The in-place
+chain triples the variable's reference count and **strips its copy
+preference**, which on this body traded 6 structural rows for 9 register ones
+(791 / 13 -> 791 / 22, partition 7r6p -> 16r6p):
+
+    one expression   Register 93 used  4 times across 10 insns
+                     ;; 93 preferences: 3        (the ROM's register)
+                     allocated 14th  ->  $v1    CORRECT
+    in place         Register 93 used 12 times across 22 insns
+                     NO preferences line at all
+                     ;; 93 conflicts: ... 2 3 ...
+                     allocated  6th  ->  $a0    WRONG
+
+So it is the brief's "a fix can be worse alone and necessary in combination"
+shape: bank the mechanism, not the row count, and expect to pay for the
+preference separately.
+
+**TWO COROLLARIES, both measured on that body.**
+
+* **An explicit per-arm carrier does NOT reach the in-place form.**
+  `d1 = ...; d1 = d1 - ...; d1 = abs(d1); dd = d1;` with `d1` block-scope in
+  each arm is **bit-identical to writing nothing** -- cse propagates `d1`
+  back onto `dd` so the carrier never exists in the RTL. Three spellings of
+  it, one residue. Only putting the chain on the variable that SURVIVES the
+  arm works.
+* **The `abs` statement's source POSITION is inert.** Moving
+  `dd = __builtin_abs(dd);` before or after the arm's other statement is
+  bit-identical, as is the statement position of the index local, as is
+  declaration order, as is spelling the join's second `abs` in place. On that
+  body eighteen spellings gave **eight** distinct residues, and the four
+  largest groups were five, four, three and two spellings wide. **Hash the
+  rows before you write a table: most of a sweep in this family is one
+  non-result repeated.**
+
+## MIPS DEFINES NO `REG_ALLOC_ORDER`, SO local-alloc HANDS OUT $v0 THEN $v1 AND A GLOBAL GETS WHAT IS LEFT
+
+Added 2026-11-27 (agent-h328). The reason the entry above cannot finish
+`func_s17_800259D8`, and a diagnostic that applies to any
+cross-block-variable-versus-arm-temp residue.
+
+`find_free_reg` (local-alloc.c) scans `for (i = 0; i < FIRST_PSEUDO_REGISTER;
+i++)` and only uses `reg_alloc_order[i]` `#ifdef REG_ALLOC_ORDER`. **There is
+no `REG_ALLOC_ORDER` in `config/mips/`**, so block-local quantities are
+handed registers in ASCENDING HARD NUMBER: `$v0` (2), then `$v1` (3), then
+`$a0` (4). Its `used` set is `fixed_reg_set` plus
+`regs_live_at[ins]` over the quantity's range, and `regs_live_at` is a
+`HARD_REG_SET` seeded from `basic_block_live_at_start[b]` (local-alloc.c:1269)
+plus local-alloc's own `post_mark_life`. **A pseudo global-alloc has not
+reached yet contributes nothing to it.**
+
+The consequence is a pass-order trap that reads exactly like an
+`allocno_compare` fault: **two overlapping block-local quantities in one arm
+take `$v0` and `$v1`, and those become HARD conflicts on every global live
+across that arm.** On this body `.greg` prints `226 in 3` for the arm's
+`(ashift k 2)` temp -- it overlaps the `addiu $vX, $sp, 0x28` array-base temp
+because both feed one `addu` -- and `;; 93 conflicts: ... 2 3 ...` for the
+cross-block `dd`, which therefore cannot have `$v1` whatever global-alloc
+would prefer. **So read local-alloc's assignments FIRST: a global's hard
+conflicts are local-alloc's output, and a lever aimed at `find_reg` or
+`expand_preferences` is one pass too late.**
+
+Stated as the open question, because the ROM contradicts the model and I did
+not resolve it: in the ROM both arms' local quantities use only `$v0` and
+`$a0` while the cross-block `dd` holds `$v1`, which an ascending scan over two
+overlapping quantities cannot produce. **Exactly one of these must be wrong:**
+`dd` is not a plain global allocno there; `basic_block_live_at_start`
+contributes a hard `$v1` I have not accounted for; or one arm quantity is
+allocated through `qty_phys_sugg`/`qty_phys_copy_sugg` in `block_alloc`'s
+FIRST pass, which tries only suggested registers and so **can** skip `$v1`.
+The third is the one to read, and `block_alloc`'s two-pass structure and
+`qty_sugg_compare` order are unread.
+
+**And a worked instance of "an equal row count can hide a different fault":**
+making the subtraction's second operand a SHARED cross-block local removes one
+local quantity per arm, and then reading it BEFORE the first load gets the
+index chain right and swaps the two loads, while reading it AFTER gets the
+loads right and breaks the chain again -- **24 rows either way, different
+rows** (hashes 802da2a2 and ba909096). Neither is progress on its own and the
+cross of the two with the in-place chain is untried.
+
+## AN EXTRA *SET* OF A VALUE'S OWN VARIABLE IS A FREE flow REFERENCE AND NEEDS NO NEW PSEUDO
+
+`allocno_compare` wants one more reference on a value, every candidate bump
+creates a temp, and `global.c` builds an allocno for every pseudo with
+`reg_n_refs != 0`, so the temp costs a callee-saved register. The way out is
+that **the extra reference does not have to be a new object: split the
+variable's own assignment and the variable is referenced three times where it
+was referenced once.**
+
+`func_s60_80024D84` (281 words) needed `c1` strictly between `i` and `c2` in
+`allocno_compare`, a 19-parts-in-10000 gap, and three agents had failed to buy
+it. Splitting the pre-loop assignment --
+
+    c1 = ((r * 23 >> 16 & 0xFF) * 0x101) << 8;
+    c1 = c1 + (r * 23 >> 16 & 0xFF);
+
+-- takes `.lreg` from `9 refs / 113 insns` to `11 refs / 114`, `.greg` from
+`;; 22 regs to allocate: ... 86 84 85 87` to `... 86 85 84 87` (the target's
+order), and the dispositions to `84 in 22  85 in 21  86 in 20  87 in 23` --
+all four allocnos on the target's hard register. **281 words either way, 22
+allocnos either way, frame unchanged at -0x38, and the residue goes 11 rows ->
+2.** No device, no temp, no `do { } while (0)`.
+
+**THE TRAP, AND IT IS WORTH +4 WHERE YOU EXPECT +2.** The obvious split is
+`c1 = r * 23 >> 16 & 0xFF; c1 = c1 * 0x10101;` and it costs **four**
+references, not two: `synth_mult` expands `* 0x10101` into THREE uses of its
+operand (`((x << 8) + x) << 8) + x`), so flow counts set + 3 uses + set.
+Measured 13 refs / 117 insns, `.greg` prints `85 86 84 87` with `c1` FIRST,
+281 / 15 -- the overshoot the window table predicts at 12 refs.
+**Count the expansion's OPERAND USES, not the statements.**
+
+**AND THE FAMILY HAS A FLOOR OF TWO ROWS.** Between its two sets the variable
+holds an INTERMEDIATE, so its callee-saved register displaces one scratch
+register for exactly one insn -- one wrong write and one wrong read. Priced at
+three split points on one body: after the first `subu` **7 rows** (the whole
+7-insn chain rotates), after the inner `addu` 3, after the LAST `addu`
+**2 rows**. Split at the last operation.
+
+## combine's `plus` -> `ior` CONVERSION IS THE PRICE OF EVERY REDUNDANT-OP REFERENCE BUMP
+
+The other way to buy a flow reference with no new pseudo is a redundant
+operation on the register in its OWN statement, which combine then deletes by
+substituting the defining expression in. **It is free in words and it changes
+one opcode, every time, and the guard is unconditional.** combine.c:3787 in
+`scratch/gcc-src/cdk-gcc-b18`:
+
+    /* If we are adding two things that have no bits in common, convert
+       the addition into an IOR.  ... */
+    if (GET_MODE_BITSIZE (mode) <= HOST_BITS_PER_WIDE_INT
+        && (nonzero_bits (XEXP (x, 0), mode)
+            & nonzero_bits (XEXP (x, 1), mode)) == 0)
+      return gen_binary (IOR, mode, XEXP (x, 0), XEXP (x, 1));
+
+A `* 0x10101` chain's last insn adds `((x << 8) + x) << 8` (bits 0x01FFFF00)
+to `x` (bits 0xFF) and **those are disjoint for every grouping of the
+expansion**, so the moment combine re-simplifies that insn the `addu` becomes
+`or`. In the clean body combine never looks at it. Three devices measured on
+`func_s60_80024D84`, all 281 words, all producing the same single `or` row:
+
+    c1 = c1 << 6 >> 6;          281 / 1   (the identity folds: nonzero_bits
+                                 of `(X & 0xFF) * 0x10101` is 0x01FFFFFF, so
+                                 num_sign_bit_copies is 7 and
+                                 simplify_shift_const cancels the pair)
+    c1 = c1 & 0x1FFFFFF;        281 / 16  (folds, free in words, but the
+                                 printed live length goes 113 -> 164 with 11
+                                 calls crossed and the priority falls below c3)
+    c1 = EXPR + 1; c1 = c1 - 1; 281 / 11  (gains NO reference and still `or`)
+
+**RETRACTED, with its replacement:** "a mask on the REGISTER cannot be folded
+by combine, because `set_nonzero_bits_and_sign_copies` only records
+`reg_nonzero_bits` for a pseudo with `reg_n_sets == 1`". The premise is right
+and the conclusion is wrong -- written as its own statement immediately after
+the set, combine substitutes the DEFINING EXPRESSION into the mask insn and
+`simplify_and_const_int` works on the expression, which is the case that was
+already known to fold. So **the mask-on-the-register DOES buy the flow
+reference for free in words; what it costs is the `or` and a live-length
+blow-up.** Why the printed length goes 113 -> 164 when the emitted insn stays
+at the same word is NOT ESTABLISHED (`.shorten` unread).
+
+**So the two routes are exhaustive and each has one price:** an extra SET that
+combine KEEPS costs 2 register rows; an extra SET that combine FOLDS costs 1
+opcode row. An extra USE is the third option and may not exist -- every
+idempotent expression (`c1 | c1`, `c1 & -1`, `c1 * 1`, `c1 - c1`, `c1 + 0`,
+`c1 ? c1 : c1`) is folded by fold-const BEFORE cse1, so flow never sees it,
+and a non-idempotent one needs combine, which is the `or`.
+
+## THE PRINTED `.lreg` LIVE LENGTH IS 2 * (INSNS FROM SET TO LAST USE, *INCLUSIVE*)
+
+**RETRACTED: "the hand count reproduces the printed length for the D value and
+the n value and is 2 LESS for the `high' pseudo in all three bodies (12 v 10,
+22 v 20, 8 v 6); why the `high' is +2 is NOT ESTABLISHED; it is the one pseudo
+carrying a REG_EQUIV note."** There is no pseudo-specific quirk and
+`update_equiv_regs` does not need reading. The rule is the INCLUSIVE count
+over the block's non-NOTE insns; the exclusive count is 2 low for EVERY
+pseudo, which is why only the one that was cross-checked looked wrong.
+
+Three for three on `func_b29_80172FC0`'s block 52, whose post-sched1 order is
+`sh 0xAC, sw 0xA4, sw 0x90, high(352), copy(89), lw(98), lhu(356), ior(355),
+sw D, ior(357), sh n`:
+
+    high 352   set 4, last use 9 (the D store)   count 6   printed 12
+    D    98    set 6, last use 8 (its ior)       count 3   printed  6
+    n    356   set 7, last use 10 (its ior)      count 4   printed  8
+
+Count the set's insn and the last use's insn, double it, done.
+
+## PRICE local-alloc's PRIORITY ON THE *MERGED QUANTITY*, NOT ON THE LOAD PSEUDO'S PRINTED LINE
+
+`combine_regs` unions an `ior` destination into the load's quantity, and
+`QTY_CMP_PRI` is computed on the QUANTITY, so **the refs SUM and the length is
+the span of the union.** "Take the LOAD's printed length and ignore the ior
+pseudo's own 2-insn line" reproduces some bodies by luck and inverts others,
+because the summed refs change the `floor_log2` factor from 1 to 2.
+
+`func_b29_80172FC0` block 52, post-sched1 `copy(89), high(353), lhu(99),
+lw(356), sh 0xAC, sw 0xA4, sw 0x90, ior(357), sw D, ior(358), sh n`:
+
+    quantity        refs            span      len   PRI
+    high  {353}     3               2..9      16    1*3/16 = 1875
+    n     {99,358}  2 + 2 = 4       3..11     18    2*4/18 = 4444
+    D     {356,357} 2 + 2 = 4       4..9      12    2*4/12 = 6666
+
+births high < n < D, so s1 and s2 are both true and `block_alloc`'s hand-rolled
+three-quantity sort gives `(q2, q1, q0)` = D, n, high -- $v0, $v1, $a0, which
+is what the compile emits. **With the load-pseudo-only lines (3/16, 2/8, 2/10)
+the same formula gives s2 FALSE and predicts (high, n, D), which is wrong.**
+Print both and use the merged one; the same correction turned a park's stated
+condition `L_high > 1.5 * L_n` into `L_n < 2.67 * L_high`.
+
+## A `(set r (high SYM))` IS ALWAYS BORN BEFORE ITS OWN `lw`, WHICH KILLS TWO OF THREE BIRTH ORDERS
+
+`block_alloc`'s hand-rolled three-quantity sort (local-alloc.c:1593-1618)
+reaches only three of six allocation orders, and which three depends on the
+BIRTH order -- so before pricing any priority, enumerate the birth orders that
+are physically possible. **The `lw %lo(SYM)` uses the `high`'s register, so
+the `high` quantity is always born first among the two**, and for a block
+holding {high, value A, value B} only the birth orders with `high` first or
+second are reachable at all.
+
+On `func_b29_80172FC0` the target allocation is (D value, n value, high) and
+the enumeration is decisive:
+
+    birth (high, n, D)   s1 & s2 -> (D, n, high)            THE TARGET
+    birth (high, D, n)   no (s1, s2) gives it               IMPOSSIBLE
+    birth (n, high, D)   no (s1, s2) gives it               IMPOSSIBLE
+
+so "the n value must be born before the D value" is NECESSARY, not merely
+sufficient -- which is worth knowing before a sweep, because it rules out
+every spelling that leaves the D load above the other load. Confirmed on three
+measured bodies: two are birth (high, D, n) and emit (high, D, n); the third
+is birth (high, n, D) and emits (D, n, high).
+
+## TWO VARYING STRUCT REFS HAVE NO MEM_IN_STRUCT_P ESCAPE, SO THEIR *SOURCE* ORDER FIXES THEIR SCHEDULE ORDER
+
+The MEM_IN_STRUCT_P escape in `true_dependence` is **fixed scalar versus
+varying struct**, so it only fires when one side's address does not vary. A
+`mem/s` off a parameter and a `mem/s` off a pointer local both vary, so
+`true_dependence` cannot disambiguate them, there is a dependence whichever
+way round they are written, **and no pass can reorder them.** Their relative
+emitted order is therefore read straight off the source -- which makes it a
+free diagnostic, and a hard constraint when you need them the other way.
+
+Worked instance, and it is a genuine dead end rather than a lever:
+`func_b29_80172FC0` needs `lhu $v1, 0x1E($a1)` (a struct field off a node
+pointer) emitted AFTER three `((s32 *)p)[K] = 0` clears, which fixes the
+source order; and it needs that same `lhu` scheduled BEFORE the
+`lw %lo(D_800814A0)` for the birth order above, which fixes the opposite
+source order, because the two chains have equal `INSN_PRIORITY` (both
+load -> ior -> store) so `rank_for_schedule` falls through to `INSN_LUID`.
+**The same single tie decides which insn fills the guarding `beqz`'s delay
+slot**, because `fill_slots_from_thread` takes the first eligible insn of the
+fall-through thread. Measured at both ends of the tie, same body, same word
+count:
+
+    D materialised first, n read after the clears   492 / 10, 0 POSITION rows
+                                                    (10 register rows)
+    no `w' local, n read before the clears          492 /  4, 0 REGISTER rows
+                                                    (4 position rows)
+
+Each one is exactly the other's residue. **The escape works for the
+`lo_sum(symbol)` load against the same clears -- that one IS a fixed address --
+which is why one of the three pairs in the block reorders freely and the other
+does not.** Six permutations of the three clears leave the tie untouched (10,
+10, 12, 14 rows), so the `rank_for_schedule` class arm is not reachable from
+their order; what would decide it is one more insn of depth on either chain,
+and no word-free way to add one was found.
+
+## A PROPAGATED COPY'S SOURCE POSITION IS INERT, AND A LOOP-CARRIED VALUE'S LENGTH IS `BLOCK INSNS - DEAD GAP`
+
+`t1 = c1;` inside a loop body survives cse1 as a reference (it is counted:
+`.lreg` reads 9 refs with it and the count is unchanged when it is propagated,
+because the use moves to the call's argument setup) but its POSITION is not a
+lever. Moving it one statement earlier in `func_s60_80024D84`'s loop is
+BYTE-IDENTICAL -- 281 / 11, `.lreg` still `9 refs / 113 insns`. Within one
+basic block a loop-carried value's live length is the block's insn count minus
+the dead gap between its last use and its next set, **and the gap is sched's,
+not the source's**: the argument setup lands where sched puts it. So shortening
+such a range from statement order only works by moving the SET, which is the
+expensive direction (it changes which chain emits first).
+
+## SPLITTING THE *OTHER* CHAIN IS NOT THE CONVERSE OF SPLITTING YOURS
+
+Where splitting value A's computation so its SET lands later is a real lever
+(`func_s60_80024D84`: 113 -> 107 and the allocation flips), splitting value B's
+so B's chain merely STARTS earlier is INERT -- cse folds the temp back and
+nothing moves. Measured: `k = (0x1C - i) * r >> 16 & 0xFF; c1 = ...;
+c2 = k * 0x10101;` is byte-identical to the unsplit body, 281 / 11, `.lreg`
+9/113 and `.greg` `86 84 85 87` unchanged, and `k` costs no allocno. **The
+asymmetry is the point: only the position of the SET is measured, so price the
+split on the variable you want to move, never on its neighbour.**
+
+## READ A STANDALONE COMPILE'S JUMP-TABLE ARM ORDER OFF THE LABELS' LINE NUMBERS
+
+`tools/cdkgcc -O2 -G0 -S` emits the table as `.word $LNN` and the arms as
+`$LNN:` labels in the text, so **the emitted address order is the order the
+labels appear in the `.s` file** -- one `grep -n '^\$LNN:'` per entry, and
+compare the ranking to the listing's `.word` addresses. No build, no
+container, and it is the only check for a table owner. Both of
+`func_b29_80172FC0`'s tables verified this way: `jtbl_b29_80170850` is
+strictly ascending in both (seven arms in case order 0..6) and
+`jtbl_b29_80170870`'s ranking is `entry6 < entry5 < entry4 < entry2 < entry1 <
+entry0 < entry3` in both.
+
+**And the ordering that looks wrong may be jump2's, not the source's.** That
+second table reads as descending case order because the three `k = 1` arms
+emit as TWO-WORD STUBS -- `j` plus the `addiu` -- jumping into the blocks of
+three LATER cases, which `jump2` cross-joined with an adjacent switch's
+identical blocks; the adjacent switch is a compare tree, not a table, because
+it has four cases. So a fall-through `case 7: k = 1; case 3: g = ...; break;`
+source produces a table whose entries nobody would write by hand. Read the
+stub lengths before concluding the arms are in the wrong order.
