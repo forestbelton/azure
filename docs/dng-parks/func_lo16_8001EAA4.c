@@ -112,7 +112,13 @@
    `119 in 2', `120 in 2'.
 
    SO h331's F1 AND F2 ARE ONE DECISION, NOT TWO.  F2's three position rows
-   (the preheader address ordering) are the CAUSE of F1's 48 register rows.
+   (the preheader address ordering) are the CAUSE of F1's register rows.
+   CORRECTION TO h331's PARTITION, and it matters because the decision count
+   rests on it: the header said "48 `R' rows".  aligndiff counts
+   44 `R' + 4 `X' + 2 deletions + 1 insertion = 51, which is also the
+   dispatcher's own figure (44r 1i 2o 4p).  The four `X' rows are words 33,
+   39, 42 and 43, so THREE of them are inside D2's word-39..44 group and one
+   (word 33) is inside D1's position trio.  F1 is 44 rows, not 48.
    I traced the cascade by hand through find_reg for allocnos 89, 91, 85, 182,
    86, 124, 87, 88, 108, 83, 114 and 145 against the printed conflict sets,
    assuming only that 130 loses its preference for register 3, and every one
@@ -177,8 +183,8 @@
    THE 51 ROWS REGROUPED -- TWO DECISIONS
    =====================================================================
 
-   D1 -- 51 rows minus the word-39..44 conjunction.  h331's F1 (48 register
-      rows) AND F2 (3 position rows, -28 / +29 / X33) are ONE decision: the
+   D1 -- 47 rows: the 44 `R' rows AND F2's 3 position rows (-28 / +29 / X33)
+      are ONE decision: the
       `high(D_80073414)' temp's local-alloc register, which follows from the
       emitted order of the lui/addiu pair against the i*5 / i*20 chain.
    D2 -- the word-39..44 group (X39, X42, X43, -44), h331's F3.  A
@@ -190,8 +196,9 @@
       MEASUREMENT 9 ABOVE SPLITS IT: the word-44 half is now reachable on its
       own, so this is two separable halves rather than one indivisible pair.
 
-   Honest count: THE 51 ARE TWO DECISIONS -- one cascade of 48 rows with 3
-   position rows that are its cause, and one word-count conjunction of 4.
+   Honest count: THE 51 ARE TWO DECISIONS -- one cascade of 44 register rows
+   with the 3 position rows that are its cause (47), and one word-count
+   conjunction of 4.  47 + 4 = 51.
 
    =====================================================================
    FACTS CARRIED FORWARD -- all still load-bearing
