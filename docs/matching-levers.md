@@ -68001,3 +68001,141 @@ to the END of the block is **byte-identical** in the kept body and reproduces th
 other two bodies' 350/21 and 350/31 to the row. So the slot permutation is
 driven by the statement's position, not by the declaration order, and no
 declaration spelling recovers it.
+
+## A `%hi`/`%lo` GLOBAL STORE IS A **FIXED-ADDRESS** MEM, BECAUSE `rtx_varies_p` HAS A `LO_SUM` CASE
+
+(agent-h336, 2026-11-27, `func_s56_8002401C`.) This closes a mechanism two parks
+left open and it generalises past them. `true_dependence` (sched.c:835 -- and
+cc1psx links `sched.c`, not `haifa-sched.c`) drops a store-to-load edge when
+
+    MEM_IN_STRUCT_P (load) && rtx_addr_varies_p (load) && mode != QImode
+      && GET_CODE (addr) != AND
+      && ! MEM_IN_STRUCT_P (store) && ! rtx_addr_varies_p (store)
+
+and the natural reading of the last conjunct is that it can never hold for a
+store to a `%hi`/`%lo` global, whose address rtx is `(lo_sum (reg) (symbol_ref))`
+and therefore contains a register. **That reading is wrong, and one park wrote it
+down as a measured result that contradicted its own source reading.** The reason
+is in `rtlanal.c`: `rtx_addr_varies_p` of a MEM is `rtx_varies_p` of its address,
+and `rtx_varies_p` carries, **above** its generic `fmt[i] == 'e'` operand loop,
+
+    case LO_SUM: return rtx_varies_p (XEXP (x, 1));
+
+with the compiler's own comment that operand 0 of a LO_SUM "is considered
+constant (in fact is it related specifically to operand 1)". Operand 0 -- the
+register -- is never looked at, operand 1 is the `symbol_ref`, and `SYMBOL_REF`
+returns 0. So the store's address **does not vary** and the escape fires.
+
+Two practical consequences:
+
+* `MEM_IN_STRUCT_P` on a varying-address non-QI **load** removes its dependence
+  edge to **every** `%hi`/`%lo` global store in the block. A blanket "no store to
+  a `%hi`/`%lo` global can be on the clean side of that escape" is false.
+* The argument order at the only call site is `true_dependence (store, load)`
+  (sched.c:1954, `true_dependence (XEXP (pending_mem, 0), x)`), so in the clauses
+  `mem` is the STORE and `x` is the LOAD. Reading them the other way round swaps
+  which side needs the flag.
+
+## A `CONST_INT` ADDRESS AND A `SYMBOL_REF` ADDRESS ARE **PROVEN DISJOINT**, AND A SINGLE-SET POINTER IS WHAT SUPPLIES THE PROOF
+
+(agent-h336, 2026-11-27, `func_s56_8002616C`.) A load off a symbol and a store
+off a constant-valued pointer local get **no** dependence, and the whole chain is
+readable:
+
+1. the store `*(u32 *)&sp->unk_70[0] = 0` with `sp = (T *)0x1F800000` emits
+   `(mem (plus (reg sp) (const_int 0x70)))` -- the base stays a pseudo, which is
+   why such stores come out `offset($sN)` rather than through `$at`;
+2. `(set (reg sp) (const_int K))` carries a `REG_EQUAL` note. **cc1psx attaches
+   these to plain constant loads** -- verifiable in any `.sched` dump, e.g.
+   `(expr_list:REG_EQUAL (const_int 64))` on an `li` insn;
+3. `init_alias_analysis` (sched.c) fills `reg_known_value` **only** from
+   `REG_EQUAL` (gated on `reg_n_sets == 1`) or `REG_EQUIV` (**not** gated), so a
+   one-set pointer gets the constant and a two-set one gets nothing;
+4. `canon_rtx` recurses through `reg_known_value` and folds, so the store's
+   address becomes `CONST_INT 0x1F800070`;
+5. `memrefs_conflict_p` strips a `LO_SUM` to operand 1 at the top, so the load's
+   address reduces to the bare `(symbol_ref)`, and the function falls to its last
+   arm: `if (CONSTANT_P (x)) { ... if (CONSTANT_P (y)) return
+   rtx_equal_for_memref_p (x, y) && ...; }` -- **0**.
+
+So when a residue is a load-delay `nop` the target has and you do not, with the
+load off a symbol and the stores off a constant-base pointer, the handle is the
+**number of sets on one of the two bases** and nothing else. Note which way round
+it bites: `REG_EQUIV` is honoured regardless of the set count, so a second set
+only works where the note is `REG_EQUAL`.
+
+## A CONSTANT-POINTER LOCAL'S ARITHMETIC IS NOT A SPELLING
+
+(agent-h336, 2026-11-27, `func_s56_8002616C`.) With `sp = (T *)0x1F800000`,
+writing an argument as `(MATRIX *)((u8 *)sp + 0x50)` instead of
+`(MATRIX *)0x1F800050` is **byte-identical** -- `tools/cdkgcc -O2 -G0 -S` emits
+the same 267 lines, md5 `1379459a1c0803d6774a8259741480a3` both ways. `fold`
+collapses the addition in the TREE because the pointer is a known constant, so
+the spelling gives the pointer no extra set, no extra reference and no extra
+insn. It is FREE in the strong sense (identical bytes), not merely equal-scoring,
+so it cannot be used to buy a reference, a second set, or a live range. Three
+agents' worth of "route it through the base pointer" cells are the same cell.
+
+## local-alloc's `QTY_CMP_PRI` IS MEASURED IN **SCHED1'S OUTPUT ORDER**, NOT IN THE EMITTED ROWS
+
+(agent-h336, 2026-11-27, `func_s56_8002401C`.) A park computed a block-local
+two-quantity margin from the TARGET's row distances and got 227 parts in 10000;
+the real figure is about 1130 **and the length comparison is inverted**. The
+units, from the source:
+
+* `qty_n_refs[qty] = reg_n_refs[regno]` (local-alloc.c:297) -- flow's
+  LOOP-WEIGHTED count. `flow.c` starts `depth = 1` (flow.c:441) and does
+  `reg_n_refs[regno] += loop_depth` (flow.c:2122), so **at loop depth 0 each
+  reference counts 1**, inside one `do { } while (0)` it counts 2, and inside a
+  nested pair 3.
+* `qty_birth`/`qty_death` are `2 * insn_number +- 1` (local-alloc.c:382-383,
+  :2126) in `block_alloc`'s own forward walk over the block -- i.e. the order
+  **sched1 emitted**, which is not the final order, because sched2 runs after
+  both allocators.
+* `combine_regs` merges a tied destination's references into the quantity
+  (`qty_n_refs[sqty] += reg_n_refs[sreg]`, local-alloc.c:1939) and extends its
+  death, so a tie makes the winning quantity win harder.
+* the tie-break is settled: `qty_compare_1` returns `q1 - q2` on equal priority,
+  so qsort puts the LOWER quantity number first, and `block_alloc` numbers
+  quantities as it walks -- **the earlier-born quantity wins a tie.**
+
+**The procedure, then:** read the block's insn order out of `.sched` (the pick
+order reversed), locate each quantity's first and last insn in THAT order, and
+only then divide. And note the formula's shape before choosing a lever: it
+rewards SHORT lives and MANY references, so *reducing* a short-lived competitor's
+reference count makes it stronger, not weaker, and "lengthen the competitor's
+range until it ties" has a reachable maximum -- a quantity born at index B of an
+N-insn block cannot exceed `2*(N-1) - (2*B+1)`, which closes that axis by
+arithmetic with no compile.
+
+## loop.c's MOVABLE TEST MAKES "LOCAL TO THE JOIN BLOCK" AND "NOT HOISTED" MUTUALLY EXCLUSIVE
+
+(agent-h336, 2026-11-27, `func_s56_80025AD8`.) A park spent five cells, two
+agents and its stated open question on "make the base a real pseudo that is local
+to the join block", which `scan_loop` (loop.c:787-800) forbids. A SET is a
+movable if **any** of three hold:
+
+    (1) ! maybe_never && ! loop_reg_used_before_p (...)
+    (2) ! REG_USERVAR_P (SET_DEST) && ! REG_LOOP_TEST_P (SET_DEST)
+    (3) reg_in_basic_block_p (p, SET_DEST)
+
+so a pointer local set in a loop body escapes hoisting only when all three fail.
+`maybe_never` is 1 from the body's **first conditional jump** onward
+(loop.c:1029), so (1) fails for anything after a gate; a declared C variable
+carries `REG_USERVAR_P`, so (2) fails for it and HOLDS for an array ref's
+compiler-temp base -- which is why `ARR[j][i] = e` gets its base hoisted out of
+both loops while a pointer local does not. That leaves (3), and (3) holding **is**
+being local to one basic block. Measured: the same assignment placed in the join
+block between an `if/else` and the store is **byte-identical** to placing it at
+the function top, because `move_movables` lifts it straight back out.
+
+**The only shape that survives is a set in one block and a use in another --
+i.e. assigning in both arms of the gate -- and such a pseudo is live across a
+block edge, hence a GLOBAL allocno by construction.** So on this family of
+bodies "materialise the base inside the join block" and "keep it out of
+global-alloc's competition" are the same clause read twice, and the two halves of
+the residue they are meant to fix cannot be separated by any pointer-local
+spelling. The one door the rule leaves is (2) read the other way: a compiler temp
+whose `invariant_p (src)` is FALSE, i.e. a base expression carrying a
+loop-varying term -- which is a different emitted shape and has to be checked
+against the listing before it is priced.
