@@ -681,4 +681,731 @@ const u8 D_s67_80024054[] = {
     0x00,
 };
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s67", func_s67_80024E54);
+typedef struct UnkDngS67Name12
+{
+    u8 b[0xC];
+} UnkDngS67Name12;
+extern const u8 D_s67_80024054[];
+extern u8 D_80026180[];
+extern u8 D_8002618C[];
+extern u8 D_80026198[];
+extern u32 D_800814A8;
+extern u8 D_80082E80[];
+extern s16 D_80082E86;
+extern u16 D_80082E94;
+extern Unk80083462 D_80083460;
+extern u8 D_80083780[];
+extern u8 D_800DDC40[];
+u8 *func_8003DF74(u8 *, UnkSlot *, s16 *, s16);
+s32 func_8004491C(UnkNode *, u32);
+s32 func_80053EF0(s32);
+s32 func_800A56E0(s32);
+void func_s67_80024E54(u8 *p, s32 a, s32 b);
+
+/* func_s67_80024E54 -- 1227 words, 0 differing.  The largest single function
+   in DUNGEON.BIN, and a 1-member dngfam family, so it is worth exactly its own
+   word count.
+
+   Parked at 1224 words / 44 aligned differences; landed by three independent
+   changes, each re-priced BACKWARDS from the finished body (revert one, keep
+   the other two):
+
+       landed                                         1227 w /  0 rows
+       - the three D_80083780 reads as cast derefs    1224 w / 33   (3 WORDS)
+       - the first term NOT hoisted into `ax'         1227 w / 13
+       - block G sharing `d' with block F             1227 w /  4
+
+   The three add up: 0 + 13 + 4 = 17 = the body with only the first change in,
+   and the first change alone carries all three missing words.
+
+   (1) THE THREE MISSING WORDS WERE A MISSING RELOAD, AND THE SWITCH IS
+   `MEM_IN_STRUCT_P'.  Two six-byte rows are written at `rw + 0x54' and
+   `rw2 + 0x54'; each element is `<first term> + (*(s16 *)(D_80083780 + N) -
+   *(s16 *)(p + 0x84 + M)) / 2'.  The target loads D_80083780 + 0x2/0x6/0xA
+   SIX times, three per row, off one base; every cast-deref spelling loads
+   them THREE times and carries the values across both rows.  That is the
+   whole three words.
+
+   The park blamed cse's memory disambiguation and asked "what makes cse treat
+   `(mem (plus x3 2))' as killed by `(mem (plus (p + 12k) 0x54))'".  The answer
+   is in cse.c and expr.c and needs no sweep:
+
+     * `note_mem_written' (cse.c) looks at the ROW STORE.  Its address is a
+       PLUS at a varying base and its mode is HImode, so the guarded `if' is
+       false and `writes_ptr->all' is NOT set -- only `writes_ptr->nonscalar'.
+     * `invalidate_memory' (cse.c) then drops a cached load only if
+       `all || (nonscalar && p->in_struct) || cse_rtx_addr_varies_p (p->exp)'.
+       A symbol-based address does not vary, so with `all' clear the ONLY door
+       left is `p->in_struct', i.e. `MEM_IN_STRUCT_P' on the LOAD.
+     * `expand_expr's INDIRECT_REF case (expr.c) sets `MEM_IN_STRUCT_P' when
+       `TREE_CODE (TREE_OPERAND (exp, 0)) == PLUS_EXPR' -- "if address was
+       computed by addition, mark this as an element of an aggregate".
+
+   `*(s16 *)(x3 + 0x2)' puts a CAST between the PLUS and the deref, so
+   `TREE_OPERAND (exp, 0)' is the NOP_EXPR and the flag stays clear; the load
+   survives the row stores and cse folds row 2 onto row 1.  Declaring
+   `s16 *x3' and writing `x3[1]' / `x3[3]' / `x3[5]' leaves a bare PLUS_EXPR
+   under the INDIRECT_REF, the flag is set, the row store's `nonscalar' kills
+   it, and all three loads come back.
+
+   PROVED PER ACCESS, not inferred: with `s16 *x3' and the same assignment,
+   changing ONLY element 1's two reads to `*(s16 *)((u8 *)x3 + 0x2)' -- the
+   cast reinstated and nothing else -- measures 1226 words / 14 rows.  Exactly
+   one word, exactly element 1's row-2 reload.  It is the cast over the PLUS,
+   not the pointer's declared type and not an alias.
+
+   This also RETRACTS the park's conclusion that the fix needs a second base
+   register.  The park's two alias-symbol spellings restored the loads at the
+   cost of a second `lui'/`addiu' pair (1228/40 and 1229/36) and it concluded
+   the wanted spelling "keeps ONE base and still reloads, and I did not find
+   it".  It exists: one base, six loads, no alias, no `volatile'.
+
+   (2) THE `lui'/`addiu' BASE PAIR'S POSITION, AND NINE DERIVATIVE REGISTER
+   ROWS.  With (1) in, the body is 1227 words and 17 rows: 4 position rows
+   (the base pair emitted at word 330 where the target has it at 340) and 13
+   register rows.  NINE of those 13 are element 1 alone, where `$a0' and `$v1'
+   are transposed against the target -- and they are ALL derivative of the
+   pair's position.  Fixing the position alone took 17 rows to 4.  Do not
+   sweep element 1's registers; it is one fault, not ten.
+
+   The pair is placed by sched1, and sched1 runs backward: higher LUID is
+   picked first and emitted LAST (see docs/matching-levers.md).  So to push the
+   pair LATER the `x3 = ...' assignment needs a HIGHER LUID, i.e. to sit later
+   in RTL order.  Moving the statement past `rw = p + k * 12' moves the pair
+   three words (330 -> 333) and changes no row count.  What reaches 340 is
+   hoisting element 1's first term into a local:
+
+       rw = p + k * 12;
+       ax = (s16) * (u16 *)(p + 0x2C) / 2;
+       x3 = (s16 *)D_80083780;
+       *(s16 *)(rw + 0x54) = ax + (x3[1] - *(s16 *)(p + 0x84)) / 2;
+
+   because the first term's six insns are then generated BEFORE the symbol
+   address instead of inside the same expression after it.  `ax' costs no word:
+   it is a short-lived pseudo.
+
+   (3) `d' MUST BE A SEPARATE LOCAL PER BLOCK -- THE LAST 4 ROWS.  Blocks F and
+   G each do `d = dd.unk_00' and four indexed reads.  On the LAST read the
+   target writes the address into `d's own register (`addu $v1, $v1, $v0' /
+   `lhu $v0, 0x2($v1)'); the body writes `addu $v0, $v1, $v0' and keeps `$v1'
+   alive.  `d' dies there on both paths, so this is not liveness -- it is that
+   a pseudo REFERENCED IN TWO BASIC BLOCKS has `reg_basic_block ==
+   REG_BLOCK_GLOBAL', local-alloc skips it, and local-alloc is the pass that
+   ties an insn's output to an input dying in it.  Giving block G its own
+   `u8 *d2' makes both pointers block-local quantities and the tie happens.
+   Worth 4 rows, no words.  Splitting `dv'/`dv2' as well measures the same 0,
+   so the POINTER is the one that matters and the minimal change is kept.
+
+   THREE OF THE PARK'S FOUR RESIDUE GROUPS WERE WRONG, all three because the
+   park never ran `aligndiff --breakdown':
+
+     * GROUP 2 (6 rows, "case 0 at 0x80024F50, an allocation question") and
+       GROUP 3 (2 rows, "case 1 at 0x80024FC0") DO NOT EXIST.  The 44 rows are
+       34 + 4 + 6 BRANCH DISPLACEMENTS, and the 6 are derivative of the
+       three-word length fault.  The park's own groups summed to 46, not 44.
+       All six vanished the moment the word count reached 1227, with no change
+       to case 0 or case 1 at all.
+     * GROUP 4 was described as "`lhu' where the target has `lh', fixed by an
+       s32 local".  The target has `lhu' too -- the breakdown prints both sides
+       and they agree on the opcode.  It is a pure register fault, cause (3).
+       The `dv'/`dv2' locals the park added for the stated reason are still in
+       the body (they measure 0 either way at the end) but the reason was not
+       the mechanism.
+     * The park DID have group 1's size right: 34 rows and all three words.
+
+   WHAT THIS FUNCTION IS.  The bank's five-state cutscene dispatcher on
+   *(s16 *)(p + 0xA), and it OWNS jtbl_s67_80024078: 5 words = 5 cases + 0 pad,
+   bound 5 (`sltiu $v0, $v1, 0x5'), 5 distinct targets, and the range check's
+   `beqz' lands on the common tail so there is no `default:'.  Entries, in
+   table order and strictly ascending:
+
+       case 0 -> .Ls67_80024F4C     case 3 -> .Ls67_800260B8
+       case 1 -> .Ls67_80024FA8     case 4 -> .Ls67_800260F4
+       case 2 -> .Ls67_80025014
+
+   VERIFIED BY STANDALONE COMPILE, because ovlverify cannot see .rodata: a
+   `tools/cdkgcc -S' of this unit emits the table as `$L64, $L65, $L67, $L113,
+   $L116' and those five labels are defined in that same ascending order in the
+   .text.  Case 0 falls through into case 1 and case 3 falls through into case
+   4; the arms are written ascending 0..4.
+
+   State 0 clears D_800814A8's +0xF4, arms its +0x96, sets D_80082E86 to 6,
+   bumps the state and publishes D_80083780's three position halfwords into
+   +0x84..+0x88.  State 1 waits for the view's +0x0 to carry 0x80, arms a 0x21
+   countdown at +0x32, drops +0xA6 and plants a 3-bit facing from +0x2A.  State
+   2 is the body: it spends the countdown, fires func_800A56E0 at 0x12, spawns
+   up to seven 0x212 particle nodes, writes the two six-byte rows at +0x54,
+   runs a sixteen-iteration func_s67_80024C50 sweep and spawns the
+   func_s67_800245B8 node off +0x60.  State 3 counts +0x32 down unless
+   D_80082E94 carries 0x8000 and falls through into state 4, which either tears
+   the actor down or clears D_800261B0.
+
+   NO TWIN AT ANY RATIO -- dngtwin finds no carved sibling at 0.60 or better.
+   The two donors that made it tractable are both in this unit:
+   func_s67_80024C50 gave the 0x212 spawn skeleton, the `dd = *(UnkDngS67Dirs *)
+   D_s67_80024054' table copy and the `d + (index << 2)' addressing;
+   csrc/ovl_dng_s63.c's func_s63_8002401C and csrc/ovl_dng_s55.c's
+   func_s55_80024078 gave the dispatcher shape and the cue gate.
+
+   SPELLINGS THAT COST REAL ROWS IF WRITTEN THE OTHER WAY (the park's table,
+   kept -- these were measured mid-fight and are NOT re-priced from zero):
+     `(diff) * (i * 2) / 16' written inline          1227 w / 220
+       -- fold reassociates to `(diff * 2) * i', `i * 2' stops being a shared
+       subexpression, and p rotates from $s3 to $s4 across all 1227 words.
+     `u = i * 2' instead of `u = i << 1'             +9 rows
+     `x < 0xA && x < 6 && x != 3' as an && chain     fold_truthop collapses it
+       to `x < 6' and the `slti 0xA'/`beqz' pair disappears: 2 words short.
+       NESTED IFS ARE REQUIRED.
+     `(kk + 1) * 6' instead of the `kj' local        fold distributes it to
+       `kk * 6 + 6' and the stores come out at +0x5A/+0x5C/+0x5E.
+     0x1C/0x24/0x28/0x20 in the LISTING'S order      36 rows across four dress
+       blocks -- the four colour words are stored in ASCENDING SOURCE order and
+       the listing's order is the scheduler's.
+     0xC..0x18 as ONE 16-byte struct assignment      192 and 234.  Not a block
+       move.
+     one `w' shared by case 0 and case 1             D_800814A8 needs a
+       SEPARATE pointer local per arm (s55's fact (4), holds verbatim).
+     case 1's +0x2A read through `w2'                it must be the inline
+       `*(u16 *)((u8 *)D_800814A8 + 0x2A)', which is what makes the target
+       reload D_800814A8 a second time.
+     `u8 *d = dd.unk_00' at FUNCTION scope           1231 w / 371 -- it spans
+       the whole body, takes the last callee-saved register and spills
+       parameter 3.  `d' is assigned INSIDE blocks F and G, and as of (3) above
+       there are TWO of them.
+     `*(u16 *)(D_80083780 + 0x2)' with no pointer local -- combine materialises
+       the base as `symbol + 2' with displacements 0/4/8.  Same disease on
+       `*(u8 **)(D_80082E80 + 0x8)'.
+
+   THE LISTING LIES FOUR WAYS ON THIS BODY:
+     1. The 0x1C..0x28 store order is the scheduler's, not the source's.
+     2. `addiu $s1, $zero, 0x4' in a delay slot 430 words before its only use
+        is a long-lived local holding 4 (`j'), not a materialised immediate.
+     3. An emitted `sll $a2, $s4, 1' shared by three `mult's means the source
+        has `i << 1' in a LOCAL.
+     4. `addu $a1, $s3, $a1' versus `addu $a1, $a1, $s3' is pointer-first order,
+        the same `<< 2' / `* 4' rule func_s67_80024C50's comment records. */
+void func_s67_80024E54(u8 *p, s32 a, s32 b)
+{
+    UnkDngS67Dirs dd;
+    u8 *x0;
+    u8 *x1;
+    u8 *x2;
+    s16 *x3;
+    u8 *rw;
+    u8 *rw2;
+    u8 *d;
+    u8 *e;
+    u8 *y0;
+    u8 *y1;
+    u8 *y2;
+    UnkNode *n;
+    UnkSlot *r;
+    u8 *q;
+    u8 *m;
+    u8 *w;
+    u8 *w2;
+    u8 *h;
+    u8 *g;
+    s32 i;
+    s32 k;
+    s32 j;
+    u16 t;
+    s32 u;
+    s32 kk;
+    s32 kj;
+    s32 xx;
+    s32 yy;
+    s32 zz;
+    s32 v2;
+    s32 dv;
+    s32 dv2;
+    s32 ax;
+    u8 *d2;
+
+    dd = *(UnkDngS67Dirs *)D_s67_80024054;
+    *(s16 *)(p + 0x3A) = *(u16 *)(p + 0x3A) + 1;
+    switch (*(s16 *)(p + 0xA))
+    {
+    case 0:
+        w = (u8 *)D_800814A8;
+        *(s32 *)(w + 0xF4) = 0;
+        *(s16 *)(w + 0x96) = 0x14;
+        D_80082E86 = 6;
+        *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+        x0 = D_80083780;
+        *(s16 *)(p + 0x84) = *(u16 *)(x0 + 0x2);
+        *(s16 *)(p + 0x86) = *(u16 *)(x0 + 0x6);
+        D_800261B0 = 1;
+        *(s16 *)(p + 0x88) = *(u16 *)(x0 + 0xA);
+        /* fall through */
+    case 1:
+        if ((**(u16 **)(p + 0x4) & 0x80) == 0)
+        {
+            break;
+        }
+        w2 = (u8 *)D_800814A8;
+        *(s16 *)(p + 0x32) = 0x21;
+        *(s16 *)(w2 + 0xA6) = *(u16 *)(w2 + 0xA6) - 1;
+        w2[0xA8] = p[0x8];
+        v2 = (*(u16 *)((u8 *)D_800814A8 + 0x2A) >> 9) & 7;
+        *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+        *(s16 *)(p + 0x3A) = 0;
+        *(s16 *)(p + 0x36) = v2;
+        break;
+    case 2:
+        t = *(u16 *)(p + 0x32) - 1;
+        *(s16 *)(p + 0x32) = t;
+        if ((s16)t <= 0)
+        {
+            *(s16 *)(p + 0x32) = 0x10;
+            *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+            break;
+        }
+        if ((s16)t == 0x12)
+        {
+            if (func_80053EF0(4) != 2)
+            {
+                func_800A56E0(0x300);
+            }
+            else
+            {
+                func_800A56E0(0x4300);
+            }
+        }
+        if (*(s16 *)(p + 0x32) == 0x18)
+        {
+            y0 = D_80082E80;
+            if (func_8003DF74(*(u8 **)(y0 + 0x8), (UnkSlot *)y0, (s16 *)(p + 0x2C), 0) !=
+                NULL)
+            {
+                for (i = 0; i < 10; i++)
+                {
+                    n = func_8003FC64(0x212);
+                    if (n != NULL)
+                    {
+                        q = (u8 *)n + 0x20;
+                        *(s16 *)(q + 0x3A) = 0x14;
+                        *(s16 *)(q + 0x3C) = 0x14;
+                        *(s16 *)(q + 0x40) = (rand() & 0xFF) + 0xC8;
+                        n->unk_10 = (u32)func_s67_80024B3C;
+                        func_8004491C(n, (u32)D_80045340);
+                        r = (UnkSlot *)n->unk_0C;
+                        r->unk_10 = 0x20;
+                        r->unk_14 |= 0xC;
+                        x1 = D_80083780;
+                        m = (u8 *)n->unk_08;
+                        *(s16 *)(m + 0x2) = *(u16 *)(p + 0x2C) + *(u16 *)(x1 + 0x2);
+                        *(s16 *)(m + 0x6) = *(u16 *)(p + 0x2E) + *(u16 *)(x1 + 0x6);
+                        *(s16 *)(m + 0xA) = *(u16 *)(p + 0x30) + *(u16 *)(x1 + 0xA);
+                        r = (UnkSlot *)n->unk_0C;
+                        r->unk_1E = 0x1000;
+                        r->unk_1C = 0x1000;
+                        r->unk_0C[2] = 0x80;
+                        r->unk_0C[1] = 0x80;
+                        r->unk_0C[0] = 0x80;
+                        r->unk_16 = (rand() & 0xF) << 8;
+                        r->unk_18 = (rand() & 0xF) << 8;
+                        r->unk_1A = (rand() & 0xF) << 8;
+                        *(UnkDngS67Name12 *)((u8 *)n + 0xAA) = *(UnkDngS67Name12 *)D_80026180;
+                        r->unk_08 = (u32)((u8 *)n + 0xAA);
+                    }
+                }
+            }
+        }
+        if (*(s16 *)(p + 0x32) == 0x18)
+        {
+            y1 = D_80082E80;
+            if (func_8003DF74(*(u8 **)(y1 + 0x8), (UnkSlot *)y1, (s16 *)(p + 0x2C), 0) !=
+                NULL)
+            {
+                n = func_8003FC64(0x212);
+                if (n != NULL)
+                {
+                    q = (u8 *)n + 0x20;
+                    *(s16 *)(q + 0x3A) = 0x14;
+                    *(s16 *)(q + 0x3C) = 0x14;
+                    n->unk_10 = (u32)func_s67_80024BD0;
+                    func_8004491C(n, (u32)D_80045340);
+                    r = (UnkSlot *)n->unk_0C;
+                    r->unk_10 = 0x60;
+                    r->unk_14 |= 0xC;
+                    x2 = D_80083780;
+                    m = (u8 *)n->unk_08;
+                    *(s16 *)(m + 0x2) = *(u16 *)(p + 0x2C) + *(u16 *)(x2 + 0x2);
+                    *(s16 *)(m + 0x6) = *(u16 *)(p + 0x2E) + *(u16 *)(x2 + 0x6);
+                    *(s16 *)(m + 0xA) = *(u16 *)(p + 0x30) + *(u16 *)(x2 + 0xA);
+                    r = (UnkSlot *)n->unk_0C;
+                    r->unk_1E = 0x1000;
+                    r->unk_1C = 0x1000;
+                    r->unk_0C[2] = 0x80;
+                    r->unk_0C[1] = 0x80;
+                    r->unk_0C[0] = 0x80;
+                    *(UnkDngS67Name12 *)((u8 *)n + 0xAA) = *(UnkDngS67Name12 *)D_8002618C;
+                    r->unk_08 = (u32)((u8 *)n + 0xAA);
+                }
+            }
+        }
+        if (*(s16 *)(p + 0x32) < 0xA)
+        {
+            if (*(s16 *)(p + 0x32) < 6)
+            {
+                if (*(s16 *)(p + 0x32) != 3)
+                {
+                    k = *(s16 *)(p + 0x32) == 4;
+                    j = 4;
+                    if (*(s16 *)(p + 0x32) == 2)
+                    {
+                        k = 2;
+                    }
+                    if (*(s16 *)(p + 0x32) == 1)
+                    {
+                        k = 3;
+                    }
+                    y2 = D_80082E80;
+                    if (func_8003DF74(*(u8 **)(y2 + 0x8), (UnkSlot *)y2, (s16 *)(p + 0x2C), 0) !=
+                        NULL)
+                    {
+                        kk = k * 2;
+                        kj = kk + 1;
+                        rw = p + k * 12;
+                        ax = (s16) * (u16 *)(p + 0x2C) / 2;
+                        x3 = (s16 *)D_80083780;
+                        *(s16 *)(rw + 0x54) =
+                            ax + (x3[1] - *(s16 *)(p + 0x84)) / 2;
+                        *(s16 *)(rw + 0x56) =
+                            (s16) * (u16 *)(p + 0x2E) / 2 +
+                            (x3[3] - *(s16 *)(p + 0x86)) / 2;
+                        *(s16 *)(rw + 0x58) =
+                            (s16) * (u16 *)(p + 0x30) / 2 +
+                            (x3[5] - *(s16 *)(p + 0x88)) / 2;
+                        rw2 = p + kj * 6;
+                        *(s16 *)(rw2 + 0x54) =
+                            *(s16 *)(p + 0x2C) / 4 +
+                            (x3[1] - *(s16 *)(p + 0x84)) / 2;
+                        *(s16 *)(rw2 + 0x56) =
+                            *(s16 *)(p + 0x2E) / 4 +
+                            (x3[3] - *(s16 *)(p + 0x86)) / 2;
+                        *(s16 *)(rw2 + 0x58) =
+                            *(s16 *)(p + 0x30) / 4 +
+                            (x3[5] - *(s16 *)(p + 0x88)) / 2;
+                        if (*(s16 *)(p + 0x32) == j)
+                        {
+                            n = func_8003FC64(0x212);
+                            if (n != NULL)
+                            {
+                                q = (u8 *)n + 0x20;
+                                *(s16 *)(q + 0x3A) = 0x14;
+                                *(s16 *)(q + 0x3C) = 0x14;
+                                n->unk_10 = (u32)func_s67_80024834;
+                                func_8004491C(n, (u32)func_s67_80024564);
+                                r = (UnkSlot *)n->unk_0C;
+                                r->unk_10 = 0x20;
+                                r->unk_14 |= 0xC;
+                                *(s16 *)(q + 0x54) = *(u16 *)(p + 0x60);
+                                *(s16 *)(q + 0x56) = *(u16 *)(p + 0x62);
+                                *(s16 *)(q + 0x58) = *(u16 *)(p + 0x64);
+                                *(s16 *)(q + 0x5A) = *(u16 *)(p + 0x54);
+                                *(s16 *)(q + 0x5C) = *(u16 *)(p + 0x56);
+                                *(s16 *)(q + 0x5E) = *(u16 *)(p + 0x58);
+                                *(s16 *)(q + 0x60) = *(u16 *)(p + 0x66);
+                                *(s16 *)(q + 0x62) = *(u16 *)(p + 0x68);
+                                *(s16 *)(q + 0x64) = *(u16 *)(p + 0x6A);
+                                *(s16 *)(q + 0x66) = *(u16 *)(p + 0x5A);
+                                *(s16 *)(q + 0x68) = *(u16 *)(p + 0x5C);
+                                *(s16 *)(q + 0x6A) = *(u16 *)(p + 0x5E);
+                                m = (u8 *)n->unk_08;
+                                *(s16 *)(m + 0x2) = *(u16 *)(p + 0x84);
+                                *(s16 *)(m + 0x6) = *(u16 *)(p + 0x86);
+                                *(s16 *)(m + 0xA) = *(u16 *)(p + 0x88);
+                                r = (UnkSlot *)n->unk_0C;
+                                r->unk_1E = 0x1000;
+                                r->unk_1C = 0x1000;
+                                r->unk_0C[2] = 0x80;
+                                r->unk_0C[1] = 0x80;
+                                r->unk_0C[0] = 0x80;
+                                *(UnkDngS67Name12 *)((u8 *)n + 0xAA) = *(UnkDngS67Name12 *)D_8002618C;
+                                r->unk_08 = (u32)((u8 *)n + 0xAA);
+                            }
+                        }
+                        if (*(s16 *)(p + 0x32) == 2)
+                        {
+                            n = func_8003FC64(0x212);
+                            if (n != NULL)
+                            {
+                                q = (u8 *)n + 0x20;
+                                *(s16 *)(q + 0x3A) = 0x14;
+                                *(s16 *)(q + 0x3C) = 0x14;
+                                *(s32 *)(q + 0x1C) = 0x804020;
+                                *(s32 *)(q + 0x20) = 0x804020;
+                                *(s32 *)(q + 0x24) = 0x201008;
+                                *(s32 *)(q + 0x28) = 0x201008;
+                                *(s32 *)(q + 0xC) = *(s32 *)(q + 0x1C);
+                                *(s32 *)(q + 0x10) = *(s32 *)(q + 0x20);
+                                *(s32 *)(q + 0x14) = *(s32 *)(q + 0x24);
+                                *(s32 *)(q + 0x18) = *(s32 *)(q + 0x28);
+                                n->unk_10 = (u32)func_s67_80024834;
+                                func_8004491C(n, (u32)func_s67_80024564);
+                                r = (UnkSlot *)n->unk_0C;
+                                r->unk_10 = 0x20;
+                                r->unk_14 |= 0xC;
+                                *(s16 *)(q + 0x54) = *(u16 *)(p + 0x6C);
+                                *(s16 *)(q + 0x56) = *(u16 *)(p + 0x6E);
+                                *(s16 *)(q + 0x58) = *(u16 *)(p + 0x70);
+                                *(s16 *)(q + 0x5A) = *(u16 *)(p + 0x60);
+                                *(s16 *)(q + 0x5C) = *(u16 *)(p + 0x62);
+                                *(s16 *)(q + 0x5E) = *(u16 *)(p + 0x64);
+                                *(s16 *)(q + 0x60) = *(u16 *)(p + 0x72);
+                                *(s16 *)(q + 0x62) = *(u16 *)(p + 0x74);
+                                *(s16 *)(q + 0x64) = *(u16 *)(p + 0x76);
+                                *(s16 *)(q + 0x66) = *(u16 *)(p + 0x66);
+                                *(s16 *)(q + 0x68) = *(u16 *)(p + 0x68);
+                                *(s16 *)(q + 0x6A) = *(u16 *)(p + 0x6A);
+                                m = (u8 *)n->unk_08;
+                                *(s16 *)(m + 0x2) = *(u16 *)(p + 0x84);
+                                *(s16 *)(m + 0x6) = *(u16 *)(p + 0x86);
+                                *(s16 *)(m + 0xA) = *(u16 *)(p + 0x88);
+                                r = (UnkSlot *)n->unk_0C;
+                                r->unk_1E = 0x1000;
+                                r->unk_1C = 0x1000;
+                                r->unk_0C[2] = 0x80;
+                                r->unk_0C[1] = 0x80;
+                                r->unk_0C[0] = 0x80;
+                                *(UnkDngS67Name12 *)((u8 *)n + 0xAA) = *(UnkDngS67Name12 *)D_8002618C;
+                                r->unk_08 = (u32)((u8 *)n + 0xAA);
+                            }
+                        }
+                        if (*(s16 *)(p + 0x32) == 1)
+                        {
+                            n = func_8003FC64(0x212);
+                            if (n != NULL)
+                            {
+                                q = (u8 *)n + 0x20;
+                                *(s16 *)(q + 0x3A) = 0x14;
+                                *(s16 *)(q + 0x3C) = 0x14;
+                                *(s32 *)(q + 0x1C) = 0x804020;
+                                *(s32 *)(q + 0x20) = 0x804020;
+                                *(s32 *)(q + 0x24) = 0x201008;
+                                *(s32 *)(q + 0x28) = 0x201008;
+                                *(s32 *)(q + 0xC) = *(s32 *)(q + 0x1C);
+                                *(s32 *)(q + 0x10) = *(s32 *)(q + 0x20);
+                                *(s32 *)(q + 0x14) = *(s32 *)(q + 0x24);
+                                *(s32 *)(q + 0x18) = *(s32 *)(q + 0x28);
+                                n->unk_10 = (u32)func_s67_80024834;
+                                func_8004491C(n, (u32)func_s67_80024564);
+                                r = (UnkSlot *)n->unk_0C;
+                                r->unk_10 = 0x20;
+                                r->unk_14 |= 0xC;
+                                *(s16 *)(q + 0x54) = *(u16 *)(p + 0x78);
+                                *(s16 *)(q + 0x56) = *(u16 *)(p + 0x7A);
+                                *(s16 *)(q + 0x58) = *(u16 *)(p + 0x7C);
+                                *(s16 *)(q + 0x5A) = *(u16 *)(p + 0x6C);
+                                *(s16 *)(q + 0x5C) = *(u16 *)(p + 0x6E);
+                                *(s16 *)(q + 0x5E) = *(u16 *)(p + 0x70);
+                                *(s16 *)(q + 0x60) = *(u16 *)(p + 0x7E);
+                                *(s16 *)(q + 0x62) = *(u16 *)(p + 0x80);
+                                *(s16 *)(q + 0x64) = *(u16 *)(p + 0x82);
+                                *(s16 *)(q + 0x66) = *(u16 *)(p + 0x72);
+                                *(s16 *)(q + 0x68) = *(u16 *)(p + 0x74);
+                                *(s16 *)(q + 0x6A) = *(u16 *)(p + 0x76);
+                                m = (u8 *)n->unk_08;
+                                *(s16 *)(m + 0x2) = *(u16 *)(p + 0x84);
+                                *(s16 *)(m + 0x6) = *(u16 *)(p + 0x86);
+                                *(s16 *)(m + 0xA) = *(u16 *)(p + 0x88);
+                                r = (UnkSlot *)n->unk_0C;
+                                r->unk_1E = 0x1000;
+                                r->unk_1C = 0x1000;
+                                r->unk_0C[2] = 0x80;
+                                r->unk_0C[1] = 0x80;
+                                r->unk_0C[0] = 0x80;
+                                *(UnkDngS67Name12 *)((u8 *)n + 0xAA) = *(UnkDngS67Name12 *)D_8002618C;
+                                r->unk_08 = (u32)((u8 *)n + 0xAA);
+                            }
+                        }
+                        if (*(s16 *)(p + 0x32) == 1)
+                        {
+                            n = func_8003FC64(0x212);
+                            if (n != NULL)
+                            {
+                                q = (u8 *)n + 0x20;
+                                *(s16 *)(q + 0x3A) = 0x14;
+                                *(s16 *)(q + 0x3C) = 0x14;
+                                *(s32 *)(q + 0x1C) = 0x10000;
+                                *(s32 *)(q + 0x20) = 0x10000;
+                                *(s32 *)(q + 0x24) = 0x804020;
+                                *(s32 *)(q + 0x28) = 0x804020;
+                                *(s16 *)(q + 0x3E) = 2;
+                                *(s32 *)(q + 0xC) = *(s32 *)(q + 0x1C);
+                                *(s32 *)(q + 0x10) = *(s32 *)(q + 0x20);
+                                *(s32 *)(q + 0x14) = *(s32 *)(q + 0x24);
+                                *(s32 *)(q + 0x18) = *(s32 *)(q + 0x28);
+                                n->unk_10 = (u32)func_s67_80024918;
+                                func_8004491C(n, (u32)func_s67_80024564);
+                                r = (UnkSlot *)n->unk_0C;
+                                r->unk_10 = 0x20;
+                                r->unk_14 |= 0xC;
+                                *(s16 *)(q + 0x54) = *(u16 *)(p + 0x6C);
+                                *(s16 *)(q + 0x56) = *(u16 *)(p + 0x6E);
+                                *(s16 *)(q + 0x58) = *(u16 *)(p + 0x70);
+                                *(s16 *)(q + 0x5A) = *(u16 *)(p + 0x60);
+                                *(s16 *)(q + 0x5C) = *(u16 *)(p + 0x62);
+                                *(s16 *)(q + 0x5E) = *(u16 *)(p + 0x64);
+                                *(s16 *)(q + 0x60) = *(u16 *)(p + 0x6C);
+                                *(s16 *)(q + 0x62) = *(u16 *)(p + 0x6E);
+                                *(s16 *)(q + 0x64) = *(u16 *)(p + 0x70);
+                                *(s16 *)(q + 0x66) = *(u16 *)(p + 0x60);
+                                *(s16 *)(q + 0x68) = *(u16 *)(p + 0x62);
+                                *(s16 *)(q + 0x6A) = *(u16 *)(p + 0x64);
+                                d = dd.unk_00;
+                                dv = *(s16 *)(d + (*(s16 *)(p + 0x36) << 2));
+                                *(s16 *)(q + 0x6C) = dv << 3;
+                                *(s16 *)(q + 0x6E) = *(u16 *)(d + (*(s16 *)(p + 0x36) << 2) + 2) << 3;
+                                *(s16 *)(q + 0x70) = 0;
+                                dv2 = *(s16 *)(d + (*(s16 *)(p + 0x36) << 2));
+                                *(s16 *)(q + 0x72) = dv2 << 3;
+                                *(s16 *)(q + 0x74) = *(u16 *)(d + (*(s16 *)(p + 0x36) << 2) + 2) << 3;
+                                *(s16 *)(q + 0x76) = 0;
+                                m = (u8 *)n->unk_08;
+                                *(s16 *)(m + 0x2) = *(u16 *)(p + 0x84);
+                                *(s16 *)(m + 0x6) = *(u16 *)(p + 0x86);
+                                *(s16 *)(m + 0xA) = *(u16 *)(p + 0x88);
+                                r = (UnkSlot *)n->unk_0C;
+                                r->unk_1E = 0x1000;
+                                r->unk_1C = 0x1000;
+                                r->unk_0C[2] = 0x80;
+                                r->unk_0C[1] = 0x80;
+                                r->unk_0C[0] = 0x80;
+                                *(UnkDngS67Name12 *)((u8 *)n + 0xAA) = *(UnkDngS67Name12 *)D_8002618C;
+                                r->unk_08 = (u32)((u8 *)n + 0xAA);
+                            }
+                        }
+                        if (*(s16 *)(p + 0x32) == 1)
+                        {
+                            n = func_8003FC64(0x212);
+                            if (n != NULL)
+                            {
+                                q = (u8 *)n + 0x20;
+                                *(s16 *)(q + 0x3A) = 0x14;
+                                *(s16 *)(q + 0x3C) = 0x14;
+                                *(s32 *)(q + 0x1C) = 0x10000;
+                                *(s32 *)(q + 0x20) = 0x10000;
+                                *(s32 *)(q + 0x24) = 0x804020;
+                                *(s32 *)(q + 0x28) = 0x804020;
+                                *(s16 *)(q + 0x3E) = 2;
+                                *(s32 *)(q + 0xC) = *(s32 *)(q + 0x1C);
+                                *(s32 *)(q + 0x10) = *(s32 *)(q + 0x20);
+                                *(s32 *)(q + 0x14) = *(s32 *)(q + 0x24);
+                                *(s32 *)(q + 0x18) = *(s32 *)(q + 0x28);
+                                n->unk_10 = (u32)func_s67_80024918;
+                                func_8004491C(n, (u32)func_s67_80024564);
+                                r = (UnkSlot *)n->unk_0C;
+                                r->unk_10 = 0x20;
+                                r->unk_14 |= 0xC;
+                                *(s16 *)(q + 0x54) = *(u16 *)(p + 0x78);
+                                *(s16 *)(q + 0x56) = *(u16 *)(p + 0x7A);
+                                *(s16 *)(q + 0x58) = *(u16 *)(p + 0x7C);
+                                *(s16 *)(q + 0x5A) = *(u16 *)(p + 0x6C);
+                                *(s16 *)(q + 0x5C) = *(u16 *)(p + 0x6E);
+                                *(s16 *)(q + 0x5E) = *(u16 *)(p + 0x70);
+                                *(s16 *)(q + 0x60) = *(u16 *)(p + 0x78);
+                                *(s16 *)(q + 0x62) = *(u16 *)(p + 0x7A);
+                                *(s16 *)(q + 0x64) = *(u16 *)(p + 0x7C);
+                                *(s16 *)(q + 0x66) = *(u16 *)(p + 0x6C);
+                                *(s16 *)(q + 0x68) = *(u16 *)(p + 0x6E);
+                                *(s16 *)(q + 0x6A) = *(u16 *)(p + 0x70);
+                                d2 = dd.unk_00;
+                                dv = *(s16 *)(d2 + (*(s16 *)(p + 0x36) << 2));
+                                *(s16 *)(q + 0x6C) = dv << 3;
+                                *(s16 *)(q + 0x6E) = *(u16 *)(d2 + (*(s16 *)(p + 0x36) << 2) + 2) << 3;
+                                *(s16 *)(q + 0x70) = 0;
+                                dv2 = *(s16 *)(d2 + (*(s16 *)(p + 0x36) << 2));
+                                *(s16 *)(q + 0x72) = dv2 << 3;
+                                *(s16 *)(q + 0x74) = *(u16 *)(d2 + (*(s16 *)(p + 0x36) << 2) + 2) << 3;
+                                *(s16 *)(q + 0x76) = 0;
+                                m = (u8 *)n->unk_08;
+                                *(s16 *)(m + 0x2) = *(u16 *)(p + 0x84);
+                                *(s16 *)(m + 0x6) = *(u16 *)(p + 0x86);
+                                *(s16 *)(m + 0xA) = *(u16 *)(p + 0x88);
+                                r = (UnkSlot *)n->unk_0C;
+                                r->unk_1E = 0x1000;
+                                r->unk_1C = 0x1000;
+                                r->unk_0C[2] = 0x80;
+                                r->unk_0C[1] = 0x80;
+                                r->unk_0C[0] = 0x80;
+                                *(UnkDngS67Name12 *)((u8 *)n + 0xAA) = *(UnkDngS67Name12 *)D_8002618C;
+                                r->unk_08 = (u32)((u8 *)n + 0xAA);
+                            }
+                        }
+                        if (*(s16 *)(p + 0x32) == 1)
+                        {
+                            for (i = 0; i < 0x10; i++)
+                            {
+                                u = i << 1;
+                                xx = *(s16 *)(p + 0x78) * 2 +
+                                     (*(s16 *)(p + 0x60) - *(s16 *)(p + 0x78)) * u / 16;
+                                yy = *(s16 *)(p + 0x7A) * 2 +
+                                     (*(s16 *)(p + 0x62) - *(s16 *)(p + 0x7A)) * u / 16;
+                                zz = *(s16 *)(p + 0x7C) * 2 +
+                                     (*(s16 *)(p + 0x64) - *(s16 *)(p + 0x7C)) * u / 16;
+                                func_s67_80024C50(p, a, b, xx, yy, zz);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        h = *(u8 **)((u8 *)D_800814A8 + 0x60);
+        if (h != NULL && *(s16 *)(p + 0x32) == 1)
+        {
+            n = func_8003FC64(0x212);
+            if (n != NULL)
+            {
+                q = (u8 *)n + 0x20;
+                *(s16 *)(q + 0x3A) = 0xD;
+                *(s16 *)(q + 0x3C) = 0xD;
+                n->unk_10 = (u32)func_s67_800245B8;
+                func_8004491C(n, (u32)D_80045340);
+                r = (UnkSlot *)n->unk_0C;
+                r->unk_06 = 6;
+                r->unk_14 &= 0xFFF3;
+                e = *(u8 **)(h - 0x18);
+                m = (u8 *)n->unk_08;
+                *(s16 *)(m + 0x2) = *(u16 *)(e + 0x2);
+                *(s16 *)(m + 0x6) = *(u16 *)(e + 0x6);
+                *(s16 *)(m + 0xA) = *(u16 *)(e + 0xA) - (D_800DDC40[h[0x13]] >> 1);
+                r = (UnkSlot *)n->unk_0C;
+                r->unk_1E = 0x1000;
+                r->unk_1C = 0x1000;
+                r->unk_0C[2] = 0x80;
+                r->unk_0C[1] = 0x80;
+                r->unk_0C[0] = 0x80;
+                *(UnkDngS67Name12 *)((u8 *)n + 0xAA) = *(UnkDngS67Name12 *)D_80026198;
+                *(UnkDngS67Name12 *)((u8 *)n + 0xB6) = *(UnkDngS67Name12 *)(D_80026198 + 0xC);
+                r->unk_08 = (u32)((u8 *)n + 0xAA);
+            }
+        }
+        break;
+    case 3:
+        if ((D_80082E94 & 0x8000) != 0 ||
+            (s16)(*(s16 *)(p + 0x32) = *(u16 *)(p + 0x32) - 1) < 0)
+        {
+            *(s16 *)(p + 0xA) = 4;
+        }
+        /* fall through */
+    case 4:
+        if (D_800261B0 == 0)
+        {
+            g = (u8 *)&D_80083460;
+            *(s32 *)(g + 0xC) = 0;
+            D_80082E86 = 0;
+            *(s16 *)(g + 0xA) = *(u16 *)(g + 0xA) - 1;
+            *(u16 *)(p - 0x2) |= 0x8000;
+            D_800814A0 |= 0x8000;
+        }
+        else
+        {
+            D_800261B0 = 0;
+        }
+        break;
+    }
+}
+
