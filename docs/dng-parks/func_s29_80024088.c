@@ -320,7 +320,117 @@
 
    THE BODY BELOW IS UNCHANGED: 81 / 3 is still the fewest rows, and the
    81 / 9 one-expression body is the one to start from, not this one, the
-   moment a break for the w -> t merge is found. */
+   moment a break for the w -> t merge is found.
+
+   ==== THE h293 RESULT, 2026-11-26.  h286's HYPOTHESIS IS CONFIRMED AS THE
+   MECHANISM AND ITS CONJECTURE IS DISPROVEN, AND THE PARK NOW HAS A 2-ROW
+   BODY -- the fewest it has ever had.
+
+   THE CONJECTURE FIRST, because it was the named next move.  h286 asked for
+   "A USE OF THE +0xA SWING AFTER THE GATE that this park's reading of the
+   body does not have: either the original reads p+0xA again later, or there
+   is a break I have not found."  The target listing has EXACTLY ONE read of
+   p+0xA -- `lh $v1, 0xA($a0)' at 800240A4, line 14 of
+   asm/nonmatchings/ovl_dng_s29/func_s29_80024088.s, and no other
+   `0xA($a0)' anywhere in the 81 words.  So the first half is DISPROVEN:
+   THE ORIGINAL DOES NOT READ THE SWING AGAIN.  Retract it; the proof of the
+   merge chain it sits on is untouched and is reproduced below.
+
+   THE MECHANISM HALF IS NOW A MEASUREMENT, NOT A HYPOTHESIS.  One
+   post-gate use of `w' -- a store, so that `w' is live out of the falling
+   arm -- fixes EVERY register and the ARM ORDER at once:
+
+   | spelling                                              | words | aligned |
+   |-------------------------------------------------------|-------|---------|
+   | one expression per arm, TARGET gate polarity          |   80  |   11    |
+   | GATE INVERTED, one expression per arm (h286's best)   |   81  |    9    |
+   | ... + `k' hoisted before the +0x8 store               |   81  |    9    |
+   | TARGET polarity + `*(s16 *)(p + 0x10) = w;' after it  |   82  |    2    |
+   | ... + `k' hoisted before the +0x8 store               |   82  |    2    |
+
+   The 82 / 2 body has `mflo $a2'; `srl $v0, $a2, 16'; `sll $v1, $v1, 11' in
+   the bnez's delay slot; `w' in $v1 and the counter in $a1; the falling arm
+   first with its `j'; and NO arm-order rows at all.  Its two rows are the
+   probe store itself (`sh $v1, 0x10($a0)', one word) and the merge block's
+   `lh'/`srl' order.  So h286's reading of the fault is right in every part
+   except where it hoped the free use would be found.
+
+   THE ALLOCATION-PRIORITY HALF IS NOW CLOSED BY ARITHMETIC, which this park
+   asked for twice and never computed.  From the `.lreg' of the
+   one-expression body (83 = `w', 95 = the sign-extended counter, 84 = `t',
+   108 = the merge-block reload, 80 = `p'):
+
+       Register  83 used 3 times across  9 insns     1*3/9  = 0.333
+       Register  95 used 4 times across  6 insns     2*4/6  = 1.333
+       Register  84 used 3 times across  5 insns     1*3/5  = 0.600
+       Register 108 used 5 times across 10 insns     2*5/10 = 1.000
+       Register  80 used 18 times across 136 insns   4*18/136 = 0.529
+       Register 145 used 5 times across  7 insns     2*5/7  = 1.429
+       Register 148 used 3 times across  4 insns     1*3/4  = 0.750
+       Register 152 used 6 times across 10 insns     2*6/10 = 1.200
+
+   which reproduces the dump's own order exactly:
+   `;; 8 regs to allocate: 145 95 152 108 148 84 80 83' -- the counter is
+   SECOND and `w' is LAST of eight.  For `w' to be allocated before the
+   counter it needs floor_log2(n_refs)*n_refs/live_length > 1.333: with its
+   3 refs that is live_length <= 2, with 4 refs live_length <= 5.  `w' spans
+   the whole gate (9 insns), so NO SPELLING CAN FLIP THE ORDER.  Do not
+   re-open "lower w's / raise the counter's priority" -- it is arithmetic,
+   not a sweep.  (This is the ninth recorded register residue where
+   allocno_compare is not the cause.)
+
+   AND THE ARM ORDER IS FORCED, which closes the only other door.  gcc 2.7.2
+   has no block reordering: `jump_optimize' does not move basic blocks and
+   sched1 reorders only WITHIN a block, so the RTL insn chain order at
+   global-alloc time is the source's text order, and the two mults are in
+   different blocks.  The target's `slti $v0, $a1, 0x20' / `bnez $v0,
+   .Ls29_800240D4' fixes the source as `if (x >= 0x20) falling else rising',
+   hence the falling arm's mult is FIRST in insn order, hence
+   expand_preferences reaches `84 <- 83' there before it reaches `95 <- 84'
+   at the rising mult.  Nothing in the source can separate those two.
+
+   THE RTL HOOKS, read off the `.lreg' of the one-expression body, so the
+   next agent can test a break without re-deriving them.  The falling mult
+   is insn 56 and the rising mult insn 68, and BOTH are
+
+       (parallel[ (set (reg/v:SI 84) (mult:SI (reg:SI 101) (reg/v:SI 83)))
+                  (clobber (reg:SI 64 hi)) (clobber (reg:SI 66 accum)) ])
+
+   -- a PARALLEL, but `single_set' still returns the SET, so
+   expand_preferences does NOT skip it.  Its three gates are
+   `single_set (insn) != 0', `GET_CODE (SET_DEST (set)) == REG' and
+   `reg_allocno[REGNO (SET_DEST (set))] >= 0'; `t' is global (`84 in 65'),
+   so all three hold.  Insn 68's notes are
+   `REG_DEAD (95)' THEN `REG_DEAD (83)', and the loop walks that list in
+   order -- which is exactly why inverting the arms works: with the rising
+   mult first, 95 merges with 84 BEFORE 84 has acquired $v1 from 83.  The
+   only remaining breaks are (a) 83 not dead at insn 56 (needs the use the
+   listing does not have), or (b) CONFLICTP(84,83), which needs a MULT-ONLY
+   set of `t' while `w' is still live and therefore an extra `mult' insn:
+   measured as `t = x * w;' before the gate at 80 / 14, with `w' pushed to
+   $a2 and `mflo $a3'.  A non-MULT set is the already-closed LO_REG trap.
+
+   THE SECOND OPEN QUESTION SURVIVES UNCHANGED.  The merge block's
+   `lh'/`srl' order is the same 2 rows in the 82 / 2 body as in the 81 / 9
+   one, and hoisting the counter into its own `k' before the +0x8 store is
+   BIT-FLAT on it in both (81/9 and 82/2 above).  The 82 / 2 body emits
+   `mflo $a2 / sh(probe) / lh $v1, 0x4($a0) / srl $v0, $a2, 16 /
+   sh $v0, 0x8($a0)' against the target's `mflo / srl / lh / sh', so with
+   the probe word removed it is still `lh' before `srl'.  mips.md:149-160
+   gives a load READY-DELAY 3 and a store READY-DELAY 1 on a multiplicity-1
+   "memory" unit with ISSUE-DELAY 0 in both, so the blocking is sched.c's
+   hazard bookkeeping and not an issue-rate limit -- NOT ESTABLISHED beyond
+   that, and the pass I have NOT read is sched.c's `priority' /
+   `schedule_block` choice between the two ready insns at T-4.
+
+   SO THE PARK IS TWO INDEPENDENT FAULTS AND BOTH ARE NAMED WITH A TEST.
+   (1) a zero-cost use of `w' after the gate -- the listing says there is
+   none, so this one probably wants a different reading of the body, not a
+   spelling; (2) the merge-block memory order, which is a sched question and
+   the only one left that a dump can still answer.  The 82 / 2 body is the
+   one to start from for (2), because its arms and registers are already
+   right; the 81 / 3 body below is still the fewest WORDS-plus-rows and is
+   what stays parked. */
 void func_s29_80024088(u8 *p, UnkVec *b, u8 *c)
 {
     s32 w;
