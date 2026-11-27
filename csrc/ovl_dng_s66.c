@@ -17,7 +17,125 @@ void func_s66_800246F4(u8 *p, u8 *b);
 
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_s66", func_s66_8002401C);
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s66", func_s66_800242D4);
+extern s16 D_80083228;
+extern u8 *D_800E3D18;
+u8 *func_8003DE58(u8 *, UnkSlot *, s16 *, s16);
+void func_800B8D64(s16, s16, s16);
+s32 func_800644B8(s32);
+
+void func_s66_800242D4(u8 *p, UnkVec *b)
+{
+    s32 i;
+    u8 *sl;
+    u8 *vv;
+    u8 *cend;
+    u8 *cyc;
+    UnkNode *nn;
+    s32 x;
+    s32 y;
+    s32 z;
+    s16 off[3];
+    s32 w[3];
+
+    D_80024A70 += 1;
+    switch (*(s16 *)(p + 0x28))
+    {
+    case 0:
+        do
+        {
+            do
+            {
+                sl = *(u8 **)(*(u8 **)(p + 0x0) + 0xC);
+            } while (0);
+        } while (0);
+        if ((*(u16 *)(sl + 0x14) & 0x8000) != 0 ||
+            func_8003DE58(*(u8 **)(sl + 0x8), (UnkSlot *)sl, off, 0) != NULL)
+        {
+            vv = *(u8 **)(*(u8 **)(p + 0x0) + 0x8);
+            *(s16 *)((u8 *)b + 0x2) = *(u16 *)(vv + 0x2);
+            *(s16 *)((u8 *)b + 0x6) = *(u16 *)(vv + 0x6);
+            *(s16 *)((u8 *)b + 0xA) = *(u16 *)(vv + 0xA);
+            if ((*(u16 *)(sl + 0x14) & 0x8000) == 0)
+            {
+                *(s16 *)((u8 *)b + 0x2) = *(u16 *)((u8 *)b + 0x2) + (u16)off[0];
+                *(s16 *)((u8 *)b + 0x6) = *(u16 *)((u8 *)b + 0x6) + (u16)off[1];
+                *(s16 *)((u8 *)b + 0xA) = *(u16 *)((u8 *)b + 0xA) + (u16)off[2];
+            }
+            else
+            {
+                *(s16 *)((u8 *)b + 0xA) = *(u16 *)((u8 *)b + 0xA) - 0x20;
+            }
+        }
+        if ((**(u16 **)(p + 0xC) & 0x80) != 0)
+        {
+            *(s16 *)(p + 0x2E) = 8;
+            *(s16 *)(p + 0x30) = 9;
+            ((u16 *)p)[0x14] = ((u16 *)p)[0x14] + 1;
+        }
+        break;
+    case 1:
+        if ((*(s16 *)(p + 0x30) -= 1) <= 0)
+        {
+            ((u16 *)p)[0x14] = ((u16 *)p)[0x14] + 1;
+        }
+        break;
+    case 2:
+        i = 0;
+        cend = (u8 *)D_80024AE0;
+        cyc = cend - 0x54;
+        while (1)
+        {
+            x = *(s16 *)((u8 *)b + 0x2);
+            y = *(s16 *)((u8 *)b + 0x6);
+            z = *(s16 *)((u8 *)b + 0xA);
+            vv = *(u8 **)(*(u8 **)(p + 0x4) + 0x8);
+            w[0] = *(s32 *)(vv + 0x0);
+            w[1] = *(s32 *)(vv + 0x4);
+            w[2] = (*(s16 *)(p + 0x38) - 0x50) << 16;
+            if (func_8003DE58(
+                    *(u8 **)((((D_80083228 + *(s16 *)((u8 *)D_800814A8 + 0x2A) + 0x100) >> 7) &
+                              0x1C) +
+                             (s32)D_800E3D18),
+                    *(UnkSlot **)(*(u8 **)(p + 0x4) + 0xC), off, 0) != NULL)
+            {
+                w[0] += off[0] << 16;
+                w[1] += off[1] << 16;
+                w[2] += off[2] << 16;
+            }
+            *(s32 *)((u8 *)b + 0x0) += (w[0] - *(s32 *)((u8 *)b + 0x0)) / *(s16 *)(p + 0x2E);
+            *(s32 *)((u8 *)b + 0x4) += (w[1] - *(s32 *)((u8 *)b + 0x4)) / *(s16 *)(p + 0x2E);
+            *(s32 *)((u8 *)b + 0x8) +=
+                (w[2] - *(s32 *)((u8 *)b + 0x8)) / *(s16 *)(p + 0x2E) -
+                (func_800644B8(*(s16 *)(p + 0x2E) * 170) << 7);
+            nn = func_s66_80024924(*(u8 **)(p + 0x8), x, y, z, (u8 *)b, *(u8 **)(p + 0x10), 4,
+                                   *(u8 **)(p + 0x14), i);
+            if (nn != NULL)
+            {
+                *(UnkNode **)(p + 0x8) = nn;
+                *(u8 **)(p + 0x14) = (u8 *)nn->unk_08;
+            }
+            if ((*(s16 *)(p + 0x2E) -= 1) <= 0)
+            {
+                *(s32 *)((u8 *)b + 0x0) = w[0];
+                *(s32 *)((u8 *)b + 0x4) = w[1];
+                *(s32 *)((u8 *)b + 0x8) = w[2];
+                func_800B8D64(*(s16 *)((u8 *)b + 0x2), *(s16 *)((u8 *)b + 0x6),
+                              *(s16 *)((u8 *)b + 0xA));
+                *(u16 *)(p - 0x2) |= 0x8000;
+                ((u16 *)p)[0x14] = ((u16 *)p)[0x14] + 1;
+                D_800814A0 |= 0x8000;
+                break;
+            }
+            *(u8 **)(p + 0x10) += 0xC;
+            if (*(u8 **)(p + 0x10) >= cend)
+            {
+                *(u8 **)(p + 0x10) = cyc;
+            }
+            i++;
+        }
+        break;
+    }
+}
 
 /* Spawn this bank's kind-0x10 node off the shared D_80083498 template and
    dress its payload: func_s66_800242D4 as the node's step, D_80024A8C (the
