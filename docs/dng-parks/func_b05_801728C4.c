@@ -1,152 +1,107 @@
-/* PARK: func_b05_801728C4, csrc/ovl_dng_b05.c, agent-h202, 2026-11-25.
-   RE-MEASURED AND THE MECHANISM REWRITTEN FROM THE .greg DUMP by agent-h291,
-   2026-11-26. Still 509 words / 6 aligned. The old mechanism paragraph
-   (a `hard_reg_copy_preferences' post-pass) is RETRACTED -- see below. The
-   priced table is unchanged and still stands.
+/* PARK CLOSED: func_b05_801728C4, csrc/ovl_dng_b05.c, agent-h322, 2026-11-26.
+   509 words / 509 target / 0 ALIGNED DIFFERENCES (tools/decomp/aligndiff.py);
+   ovlverify "0 differing (masked)". THE BODY BELOW IS THE MATCHING BODY.
+   It is not landed: this agent may not commit under csrc/. Splice it and land
+   it -- parksplice.py func_b05_801728C4 <dir>/ovl_dng_b05.c then measure.
 
-   TARGET 509 words. BEST BUILT 509 words, 6 ALIGNED DIFFERENCES
-   (tools/decomp/aligndiff.py); ovlverify reports the same 6 masked.
-   1 member, 509 words (tools/decomp/dngfam.py) -- no replication value.
+   THE CHANGE, and it is seven lines. The local `q' was DELETED and its role
+   given to `r', the pointer case 2 already uses for `(u8 *)n->unk_0C':
 
-   VERDICT: ALLOC, and it is ONE REGISTER, all six rows REGISTER-ONLY (no
-   opcode, immediate or displacement row). The whole residue is the local `q'
-   (the slot pointer read out of `*(u8 **)(X - 0x14)'): the target holds it in
-   $a0 and this body holds it in $v1. The six rows are words 91, 105, 107,
-   109, 111 and 114 -- the two `lw -0x14' sites, the NULL test, and the two
-   `lbu 0x24/0x25' reads of the shared tail.
+       -    u8 *q;
+       -    q = *(u8 **)(D_800814A8 - 0x14);   +    r = *(u8 **)(...)
+       -    d[0x72] = q[0x24]; d[0x73] = q[0x25];   (both tails, both arms)
+       -    q = *(u8 **)(d + 0x60); if (q != NULL) { q = *(u8 **)(q - 0x14);
 
-   THE MECHANISM, READ OFF THE COMPILER'S OWN DUMP, not inferred.
-   `tools/decomp/dump.sh scratch/<copy>/ovl_dng_b05.c' then the
-   `;; Function func_b05_801728C4' section of `greg'. In this body:
+   Nothing else moved. The six rows -- words 91, 105, 107, 109, 111, 114 --
+   were the only differences and all six are now $a0.
 
-       q IS PSEUDO 90, and `90 in 3' -- it gets $v1.
-       ;; 21 regs to allocate: 91 90 85 113 393 386 92 332 93 103 168 86 87
-                               82 83 95 81 80 94 394 269      <- q is 2nd
-       ;; 90 conflicts: 80 81 82 83 86 90 94 2 29
-       (NO `;; 90 preferences:' line at all -- q has no preference.)
+   WHY, READ OFF THE COMPILER'S OWN DUMP, not inferred. `tools/decomp/dump.sh'
+   on the matching copy, `;; Function func_b05_801728C4' in `greg':
 
-   So hard_reg_conflicts[q] = { $v0, $sp } and nothing else. global.c's
-   find_reg then scans hard regs 0,1,2,3,... in NUMERIC ORDER (confirmed:
-   mips.h defines no REG_ALLOC_ORDER, so the `#else int regno = i;' arm at
-   global.c:967 is live), picking the first that is not in `used':
+       ;; 20 regs to allocate: 90 85 112 ...        <- the merged local is 90,
+                                                       and it is now FIRST
+       ;; 90 conflicts: 80 81 82 83 86 90 93 94 268 2 5 6 7 29
+       ;; 90 preferences: 4                         <- THIS LINE IS THE PARK
+       90 in 4
 
-       0 $zero  fixed        1 $at  fixed
-       2 $v0    CONFLICT     3 $v1  free  ->  best_reg = 3.
+   `q' alone had NO preferences line at all. `r' is copied into $a0 for both
+   `func_80047784(r, 0x2D, 0)' and `func_80047784(r, 0x2F, 0)', so the insn
+   `(set (reg:SI 4 a0) (reg/v:SI 91))' exists; global.c:1545 set_preference
+   sees a bare-REG src, so copy = 1 and $a0 enters BOTH
+   hard_reg_copy_preferences and hard_reg_preferences. Merge the two locals
+   and that preference is on the SAME allocno as the slot pointer.
 
-   `used' in pass 0 is used1 | ~regs_used_so_far | regs_someone_prefers[q].
-   Neither of the last two saves us:
-     * regs_used_so_far is seeded at global.c:352 with every call_used_reg,
-       so $v1 is in it from the start.
-     * regs_someone_prefers[q] is the union of hard_reg_full_preferences of
-       the LOWER-PRIORITY allocnos that conflict with q -- here only
-       80/81/82/83/86/94, which are p/b/c/d/g/k. EVERY ONE OF THEM CROSSES
-       CALLS, and prune_preferences (global.c:852) ORs call_used_reg_set into
-       the mask it removes from a call-crossing allocno's preferences. So
-       their $a0..$a3 preferences are pruned away and regs_someone_prefers[q]
-       contains no caller-saved register at all.
+   THE PASS IS THE COPY-PREFERENCE POST-PASS, global.c:1004-1038. The pass-0
+   scan is UNCHANGED by the fix: $zero/$at fixed, $v0 conflicting, $v1 free,
+   so best_reg is still 3 when the loop ends. Then
+   `AND_COMPL_HARD_REG_SET (hard_reg_copy_preferences[allocno], used)' leaves
+   {4} -- because $a0 is not in q's conflicts, not in used1, and not in
+   regs_someone_prefers[90] (every conflicting lower-priority allocno crosses
+   calls, so prune_preferences stripped call_used_reg_set from all of them) --
+   and the loop moves best_reg from 3 to 4. Measured, not argued: `90 in 4'.
 
-   THEREFORE, AND THIS IS THE ONE SENTENCE THE NEXT AGENT NEEDS:
-   q cannot land in $a0 until $v1 IS EXCLUDED FOR q. $a0 is already free --
-   it is not in q's conflicts and not in regs_someone_prefers[q]. There are
-   exactly two ways to exclude $v1, and both are about q's CONFLICT SET, not
-   about priority and not about any preference:
-     (1) a pseudo that local-alloc puts in $v1 (or an explicit `(reg 3 v1)')
-         LIVE AT THE SAME TIME AS q, giving hard_reg_conflicts[q] a 3; or
-     (2) a lower-priority allocno that conflicts with q, DOES NOT CROSS
-         CALLS, and prefers $v1. In this body the only allocno that prefers
-         $v1 is 103, the switch index (`;; 103 preferences: 3'), and it does
-         not conflict with q.
+   THE 2026-11-26 RETRACTION OF THIS PARAGRAPH IS ITSELF RETRACTED, and its
+   proof still stands. It said the post-pass "cannot be the route anyway: it
+   runs AND_COMPL(hard_reg_copy_preferences, used) first, so it can only move
+   best_reg to a register that pass 0 already left available". Every word of
+   that is true, and it is the wrong conclusion: $a0 WAS already available --
+   pass 0 never excluded it, it merely never reached it, because the scan
+   stops at the first free register. The post-pass is exactly the route; what
+   was missing was not availability but A PREFERENCE, and the reading error
+   was treating "q has no preferences" as a fact about the compiler rather
+   than as the one thing the C could change. The retraction's other half
+   stands: a permuter would not have found this, because what had to change
+   was which VARIABLE holds the value, not how the statements are spelled.
 
-   THE OLD MECHANISM PARAGRAPH IS WRONG AND IS RETRACTED. It said the cause
-   was likely "a COPY PREFERENCE for $a0 that find_reg's
-   hard_reg_copy_preferences post-pass applies on top of the scan result".
-   The dump says q has NO preferences of any kind, and the post-pass cannot
-   be the route anyway: it runs `AND_COMPL_HARD_REG_SET
-   (hard_reg_copy_preferences[allocno], used)' first, so it can only move
-   best_reg to a register that pass 0 already left available -- it cannot
-   rescue one that someone_prefers excluded. It also said "A permuter run is
-   the cheap next step"; a permuter varies spelling, and the thing that has
-   to change is a LIVE RANGE OVERLAP, so that advice is downgraded.
+   THE GENERAL LEVER, with the figure: a function-scope local reused at two
+   sites is ONE allocno and therefore ONE preference chain. Closing a 6-row
+   residue today needed the chain SPLICED (merge the two locals); another
+   residue closed the same day needed it CUT (give the second site its own
+   local). Both directions are live and both are free -- a rename plus a
+   deleted declaration emits no instruction. When a register residue sits on a
+   value with no `;; preferences:' line, look for a local elsewhere in the
+   function that is already copied into the register you want, and check
+   whether the two live ranges are disjoint; if they are, they can be one
+   variable. See docs/matching-levers.md.
 
-   MEASURED PROOF OF THE MECHANISM (agent-h291, this body):
-   Hoisting `q = *(u8 **)(d + 0x60)' ABOVE `tbl = D_8006DE24' makes q live
-   across BOTH `tbl' (local-allocated to $v1) and `g[0]' (local-allocated to
-   $a0), so 3 AND 4 both enter q's conflicts -- and q moves to $a1:
-       508 words / 15 rows, with `lw a1,-20(v0)', `beqz a1', `lw a1,-20(a1)',
-       `lbu v0,36(a1)', `lbu v0,37(a1)'.
-   That is the scan walking 2,3,4 -> 5. The register IS reachable from the C;
-   what is needed is an occupant for $v1 ONLY, with $a0 left alone.
-
-   WHAT THE EARLIER SWEEP HELD CONSTANT, which is where to look next.
-   Twenty-one spellings were priced and every one of them left q's LIVE RANGE
-   the same shape: set in each arm from `(mem (plus X -20))', used by the two
-   tail loads, with nothing else alive beside it. The sweep varied the tests,
-   the declaration positions, the casts, the MEM_IN_STRUCT_P spelling of the
-   tail stores and the goto-vs-duplicate shape of the tail -- i.e. it varied
-   everything EXCEPT what has to change. Specifically it never tried:
-     * a value deliberately kept alive across q, to occupy $v1;
-     * anything that puts the tail's byte temporary somewhere other than $v0
-       (the target's tail is `lbu $v0, 0x24($a0)', so $v0 is the ONE
-       caller-saved register the target itself proves is taken there);
-     * making the switch-index allocno (the only $v1-preferring allocno in
-       the function) conflict with q.
-
-   TWO MORE STRUCTURES PRICED BY agent-h291 AND REJECTED, both NEW:
+   WHAT ELSE WAS PRICED HERE (agent-h322, all against the current unit):
    | spelling                                                    | words | aligned |
-   | `q' reused to hold `&tbl[g[0]]' as well (one local)         |  509  |    8    |
-   | the LANDED DONOR's own spelling, transplanted whole         |  506  |  107    |
-   | the donor's `e' intermediate only (NULL test on `e',        |       |         |
-   |   `q' only the `-0x14' result, park's declaration set)      |  506  |   14    |
+   | `q' merged into `r' -- THE MATCH                            |  509  |    0    |
+   | two u8 temps in the tail, both loads before both stores     |  505  |   18    |
+   | tail temps are `x'/`y' (the __builtin_abs locals), seq.     |  506  |   30    |
+   | tail temp is `x' alone, reused for both bytes               |  506  |   26    |
+   | `q' load hoisted above `if (e2[0x12] == 2)', below `e2'     |  508  |   15    |
 
-   THE DONOR'S SPELLING DOES NOT TRANSFER, AND THAT IS A RESULT.
-   csrc/ovl_dng_b42.c's landed func_b42_801730E4 writes this exact block as
+   AND THE CONSTRAINT THOSE FOUR FAILURES SHARE, which is worth more than the
+   rows: the two `lw -0x14' loads MUST END UP WITH DIFFERENT BASE REGISTERS.
+   jump2's cross-jumping runs AFTER global-alloc, so it folds the k != 0
+   arm's `lw -0x14' into the shared tail exactly when allocation gives both
+   arms the same base -- and the park loses THREE words (506) with the first
+   `lw -0x14' simply absent from the aligndiff. That is the same 506 the
+   donor's transplant produced, and it is now a MECHANISM and not a number.
+   In the target, arm A's base is $v0 and arm B's is $a0; in the body below,
+   $v0 and $a0. Any spelling that frees $v0 for the slot pointer -- which is
+   what the `x'/`y' tail temps do, by turning the byte temp into a global
+   allocno that takes some other register -- merges the arms and costs 3.
 
-       e = (u8 *)D_800814A8; *(s32 *)(d + 0x60) = (s32)e;
-       q = *(u8 **)(e - 0x14); d[0x72] = q[0x24]; d[0x73] = q[0x25];
-       ... else ... e = *(u8 **)(d + 0x60); if (e != NULL) { q = *(u8 **)(e - 0x14); ... }
+   `q' REUSED TO HOLD `&tbl[g[0]]' (509/8) NOW HAS A CAUSE TOO, and it is not
+   a near miss: reusing the pointer for the address makes its live range END
+   at `lbu $v1, 0x12(e2)', whose DEST reuses the dying source rather than
+   conflicting with it. No conflict is created at all, and the pointer stays
+   in $v1 while two intermediate rows move. Do not re-try it.
 
-   -- a separate `e' for the intermediate, the NULL test on `e', and `q' only
-   ever the `-0x14' result. Transplanted here it LOSES THREE WORDS (506), and
-   the aligndiff says why: with `e' separate, cse2 and cross-jumping fold the
-   k != 0 arm's own `lw -0x14' into the shared tail, and the target HAS THAT
-   LOAD TWICE (words 91 and 109). So b05's target really does hold one
-   variable across both arms, and the park's single-`q' structure is correct.
-   Do not re-import the donor's shape for this block.
-
-   IT OWNS A JUMP TABLE AND THE TABLE IS SETTLED.
-   jtbl_b05_80170858 sits at 0x80170858, which is 0 MOD 8, so `.align 3' is
-   satisfied and a C `switch' can produce it. 7 words = 7 cases + 0 pad
-   (tools/decomp/jtcheck.py), dispatch bound 7, 7 distinct targets.
-   MINVAL IS 1: the listing has `addiu $v1, $v0, -0x1' before the
-   `sltiu $v0, $v1, 0x7', so entry k is case k+1. Entries:
-     1 -> g = d + 0x8    2 -> g = d + 0xB    3 -> g = d + 0xE
-     4 -> .Lb05_801729F4, which is ALSO the range check's `beqz' target, so
-          case 4 is NOT written and `default:' IS REAL (the beqz
-          discriminator: the out-of-range target IS a table entry).
-     5 -> k = 1 then d + 0x8   6 -> k = 1 then d + 0xB
-     7 -> k = 1 then d + 0xE
-   ARM ORDER WAS MEASURED, not assumed: the fall-through order written below
-   (7/3, 6/2, 5/1, default) reproduces the listing's block layout exactly --
-   the three `k = 1' stubs at 0x8017298C/94/9C, then the `else' compare chain,
-   then the three shared bodies at 0x801729DC/E4/EC and the default at
-   0x801729F4. The `else' arm (the `(d + 0x1C) & 0x2000' == 0 side) is a
-   three-case compare chain whose arms jump INTO the table arms' blocks;
-   jump2 cross-joins them, so the unit gets ONE new table and not two.
-
-   THE DONOR is the landed func_b42_801730E4 (csrc/ovl_dng_b42.c, 403 words,
-   dngcallee.py 17/21 symbols with a clean gap at 16/21 -- dngtwin found
-   NOTHING at 0.70 and xsibs nothing at all). Its whole state-0 slot-pick,
-   its D_8006DE24 / func_800A05A4 / __builtin_abs block and its teardown are
-   this body's verbatim. Deltas: state 0 cues func_800DA840 on an 8-byte
-   stack record and re-arms +0x96 at 0x7530 instead of 0xA, state 1 has no
-   spawn, state 2 is a whole different block (func_8003DE58 projection, one
-   0x112 node, an 8-node particle burst, a D_80174850 re-dress) and state 3
-   re-dresses from D_80174820.
+   WHAT THE EARLIER SWEEP HELD CONSTANT (twenty-one priced spellings, kept
+   here because it is still the right diagnosis of a flat sweep): every one
+   left the pointer's live range the same shape -- set in each arm from
+   `(mem (plus X -20))', used by the two tail loads, nothing else alive
+   beside it. It varied the tests, the declaration positions, the casts, the
+   MEM_IN_STRUCT_P spelling of the tail stores and goto-vs-duplicate tail.
+   The axis it never varied is WHICH LOCAL holds the value.
 
    MEASURED AND LOAD-BEARING (all from this body, 509 words unless stated):
 
    | spelling                                                    | words | aligned |
-   | as written below                                            |  509  |    6    |
+   | as written below                                            |  509  |    0    |
    | `*(u16 *)(c + 0x14) |= 0x800' AFTER the two p-stores         |  509  |   16    |
    | ... and `p + 0x96 = 6' before `p + 0x98 |= 0x80' (ascending) |  508  |   22    |
    | `p + 0x96 = 6' moved ABOVE the c + 0x14 store               |  508  |   25    |
@@ -163,32 +118,50 @@
    | `tbl = D_8006DE24' dropped (inline &D_8006DE24[g[0]])        |  506  |   38    |
    | the NULL-test pointer inlined twice instead of in `q'        |  506  |   14    |
    | `j = e2[0x12]' hoisted above the d + 0x60 read               |  508  |   15    |
+   | the LANDED DONOR's own spelling, transplanted whole         |  506  |  107    |
+   | the donor's `e' intermediate only                           |  506  |   14    |
 
-   THE ONE THAT MATTERS, and it is a cse-aliasing fact worth reusing: the
-   STORE TO p + 0x96 MUST COME AFTER the `p + 0x98 |= 0x80', because that
-   store is what stops cse carrying p + 0x98's value past the
-   `(c + 0x14 & 0x8000)' gate. With 0x96 written first, cse knows
-   p + 0x98 == orig | 0x80 and combine folds the second `|= 0x8000' into one
-   `ori 0x8080' -- 509 words, 16 aligned differences, and the target's
-   re-read `lhu $v0, 0x98($s5)' disappears. Same base register, different
-   constant offsets, and gcc 2.7.2's cse invalidates anyway.
+   THE OTHER ONE THAT MATTERS, a cse-aliasing fact worth reusing: the STORE TO
+   p + 0x96 MUST COME AFTER the `p + 0x98 |= 0x80', because that store is what
+   stops cse carrying p + 0x98's value past the `(c + 0x14 & 0x8000)' gate.
+   With 0x96 written first, cse knows p + 0x98 == orig | 0x80 and combine
+   folds the second `|= 0x8000' into one `ori 0x8080' -- 509 words, 16 aligned
+   differences, and the target's re-read `lhu $v0, 0x98($s5)' disappears.
 
-   WHAT WAS TRIED FOR THE REMAINING SIX AND DID NOT MOVE THEM (all 509 / 6):
-   `q' and the else arm's pointer as separate locals; `q' declared first,
-   last, and in between; `*(u8 *)(d + 0x72) = *(u8 *)(q + 0x24)' in place of
-   `d[0x72] = q[0x24]' at both sites (the MEM_IN_STRUCT_P axis); `q != 0' for
-   `q != NULL'; `(u8 *)D_800814A8 - 0x14' for `D_800814A8 - 0x14'; the
-   d + 0x72/0x73 tail written ONCE and reached by `goto' from the k != 0 arm
-   instead of duplicated; `__builtin_abs' inlined on the memory reads.
-   Flat under order, set and cast -- which, with the dump above, now has a
-   cause: none of those changes touches q's live range, and q's live range is
-   the only thing that decides this register.
+   THE DONOR DOES NOT TRANSFER, AND THAT IS STILL A RESULT.
+   csrc/ovl_dng_b42.c's landed func_b42_801730E4 writes this block with a
+   separate `e' for the intermediate, the NULL test on `e', and `q' only ever
+   the `-0x14' result. Compiled, b42's own code cross-joins at a SHARED
+   `lw -20($v0)' with its `q' in $v1 -- and it matches, because b42's target
+   has that shape. b05's target has the `lw -0x14' TWICE (words 91 and 109).
+   Do not re-import the donor's shape for this block.
 
-   UNIT GATE at the time of this re-measurement (agent-h291, 2026-11-26):
-   all 30 named bodies in the spliced copy measured explicitly, 30 rows for
-   30 names, 29 at 0 differing and only this body at 6; differential against
-   committed csrc/ovl_dng_b05.c over the 29 shared names: 0 changed rows.
-   declcheck b05: 0 warnings. relocheck: NOT RUN (needs a build).
+   IT OWNS A JUMP TABLE AND THE TABLE IS SETTLED.
+   jtbl_b05_80170858 sits at 0x80170858, which is 0 MOD 8, so `.align 3' is
+   satisfied and a C `switch' can produce it. 7 words = 7 cases + 0 pad
+   (tools/decomp/jtcheck.py), dispatch bound 7, 7 distinct targets.
+   MINVAL IS 1: the listing has `addiu $v1, $v0, -0x1' before the
+   `sltiu $v0, $v1, 0x7', so entry k is case k+1. Entries:
+     1 -> g = d + 0x8    2 -> g = d + 0xB    3 -> g = d + 0xE
+     4 -> .Lb05_801729F4, which is ALSO the range check's `beqz' target, so
+          case 4 is NOT written and `default:' IS REAL.
+     5 -> k = 1 then d + 0x8   6 -> k = 1 then d + 0xB
+     7 -> k = 1 then d + 0xE
+   ARM ORDER WAS MEASURED, not assumed: the fall-through order written below
+   (7/3, 6/2, 5/1, default) reproduces the listing's block layout exactly.
+
+   ONE WART LEFT ALONE DELIBERATELY: `u8 *e3;' is declared and never used,
+   and was already so before this change. An unreferenced local makes no
+   pseudo, the body measures 0, and removing it would need a re-measure for
+   no gain. Remove it with a measurement, not on sight.
+
+   UNIT GATE (agent-h322, 2026-11-26): all 30 named bodies in the spliced
+   copy measured EXPLICITLY, 30 rows for 30 names, all 30 at 0 differing;
+   differential against committed csrc/ovl_dng_b05.c over the 29 shared
+   names (the 30th is this stub, which ovlverify correctly refuses), changed
+   row set EMPTY. declcheck b05 --src <copy>: 0 warnings, 0 that failed to
+   compile standalone. relocheck: NOT RUN -- it needs a build, and this agent
+   may not run make.
 
    DECLARATIONS
    s32 func_80042900(s8 *, s8);
@@ -220,7 +193,6 @@ void func_b05_801728C4(u8 *p, UnkVec *b, u8 *c, u8 *d)
     u8 *e;
     u8 *e2;
     u8 *e3;
-    u8 *q;
     u8 *r;
     u8 *w;
     u8 *h;
@@ -281,9 +253,9 @@ void func_b05_801728C4(u8 *p, UnkVec *b, u8 *c, u8 *d)
             if (k != 0)
             {
                 *(s32 *)(d + 0x60) = D_800814A8;
-                q = *(u8 **)(D_800814A8 - 0x14);
-                d[0x72] = q[0x24];
-                d[0x73] = q[0x25];
+                r = *(u8 **)(D_800814A8 - 0x14);
+                d[0x72] = r[0x24];
+                d[0x73] = r[0x25];
             }
             else
             {
@@ -291,12 +263,12 @@ void func_b05_801728C4(u8 *p, UnkVec *b, u8 *c, u8 *d)
                 e2 = (u8 *)&tbl[g[0]];
                 if (e2[0x12] == 2)
                 {
-                    q = *(u8 **)(d + 0x60);
-                    if (q != NULL)
+                    r = *(u8 **)(d + 0x60);
+                    if (r != NULL)
                     {
-                        q = *(u8 **)(q - 0x14);
-                        d[0x72] = q[0x24];
-                        d[0x73] = q[0x25];
+                        r = *(u8 **)(r - 0x14);
+                        d[0x72] = r[0x24];
+                        d[0x73] = r[0x25];
                     }
                 }
                 else
