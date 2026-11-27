@@ -19,6 +19,21 @@ about what it carried, and an agent cannot verify a diff it did not author.
 (`git commit -- <paths>`) and read `git show --stat` afterwards.** Three commit
 messages today claimed contents the commit did not have.
 
+**AND READING THE STAT IS NOT ENOUGH IF YOU DO NOT RECONCILE IT WITH WHAT YOU
+WROTE.** Commit `4e69e06` is mine. It carried 456 lines of this file -- TWELVE
+sections from TWO agents, three from one and nine from another -- and its
+message says "+224 lines, monotonic, three sections". I printed the line count
+in the same command that made the commit, had `456` on screen, and wrote `224`
+because that was the number from the hand-back I happened to be reading. The
+second agent's nine sections are in `HEAD` unmentioned, and it noticed and told
+me.
+
+Nothing was lost and both agents' sections carry their own headings, so the
+content is attributed even though the message is not. But the rule has a second
+half now: **the number in your message must be the number the stat printed, not
+the number from the report you were summarising.** A stat you looked at and did
+not use is the same as a stat you never ran.
+
 ## START HERE: WHAT YOU OBSERVED -> WHAT TO GREP
 
 **`docs/matching-levers.md` holds 1951 levers and is searchable:
