@@ -63435,3 +63435,509 @@ while (0)` is 611 / 21, the same with the store moved between the two
 multiplies 611 / 18, and `__asm__("")` after it 611 / 23 -- every one of them
 a word longer, which is the standing note that an asm buys ordering and never
 placement.
+
+## sched1's PRIORITY IS `1 + LOADS UPSTREAM`, AND A `potential_hazard` TIE ALWAYS GOES TO THE LOAD -- SO ONLY THE BOOST BREAKS IT
+
+`func_s17_800259D8`, ovl_dng_s17, 2026-11-26, agent-h390. Took a park from
+**791 words / 25 rows to 791 / 13** with one local, after twenty-one priced
+spellings had all returned 25. Three separate facts, all from
+`scratch/gcc-src/cdk-gcc-b18/sched.c` plus `tools/decomp/sched.py --sched1`.
+
+### 1. The priority formula, and it is NOT what `sched.py`'s docstring says
+
+`priority()` walks **LOG_LINKS**, i.e. PRODUCERS, taking
+`priority(x) + insn_cost(x, link, insn) - 1` over each. On MIPS r3000
+`insn_cost` is **2 for a load and 1 for every ALU insn**, so the whole thing
+collapses to:
+
+    priority = 1 + (number of LOADS strictly upstream in the longest
+                    producer chain)
+
+Verified exactly against all 20 printed priorities in two sibling blocks. A
+chain of ALU insns does not raise priority **at all**: `lh k -> sll -> addu ->
+lh ee` is 1, 2, 2, 2, and `lh v / lh m -> subu -> abs` is 1, 1, 2, 2.
+
+**`tools/decomp/sched.py`'s own docstring says priority is "the longest path
+from the block START".** That is wrong as stated -- it is the longest path
+*weighted by load latency*. Reading it the plain way makes a four-insn
+addressing chain look like priority 4 when it is 2, which is exactly the
+mistake that makes a tie invisible.
+
+### 2. A load beats an `abs` in every priority tie, in both sort directions
+
+`schedule_select` only ever chooses **within one priority group** and inside
+the group takes the largest `potential_hazard`. `abssi2` in
+`config/mips/mips.md` sets **no `type` attribute**, so it matches no
+`define_function_unit`, so its `potential_hazard` is 0; a load sits on the
+`"memory"` unit and scores non-zero.
+
+And the escape is closed from both sides: `schedule_select` ends with
+`if (best_insn != 0)` before moving the winner forward, so when the load is
+*already* `ready[0]` nothing moves and the load is picked anyway. **The
+`INSN_LUID` tie-break is therefore unreachable whenever a load and a non-unit
+insn share a priority** -- which is why twenty-one spellings that varied
+statement order, declaration order and eleven table-read forms all measured
+the identical 25 rows. None of them changed a priority or a unit.
+
+### 3. DENYING the boost is a lever, and it is the cheap one
+
+The only thing that breaks such a tie is `LAUNCH_PRIORITY` (0x7f000001),
+which `adjust_priority` hands an insn whose `birthing_insn_p` holds: REG
+dest, live, and **`reg_n_sets == 1`**. `sched.py --sched1` prints
+`(7f000001)` beside a boosted insn and the bare number beside an unboosted
+one, so this is read, never inferred.
+
+The standing entry for this is about *granting* the boost. **The lever here
+was the opposite.** The index load `*(s16 *)(p + 0x80)` was a single-set
+temporary and therefore boosted; reading it into an `s32 k` **assigned in
+both arms of the gate** made it a 2-set pseudo, dropped it from
+`(7f000001)` to its bare priority 1, and let the boosted `subu` (priority 2)
+outrank it. The scheduler runs backward, so being picked one cycle *earlier*
+put the `subu` one slot *later* -- which slid the index load in between the
+second dv load and the `subu`, filled the load-delay slot the assembler had
+been filling with a `nop`, and removed the word.
+
+| spelling | words | rows |
+|---|---|---|
+| as parked, 21 spellings already swept | 791 | 25 |
+| both arms' statements swapped (abs before the table read) | 792 | 23 |
+| ... **+ an `s32 k` index local in both arms** | **791** | **13** |
+| ... + also naming the subtraction `dv` in both arms | 791 | 17 |
+
+**Practical form: when a residue is a sched1 order and every spelling prices
+flat, read the `(7f000001)` column and ask which insn you want to LOSE the
+boost.** Giving a value a second assignment costs no words when the second
+assignment is a read you were doing anyway in the other arm.
+
+### The corollary that did NOT work, recorded so it is not retried blind
+
+The same body's remaining 13 rows need `dd` (the `abs` result) *boosted*, i.e.
+ONE assignment, while the `abs` insn is emitted in **both** arms. That forces
+the division to be duplicated, and then **jump2's cross-join swallows the
+`abs(dv)` as well as the shared `abs(ee)/div/mflo/sh` tail**: 787 words, four
+short, in all five duplicated-division spellings tried (786/46, 787/46,
+787/46, 787/38, 787/34). The 787/34 cell *does* emit the fall-through arm in
+the exact target order, so the boost model is confirmed -- the four words are
+the price. **Marked as an assumption: whether jump2's merge depth is
+controllable from the source here is NOT established.**
+
+## MERGING A POINTER READ INTO A LOCAL THAT ALREADY EXISTS IS WORTH MORE THAN NAMING IT IN A NEW ONE
+
+`func_s66_8002401C`, ovl_dng_s66, 2026-11-26, agent-h390. **174 / 22 to
+174 / 13, one line**, on a body whose park had recorded the cause as unknown.
+
+The half-2 `*(u8 **)(q2 - 0x14)` read was an anonymous temporary. Storing it
+into the **already-declared** `g` -- a local whose only other use is a
+symbol address read in the *other* half of the same case, so the live ranges
+are disjoint -- took 22 rows to 13 and made case 3's entire second half
+byte-exact, five registers at once.
+
+The previous park had tried the *opposite* and recorded it as flat: it added
+**new** locals `r`/`r2` for those same two reads and measured 174/22. So:
+
+| spelling | rows |
+|---|---|
+| anonymous temporary (as parked) | 22 |
+| the read into **new** locals `r`/`r2` | 22 |
+| the read into the **existing** `g` | **13** |
+| the read into the existing `h` | 22 |
+| the half-1 read into the existing `n` | 20 |
+
+**The lever is reusing an allocno that already exists, not naming the value.**
+A new local is a new allocno with its own refs and live length and it changes
+nothing; reusing an existing one changes *that* allocno's `refs` and
+`live_length`, and therefore its place in `allocno_compare`'s order. Which
+local you pick matters -- `g` is 13, `h` is 22, `n` is 20 -- so sweep the
+candidates rather than picking the first disjoint one.
+
+### And it prices a `.greg` reading you can do in one compile
+
+`floor_log2(refs) * refs / live_length` reproduced the printed
+`;; 7 regs to allocate:` order **exactly, all seven allocnos**, straight off
+the `Register N used R times across L insns` lines in `.lreg`. When a residue
+is an all-register rotation, compute that column first: it tells you in one
+compile whether the allocno you care about can ever be reached. Here it said
+the last 9 rows need the colour allocno to jump from 0.429 to above 1.000 --
+which needs **four** references at length 7 (`2*4/7 = 1.14`); three cannot do
+it at any length -- *and* a `$v1` hard conflict it does not have. Two things
+at once, so every single-change row was predictably flat.
+
+**A caution that cost real time: do not name an allocno from its register.**
+That park identified pseudo 175 as "the colour" because 175 holds `$v1` and
+the colour is emitted in `$v1`. 175 is the **switch selector** --
+`(set (reg:SI 175) (sign_extend (mem:HI (plus (reg 16 s0) (const_int 10)))))`,
+consumed by the `ltu` range check and the `ashift 2` table index -- and it
+holds `$v1` in *both* bodies, so it is not part of the residue at all. The
+colour is a different allocno that reuses the register after 175 dies. Grep
+the dump for the pseudo's own `(set ...)` before you label it.
+
+## "DECLARATION ORDER IS FLAT" IS EVIDENCE ABOUT DECLARATION ORDER, NOT ABOUT ALLOCATION PRIORITY
+
+Recorded because two parks closed the same wrong door on 2026-11-26.
+
+Both wrote, after permuting their locals' declaration order five and six ways
+and measuring an identical row count every time, that "allocation priority is
+not the lever" and that the cause must therefore be statement order or
+arithmetic. **The measurement is right and the inference is void.**
+Declaration order cannot change `floor_log2(refs) * refs / live_length` for
+any allocno -- not the reference count, not the live length -- so such a
+sweep never varies priority and cannot rule it out.
+
+On `func_s66_8002401C` the change that *did* vary priority (one more set and
+two more refs on an existing local) was worth **9 of its 22 rows**. On
+`func_s17_800259D8` the figure that mattered was a different one the sweep
+also held constant -- `reg_n_sets` -- across all 21 of its rows.
+
+**So when a park says an axis is exhausted, ask what NUMBER each row changed,
+not what spelling.** A sweep over spellings that all leave `refs`,
+`live_length` and `reg_n_sets` untouched is one measurement repeated, however
+many rows it has.
+
+## `live_length` IS THE OTHER HALF OF `allocno_compare`, AND A STATEMENT'S POSITION MOVES IT
+
+`func_lo16_8001C06C`, ovl_dng_lo16, 2026-11-26, agent-h394. **21 aligned
+differences to 16, and it closed a 12-row two-register exchange that three
+agents had attacked from the reference-count side only.**
+
+`allocno_compare` is `floor_log2(n_refs) * n_refs / live_length`. Every
+recorded remedy in this file for a callee-saved exchange moves `n_refs`.
+**`live_length` is the cheaper side, and the lever for it is WHERE THE VALUE
+IS BORN IN THE SOURCE.** Measured, same body, moving one two-statement pair
+(`dir = (u16)p[3]; dir2[0] = dir;`) progressively later:
+
+| position of the pair | words | rows | dir's live_length |
+| --- | --- | --- | --- |
+| as parked, 3rd statement | 350 | 21 | 149 |
+| after the `rx` clamp | 348 | 31 | -- |
+| after the `ry` abs | 349 | **16** | 117 |
+| after the `sy` clamp | **350** | **16** | 123 |
+| after the `ry - sy` clamp | 351 | 19 | 106 |
+
+The two competitors were `g` at 13 refs / 528 insns (score 738) and `dir` at
+5 / 149 (671). Nothing about `g` changed; `dir`'s length fell below the
+136-insn break-even and the registers exchanged. **Price a statement's
+position when the residue is an exchange, not only the local set.**
+
+**AND NOTE THE `floor_log2` CLIFF, which an earlier park's arithmetic got
+wrong by one step.** Dropping the winner's references is not monotone in the
+obvious way: `g` at 12 refs is `3*12/528 = 681`, still above `dir`'s 671, so
+12 is NOT enough and 11 (`3*11/528 = 625`) is. Whenever a "remove one
+reference" remedy is priced, check which side of the power-of-two boundary
+the count lands on -- one reference can be worth nothing and two everything.
+
+**A `do { } while (0)` ADDS NO REFERENCE.** It is a loop note; `reg_n_refs`
+does not change. That is why every reference-bump cell in that park priced
+flat at 21 rows while being "arithmetically right". If a bump is wanted it
+has to be a real use that survives to `flow`, and a use inside a loop whose
+address gets HOISTED is moved to the preheader by loop.c before `flow` counts
+it, so it is weighted 1 and not 2.
+
+## A DEST_ADDR GIV NEEDS A **BIV** BASE -- SUBSCRIPT THE COUNTER AND THE FIELD OFFSETS STOP BIASING THE CURSOR
+
+`func_lo16_8001CFB8`, ovl_dng_lo16, 2026-11-26, agent-h394. **82 words to 80
+against a 79-word target: two of three surplus words, and it is one line.**
+
+The recorded rule "THE GIV BASE FOR A LOOP POINTER IS THE OFFSET OF ITS LAST
+*MEM* REFERENCE" is **confirmed** here (a `u8` record's cursor biased to +2,
+a 0x18-stride record's to +8, each the last field written). Its caveat asked
+for a falsification by moving the last reference; this body supplies
+something better -- **a target that the rule cannot produce at all.** The
+target's store order is identical to the candidate's and BOTH its cursors are
+base+0, and one of the two records has no field at offset 0, so no store order
+reaches it. **When the target's cursor is base+0 and its last field reference
+is not, stop sweeping store order: the target has no giv.**
+
+**And the reduction cannot be priced away.** loop.c:3996 skips a giv when
+`lifetime * threshold * benefit < insn_count`, with
+`threshold = (loop_has_call ? 1 : 2) * (3 + n_non_fixed_regs)` (loop.c:3359).
+On MIPS `n_non_fixed_regs` is tens, so threshold swamps a 38-insn loop for any
+nonzero benefit. The `.loop` dump prints `not worth while, 0 vs 46` only for
+givs whose benefit nets to zero after `benefit -= add_cost * biv_count`.
+
+**So the givs must not EXIST.** `general_induction_var` forms a DEST_ADDR giv
+only when the address's base is a **biv**. Walking a pointer (`s++`) makes it
+a biv and every `s->field` a biased giv; **assigning it from a subscript of
+the counter inside the loop** makes it a giv, and a field MEM hanging off a
+giv pseudo is left alone:
+
+    i = 0;                                 i = 0;
+    s = TBL; t = TBL2;                     do {
+    do { i++; ... s++; t++; }                  s = &TBL[i]; t = &TBL2[i]; i++;
+    while (i < 0x20);           ---->          ... } while (i < 0x20);
+
+    82 words, two biased cursors            80 words, both cursors base+0
+
+`.loop` before: `giv at 148 reduced to (reg 130)` / `giv at 145 reduced to
+(reg 131)`, biv 82 eliminated and biv 81 not. After: no DEST_ADDR givs at all.
+
+**THE COST, AND IT IS THE THING TO WATCH:** an element size that is not a
+power of two turns the subscript into a multiply chain, and loop.c reduces the
+INTERMEDIATE products too -- `mult 3` and `mult 24` givs for a 0x18-byte
+record, worth the third word and ~20 rows of churn. **So subscript the cheap
+cursor and leave the awkward-stride one a pointer biv**; the two cursors do
+not have to have the same form, which is what that sweep wrongly held
+constant.
+
+## `choose_multiplier`'s PRECISION TELLS YOU WHETHER A DIVISION WAS SIGNED, AND THE SURPLUS WORDS ARE THE SIGN CORRECTION
+
+`func_lo16_8001EC54`, ovl_dng_lo16, 2026-11-26, agent-h394. **A reading rule
+that retracted a park's conclusion and halved its residue, 32 rows to 17.**
+
+`choose_multiplier (d, n, precision, ...)` (expmed.c:2382) is called with
+`precision = size` from the UNSIGNED `TRUNC_DIV` path only (expmed.c:2908) and
+with `size - 1` from the SIGNED paths only (expmed.c:3068, :3168). **So the
+magic constant in the listing names the signedness, before you write any C.**
+Worked for `d = 10`, `n = 32`:
+
+| precision | multiplier | post_shift | which |
+| --- | --- | --- | --- |
+| 32 | `0xCCCCCCCD` | 3 | unsigned, `multu` |
+| 31 | `0x66666667` | 2 | **signed**, `mult` |
+
+Do it by hand: `lgup = ceil_log2(d)`, `pow = n + lgup`, `pow2 = pow -
+precision`, `mlow = 2^pow / d`, `mhigh = (2^pow + 2^pow2) / d`, then halve
+both while `(mlow>>1) < (mhigh>>1)`, decrementing `post_shift` from `lgup`.
+
+**The practical half.** The park had the signed spelling priced at 176 words
+against a 174-word target and filed it with five other failures, keeping the
+174-word spelling that has the WRONG multiplier and 32 rows. The signed one
+has the right multiplier and **17** rows, and its two surplus words are
+exactly expmed.c:3068's correction -- `sra op0,31` and `subu` beside the
+`sra post_shift` where the target has one `srl`. **A division that is two
+words over with the target's multiplier is nearer than one that is exact with
+the wrong multiplier**, and the remaining question is a known shape: get
+combine's `nonzero_bits` to show the dividend's sign bit clear, so
+`simplify_shift_const` turns both `sra`s logical and the correction folds.
+
+**What does NOT get combine there, all measured on one body:** `s32` on the
+local (176/17), `(s32)` at the division site (176/17), a `(u16)` cast on the
+call result (176/17), `(s32)(u16)` at the site (175/35), and -- the one that
+kills the obvious theory -- **a dedicated single-set `s32` local whose only
+defining insn is the `& 0xFFFF` (176/17)**. `set_nonzero_bits_and_sign_copies`
+ORs over every set, so a multi-set dividend was never the obstacle. Six
+dividend spellings failing is evidence the dividend is not the lever.
+
+## TWO DELAY-SLOT COPIES OF ONE `lui` ARE NOT A cse2 LIFETIME QUESTION
+
+`func_lo16_8001C06C`, ovl_dng_lo16, 2026-11-26, agent-h394. A one-minute
+check that a park spent a section on.
+
+A listing showing the SAME `lui %hi(SYM)` twice, a few words apart, reads like
+a rematerialised symbol address and invites the whole `(high)`-lifetime
+apparatus. **Look at what precedes each copy first.** Here 8001C394 and
+8001C3A8 are the delay slots of a `bne` and a `beq` -- a short-circuit `||`
+pair -- and the `lui` is duplicated into both because the taken and
+fall-through paths both reach the block that needs it. `reorg` put it there
+and no source spelling of the symbol's lifetime touches it.
+
+**The test is one `grep -B1` on the listing:** if the insn is indented one
+space (splat's delay-slot convention) and the line above is a branch, it is a
+slot fill. Pair this with the existing `ref_count 0` hole-filler test -- that
+one asks the scheduler dumps, this one asks only the listing.
+
+## A CAST BETWEEN THE `+` AND THE `*` CLEARS `MEM_IN_STRUCT_P`, AND THAT DECIDES WHETHER cse KEEPS A SYMBOL-BASED LOAD ACROSS A VARYING STORE
+
+`func_s67_80024E54`, 2026-11-26, **LANDED at 1227/1227, 0 differing** -- the
+largest single function in DUNGEON.BIN. The park sat at 1224 words / 44 rows
+for a whole session with the three missing words correctly localised and the
+mechanism named as "cse's memory disambiguation", and six pointer-local
+shapes measured identically. This change alone is **3 words and 33 rows**,
+re-priced backwards from the finished body.
+
+Two six-byte rows are written at `rw + 0x54` and `rw2 + 0x54`, where `rw` is
+`p + k * 12`; each element reads `*(s16 *)(D_80083780 + N)`. The target loads
+D_80083780 + 0x2/0x6/0xA **six** times, three per row; every cast-deref
+spelling loads them **three** times and carries the values across both rows.
+
+**Three source files settle it and no sweep is needed.**
+
+* `note_mem_written` (cse.c) looks at the ROW STORE. Its address is a PLUS at
+  a varying base and its mode is HImode, so
+  `! ((MEM_IN_STRUCT_P (written) || GET_CODE (XEXP (written, 0)) == PLUS)
+  && GET_MODE (written) != QImode && GET_CODE (XEXP (written, 0)) != AND)`
+  is FALSE and **`writes_ptr->all` is NOT set** -- only
+  `writes_ptr->nonscalar`.
+* `invalidate_memory` (cse.c) drops a cached load only when
+  `all || (nonscalar && p->in_struct) || cse_rtx_addr_varies_p (p->exp)`.
+  A symbol-based address does not vary, so with `all` clear the **only** door
+  is `p->in_struct`, i.e. `MEM_IN_STRUCT_P` on the LOAD.
+* `expand_expr`'s INDIRECT_REF case (expr.c) sets it when
+  `TREE_CODE (TREE_OPERAND (exp, 0)) == PLUS_EXPR` -- the comment there reads
+  *"If address was computed by addition, mark this as an element of an
+  aggregate."*
+
+`*(s16 *)(x3 + 0x2)` puts a **cast** between the PLUS and the deref, so
+`TREE_OPERAND (exp, 0)` is the NOP_EXPR, the flag stays clear, and the load
+survives the row stores. Declaring the pointer at its real width and indexing
+it --
+
+    s16 *x3 = (s16 *)D_80083780;
+    ... x3[1] ... x3[3] ... x3[5] ...
+
+-- leaves a bare PLUS_EXPR under the INDIRECT_REF (`build_array_ref` in
+c-typeck.c builds `*(a + i)` directly for a pointer operand), the flag is set,
+the store's `nonscalar` kills it, and all three loads come back.
+
+**PROVED PER ACCESS, which is why this is a lever and not a story.** With
+`s16 *x3` and the same assignment, changing ONLY element 1's two reads to
+`*(s16 *)((u8 *)x3 + 0x2)` -- the cast reinstated, same declared type, same
+base -- measures **1226 words / 14 rows**: exactly one word, exactly that
+element's row-2 reload. Elements 3 and 5 still reload. So it is the cast over
+the PLUS, not the pointer's declared width and not an alias.
+
+**AND IT RETRACTS THE PARK'S CONCLUSION.** That park restored the loads with
+an `__asm__` alias symbol, which worked (1228/40 and 1229/36) but cost a
+second `lui`/`addiu` base pair, and concluded *"the spelling that is actually
+wanted keeps ONE base and still reloads, and I did not find it"*. It exists:
+one base, six loads, no alias, no `volatile`.
+
+**THE DIAGNOSTIC THAT NAMES THIS FAULT IN ONE READ.** In the failing body,
+`*(s16 *)(p + 0x84)` DID reload in row 2 while `*(s16 *)(x3 + 0x2)` did not --
+two loads in the same cse block, one folded and one not. That asymmetry is the
+tell: `p + 0x84` is killed by `cse_rtx_addr_varies_p`, the symbol-based one can
+only be killed through `in_struct`. **When some of a block's loads reload and
+others fold, the discriminator is the base's varying-ness, and the remedy for
+the symbol-based one is `MEM_IN_STRUCT_P`.**
+
+See also the existing entry "MEM_IN_STRUCT_P decides sched1's alias calls --
+and cse's invalidation", which has the sched1 half of the same flag; this is
+the cse-invalidation half with the source-level switch attached.
+
+## A SYMBOL ADDRESS PAIR'S POSITION FOLLOWS ITS ASSIGNMENT'S LUID, AND NINE REGISTER ROWS CAN BE DERIVATIVE OF IT
+
+Same body, same session, the second of the three changes: **13 rows for no
+words**, re-priced from the finished body.
+
+With the reload fixed, `func_s67_80024E54` was 1227 words and 17 rows: 4
+position rows (`lui %hi(D_80083780)` / `addiu ... %lo` emitted at word 330
+where the target has them at 340) and 13 register rows. **Nine of the 13 were
+element 1 alone, where `$a0` and `$v1` were transposed against the target --
+and all nine were derivative of the pair's position.** Fixing the position
+alone took 17 rows to 4. Element 1's register assignment is the odd one out in
+the target too (elements 2 and 3 use the opposite pair), because the `lui`
+needs `$v0` as its high temp right there.
+
+sched1 runs backward and higher LUID is picked first and emitted LAST, so to
+push the pair LATER its assignment needs a HIGHER LUID. The ladder, measured:
+
+    `x3 = ...` before `rw = p + k * 12`          pair at word 330
+    `x3 = ...` after it                          pair at word 333, rows unchanged
+    the first term hoisted into a local first     pair at word 340, 17 -> 4 rows
+
+i.e.
+
+    rw = p + k * 12;
+    ax = (s16) * (u16 *)(p + 0x2C) / 2;
+    x3 = (s16 *)D_80083780;
+    *(s16 *)(rw + 0x54) = ax + (x3[1] - *(s16 *)(p + 0x84)) / 2;
+
+because the first term's six insns are then generated BEFORE the symbol
+address rather than inside the same expression after it. Moving the assignment
+between statements buys three words of position; **only taking the competing
+subexpression out of the expression buys the rest.** `ax` costs no word.
+
+**So when a `(high SYM)` is a few words early and a cluster of register rows
+sits around it, measure the position FIRST and count the register rows
+afterwards.** Nine of ten rows here were one fault, and a register sweep over
+element 1 would have found nothing -- the brief's "7 register rows were all
+derivative of one transposition" shape, with the arithmetic attached.
+
+## A POINTER REFERENCED IN TWO BASIC BLOCKS CANNOT HAVE AN INSN'S OUTPUT TIED TO ITS DEATH
+
+Same body, the third change: **4 rows for no words**, priced from zero.
+
+Two sibling blocks each did `d = dd.unk_00` and four `d + (index << 2)` reads.
+On the LAST read the target writes the address into `d`'s own register --
+`addu $v1, $v1, $v0` / `lhu $v0, 0x2($v1)` -- while the body wrote
+`addu $v0, $v1, $v0` and kept `$v1` alive. `d` dies there on both paths, so
+this is not liveness.
+
+The cause is pass ownership. A pseudo referenced in MORE THAN ONE basic block
+has `reg_basic_block == REG_BLOCK_GLOBAL`, so `local_alloc` skips it and
+`global_alloc` takes it -- and **local-alloc is the pass that ties an insn's
+output to an input dying in that insn** (`combine_regs` from `block_alloc`,
+reached off the insn's `REG_DEAD` notes). At local-alloc time the global
+pseudo has no hard register to tie to, so no tie happens.
+
+Giving the second block its own `u8 *d2` makes both pointers block-local
+quantities and the tie fires. Splitting the two `s32` value locals in the same
+blocks as well measures the same 0, so **the POINTER is the one that matters**
+and one new local is the whole change.
+
+This is the companion to "ONE POINTER VARIABLE REUSED ACROSS N BLOCKS IS A
+global-alloc QUANTITY AND GETS ONE HARD REGISTER IN ALL OF THEM": that entry
+is about WHICH register, this one is about losing the output tie entirely.
+**The tell is an `addu`/`addiu` whose destination is one of its own sources in
+the target and a third register in yours, at a value's last use.**
+
+## A PHANTOM REFERENCE IS THE ONLY WAY TO GIVE flow A READ THAT THE ASSEMBLER WILL NOT SEE
+
+`func_b28_801720EC`, 2026-11-26. **Not a landing** -- 160/23 against 160/24 --
+but it answers a wall two sessions had stated correctly and treated as closed,
+and the arithmetic is now exact.
+
+That park needs a ninth long-lived pseudo whose set survives as a real word
+(`addu $s7, $zero, $zero`, saved and restored) and which **nothing reads**. Its
+own write-up had proved the wall: flow must see a read to give the pseudo a
+long live range, and *"nothing between flow and the assembler can delete a
+CROSS-BLOCK read and keep the set"* -- combine's LOG_LINKS are intra-block,
+`update_equiv_regs` deletes the set when it replaces the use, and
+`reload_cse_regs` forgets every register value at each CODE_LABEL.
+
+**What that misses is that combine runs AFTER flow and can delete a read it
+proves is not a read of the value at all.** The device is already in this file
+as "A PHANTOM ZERO: `+ ((v + v) - v - v)` is three references on ONE value, no
+insn, no tie", landed on `func_8004E4C0` on 2026-10-31 -- in the corpus for
+most of a month, under a heading neither session searched. An identically-zero
+expression in the pseudo:
+
+* reaches RTL, because `fold-const.c` does not cancel it;
+* survives cse, because no step has two equal operands and
+  `simplify_binary_operation` will not fold a shift of a non-constant;
+* **is counted by flow**, which is where `reg_n_refs` comes from;
+* is deleted by combine, via `(minus (ashift X 1) X) -> X` (cse.c:3785-3789,
+  called from combine) and then `(minus X X) -> 0`;
+* and **cannot** be folded against the pseudo's own definition, because that
+  definition is in another block -- the park's own intra-block observation,
+  working for the device instead of against it.
+
+With `rz = c[0x24] >> 8` for the set (a zero cse cannot prove and combine can,
+so the set survives as one word), this put the dead zero at the right word
+**in the right register**, with only three register-only rows left in 160
+words. It had never been in the right register before.
+
+**THE RANKING ARITHMETIC, AND IT IS TIGHT.** `global.c` ranks on
+`floor_log2(n_refs) * n_refs / live_length`; from `-da` on a `onefunc.py`
+probe, the two allocnos it must lose to are 3 refs / 33 insns (0.0909) and
+3 refs / 35 insns (0.0857). Measured, with `;; N regs to allocate:` read off
+`.greg` each time:
+
+    refs  length  score    allocated       register
+     4      82    0.0976   before both     WRONG
+     5      82    0.1220   before both     WRONG
+     4     106    0.0755   after both      RIGHT
+
+**AND `.lreg`'s LIVE LENGTH IS POST-COMBINE WHILE ITS REFERENCE COUNT IS
+NOT.** The length is 82 for every phantom that folds completely and 106 for
+the one that leaves a single insn at the tail -- `.lreg` is local-alloc's
+dump and local-alloc runs after combine, regmove and sched1, so a surviving
+insn genuinely lengthens the range, while `reg_n_refs` still carries flow's
+pre-combine count. **That is the trap: the phantom's whole point is to add
+references without adding length, and it adds length too when it does not
+fold.** Price both numbers, not one.
+
+**THREE-REFERENCE PHANTOMS ARE CLOSED BY `fold()`.** Three references means
+two reads, and every identically-zero two-read form in C is cancelled before
+RTL -- `x & ~x`, `x | ~x`, `x ^ x`, `x - x` are all `fold-const.c` rules, and
+`x + x` and `x << 1` canonicalise to the same thing so `(x << 1) - (x + x)`
+goes too. All three measured 158 words: the pseudo drops to two references,
+`update_equiv_regs` (local-alloc.c:1120, gated on
+`reg_n_refs == 2 && reg_basic_block < 0`) deletes its init, and the lost
+pressure costs a parameter spill as well. **So the minimum phantom is three
+reads, and `floor_log2(3)*3 = 3` is not reachable.**
+
+Two further measured negatives on the same body: **phantom placement does not
+move the live length** (three sites, all 4 refs / 82 insns, the `.cse2` dump
+showing the chain at the tail in each), and **a phantom on a `u8` local does
+not fold at all** -- the promotion to int hides the identity and it emits real
+words (163 words / 49 rows).
