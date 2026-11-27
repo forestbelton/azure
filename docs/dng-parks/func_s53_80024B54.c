@@ -1,305 +1,102 @@
-/* PARK: func_s53_80024B54, csrc/ovl_dng_s53.c, agent-h322, 2026-11-27.
-   Previous park: agent-h194, 2026-11-25, at 507 built / 506 target, 65 rows.
+/* SOLVED -- 506 of 506 words, 0 ALIGNED DIFFERENCES, 0 differing under
+   ovlverify, agent-h325, 2026-11-27.  The body below IS the landing; it is
+   also in scratch/azure-dng/agent-h411/ovl_dng_s53.c with the full landing
+   comment, which carries the mechanism in more detail than this file.  This
+   park is kept only so its measured table is not lost; delete it once the
+   body is integrated.  Previous states: agent-h194 at 507 w / 65 rows,
+   agent-h322 at 506 w / 5 rows.
 
-   DISPATCHER'S ANSWER on the prototype h322 flagged as mine: IT IS NOT THE
-   FAULT, and the partition is what settles it. h322 wrote that
-   `func_s53_80024494''s third parameter type is my call and that "if it is
-   wrong, s53's last 5 rows are a prototype fault, not a scheduling one.
-   Untested." Right to flag it; here is the answer, 2026-11-27.
+   WHAT CLOSED THE LAST 5 ROWS, both halves measured from h322's 5-row body:
 
-   1. It is DEFINED IN THIS UNIT at csrc/ovl_dng_s53.c:219 as
-      `void func_s53_80024494(u8 *p, u8 *q, u32 r)', ABOVE this body in source
-      order, so the caller sees the definition as its declaration -- and that
-      definition is a landed body measuring 0 differing in h322's own gate
-      (8 names, 7 of them at 0, this park the only non-zero). parksplice
-      dropping the park's own declaration in favour of it is therefore correct.
-   2. **The residue's partition is `3r 0i 0o 2p` -- ZERO immediate and ZERO
-      opcode rows.** A wrong parameter signedness changes how the CALLER
-      extends a narrower argument: it adds or removes an `andi' / `sll'+`sra',
-      which shows up as an OPCODE row (a different mnemonic at the same index)
-      or as a length fault. Neither exists here, and the body is at the exact
-      word count. So no extension instruction differs anywhere in this body and
-      the third parameter's type CANNOT be the cause of the five rows.
+       h322's park, as inherited                     506 w / 5 rows
+       + `u8 *d0' FRESH local naming D_800DE5DC,
+         first statement of case 0                   506 w / 4
+       + the p+0xA read split off into a FRESH
+         `s32 u' ABOVE the h0 statement, its store
+         left below                                  506 w / 0   LANDED
 
-   The residue stands as h322 described it: two transpositions with the same
-   word multiset, which is a scheduling shape. Do not spend a cell on the
-   prototype. (And h322's own LUID argument for it is marked as inference, not
-   measurement -- sched1 was not re-dumped for that block after the final
-   change, so that is the thing to measure, with a -da probe.)
+   RETRACTED, AND h322's PROOF IS LEFT STANDING: a local on D_800DE5DC does
+   NOT cost 2 words.  h322 recorded "every variant that names it in a local is
+   508 w" and swept `g2' in three positions.  `g2' is case 4's local, so
+   naming D_800DE5DC in it makes that pseudo live in TWO basic blocks;
+   local-alloc then has no quantity for it and combine_regs' FIRST refusal
+   fires -- "UREG is a pseudo-register that hasn't already been assigned a
+   quantity number ... it is not local to this block or dies more than once"
+   -- so the `(set (reg $a2) (reg g2))' argument copy gets no copy suggestion
+   and survives into the output.  A FRESH local used only in case 0 stays a
+   single-block quantity, combine_regs instead records
+   qty_phys_copy_sugg[qty] |= $a2, local-alloc's find_free_reg takes copy
+   suggestions before anything else, the lo_sum writes $a2 directly and the
+   copy is gone.  IDENTICAL SOURCE SHAPE: 508 words through a reused
+   multi-block local, 506 through a fresh one.  h322's figure was right about
+   `g2' and wrong as a statement about the device.
 
-   TARGET 506 words.  NOW 506 BUILT, 5 ALIGNED DIFFERENCES (aligndiff.py):
-   3 register-only, 2 position, 0 opcode, 0 immediate.  1 member, 506 words
-   (dngfam.py), no replication value beyond its own body.  dngfam.py --landed
-   on 2026-11-27: one family left in the whole set and it is
-   func_s20_80026010, not this.
+   THE LUID ARGUMENT IS NOW MEASURED, AND IT IS NOT THE LUID TIE-BREAK.
+   h322 marked its own version of this as inference.  sched.py --sched1 on
+   case 0's block (insns 26..59) prints
 
-   THE LENGTH FAULT IS CLOSED and it was agent-h194's SITE B, correctly
-   located: the surplus word was the nop at word 54 where the target has
-   `addiu $a0, $zero, 0x4'.  h194's chain was right too -- sched1 places the
-   argument setup late, so local-alloc is free to give the high(D_800814A8)
-   pseudo $a0, and sched2 then cannot hoist `$a0 = 4' past it.  What h194
-   could not find, and said so, was the spelling; it also said "I did NOT
-   read the .sched dump, and that is the one thing that would settle it".
-   That was exactly right.  I read it.
+       ready list at T-10: 50 31 37, now 50 37 31
+       insn 37 has a greater potential hazard, now 37 50 31
+       ready list at T-11: 50 31, now 50 31
+       insn 31 has a greater potential hazard, now 31 50
+       ready list at T-12: 50 28, now 50 28
 
-   PROGRESS, every figure from aligndiff.py.  The first four steps were
-   measured on the full unit; from the 55-row base onward on a onefunc.py
-   standalone probe, first confirmed to agree with the full unit (506/55
-   both ways).  The final body is re-confirmed in the full unit at 506/5.
+   with 28 = high(D_800814A8), 31 = lw %lo(D_800814A8), 37 = lhu p+0xA,
+   50 = high(D_800DE5DC).  schedule_select picks, inside a priority group, the
+   insn with the LARGEST potential_hazard; potential_hazard is a function of
+   the FUNCTION UNIT only, so two loads score EQUAL and the tie falls to
+   whichever is earlier in the POST-SORT list -- which is the higher LUID.
+   The ROM's emission 50, 28, 37, 31 therefore needs
+   LUID(50) < LUID(28) < LUID(31) with LUID(37) < LUID(31).  A `high' and its
+   own `lw' come from ONE C statement and cannot be separated, so the only way
+   to get the p+0xA load between them is to make it its own statement: the
+   source has SIX statements where h194's exhaustive sweep permuted FOUR, and
+   no order of four can reach it.  sched2 reproduces sched1's order on this
+   block (same picks, LUIDs renumbered to sched1's output), so sched1 is the
+   deciding pass.
 
-       previous park, as inherited                507 w /  65 rows
-       + case 1's p+0xE store split into a load
-         ABOVE the p+0xA bump and a store below,
-         through a fresh `s32 t'                  506 w /  55
-       + case 3's teardown (w - 0x14) pointer
-         carried in `m'                           506 w /  23
-       + `s16 ang' instead of `s32 ang'           506 w /   8
-       + case 0's D_800814A8 pointer hoisted into
-         a fresh `u8 *h0' before the two p stores 506 w /   5
+   MEASURED AND REJECTED by agent-h325, all 506 words, all from the 5-row base:
+       `t' (case 1's local) reused for the split read        506 w / 6
+       d0 present, p+0x10 store placed before the split      506 w / 9
+       d0 present, h0 moved below both p stores              506 w / 8
+       no d0, h0 moved below both p stores                   506 w / 8
+       no d0 and no h0, the 0xF4 store written inline off
+         D_800814A8 after both p stores                      506 w / 8
+   So BOTH new locals had to be FRESH.  Third witness on this body for "a
+   fresh local beats a reused one": h322 measured it for case 1's `t' (55
+   against 57 / 63 / 64) and it holds twice more here.
 
-   ================================================================
-   HOW THE WORD WAS REMOVED -- READ sched.py, NOT THE SCORE
-   ================================================================
+   `s32 rand(void);' is REQUIRED and measured FREE: without it declcheck
+   reports `implicit declaration of function rand' on this body, and with it
+   all 8 bodies in the unit are still 0 differing.  h322's note that `rand'
+   comes from common.h is wrong; it is now in the DECLARATIONS block below and
+   92 other ovl_dng units already declare it.
 
-   `sched.py --sched1' on this body prints, for case 1's block (insns 76..123):
+   JUMP TABLE, RE-SETTLED BY STANDALONE COMPILE AFTER CASE 0 CHANGED.  This
+   body owns jtbl_s53_80024008: 5 words, 5 cases, no pad, bound 5, minval 0,
+   arms 0..4.  `tools/cdkgcc -O2 -G0 -S' emits the table as
+   L37 L38 L42 L56 L70 and defines those labels at strictly ascending
+   addresses in that same order, matching the ROM's
+   .Ls53_80024BBC < 80024BF0 < 80024C7C < 800250E8 < 800252C0, so entry k is
+   case k and the arm order is CORRECT.  Case 0 still falls through into
+   case 1 and case 3's retire tail is still cross-joined with case 4's.
 
-       ready list at T-4: 113 (6) 116 (1), now 113 116
-       ready list at T-5: 116 (1), now 116
-       launching 111 before 116 with no stalls at T-6
+   KEPT FROM h322 AND STILL LOAD-BEARING: the `s16 ang' width (expand_divmod
+   donates the lhs pseudo to the quotient only when the modes match, so a
+   narrower `ang' keeps its single set and adjust_priority's boost; `s32 ang'
+   is 23 rows), case 1's p+0xE store split through a fresh `s32 t', and case
+   3's teardown pointer carried in `m'.  func_s53_80024494's prototype is NOT
+   touched -- its third parameter's type comes from the landed sibling in this
+   unit, and the partition (0 immediate, 0 opcode rows at the exact word
+   count) had already proved it was never the fault.
 
-   and `--insn 116' gives `(set (reg:SI 4 a0) (const_int 4))'.
-
-   THE MECHANISM, and it generalises: every other insn in that block prints
-   `(7f000001)' in the ready list and insn 116 prints `(1)'.  That marker is
-   adjust_priority's boost, which is gated on the destination being a PSEUDO
-   set once.  An argument setup writes a HARD register, so it NEVER gets the
-   boost, sits at priority 1, and loses every contest -- it is picked only
-   when nothing else is ready, i.e. it lands in whatever hole the schedule
-   happens to leave.  Stores do not get the boost either, for the same
-   reason: no REG destination.
-
-   So the question is not "how do I move `$a0 = 4'", it is "where is the hole".
-   The scheduler runs backward, so a pick at T-n is emitted (n-th from the
-   END): insn 116 picked at T-5 is emitted 14th of this block's 17 insns,
-   which is the slot just before the jal, and that is exactly where this
-   build puts `li $a0, 4'.  The target's hole is instead the 1-cycle stall at
-   T-12 -- the load-delay slot after `lbu $v0, 0x8($s2)', emitted 9th -- and
-   the trace prints that stall explicitly:
-   `launching 94 before 96 with 1 stalls at T-12'.  Same insn, same priority
-   of 1, different hole.
-
-   WHAT MADE THE HOLE MOVE.  Reading the dep lists, the target emits insn 111
-   (`lhu $v1, 0x2A($v1)') BEFORE insn 108 (`sh $v0, 0xA($s2)'), and this
-   build cannot, because insn 111's dep list contains 108 -- a load after a
-   store on a base the compiler cannot disambiguate, so RTL order forces
-   store-before-load.  The target therefore has the 0x2A LOAD above the p+0xA
-   bump while the 0xE STORE stays below it.  In C that is one statement split
-   in two across the statement between them:
-
-       h2 = (u8 *)D_800814A8;
-       t = *(u16 *)(h2 + 0x2A);
-       *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
-       *(s16 *)(p + 0xE) = t;
-
-   This costs NO words -- the temp is a register -- and it moved the whole
-   length fault.  h194's sweep could not reach it because that sweep held
-   each STATEMENT ATOMIC: it ran "case 1's five statements, all 60 orders",
-   and the answer is not an order of five statements, it is six statements.
-
-   THE SAME DEVICE CLOSED TWO MORE SITES, which is why it is in
-   docs/matching-levers.md rather than only here.  Case 0's remaining rows
-   went the same way -- the D_800814A8 pointer LOAD had to rise above the
-   `p + 0x10' and `p + 0xA' stores while its own `sw $zero, 0xF4' stayed
-   below them, which is a `u8 *h0' assigned first (506 w / 5 rows from 8).
-   And on the sibling park func_s36_8002401C the velocity divide's surplus
-   nop went the same way.
-
-   ================================================================
-   RETRACTED, AND THE PROOF IS LEFT STANDING
-   ================================================================
-
-   h194's SITE D claim is FALSE: "THIS ONE IS A KNOCK-ON OF SITE B, PROVEN:
-   any variant that builds 506 words makes every one of these rows disappear
-   (measured on two separate 506-word variants)."  My first 506-word variant
-   kept all 34 of SITE D's rows -- the body read 506 w / 55 rows with case 1
-   exact and case 3 untouched.  So SITE D is its own fault, not a knock-on.
-   h194's two witnesses were presumably variants that broke case 1 internally
-   (it records that the twelve 506-word orders "all break case 1 internally"),
-   which would move case 3's allocation for a different reason.  The
-   observation that a 506-word build changes those rows is real; the
-   inference that fixing the length fixes them is not.
-
-   SITE D's real cause, and it is measured: case 3's `m' is allocno 87 in
-   .greg, the FIRST entry in `;; 16 regs to allocate', conflicting only with
-   pseudo 80 (`p'), and `.greg' prints NO preferences line for it.  So
-   global_alloc's find_reg takes the first non-conflicting register in
-   reg_alloc_order and that is $a0, where the target has $a2.  Reading
-   global.c: find_reg's pass 0 computes
-   `used = used1 | ~regs_used_so_far | regs_someone_prefers[allocno]', and
-   `regs_someone_prefers' is the union of the hard_reg_full_preferences of
-   every LOWER-PRIORITY CONFLICTING allocno.  `m' conflicts with only one
-   allocno, `p', and `p' crosses calls -- so prune_preferences ORs
-   call_used_reg_set into the mask it subtracts and strips $a0 from `p's
-   preferences entirely.  That is why `.greg' shows `p' with no preferences
-   line at all, and why nothing holds $a0 back.  For the target's $a2 the
-   allocno needs a real CONFLICT, and the fix supplies one: carrying case 3's
-   teardown `*(u8 **)(w - 0x14)' in `m' extends `m' into the block that holds
-   the two colour constants, which local-alloc has ALREADY placed in $a0 and
-   $a1 before global_alloc runs.  A pseudo local-alloc has placed counts as a
-   hard register, so `m' is pushed to $a2.  23 rows from 55.
-
-   h194 recorded that whole area as "NOT MEASURABLE. All of these are 507 w /
-   65 or 67", including "a separate `w2'/`m2' for the teardown".  That was
-   true on the 507-word base.  It is a re-price, not a contradiction.
-
-   ================================================================
-   THE RESIDUE: ONE FAULT, 5 ROWS, words 26..29
-   ================================================================
-
-       built    26 lui $v0, %hi(D_800814A8)   target  26 lui $a2, %hi(D_800DE5DC)
-                27 lui $a2, %hi(D_800DE5DC)           27 lui $v1, %hi(D_800814A8)
-                28 lw  $v1, %lo(...)($v0)             28 lhu $v0, 0xA($s2)
-                29 lhu $v0, 0xA($s2)                  29 lw  $v1, %lo(...)($v1)
-
-   Nine words, same multiset, two transpositions: the two `lui's are swapped,
-   and the `lhu' and the `lw' are swapped.  Words 30..38 and everything after
-   are EXACT.  Note the target materialises high(D_800814A8) INTO $v1 and
-   then loads over it in place; this build uses $v0 for the high and $v1 for
-   the loaded value.
-
-   Both transpositions point the same way under the settled LUID rule (higher
-   LUID is picked first and emitted LAST, so among simultaneously-ready
-   boosted insns the emitted order is ASCENDING LUID): the target needs
-   high(D_800DE5DC) to have a LOWER LUID than high(D_800814A8), i.e. the
-   call's third argument must be materialised EARLIER IN RTL than the
-   D_800814A8 pointer load.  Putting it in a local does exactly that and
-   costs 2 words, because the copy into $a2 is not deleted -- measured three
-   ways, all 508 w.  I did not find a spelling that reorders them for free.
-
-   WHAT THIS SWEEP HELD CONSTANT:
-
-     -- the third argument stays written at the call site as
-        `(u32)D_800DE5DC'.  Every variant that names it in a local is 508 w.
-     -- `func_s53_80024494's prototype is NOT touched.  It is a LANDED
-        sibling in this unit and parksplice drops the park's own declaration
-        of it, so its third parameter's type comes from the landed
-        definition.  If that type is wrong, this fault is a prototype fault
-        and not a scheduling one -- I did not test that, and it is the
-        dispatcher's call, not mine.  FLAGGING IT LOUDLY.
-     -- the p+0xA bump in case 0 stays one statement.  Splitting it the way
-        case 1's p+0xE store was split -- which is the obvious next guess and
-        was my own first one -- is 506 w / 7 rows through `t' and 9 through a
-        statement reorder, i.e. WORSE.  The device does not apply here.
-     -- h0's declaration POSITION is flat: first in the block, last in the
-        block, and between g2 and ang all read 506 w / 5 rows.
-
-   MEASURED AND REJECTED on the 5-row base, all 506 words unless noted:
-       h0 first, two p stores after (kept)          506 w /   5
-       `h2' reused instead of a fresh `h0'          506 w /   5   equal
-       `h' reused (case 1's local)                  506 w /  12
-       `n' reused, so the pointer is an s32         507 w /  13
-       h0 after the p+0x10 store                    506 w /   6
-       h0 after both p stores                       506 w /   8
-       D_800814A8 statement first, no local         506 w /  18
-       `((s32 *)h0)[0x3D] = 0' array ref            506 w /   5   flat
-       `&D_800DE5DC[0]' at the call site            506 w /   5   flat
-       h0 declared last among the locals            506 w /   5   flat
-       the two p stores swapped                     506 w /   5   flat
-       `g2 = D_800DE5DC' local, three positions     508 w /  13..15
-       p+0xA bump split through `t'                 506 w /   7
-       p+0xA bump split through `k'                 506 w /   5   flat
-   Singles priced flat at 5 in six cells, so I priced the pairs that the
-   mechanism predicts (the bump split crossed with each h0 position); none
-   beat 5.
-
-   And for the case-1 temp, on the 65-row base, which is where the local's
-   IDENTITY turned out to matter more than its existence:
-       fresh `s32 t'                                506 w /  55  KEPT
-       `k' reused                                   506 w /  57
-       `i' reused                                   506 w /  63
-       `n' reused                                   507 w /  64
-   so a FRESH local beat every reuse here by 2 to 9 rows -- the opposite of
-   the recorded "merging a read into an EXISTING local beats naming it in a
-   new one", and worth knowing that the rule has both signs.
-
-   And for `ang', on the 23-row base:
-       `s16 ang'                                    506 w /   8  KEPT
-       `u16 ang'                                    506 w /   8  equal
-       `s32 ang', as inherited                      506 w /  23
-       `i = rand(); ang = i % 0x1000'               506 w /  27
-       `k = rand(); ang = k % 0x1000'               506 w /  25
-       `ang = rand(); ang %= 0x1000'                506 w /  29
-       `n = rand() % 0x1000; ang = n'               507 w /  34
-       the modulo moved below one or two of the
-         b->unk_* stores                            504 w /  31..39
-
-   WHY `s16 ang' IS 15 ROWS, and it is a mechanism, not a coincidence.  The
-   target computes `sra $v0 / sll $v0 / subu $s7' -- the signed-modulo
-   expansion with ONE temp in $v0 and `ang' ($s7) written once.  This build
-   wrote `sra $s7 / sll $v1 / subu $s7': the QUOTIENT lands in `ang's own
-   pseudo, which therefore has TWO sets, loses adjust_priority's boost, and
-   is emitted EARLY instead of late.  expmed.c's expand_divmod says exactly
-   when that happens:
-
-       if (target && GET_MODE (target) == compute_mode)
-         tquotient = target;
-       else
-         tquotient = gen_reg_rtx (compute_mode);
-
-   `compute_mode' is SImode, and store_expr passes the lhs's rtl as `target'.
-   A `s32 ang' matches the mode and donates its pseudo to the quotient; a
-   NARROWER `ang' does not match, so the quotient gets a fresh pseudo, keeps
-   its single set, keeps the boost, and is emitted where the target has it.
-   This is a load-bearing WIDTH on a LOCAL, not on a shared struct field, so
-   it is mine -- but flagging it because it is the kind of change that reads
-   as cosmetic.  `ang' is passed to func_s53_800249E4's `s16 d' parameter and
-   added to 0x555 and 0xAAA, which the target renders as
-   `addiu $a3, $s7, 0xAAA / sll 16 / sra 16', so a 16-bit `ang' is consistent
-   with the listing and not merely cheaper.
-
-   ================================================================
-   JUMP TABLE -- A ZERO WOULD NOT HAVE BEEN PROOF, SO I COMPILED IT
-   ================================================================
-
-   This body OWNS jtbl_s53_80024008: 5 words, 5 cases, no pad, bound 5,
-   minval 0, arms 0..4 (jtcheck agrees: 1 table, 0 where the dispatch bound
-   disagrees with the label count).  ovlverify cannot see arm order at all,
-   so per the brief I settled it by STANDALONE COMPILE
-   (`tools/cdkgcc -O2 -G0 ... -S -o out.s <unit>') and read the emitted
-   .rdata table's labels in EMITTED-ADDRESS order:
-
-       emitted   $L37  $L38  $L42  $L56  $L70
-                 at ascending addresses in that order
-       target    .Ls53_80024BBC  .Ls53_80024BF0  .Ls53_80024C7C
-                 .Ls53_800250E8  .Ls53_800252C0
-                 0x80024BBC < 0x80024BF0 < 0x80024C7C
-                 < 0x800250E8 < 0x800252C0
-
-   Both sequences are strictly ascending, so entry k is case k for k = 0..4
-   and the arm order in this body is CORRECT.  Case 0 still falls through
-   into case 1 and case 3's retire tail is still cross-joined with case 4's,
-   as h194 recorded.
-
-   ================================================================
-
-   UNIT GATE, run on scratch/azure-dng/agent-h405/ovl_dng_s53.c: 8 definitions
-   and 0 stubs, func_s53_80024B54 IS in the named set, names 8 == rows 8,
-   seven matches of `\b0 differing' for the seven siblings, my body 506/506.
-   Every sibling is byte-identical to the same measurement on committed
-   csrc/ovl_dng_s53.c -- the changed-row set is empty.  `make' was never run
-   and the permuter was never run (h194 never ran it either).
-
-   ASSUMPTIONS, MARKED AS SUCH.  The adjust_priority reading is measured: the
-   `(7f000001)' marker is in sched.py's own output and it partitions exactly
-   into pseudo-destination-set-once against hard-register and store
-   destinations, across two blocks of this body and one of s36's.  The
-   expand_divmod quotation is from expmed.c in scratch/gcc-src/cdk-gcc-b18
-   and it PREDICTED the `s16 ang' result before I measured it.  The find_reg
-   and prune_preferences quotations are from global.c in the same tree.  What
-   I have NOT established is the pass that decides the two `lui's order in
-   words 26..27: I read it through the settled LUID tie-break, but I did not
-   dump sched1 for case 0's block after the final change, so the LUID
-   argument for the remaining 5 rows is INFERENCE, not measurement.
+   UNIT GATE, run on scratch/azure-dng/agent-h411/ovl_dng_s53.c: 8 definitions
+   and 0 stubs, func_s53_80024B54 IS in the named set, names 8 == rows 8, all
+   eight at `0 differing', my body 506/506.  The seven siblings are unmodified
+   against committed csrc/ovl_dng_s53.c -- `diff' shows only this body and 12
+   added declaration lines.  relcand: ok, 11 data symbols and 16 calls, 0
+   mismatches.  declcheck --src: 0 warnings.  clang-format leaves the copy
+   untouched.  `make' was never run and the permuter was never run.
 
 DECLARATIONS
 UnkNode *func_8003FD64(s32, void *);
@@ -323,6 +120,7 @@ void func_8003DB94(void *, void *, s32);
 s32 func_80064584(s32);
 void func_800478B8(u8 *);
 extern u8 D_800DE5DC[];
+s32 rand(void);
 s32 func_80053EF0(s32);
 void func_800A56E0(s32);
 s32 func_800A05A4(u8 *, s32, s32, s16, s32);
@@ -340,8 +138,8 @@ END DECLARATIONS
    D_80083460 is `extern Unk80083462 D_80083460;' in include/structs.h and is
    reached as `(u8 *)&D_80083460' the way csrc/ovl_dng_b08.c spells it;
    D_80083780 and D_800814A8 are already in include/structs.h too.
-   parksplice now drops 23 of the declarations above as already present in
-   the unit, which is expected -- six siblings landed since h194 wrote them. */
+   parksplice drops 23 of the declarations above as already present in the
+   unit, which is expected. */
 void func_s53_80024B54(u8 *p, UnkVec *b, u8 *c, u8 *d)
 {
     UnkVec loc;
@@ -357,6 +155,8 @@ void func_s53_80024B54(u8 *p, UnkVec *b, u8 *c, u8 *d)
     u8 *h2;
     u8 *g2;
     u8 *h0;
+    u8 *d0;
+    s32 u;
     s16 ang;
     s32 n;
     s32 k;
@@ -367,11 +167,13 @@ void func_s53_80024B54(u8 *p, UnkVec *b, u8 *c, u8 *d)
     switch (*(s16 *)(p + 0xA))
     {
     case 0:
+        d0 = (u8 *)D_800DE5DC;
+        u = *(u16 *)(p + 0xA);
         h0 = (u8 *)D_800814A8;
         *(s16 *)(p + 0x10) = 0;
-        *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+        *(s16 *)(p + 0xA) = u + 1;
         *(s32 *)(h0 + 0xF4) = 0;
-        func_s53_80024494(*(u8 **)p - 0x20, *(u8 **)(p + 0x4), (u32)D_800DE5DC);
+        func_s53_80024494(*(u8 **)p - 0x20, *(u8 **)(p + 0x4), (u32)d0);
         /* fallthrough */
     case 1:
         if ((**(u16 **)(p + 0x4) & 0x80) == 0)

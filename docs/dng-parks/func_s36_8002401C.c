@@ -1,207 +1,222 @@
-/* PARK: func_s36_8002401C, csrc/ovl_dng_s36.c, agent-h322, 2026-11-27.
-   Previous park: agent (unnamed), at 478 built / 479 target, 65 aligned rows.
+/* PARK: func_s36_8002401C, csrc/ovl_dng_s36.c, agent-h325, 2026-11-27.
+   Previous parks: agent (unnamed) at 478/479 and 65 rows; agent-h322 at
+   479/479 and 7 rows.
 
-   TARGET 479 words.  NOW 479 BUILT, 7 ALIGNED DIFFERENCES (aligndiff.py),
-   ALL SEVEN REGISTER-ONLY: 0 opcode, 0 immediate, 0 position.  aligndiff
-   itself prints "STRUCTURALLY COMPLETE -- the whole residue is allocation".
-   dngfam.py: 1 member, 479 words, so this is the whole yield.
-   dngfam.py --landed on 2026-11-27: one family left in the whole set and it
-   is func_s20_80026010, not this.
+   TARGET 479 words.  NOW 479 BUILT, 7 ALIGNED DIFFERENCES, all seven
+   REGISTER-ONLY: 0 opcode, 0 immediate, 0 position.  aligndiff still prints
+   "STRUCTURALLY COMPLETE -- the whole residue is allocation".
+   dngfam.py: 1 member, 479 words, so this body is the whole yield.
 
-   THE LENGTH FAULT IS CLOSED.  It was never one fault, it was two of
-   opposite sign, exactly as the previous park said: the spawn loop was two
-   words SHORT and the velocity divide one word OVER.  Both are fixed and the
-   body has been at the right length through every step since.
+   SAME ROW COUNT AS h322 AND A DIFFERENT, STRICTLY BETTER RESIDUE.  Read the
+   rows, not the count -- this is the "an equal row count can hide a different
+   fault" case.  h322's seven rows were
 
-   PROGRESS, every figure from aligndiff.py on a onefunc.py standalone probe
-   that was first confirmed to agree with the full unit (478/65 both ways):
+       built  li $v1,-1 / li $v1,8 / subu $v1,$v1,$v0 / move $s3,$v1
+       target addiu $a0,$zero,-1 / addiu $a0,$zero,8 /
+              subu $a0,$v1,$v0 / addu $s3,$a0,$zero
 
-       previous park, as inherited                478 w /  65 rows
-       + jitter destination inline, `m' deleted   481 w / 206
-       + ch2 base and its v+0x6 load hoisted
-         above the ch1 store, via `s32 c'         480 w / 190
-       + case 0's slot pointer split out to `r2'  480 w / 187
-       + `q = (u8 *)np + 0x20' hoisted ABOVE
-         the three rand() calls                   479 w /  35
-       + `r' shared with case 0 again (r2 split
-         REVERTED on top of the q hoist)          479 w /  18
-       + case 0's (h - 0x14) pointer folded into
-         `r', its slot pointer into `r2'          479 w /  10
-       + loc[2]'s value carried in `n' instead
-         of `b'                                   479 w /   7
-
-   Confirmed in the REAL UNIT, not only the probe: 479/479, 7 rows.
+   and the seven rows now are the same seven words with `n' in $v0 instead of
+   $v1, so word 41 reads `subu $v0,$v1,$v0' against the target's
+   `subu $a0,$v1,$v0' -- the DESTINATION only, where h322's had two operands
+   wrong.  The 0x14 constant is now in $v1 and the sign-extended p+0x50 value
+   in $v0, exactly as the ROM has them.
 
    ================================================================
-   RETRACTED, AND THE PROOF IS LEFT STANDING BELOW
+   RETRACTED: h322's KEPT SPELLING CANNOT REACH 0, AND THE LISTING PROVES IT
    ================================================================
 
-   THE PREVIOUS PARK'S CENTRAL CLAIM IS FALSE.  It said that writing the
-   jitter destination inline makes "loop.c's move_movables HOIST the
-   &D_800DECF8 pair out of the spawn loop", and it built its whole "narrow
-   question for whoever picks this up" on that.  It does not.  I read the
-   .loop dump for BOTH bodies -- the kept `m' body and the inline body -- and
-   move_movables makes IDENTICAL decisions in each.  Both print exactly two
-   `moved' pairs and the same five `savings 1 not desirable' lines:
+   h322 carried loc[2]'s value in `n' (479 w / 7, against 10 for `a' and 10
+   for `b') and kept it.  That spelling is a LOCAL MINIMUM THAT CANNOT REACH
+   0, and the proof needs no compile: at 0x800242E4..0x800242EC the ROM holds
+   loc[2]'s value in $v1 --
 
-       with `m'      Loop from 104 to 310: 75 real insns
-                     Insn 140 regno 115 (life 2) savings 2  moved
-                     Insn 142 regno 116 (life 1) forces 140  moved
-                     Insn 267 regno 152 (life 2) savings 2  moved
-                     Insn 269 regno 153 (life 1) forces 267  moved
-       inline        Loop from 104 to 313: 77 real insns
-                     Insn 140 regno 115 (life 2) savings 2  moved
-                     Insn 142 regno 116 (life 1) forces 140  moved
-                     Insn 270 regno 155 (life 2) savings 2  moved
-                     Insn 272 regno 156 (life 1) forces 270  moved
+       addu  $v1, $zero, $zero          loc[2] = 0, in the beqz's delay slot
+       addiu $v1, $zero, -0x30
+     .Ls36_800242EC:
+       sh    $v1, 0x1C($sp)             loc[2] = <that>
 
-   The two hoisted pairs are func_s36_800249DC's address and D_800DECF8's; I
-   read the symbol_refs out of the preheader insns 1177..1183 rather than
-   inferring them.  So loop.c hoists D_800DECF8 in the KEPT body too, and the
-   previous park's threshold arithmetic (29 * savings * lifetime >= insn_count)
-   is correctly quoted but decides nothing here, because it comes out the same
-   both times.  Its figure `regno 154 (life 6), savings 2 moved' does not
-   appear in either dump; regno 154 is the 0x101010 constant and it is
-   `savings 1 not desirable'.
+   -- while it holds the spawn count in $a0 across words 30..45.  One allocno
+   gets one hard register, so $v1 and $a0 cannot both be `n'.  The ROM has TWO
+   pseudos here and h322's body has one.  Its 7 rows were 7 because the
+   SHARING accidentally gave the loc[2] half the right register while giving
+   the switch half the wrong one.
 
-   WHAT ACTUALLY DIFFERS IS DOWNSTREAM OF loop, AND IT IS REGISTER PRESSURE.
-   loop.c moves the pair into the preheader in both bodies.  Whether it STAYS
-   there depends on whether global_alloc can afford a callee-saved register
-   for a pseudo live across the whole loop, which contains five calls
-   (func_8003FD64, func_8004491C and three rand()).  With `m' there is no
-   callee-saved register to spare, the pseudo is rematerialised, and the `la'
-   lands back inside the loop where the target has it.  Delete `m' and $s8
-   comes free, the pseudo keeps it, and the preheader grows a real
-   `lui'/`addiu' pair at words 47..48.
+   THE FIX, and it is this park's only source change over h322's body:
+   loc[2]'s value goes in a FRESH `s32 w'.  479 w / 7 rows, and the loc[2]
+   block is now byte-correct against the ROM.  Re-measured on the current
+   base, the alternatives are:
 
-   AND THAT HOIST COSTS ONE WORD, NOT TWO, AND NOT WHERE IT LOOKS.  The
-   preheader pair is two words and the in-loop pair the target has is also
-   two words, so the materialisation itself is a wash.  The cost is that the
-   two insns are no longer INSIDE the loop's basic block, so sched1 has two
-   fewer dependency-free fillers for the load-delay slots in the q + 0x1C ..
-   q + 0x3C store chain, and one slot that the target fills with the 0x101010
-   `lui' becomes a nop.  Measured: the surplus word is a nop at word 100
-   where the target has `lui $v1, (0x101010 >> 16)'.  A park that counts the
-   preheader pair as the two words is counting the wrong thing.
+       loc[2] in a fresh `s32 w' (KEPT)             479 w /  7
+       loc[2] in `n', as h322 kept it               479 w /  7   wrong shape
+       loc[2] in `b'                                479 w /  10
+       loc[2] in `c'                                478 w /  35  loses a word
 
-   THE FIX IS TO DENY THE PSEUDO ITS REGISTER, and the cheapest way is to
-   give the loop one more call-crossing local at no word cost.  Moving
-   `q = (u8 *)np + 0x20' from after the three rand() calls to before them
-   does it: 479 w / 35 rows from 480 / 187.  Note sched1 SINKS the `addiu'
-   back below the calls anyway, so the emitted position is unchanged -- what
-   changed is `reg_n_calls_crossed', which flow computes BEFORE sched1 runs,
-   on the pre-schedule order.  So a local can be priced as call-crossing by
-   the allocator while the final schedule never has it crossing a call.
-   That is the whole lever and it is written up in docs/matching-levers.md.
-
-   ALSO RETRACTED, AND THIS ONE WAS MINE, MADE AND DISPROVED IN THE SAME
-   SESSION.  I proved that case 0's slot pointer must be a local of its own,
-   because sharing `r' with the spawn loop forces `r' into a callee-saved
-   register and leaves a `move $a1, $s0' copy the target does not have (the
-   target loads `lw $a1, 0xC($fp)' straight into the argument register).  The
-   proof is correct and the copy is real -- on the 480-word base.  On the
-   479-word base it is FALSE: re-sharing `r' with case 0 goes 35 -> 18 rows
-   and the copy is gone, because making `r' a global allocno is what lets `q'
-   win $s0.  A correct proof applied to the wrong base.  Re-price after every
-   change that moves the word count.
+   `b' is 10 because it puts loc[2] in $a0 and the switch count in $v0 -- the
+   two registers EXCHANGED with the target, which is why its three extra rows
+   are words 178..180, the loc[2] block itself.
 
    ================================================================
-   THE RESIDUE: ONE FAULT, 7 ROWS
+   THE PASS IS global.c's find_reg, NOT local-alloc's CONFLICTS
    ================================================================
 
-   Words 30, 35, 37, 41, 43, 44, 45 -- the spawn-count local `n' is in $v1
-   and the target has it in $a0.  Nothing else in the body differs at all.
+   h322 wrote that the pass it had not established was "LOCAL-ALLOC's conflict
+   construction for a global allocno set in several arms", and that "the
+   gradient says it needs one more CONFLICT".  Both are wrong, and the
+   mechanism is now read out of global.c and out of .greg on this body.
 
-       built   li $v1,-1 / li $v1,8 / subu $v1,$v1,$v0 / move $s3,$v1
-       target  addiu $a0,$zero,-1 / addiu $a0,$zero,8 /
-               subu $a0,$v1,$v0 / addu $s3,$a0,$zero
+   `n' is pseudo 91.  In h322's body `.greg' prints
 
-   `n' is a global allocno: it is set in five switch arms and read once after
-   the join at `for (a = n; a >= 0; a--)'.  In the target it takes $a0, the
-   register that held the decremented p + 0x50 value until that value dies at
-   word 28's `sll $v0, $a0, 16'.  In this build it takes $v1, the lowest-
-   numbered free register at its birth, because $v1's previous tenant (the
-   0x14 constant in the case-1 arm, and the dispatch selector on the paths
-   that jump away) is dead by then.  Both allocations are legal; for the
-   target's, `n' has to CONFLICT with $v0 and $v1, and here it conflicts with
-   neither.
+       ;; 22 regs to allocate: 89 90 91 87 ...        (91 is THIRD)
+       ;; 91 conflicts: 80 81 82 83 84 85 91 2 29
+       ;; 91 preferences: 3 4
 
-   Each merge of another value into `n' has moved it one register along --
-   $v0 with `n' carrying only the spawn count, $v1 once loc[2] rides in it
-   too -- so the direction is right and one more conflict should reach $a0.
-   I did not find the one that does.
+   and with the fresh `w' it prints
 
-   WHAT THIS SWEEP HELD CONSTANT, so the next reader does not redo it:
+       ;; 23 regs to allocate: 89 90 87 398 86 91 ... (91 is SIXTH)
+       ;; 91 conflicts: 80 81 82 83 84 85 91 29       (NO hard conflicts)
+       ;; 91 preferences: 2 3 4
 
-     -- the p + 0x50 decrement stays `*(u16 *)(p + 0x50) -= 1;' as its own
-        statement.  Merging it into `n' so that `n' chains from the
-        decremented value into the switch result -- which is exactly the
-        register reuse the target shows -- is 479 w / 17 rows, worse, both
-        with the `(s16)n' cast on the case-1 arm and without it.
-     -- the dispatch selector is one read.  Both bodies load p + 0xA once for
-        the gate and the switch, so I never tried to split it, and making `n'
-        conflict with the selector by keeping it live longer is untried.
-     -- `for (a = n; a >= 0; a--)' with two variables is kept, on the
-        previous park's measurement that one variable loses the
-        `addu $s3, $a0, $zero' copy the target has.  I did not re-price it.
-     -- the switch arm ORDER and the arm bodies are untouched.
+   `find_reg' runs its main loop over reg_alloc_order -- which MIPS does not
+   define, so it is plain ascending register number -- and takes the lowest
+   non-excluded register.  It then re-scans `hard_reg_preferences' ASCENDING
+   and overwrites best_reg with the FIRST preferred register that is not in
+   `used'.  So the preference set, not the conflict set, is what picks the
+   register here: prefs {3,4} with a conflict on $v0 gives $v1 (h322's body),
+   prefs {2,3,4} with no conflicts gives $v0 (this body).  A hard conflict on
+   $v1 ALONE would not help -- it would leave prefs {2,4} and still give $v0.
 
-   MEASURED AND REJECTED on the 479-word / 10-row base, for the loc[2] value:
-       `n' (kept)                                  479 w /   7
-       `a'                                         479 w /  10
-       a fresh `c'                                 478 w /  35   loses a word
-       `b', as inherited                           479 w /  10
-   and for `n' itself on the 7-row base:
-       `c' merged into `n' as well                 479 w /  44
-       `n' declared after `a'                      479 w /   7   flat
-       `q' given its own loop-local `qq'           480 w / 187   hoist returns
+   WHERE EACH PREFERENCE COMES FROM, all from global.c:
 
-   MEASURED AND REJECTED for the D_800DECF8 hoist, all on the 479-word base
-   before the q hoist was found, and all still hoisting:
-       `r->unk_08 = *(u32 *)(D_800DECF8 + 0x4)'    477 w / 206
-       `((UnkElem *)D_800DECF8)->unk_04'           477 w / 204
-       `(UnkElem *)&D_800DECF8[0]' for the store   479 w / 206
-       `|= 0xC' moved after the unk_00 store       477 w / 204
-       `h = D_800DECF8' local, both uses through
-         the local                                 477 w / 210
-       `*(u32 *)q = (u32)p' moved between the
-         unk_00 store and the read-back            479 w / 211
-       `*(u16 *)(q + 0x4C) = 0' moved there        480 w / 192
-       a dead self-store through np->unk_08 there  482 w / 189
-   The read-back is NOT the lever: the target forwards the stored address too
-   -- it reads `lw $v0, 0x4($v1)' through the copy `addu $v1, $t0, $zero',
-   not from r->unk_00 -- so D_800DECF8 has two uses in the target as well.
+     -- $v1 (3) is `n's OWN preference, from `set_preference (reg 91,
+        SET_SRC)' on the case-1 arm's subtract.  set_preference strips the
+        operator (`GET_RTX_FORMAT (MINUS)[0] == 'e'' so it takes XEXP (src,0)
+        and sets `copy = 0'), so the donor is the 0x14 CONSTANT pseudo, which
+        local-alloc has already put in $v1.  It is a PLAIN preference, not a
+        copy preference.
+     -- $a0 (4) is INHERITED from `a' (pseudo 92) through
+        `expand_preferences': insn 103 is `(set (reg 92) (reg 91))' with
+        REG_DEAD (reg 91) and SET_SRC == reg 91, the two allocnos do not
+        conflict, so all three preference sets are merged both ways.  `a's own
+        $a0 preference comes from `a = *(s8 *)(e + 0x72) * 0x40 + 0x20',
+        whose addend register local-alloc put in $a0.
+     -- `.greg' prints NO preferences line for `a' at all, because `a'
+        conflicts with $v0..$a1 and prune_preferences strips them -- the
+        inherited preference's donor shows blank.  Confirmed on this body.
+
+   AND regs_someone_prefers CANNOT BE USED TO EVICT $v1 OR $v0 HERE.
+   prune_preferences unions the full preferences of every LOWER-PRIORITY
+   CONFLICTING allocno into regs_someone_prefers, but subtracts
+   `hard_reg_full_preferences[allocno]' whenever the donor's allocno_size is
+   <= this allocno's.  Every allocno in this function is size 1, and 91 itself
+   fully-prefers 2, 3 and 4, so all three are PROTECTED from that mask.  The
+   only escape would be a conflicting lower-priority allocno of size 2 (a
+   DImode or DFmode value), and this body has none.
+
+   SO THE REQUIREMENT IS EXACTLY ONE OF TWO THINGS, and the first one is
+   invisible in every dump:
+
+     (a) `hard_reg_copy_preferences[91]' gains $a0.  find_reg masks the COPY
+         preference set and scans it BEFORE the plain set, and on a hit it
+         does `goto no_prefs' -- skipping the plain loop entirely.  So a copy
+         preference on $a0 wins outright even with the plain preference on
+         $v1 still present.  `.greg' prints only `hard_reg_preferences', so
+         this set is not in any dump.  A copy preference needs a PLAIN
+         reg-to-reg copy (`set_preference' with `copy == 1', i.e. SET_SRC is
+         a bare REG or SUBREG) between $a0 and either 91 or 92 -- and 92's
+         copy preferences reach 91, because expand_preferences merges the
+         copy sets too at insn 103.  I did not find a source construct that
+         creates one: `a = b' is pseudo-to-pseudo (both are global allocnos),
+         and nothing in the body passes `n' or `a' as a first argument.
+     (b) `n' gains hard conflicts on BOTH $v0 and $v1, which needs two values
+         live ACROSS one of `n's seven sets in registers local-alloc has
+         already assigned.  In the ROM's listing there is no such pair: in the
+         case-1 arm both the 0x14 and the sign-extended value DIE in the
+         subtract, and the dispatch selector's last use is the `slti' two
+         words before the first `n' set on every path.
+
+   THE SHARPEST REMAINING QUESTION, and it is (a): WHAT GIVES `n' OR `a' A
+   COPY PREFERENCE ON $a0?  Equivalently, which plain register-to-register
+   copy does the original source have that this body has not?
+
+   ================================================================
+   DOORS CLOSED BY MEASUREMENT THIS SESSION
+   ================================================================
+
+   KILLING THE $v1 PREFERENCE BY MAKING ITS DONOR A GLOBAL ALLOCNO IS DEAD.
+   set_preference records nothing when both sides are un-renumbered pseudos,
+   so a 0x14 pseudo that local-alloc never touched would leave prefs {4} and
+   land `n' in $a0.  It is not reachable: cse/loop REMATERIALISE a literal
+   constant in the block that uses it, so it is always a single-block
+   quantity.  Four spellings, all with `;; 91 preferences: 3 4' UNCHANGED in
+   the dump:
+
+       `n = 0x14; n -= *(s16 *)(p + 0x50);'          479 w /  10
+       a fresh in-arm `k = 0x14; n = k - ...;'       479 w /  10
+       the SAME fresh `k = 0x14;' hoisted OUT of
+         the arm into the gate block before the
+         switch, arm reads `n = k - ...'             479 w /   7   byte-
+                                                    identical residue
+       `c = 0x14; n = c - ...' (c is multi-block)    479 w /  44
+       `b = 0x14; n = b - ...'                       480 w /  21
+       `a = 0x14; n = a - ...'                       480 w /  19
+
+   The third row is the informative one: the assignment is outside the arm, in
+   a different basic block, and the residue does not move one word -- gcc
+   rematerialises the 20 inside the arm anyway.
+
+   THE SELECTOR DOOR IS CLOSED, and h322 left it open as "untried".  Carrying
+   `*(s16 *)(p + 0xA)' in a local used by the gate, the first switch and the
+   SECOND switch -- the natural source shape, and the only way to keep the
+   selector live past the arms -- is 483 w / 190 rows with a BIGGER FRAME
+   (`addiu $sp,-0x50' against the ROM's -0x48, i.e. one more callee-saved
+   register).  That makes it BUDGET-class impossible, not merely expensive:
+   the selector then crosses the spawn loop's five calls, so it must be
+   callee-saved and can never be the $v1 that evicts `n'.  And it could not
+   have worked even if it were free: the selector is allocno 98, SEVENTH in
+   the allocation order against `n's third or sixth, and a conflict only
+   becomes a HARD conflict for `n' if the conflicting allocno is assigned
+   FIRST.
+
+   ================================================================
+   KEPT FROM h322, STILL LOAD-BEARING, NOT RE-PRICED
+   ================================================================
+
+   Everything h322 measured below the loc[2] choice is kept unchanged: the
+   `q = (u8 *)np + 0x20' hoist above the three rand() calls (which is what
+   denies the D_800DECF8 pseudo a callee-saved register and keeps the `la'
+   inside the loop), `r' shared with case 0, case 0's `(h - 0x14)' pointer
+   folded into `r' and its slot pointer into `r2', the `(s16)' on
+   func_800BCB04's result, and the `func_800A3820_i' unit-local alias.  Those
+   are h322's figures, not re-measured here; the only thing I re-priced from
+   this base is the loc[2] local, four ways, and the six 0x14 spellings above.
+
+   PROTOTYPES AND WIDTHS THAT ARE LOAD-BEARING -- unchanged, flagged again:
+     -- func_800A3820 is LANDED in csrc/ovl_dungeon_8009F644.c as
+        `u8 func_800A3820(s16)' and that prototype cannot produce this call
+        site's sign extension; the park keeps a unit-local alias
+        `s32 func_800A3820_i(s16) __asm__("func_800A3820")' and does NOT
+        touch the landed definition.
+     -- `(s16)' on func_800BCB04's result is load-bearing: without it the
+        body is two words shorter.
+   MINE, not the dispatcher's, because each is a cast or a local at one site:
+   case 0's `(h - 0x14)' carried in `r' and read as `*(u8 *)((u8 *)r + 0x24)';
+   `s32 c' for the velocity divide; and `s32 w' for loc[2], new in this park.
 
    NO JUMP TABLE.  jtcheck reports 0 tables in ovl_dng_s36 and the seven-case
    dispatch is emit_case_nodes' balanced compare tree, so the arm-order trap
    does not apply to this body.
 
-   PROTOTYPES AND WIDTHS THAT ARE LOAD-BEARING -- unchanged from the previous
-   park, and flagged again because they are still the reason this body
-   compiles as it does:
-     -- func_800A3820 is LANDED in csrc/ovl_dungeon_8009F644.c as
-        `u8 func_800A3820(s16)', and that prototype cannot produce this call
-        site's sign extension.  The park keeps a unit-local alias
-        `s32 func_800A3820_i(s16) __asm__("func_800A3820")'.  The landed
-        definition is NOT touched.
-     -- `(s16)' on func_800BCB04's result is load-bearing: without it the
-        body is two words shorter.
-   NEW IN THIS PARK, and both are mine to measure rather than the
-   dispatcher's, because they are casts at a single site:
-     -- case 0's `(h - 0x14)' pointer is carried in `r', a `UnkSlot *', and
-        read as `*(u8 *)((u8 *)r + 0x24)'.  That is a cast at one site, not a
-        shared struct field.
-     -- `s32 c' is a new local, not a field or a prototype.
-
-   ASSUMPTIONS, MARKED AS SUCH.  I have established that flow runs before
-   sched1 and that `reg_n_calls_crossed' is therefore computed on the
-   pre-schedule order -- that is in dump.sh's own pass table and it predicted
-   the q-hoist result before I measured it.  I have NOT established WHY the
-   target's `n' conflicts with $v0 and $v1; I have not read .lreg or .greg
-   for the five switch-arm blocks, and the pass I have not established is
-   LOCAL-ALLOC's conflict construction for a global allocno set in several
-   arms.  Everything above about loop.c and about $s8 is measured from the
-   dumps, not inferred.
+   ASSUMPTIONS, MARKED AS SUCH.  Everything above about find_reg,
+   set_preference, expand_preferences and prune_preferences is read out of
+   global.c in scratch/gcc-src/cdk-gcc-b18 and corroborated against this
+   body's own `.greg' (the preference lines, the allocation order and the
+   conflict sets all match what the source predicts).  The claim that the ROM
+   needs TWO pseudos for the spawn count and loc[2] is read off the ROM's
+   listing and is not an inference.  WHAT I HAVE NOT ESTABLISHED is which
+   register-to-register copy in the original source gives `n' or `a' a COPY
+   preference on $a0 -- that set is not printed by any dump, so it has to be
+   reasoned from the source or from an instrumented compiler.  `make' was
+   never run and the permuter was never run.
 
 DECLARATIONS
 UnkNode *func_8003FD64(s32, void *);
@@ -225,20 +240,25 @@ extern u8 D_80045340[];
 extern u8 D_800DECF8[];
 extern s32 D_8008346C;
 extern u8 D_800E3D68;
+s32 rand(void);
 END DECLARATIONS
 
-   D_800814A0 and UnkNode/UnkSlot/UnkElem/UnkVec come from include/structs.h,
-   and `rand' from common.h.  The five func_s36_* above are this unit's own
-   landed bodies, all DEFINED BELOW this one in csrc/ovl_dng_s36.c, so in the
-   unit they need the forward declarations listed here -- parksplice drops
-   them automatically and says so, which is expected, not park rot.
+   D_800814A0 and UnkNode/UnkSlot/UnkElem/UnkVec come from include/structs.h.
+   `s32 rand(void);' is in the list because csrc/ovl_dng_s36.c already carries
+   it -- h322's note that `rand' comes from common.h is wrong, declcheck
+   flags it -- and parksplice drops it as already present, which is expected.
+   The five func_s36_* above are this unit's own landed bodies, all DEFINED
+   BELOW this one in csrc/ovl_dng_s36.c, so in the unit they need the forward
+   declarations listed here; parksplice drops them automatically and says so,
+   which is expected, not park rot.
 
-   UNIT GATE, run on scratch/azure-dng/agent-h403/ovl_dng_s36.c: 6 definitions
-   and 0 stubs, func_s36_8002401C IS in the named set, names 6 == rows 6, five
-   matches of `\b0 differing' for the five siblings, my body 479/479.  Every
-   sibling is byte-identical to the same measurement on committed
-   csrc/ovl_dng_s36.c -- the changed-row set is empty.  `make' was never run
-   and the permuter was never run. */
+   UNIT GATE, run on scratch/azure-dng/agent-h410/ovl_dng_s36.c: 6 definitions
+   and 0 stubs (cfuncs.py --stubs prints nothing), func_s36_8002401C IS in the
+   named set, names 6 == rows 6, five matches of `0 differing' for the five
+   siblings, my body 479/479 with 7 differing.  Every sibling is unmodified
+   against committed csrc/ovl_dng_s36.c -- `diff' shows exactly one hunk and
+   it is this body plus its declarations.  relcand: ok, 6 data symbols and 19
+   calls, 0 mismatches.  declcheck --src: 0 warnings. */
 void func_s36_8002401C(u8 *p, UnkVec *v, UnkSlot *s)
 {
     u8 *e;
@@ -253,6 +273,7 @@ void func_s36_8002401C(u8 *p, UnkVec *v, UnkSlot *s)
     s32 a;
     s32 b;
     s32 c;
+    s32 w;
     s16 loc[3];
 
     e = *(u8 **)p;
@@ -324,13 +345,13 @@ void func_s36_8002401C(u8 *p, UnkVec *v, UnkSlot *s)
             loc[0] = 0;
             if ((*(u16 *)(f + 0x14) & 0x8000) != 0)
             {
-                n = -0x30;
+                w = -0x30;
             }
             else
             {
-                n = 0;
+                w = 0;
             }
-            loc[2] = n;
+            loc[2] = w;
         }
         h = (u8 *)func_800A05A4(e, *(u8 *)(f + 0x24), *(u8 *)(f + 0x25), *(s16 *)(e + 0x2A),
                                 (s16)func_800A3820_i(0x24));
