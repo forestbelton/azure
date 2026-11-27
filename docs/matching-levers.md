@@ -12802,6 +12802,140 @@ The other mechanism in the same dump is separate and easy to confuse with
 it: `;; blocking insn N for M cycles` is `actual_hazard`, the memory unit
 being busy in that cycle, which DEFERS an insn rather than promoting one.
 
+## THE `actual_hazard` STARVATION RULE, REFINED IN sched2: A LOAD AFTER A *LOAD* IS **NOT** QUEUED, AND A SCHEDULE HOLE HAS EXACTLY ONE CAUSE
+
+**Read "`actual_hazard` STARVES LOADS BEHIND A RUN OF STORES IN sched1" first
+-- this is that entry's rule, re-measured in sched2, with one of its clauses
+corrected and two facts added.** That entry says "a load's blockage is 2 and a
+store's is 1, so a load can never issue in the cycle after ANY memory insn".
+The first half holds; **the "any memory insn" half does not.** Measured on
+`func_b31f_8016ECE4`'s block 0, `.sched2`: `lbu` at clock 13 issues with no
+`blocking insn` line although a `lw` sits at clock 12, while the same `lbu` is
+queued at every one of clocks 6..11 where a `sw` sits one clock below. So the
+generated blockage function reads the EXECUTING insn too: **a store blocks a
+following load for 2, a load blocks a following load for 1.** That matters
+because it says a load group does NOT self-starve -- only a store run starves
+it -- so the gap a blocked load needs can be opened by a LOAD as well as by
+the bumped ALU producer that entry names.
+
+Measured 2026-11-26 on `func_b31f_8016ECE4` (ovl_dng_b31f) and applied to
+`func_s29_80024088`, from the `.sched2` dumps of five cells. The two
+`potential_hazard` entries above describe `schedule_select`'s SECOND step. Its
+FIRST step decides both of these residues and it is not a tie-break at all:
+
+```
+      /* Queue insns in the group that are blocked.  */
+      for (k = i, q = 0; k < j; k++)
+        if ((cost = actual_hazard (insn_unit (insn), insn, clock, 0)) != 0)
+          { ready[k] = 0; queue_insn (insn, cost); }     /* sched.c:2682 */
+```
+
+An insn removed here never reaches the `potential_hazard` comparison, so a
+load can lose to an ALU insn of the SAME priority even though "a load or a
+store always wins".
+
+**THE RULE, measured off the dumps rather than derived from `mips.md`:**
+
+* a candidate **LOAD** is queued for one cycle when **a STORE occupies the
+  immediately preceding clock**;
+* a candidate **STORE** is never queued -- six prologue `sw`s took six
+  consecutive clocks with no `blocking insn` line between them;
+* a **LOAD after a LOAD** is not queued either (`lbu` at clock 13 straight
+  after `lw` at clock 12, no block).
+
+**AND READ THE CLOCKS BACKWARD.** `schedule_block` fills clock 1 -- the
+block's LAST slot -- first, and the emitted chain comes out in DECREASING
+clock order. Every `;; ready list at T-N` line is a clock N, so the dump reads
+bottom-up against the listing. Getting this backwards inverts every
+conclusion; it cost one session.
+
+**WHAT IT PREDICTS, exactly, twice.** `func_b31f_8016ECE4`'s block 0: six
+prologue saves take clocks 5..10, the gate `lbu` is queued at every one of
+clocks 6..11, and it lands at clock 13 -- emission position 3, eight slots
+earlier than the target's. `func_s29_80024088`'s merge block: `sh` at clock 3,
+the `lh` queued at clock 4, the `srl` takes 4 and the `lh` 5 -- emission
+`mflo / lh / srl / sh` against the target's `mflo / srl / lh / sh`.
+
+**AND A HOLE IN THE SCHEDULE IS A REAL THING, with exactly one cause.**
+`clock` only skips when the ready list is EMPTY (sched.c:3786,
+`if (new_ready == 0) ... clock += stalls`). So when a target's order requires a
+load NOT to be queued behind a store, the slot before it must be a hole, and
+the hole requires every other insn in the block to be unready -- which for the
+prologue saves means they must DEPEND on that load. See the next entry for why
+they cannot.
+
+**NOT ESTABLISHED, and it is the one thing left in both residues.** The
+asymmetry "queued after a store, not after a load" does not fall out of
+`mips.md:148-160`, where every ISSUE-DELAY is 0 and only the READY-DELAYs
+differ (load 2 on r3000 at :153-157, 3 for other cpus at :148-152, store 1 at
+:158). `schedule_unit` sets `unit_tick = clock + max_blockage` -- an
+insn-independent constant -- and `actual_hazard_this_instance` then corrects it
+by `blockage_function (insn, unit_last_insn) - max_blockage`. That generated
+function is genattrtab's, not readable in `sched.c`, and nobody has read it.
+
+## A SYMBOL-ADDRESSED MEM NEVER CONFLICTS WITH AN `$sp`-RELATIVE STORE, SO NO SPELLING MAKES THE PROLOGUE SAVES WAIT FOR A GLOBAL'S LOAD
+
+A companion to the `memrefs_conflict_p` entry on base-register asymmetry, and
+the reason the hole above is unreachable. `memrefs_conflict_p` opens by
+reducing a `LO_SUM` to **its second operand**, the bare `SYMBOL_REF`:
+
+```
+  if (GET_CODE (x) == HIGH) x = XEXP (x, 0);
+  else if (GET_CODE (x) == LO_SUM) x = XEXP (x, 1);
+```
+
+A prologue save's address is `(plus (reg 29) (const_int K))`, so the PLUS arm
+folds `K` into `c` and recurses on the bare `(reg 29)`; that hits
+`x == stack_pointer_rtx` and returns **0** at once because `CONSTANT_P (y)` is
+true for a `SYMBOL_REF`. Measured consequence: a `%hi`/`%lo` global load is
+free to float above every prologue store, and nothing in the source changes
+that.
+
+**The two `MEM_IN_STRUCT_P` escapes in `true_dependence` are dead for a BYTE
+load as well**, independently: each requires `GET_MODE (x) != QImode`. So do
+not spend a sweep on struct-vs-cast spellings to move an `lbu` of a global --
+the flag cannot reach it. (For an `lh`/`lw` it still can; that is the existing
+`MEM_IN_STRUCT_P` family.)
+
+## A CONSTANT BASE AND A DECLARED SYMBOL CAN EMIT THE SAME TWO WORDS AND STILL BE DISTINGUISHABLE -- BY HOW FAR APART THEY MAY BE SCHEDULED
+
+`func_b31f_8016ECE4`, 2026-11-26. `*(u8 *)0x80013611` and
+`extern u8 D_80013611` both emit `3C028001` then `90423611`, because
+`%hi(0x80013611)` IS `0x8001` and `%lo` IS `0x3611` -- byte-identical, and
+`ovlverify --raw` cannot separate them either, since a linked reference image
+carries no relocation to count. Both spellings also scored **117 / 3** on the
+same body, so the sweep could not separate them.
+
+**The separation does.** With a constant base gcc folds the whole address into
+ONE rtl insn, `(set (reg:QI) (mem (const_int 0x80013611)))`, which gas expands
+to an INSEPARABLE `lui`/`lbu` pair -- that cell's `.sched2` dump has 15 insns
+for 16 words. The symbol form is a `(high)` plus a `(lo_sum)`: two insns, which
+sched2 may put any distance apart. So:
+
+**If the target's `lui` and its dependent load are more than one word apart,
+the address is a SYMBOL, whatever the bytes say.** Here they are nine words
+apart, with six prologue saves between them. The converse screen already in
+this file -- an unfilled load-delay `nop` after a `lui`/`lw` sharing a register
+-- is the constant-address tell; this is the symbol tell, and it is cheaper
+because it needs no `nop`.
+
+## A SIBLING'S STORE ORDER IS NOT TRANSFERABLE, EVEN WHEN THE STORES ARE THE SAME FOUR FIELDS
+
+`func_b31f_8016ECE4` zeroes `+0x4C`, `+0x50`, `+0x54`, `+0x60` of the same
+record `func_b31f_8016EB14` zeroes, and its park had carried the sibling's
+ascending order as a measured fact. The target's order is
+**`0x50, 0x4C, 0x54, 0x60`** -- the first PAIR transposed -- and getting it
+right is **2 aligned rows** on a 117-word body. The sibling's figure (24 rows
+for the wrong order) was real; it was just a figure about the sibling.
+
+This is the twin rule's store-order case: **a twin's documented facts carry
+over, its emitted ORDER is priced per body.** The diagnostic is cheap --
+`aligndiff --breakdown` prints a transposition as one `-` row and one `+` row
+at adjacent indices with the same word -- and it is easy to read as
+derivative of a length fault when the body is also short. It is not: the
+`--breakdown` split called both faults independent, and fixing the stores
+alone moved 8 rows to 6 with the length fault untouched.
+
 ## A declaration NARROWING can be a semantic break that scores better
 
 search.py's `t_decl_width` family is one of the most productive it has, and
@@ -43254,6 +43388,45 @@ and that device was what made those two words unreachable.
 This park recorded that func_80069EF8's result could go in any of six places
 for identical md5. True at 76 rows; worth 7 rows at 26. A park's rejection list
 needs re-measuring even where it claims two spellings are the same program.
+
+### DROP THE `floor_log2` FACTOR AND THE RANKING COMES OUT EXACTLY INVERTED -- WHICH LOOKS LIKE PROOF THAT `.lreg` IS THE WRONG DUMP
+
+`func_s60_80024D84`, ovl_dng_s60, 2026-11-26. The park above says this
+arithmetic reproduces `.greg`'s order; this is the failure mode of doing it
+slightly wrong, and it cost a park its diagnosis.
+
+That park's closing paragraph said "the arithmetic that would say how big a
+nudge is needed is not available from any dump this body produces", and
+supported it with "`.flow` gives i 11 refs over 122 insns and c1 9 refs over
+169 ... the proof is in the same dump, where c3 scores highest of the four on
+them and is allocated LAST". The four allocnos are
+
+    c2  8 refs /  76   floor_log2 8 = 3  ->  3157       .greg order: 86 84 85 87
+    i  11 refs / 137   floor_log2 11 = 3 ->  2408                  = c2 i c1 c3
+    c1  9 refs / 113   floor_log2 9 = 3  ->  2389
+    c3  7 refs /  62   floor_log2 7 = 2  ->  2258
+
+-- descending priority, reproducing the dump exactly, with c3 LOWEST and
+allocated LAST. Compute bare `refs / length` instead and you get
+.1129 > .1053 > .0803 > .0796, i.e. c3 FIRST: **the inverted ranking the park
+reported as its disproof.** The `floor_log2` cliff is not a refinement here,
+it is the sign of the whole comparison, because c3's 7 refs sit below the
+power-of-two boundary that the other three clear.
+
+Two things follow for a park at an all-register residue. **Print the factor
+separately when you do the arithmetic**, so a dropped term is visible rather
+than plausible. And **a park that reports the dump CONTRADICTING the
+arithmetic has, in both recorded cases, mis-computed the arithmetic** -- the
+contradiction is the thing to re-derive, not the thing to conclude from.
+
+The gap it leaves is worth quoting as a scale: c1 trails i by **19 parts in
+10000**, closable by one extra reference (3*10/113 = 2654), or by one insn off
+c1's live length (27/112 = 2410), or by two insns onto i's (33/139 = 2374).
+Measured: `c1 | (c1 & 0xFE000000)` on an argument takes c1 to 10 refs / 115
+and `.greg` then prints `86 85 84 87`, the target's order. It is still not a
+landing, because the mask's two pseudos survive to `global_alloc` (23 allocnos
+against 22), `$s7` gets saved and the frame grows -- so the arithmetic tells
+you the SIZE of the nudge and says nothing about whether a free one exists.
 
 ## A LOCAL COPY OF A POINTER PARAMETER DESTROYS ITS `REG_EQUIV` AND HALVES ITS PRICED LIVE LENGTH
 

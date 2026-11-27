@@ -339,6 +339,78 @@
    conflicting allocno, which is the one way global.c:869 lets $a0 into
    `regs_someone_prefers' (the `allocno_size[j] <= allocno_size[allocno]'
    guard is skipped when j is wider).  Both are long shots; the one-word
+   ==== h362, 2026-11-26.  THE $a0 PREFERENCE IS NOW PROVED INSN BY INSN,
+   AND ITS CAUSE HAS A NAME: `e' HOLDS A PREFERENCE IT INHERITED FROM A
+   REGISTER ITS DONOR IS FORBIDDEN TO USE.
+
+   Read off the `.greg' and `.lreg' of a standalone onefunc copy of the body
+   below, baseline re-confirmed at 332 / 3 first, then the same 3 rows
+   re-confirmed in the unit copy:
+
+   * `;; 86 preferences: 4' -- `e' prefers hard register 4, $a0 -- and
+     `;; 23 regs to allocate: 86 134 ...' allocates it FIRST, so find_reg
+     honours that preference before any other allocno has run.
+   * `e' (86) HAS EXACTLY ONE POSSIBLE DONOR.  Its defining insn is
+     insn 495, `(set (reg/v:SI 86) (sign_extend:SI (mem:HI (plus:SI
+     (reg/v:SI 83) (const_int 42)))))', and it carries NO REG_DEAD NOTES AT
+     ALL.  The only insns in the function with a `REG_DEAD (reg/v:SI 86)' are
+     the two arms: insn 517 `(set (reg/v:SI 92) (minus:SI (reg/v:SI 86)
+     (reg:SI 261)))' and insn 536 `(set (reg/v:SI 92) (plus:SI (reg/v:SI 86)
+     (reg:SI 269)))'.  261 and 269 are local-alloc pseudos with
+     `reg_allocno < 0', so expand_preferences skips them by its third gate.
+     So the $a0 on `e' can only have come from `s' (92).
+   * `expand_preferences' (global.c:523) MERGES BOTH WAYS -- it IORs a1's
+     sets into a2 AND a2's into a1, for hard_reg_preferences,
+     hard_reg_copy_preferences and hard_reg_full_preferences alike.  So
+     `s's $a0 lands on `e'.
+   * `prune_preferences' (global.c:548) then runs
+     `if (allocno_calls_crossed[allocno] == 0) IOR fixed_reg_set; else IOR
+     call_used_reg_set' and AND_COMPLs that out of all three sets.  `s'
+     CROSSES THE CALL, so every call-used register, $a0 among them, is
+     stripped from `s'.  `e' crosses nothing, so $a0 SURVIVES ON `e'.
+
+   THAT IS WHY `.greg' LOOKS LIKE `s' HAS NOTHING TO DONATE: allocno 92
+   prints no `preferences' line at all, because its whole set was pruned
+   AFTER it had already been copied onto 86.  A `.greg' shows the result of
+   pruning and never the donation, so the donor of an inherited preference
+   is invisible in it.
+
+   AND IT OPENS A SECOND BREAK THIS PARK HAD NOT NAMED: kill the DONOR's
+   preference rather than `e's REG_DEAD note.  Eight cells, aligndiff on the
+   standalone copy, and every live one is FLAT -- cse folds each attempt back
+   to the same rtl, so the sign-extension that ties `s' to $a0 cannot be
+   separated from the source:
+
+   | spelling                                                | words | aligned |
+   |---------------------------------------------------------|-------|---------|
+   | the body below                                          |  332  |    3    |
+   | `sv = s;' into an `s16' local, `func_8009A66C(sv, ...)'  |  332  |    3    |
+   | `s16 s' and no cast at the call                          |  332  |    3    |
+   | `func_8009A66C(s, ...)' with no cast at all               |  331  |    8    |
+   | `s = (s16)(e -/+ D_8006CD00[i])' in both arms             |  333  |   10    |
+   | `e = *(u16 *)(d + 0x2A)'                                  |  332  |    3    |
+   | `s = -D_8006CD00[i] + e' in the minus arm                  |  332  |    3    |
+   | both arms re-reading `*(s16 *)(d + 0x2A)', no `e' local     |  334  |    7    |
+
+   TWO DOORS ARE NOW CLOSED BY THE PROOF RATHER THAN BY A SWEEP, which is
+   worth as much as the break would be:
+
+   * "make `e' CONFLICT with `s'" and "make `e' live past the arms" are THE
+     SAME REQUIREMENT, not two axes.  CONFLICTP(86, 92) can only hold if the
+     two are simultaneously live, and the only place `e' could still be live
+     is past the arms.  So h230's conflict axis and h293's store axis are one
+     axis and they cost the same one word.
+   * "make `e' cross a call" would indeed prune $a0 off `e' -- and it would
+     prune $v1 too, because $v1 is call-used as well.  The target holds `e'
+     in $v1, so `e' does not cross a call in the original either.  Dead.
+
+   SO THE ONE-WORD SEARCH IS STILL THE SEARCH, and it is now known to be the
+   ONLY one: the preference has exactly one donation site and exactly one
+   gate (a `REG_DEAD (reg 86)' in an insn whose SET_DEST is a REG), and both
+   of this park's other axes reduce to it.  NOT ESTABLISHED, unchanged from
+   h293: no `.lreg' of the TWIN has been read, and the DImode-conflicting-
+   allocno route through global.c:869 is still unpriced.
+
    search is not. */
 void func_b31f_8016FCE4(u8 *p, void *b, void *c, u8 *d)
 {

@@ -430,6 +430,72 @@
    the only one left that a dump can still answer.  The 82 / 2 body is the
    one to start from for (2), because its arms and registers are already
    right; the 81 / 3 body below is still the fewest WORDS-plus-rows and is
+   ==== h362, 2026-11-26.  THE PASS THIS PARK NAMED AS UNREAD IS NOW READ,
+   AND THE MERGE-BLOCK ORDER HAS A MECHANISM INSTEAD OF A SWEEP.
+
+   Open question (2) asked for "sched.c's `priority' / `schedule_block'
+   choice between the two ready insns at T-4".  Read, in
+   scratch/gcc-src/cdk-gcc-b18/sched.c:
+
+   * sched2 schedules a block BACKWARD.  Clock 1 is the block's LAST slot
+     and the emitted chain comes out in DECREASING clock order.  Read a
+     `.sched2' dump's `T-N' labels that way or every conclusion inverts.
+   * `priority' (sched.c:1456) is the distance from the block's START, not
+     to its end: max over LOG_LINKS of priority(pred) + insn_cost(pred) - 1,
+     floor 1.  The merge block begins at the `mflo' (it is the `j' target
+     .Ls29_800240D8), so its priorities are mflo 1, srl 1, sh 1, lh 1,
+     slti 2, bnez huge.  THE `srl' AND THE `lh' ARE IN ONE PRIORITY GROUP
+     and nothing in the source can separate them: both hang one insn off the
+     block head.
+   * `schedule_select' (sched.c:2663) walks the ready list in groups of
+     equal priority.  Inside a group it FIRST queues every insn with
+     `actual_hazard != 0', and only then picks the FIRST of the survivors
+     with the largest `potential_hazard'.
+   * `potential_hazard' is a per-FUNCTION-UNIT constant, not a per-insn
+     cost: every memory insn ties at one big value and every unit-less insn
+     (every ALU insn) scores 0.  SO THE `lh' BEATS THE `srl' WHENEVER IT IS
+     NOT QUEUED, and the 2 rows are one `actual_hazard' call, not a tie.
+   * THE QUEUEING RULE, MEASURED off three `.sched2' dumps of
+     func_b31f_8016ECE4 in this same batch and compiler: a candidate LOAD is
+     queued for one cycle when a STORE occupies the immediately preceding
+     clock; a candidate STORE is never queued; and a LOAD after a LOAD is
+     NOT queued either.  This REFINES the existing lever "actual_hazard
+     STARVES LOADS BEHIND A RUN OF STORES IN sched1", which says a load can
+     never issue after ANY memory insn; read that entry too.
+
+   APPLIED, this predicts the candidate exactly.  The block's clocks come out
+   bnez 1, slti 2, sh 3 -- the `sh' is the only insn ready at clock 3,
+   because the `lh' is queued to clock 4 by its 2-cycle load cost from the
+   `slti' and the `srl' is not ready until the `sh' is placed.  Then at
+   clock 4 the `lh' IS QUEUED, because a store sits at clock 3; the `srl'
+   takes clock 4 and the `lh' clock 5.  Emission is decreasing clock:
+   `mflo / lh / srl / sh'.  That is this park's body, word for word.
+
+   AND IT MAKES THE TARGET'S ORDER UNREACHABLE FROM THIS INSN SET, so what
+   is left is a contradiction to break rather than a sweep to run.
+   `mflo / srl / lh / sh' needs the `lh' at clock 4 with the `sh' still at
+   clock 3 -- a load NOT queued behind a store.  Either the original's merge
+   block carries an insn this reduction does not have, or the queueing rule
+   has a case I did not isolate.  NOT ESTABLISHED: the asymmetry "queued
+   after a store, not after a load" does NOT fall out of mips.md:148-160,
+   where every ISSUE-DELAY is 0, so it comes from genattrtab's generated
+   blockage function and I have not read that.  That generated function is
+   the whole remaining question for fault (2).
+
+   A SMALL CORRECTION TO THIS PARK'S OWN READING OF mips.md.  It says "a load
+   READY-DELAY 3 and a store READY-DELAY 1".  3 is the NON-r3000 arm
+   (:148-152); :153-157 gives r3000 2, and 2 is the cost the `.sched2' dumps
+   actually show (a load's consumer at clock C puts the load in the queue for
+   clock C+2).  The conclusion the park drew from it -- that this is hazard
+   bookkeeping and not an issue-rate limit -- is right and is now proved.
+
+   NO NEW SPELLINGS WERE MEASURED on this body: the register half is closed
+   by this park's own arithmetic and the schedule half is closed by the rule
+   above, so a cell sweep had nothing to vary.  The 81 / 3 below was
+   re-confirmed in the unit copy: ovlverify over all 13 defined bodies of
+   ovl_dng_s29, 0 differing outside this one, and the changed-row set
+   against committed csrc/ empty.
+
    what stays parked. */
 void func_s29_80024088(u8 *p, UnkVec *b, u8 *c)
 {
