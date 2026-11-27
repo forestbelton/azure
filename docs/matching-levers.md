@@ -64281,3 +64281,425 @@ one, which is what made the remaining fault tractable.
 change that moves the word count, every row in it is unmeasured again. Re-run
 the table before you reason from it, and say in the park which baseline each
 row belongs to.
+
+## THE PARAMETER-COPY LUID IS FROZEN BY `sched.c:3250`, NOT MERELY UNBEATABLE -- AND THE "FOURTH PARAMETER" ENTRY IS ABOUT ANY PARAMETER
+
+Second witness for `A NARROWED FOURTH PARAMETER IS A sched2 ENTRY-BLOCK LEVER`
+(`:31523`), on `func_s56_8002616C` (ovl_dng_s56, 218 words), 2026-11-27,
+agent-h318. Worth a **5-row prologue cluster at zero word cost**: 218/9 to
+218/4, closing the whole entry block.
+
+**READ `:31523` FIRST AND DO NOT REDERIVE IT, WHICH IS WHAT I DID.** That
+entry already states the rule and the line (`conversion_insns` flushed after
+the whole `assign_parms` loop, `function.c:4093`, so the only way to give a
+parameter copy the larger LUID is to narrow the parameter you want scheduled
+LAST). It cost me two source files to find again. **The reason nobody greps it
+is its title: the lever has nothing to do with the FOURTH parameter.** Here the
+narrowed parameter is the FIRST of four -- `s32 yoff` to `s16 yoff` -- and the
+mechanism is identical. Retitle in your head as "NARROW THE PARAMETER YOU WANT
+SCHEDULED LAST".
+
+**WHAT THIS WITNESS ADDS, AND IT IS THE HALF THAT EXPLAINS WHY NOTHING ELSE
+WORKS.** `:31523` says a parameter copy's LUID "cannot be beaten by a body
+statement". The reason is not a tie-break: **`schedule_block` DELETES the
+leading parameter copies from sched1 altogether.** `sched.c:3250-3276`, under
+`if (reload_completed == 0 && b == 0)`, advances HEAD over every leading
+`(set pseudo, hard_reg)` insn and sets `INSN_REF_COUNT = 1` with the comment
+"Keep this insn from ever being scheduled." SUBREG/SIGN_EXTEND/ZERO_EXTEND are
+stripped before the hard-register test, and the loop terminates on the
+`NOTE_INSN_FUNCTION_BEG` that `expand_function_start` emits AFTER
+`assign_parms` (`function.c:5328` against `:5343`). At sched2 the guard is
+`reload_completed == 0`, so the copies ARE scheduled there -- in the RTL order
+sched1 was forbidden to touch. **So the sched2 LUID order of the parameter
+copies is frozen at expand order, and the only pass that can reorder them is
+`assign_parms` itself.**
+
+Confirmed in the dump, not inferred: sched1's block 0 is printed as "from 4 to
+97" and insns 4, 6 and 8 get **no printed priority and are never picked** --
+the first scheduled insn is 16.
+
+**AND THE EMITTED SHAPE, WHICH IS WHAT YOU READ OFF A LISTING.** The entry
+block comes out as (save, copy) pairs in the ASCENDING LUID order of the
+COPIES, because each save anti-depends on its own copy (`insn 4 ANTI 536`,
+`6 ANTI 538`, `8 ANTI 542`) and so becomes ready only once its copy is picked,
+whereupon it beats the remaining copies as a store. The delayed-branch pass
+then takes the LAST-emitted copy into the first call's delay slot. So:
+
+| parameter copy RTL order | emitted pair order | delay slot |
+|--------------------------|--------------------|------------|
+| a0, a1, a2 (no narrowing) | p1, p2, p3        | p3's copy  |
+| a1, a2, a0 (p1 narrowed)  | p2, p3, p1        | p1's copy  |
+
+Reading a prologue backwards through that table tells you WHICH parameter the
+target narrowed, before you write any C.
+
+**ALSO PRICED: THE BODY-ONLY NEAR MISS, which looks like the same fix and is
+not.** An `s32 y; y = yoff;` local with every use renamed also defers the copy
+-- the a0 parm copy is coalesced into a0 itself and deleted, and the surviving
+`(set s5, a0)` is a BODY insn. It fixes the same five rows including the delay
+slot, but the body insn's LUID is then ABOVE the block's `high`/`lo_sum` pair,
+which loses its pick and drags three saves with it: **218 words / 10 rows
+against the narrowing's 218 / 4.** Statement position cannot rescue it --
+`y = yoff;` as the FIRST statement still sits after the hoisted `high`. A
+narrowed parameter keeps the copy inside the head prefix, below every body
+insn, and costs nothing. **So "defer the copy" has two implementations and only
+the `assign_parms` one is free.**
+
+## `find_cross_jump` NEEDS **TWO** MATCHING INSNS: `minimum` STARTS AT 2 AND THE MERGE IS GATED ON IT REACHING ZERO
+
+`func_s17_800259D8` (ovl_dng_s17, 791 words), 2026-11-27, agent-h318. This is
+the quantitative rule behind `:30528` (`find_cross_jump` BREAKS ON THE
+REGISTERS OF THE TWO COMPARES), which records that a mismatch "at backward
+pair 1" stops the merge but never says why one match is not enough.
+
+`find_cross_jump (e1, e2, minimum, f1, f2)` is called with **`minimum = 2`**
+(`jump.c:2151`, `:2203`, `:2234`), decrements `minimum` once per MATCHING insn
+at its `win:` label, and the merge is taken only at
+
+    if (minimum <= 0 && last1 != 0 && last1 != e1)        -- jump.c:2754
+
+`minimum` is reduced by one more in exactly two further cases, both named in
+the source: when the backward walk reaches a `CODE_LABEL` (that path is
+reached by jumping, so the merge costs nothing extra), and when the merge
+would feed a jump-around-jump. **Otherwise: one matching insn is NOT merged,
+two are.**
+
+**THIS IS A LENGTH PREDICTOR YOU CAN APPLY TO A TARGET LISTING BEFORE WRITING
+C.** On this body the two arms of a distance/step gate each end with an
+`abssi2` -- identical insns, same register -- and they are NOT merged in the
+ROM, which looks wrong until you count: the insn before each differs
+(`lh $v0, 0x28($v0)` against `lhu $v0, 0x2($v0)`), the shared
+`abs`/`div`/`mflo`/`sh` tail lives in the JOIN block rather than in the arms,
+so the matching tail is **exactly one** insn, `minimum` goes 2 to 1, and both
+triples survive. Every spelling that duplicates the division instead puts two
+or more matching insns in the arms, trips the merge, and loses 4 words --
+measured five times (786/46, 787/46, 787/46, 787/38, 787/34).
+
+**So when a park is N words SHORT and the residue sits either side of a join,
+count the matching insns in the two arms' tails.** Keeping a shared tail in the
+join block is not a stylistic choice; it is what holds the match at one.
+
+**Corollary for `abssi2`:** it is ONE RTL insn whose output template prints
+`bgez`/slot/`negu`, so cross-jumping compares it as a single insn and two arms
+that both compute an absolute value into the same hard register WILL match.
+That is one of the two insns, and it is easy to miss when reading the listing
+as three words.
+
+## `potential_hazard` IS NOT A PER-UNIT CONSTANT -- THE SAME TWO INSNS REVERSE ON THE SAME CYCLE
+
+`func_s17_800259D8` (ovl_dng_s17), 2026-11-27, agent-h318. **This corrects a
+claim that is currently in `tools/decomp/sched.py`'s docstring and in two park
+headers**, namely that `potential_hazard` is "a per-UNIT constant -- 2 load, 1
+store, 0 ALU" and therefore "within a group the load wins, always".
+
+Two readings of `.sched1` for the same basic block, differing only in the order
+of two statements in the source arm:
+
+    parked body:  ;; ready list at T-2: 377 (2) 389 (2), now 389 377
+                  (no hazard line at all -- the LOAD won on the LUID
+                   tie-break, `potential_hazard` never spoke)
+
+    statements swapped in that arm:
+                  ;; ready list at T-2: 377 (2) 389 (2), now 389 377
+                  ;; insn 377 has a greater potential hazard, now 377 389
+                  (the ABS won)
+
+Same two insns, same priorities, same cycle label, opposite verdict. So the
+hazard depends on the cycle's unit RESERVATION STATE, and an `abssi2` can
+outrank a load. **Do not conclude "a load always beats an ALU insn in a
+priority tie" from a park header; read the block.** The reliable part of the
+old claim is narrower and still holds: when `schedule_select` prints no
+`has a greater potential hazard` line, no candidate scored, and the pick was
+made by `rank_for_schedule` alone.
+
+**AND `rank_for_schedule` HAS A THIRD KEY THAT NO SWEEP IN THIS PROJECT HAS
+USED.** Between priority and `INSN_LUID` it classifies each candidate against
+`last_scheduled_insn`: class 3 (independent of it, or dependent with latency
+1), class 2 (anti/output dependent), class 1 (data dependent), and the HIGHER
+class sorts to the front. It is live only when the block's already-scheduled
+tail reads one of the candidates, which is why a bare `j` tail makes everything
+class 3 and hides it -- but in a block whose tail is a conditional branch on
+one of the candidates it decides the pick before LUID is consulted.
+
+## A sched1 PICK ORDER CAN FLIP WITH NO CHANGE TO THE EMITTED CODE -- CHECK WHICH SCHEDULER OWNS YOUR RESIDUE
+
+`func_s17_800259D8` (ovl_dng_s17), 2026-11-27, agent-h318, and it is the
+cheapest negative result in this park's three sessions.
+
+An asymmetric statement swap in one arm **reversed the sched1 pick order in
+that block** (previous section) and produced code **byte-identical** to the
+body it started from: 791 words, 13 aligned differences, the same thirteen
+rows. The reason is in the sched2 trace for the same block:
+
+    ;; ready list at T-2: 377
+
+-- one candidate. There is no tie at sched2 to win, because register
+allocation has welded the block's dependence chain and `lh ee` is not even
+ready at that cycle. **The emitted order came from sched2, so every sched1
+lever in the park's 32 priced spellings was aimed at a pass that does not
+decide this residue.**
+
+**The discriminator, and it costs one command:** dump both schedulers for the
+block. If the residue's insns share a ready list at **sched1** but not at
+**sched2**, the fault is allocation, and the sched1 contest is a decoy. A
+residue partitioned as mostly REGISTER-ONLY rows with POSITION rows derivative
+of them is the same signal read off `aligndiff` instead.
+
+## A LOAD IS QUEUED ONE CLOCK AFTER *ANY* MEMORY INSN, NOT BEHIND A STORE -- `blockage_range` TAKES THE **CANDIDATE**, SO ONLY THE GAP MATTERS
+
+`func_s29_80024088` (ovl_dng_s29), 2026-11-27, agent-h320, and this CORRECTS
+two existing entries: the park-level rule "a candidate LOAD is queued for one
+cycle when a STORE occupies the immediately preceding clock; a LOAD after a
+LOAD is NOT queued either", and the older section "`actual_hazard` STARVES
+LOADS BEHIND A RUN OF STORES IN sched1" (`:24563`), which says a load can
+never issue after ANY memory insn. **Neither is the rule. The measured
+one-cycle block in both is real; the explanation in both is not.**
+
+Read off `sched.c:1190-1310` in `scratch/gcc-src/cdk-gcc-b18`:
+
+```
+schedule_unit  (:1265)   unit_tick[inst] = clock + function_units[u].max_blockage
+actual_hazard_this_instance (:1231)
+    tick = unit_tick[inst];
+    if (tick - clock > cost) {
+        if (blockage_range_function)
+            tick += MAX_BLOCKAGE_COST (blockage_range (u, insn))
+                    - function_units[u].max_blockage;
+        if (tick - clock > cost) cost = tick - clock;
+    }
+```
+
+`blockage_range (unit, insn)` takes ONE insn, and the comment two lines above
+says which: *"The scheduler is operating in reverse, so INSN is the executing
+insn and the unit's last insn is the candidate insn."* The whole thing
+collapses to
+
+    cost = (clock of the last insn on this unit)
+         + (the CANDIDATE's own ready delay)
+         - (the candidate's clock),      floored at 0
+
+`max_blockage` cancels out, so it only decides whether the outer `if` is
+entered at all. On the "memory" unit (mips.md:148-160) the ready delays are
+**load 2 on r3000 (the 3 is the non-r3000 arm), store 1, xfer 2**, and
+`max_blockage` is 3 -- the non-r3000 load's -- which is why a gap of 1 or 2
+gets past the first test.
+
+So:
+
+* **the identity of the previous memory insn is irrelevant; only the GAP is.**
+  A LOAD is queued exactly when it sits ONE clock after any memory insn --
+  load or store alike. A load two clocks after one is NOT queued.
+* **a STORE is never queued**, because its own ready delay is 1 and the gap in
+  a backward schedule is always at least 1. That is the real asymmetry, and it
+  is a property of the candidate, not of what came before.
+* a non-memory insn between them does nothing: it never touches `unit_tick`,
+  so the gap is counted from the last MEMORY insn, not the last insn.
+
+Witnesses, both printed in one `.sched2` of this function: `blocking insn 79
+for 1 cycles` at T-4 (store at clock 3; 3 + 2 - 4 = 1) and the same insn
+chosen without a block at T-5 (3 + 2 - 5 = 0), with an ALU insn occupying
+clock 4 in between.
+
+### THE COROLLARY THAT CLOSED THE BODY: IN A MERGE BLOCK THE SHIFT ALWAYS TAKES THE SLOT THE LOAD NEEDS
+
+Target order `mflo / srl / lh / sh`; every spelling gave `mflo / lh / srl / sh`.
+Backward, with the six insns `mflo, srl, lh, sh, slti, bnez` all at priority 1
+except the slti, the clocks are FORCED: bnez 1, slti 2, sh 3. The `lh` cannot
+issue before clock 4 (its consumer the slti is at clock 2 and a load's delay is
+2), and at clock 4 it is queued by the rule above. The `srl` becomes ready at
+clock 4 because its consumer the `sh` is at 3 and a shift's `insn_cost` is 1 --
+so it takes the slot, and the load is pushed to 5, which in a backward schedule
+means **emitted first**. The target's order needs the `lh` at clock 5 with
+clock 4 EMPTY, and clock 4 is never empty while the stored value's producer is
+a 1-cycle ALU insn in the same block.
+
+**Proved by construction first.** One extra ALU insn between the shift and the
+store (`*(s16 *)(p + 0x8) = ((u32)t >> 16) + 1;` -- a probe) makes the block
+seven insns, total time 7, and the emission becomes
+`mflo / srl / lh / addu / sh`: the target's first three words, the probe's
+`addu` at clock 4, exactly as predicted. That also rules the 7-insn shape out
+as the original, because emission is strictly decreasing clock and the clock-4
+insn therefore ALWAYS lands between the `lh` and the `sh`, where the target has
+nothing.
+
+**So the fix is to take the producer out of the block and let `jump2` put it
+back.** Writing the shift inside BOTH arms of the gate
+
+```c
+    if (x >= 0x20)  t = (u32)((0x40 - x) * w) >> 16;
+    else            t = (u32)(x * w) >> 16;
+    *(s16 *)(p + 0x8) = t;
+```
+
+leaves sched2 a four-insn merge block (`lh / sh / slti / bnez`) in which the
+`lh` is still queued behind the `sh`, so clock 4 is empty and the load is
+emitted before the STORE instead of before the shift. **Cross-jumping in
+`jump2` -- after both schedulers -- then merges the two arms' common
+`mflo`/`srl` tail into the merge block ahead of the `lh`**, and the order is
+the target's. 81 words / 3 aligned differences -> **81 / 0**, closing a park
+that had measured 40-plus spellings across four agents, all of them inside the
+family where the shift stays in the merge block.
+
+**The general shape: when a merge block's emission order is wrong and the
+block is at one priority throughout, do not re-spell the block -- move a
+producer into the arms and let cross-jumping re-merge it.** Pass order is the
+lever, and `jump2` running after sched2 is the whole reason it works. (The
+same pass order is recorded in this park from the other direction, where
+putting a STORE inside the arms made a dependence unschedulable.)
+
+## find_reg SCANS THE HARD REGISTERS **TWICE**, AND PASS 0 SKIPS EVERY REGISTER A **LOWER-PRIORITY CONFLICTING** ALLOCNO PREFERS -- SO "IT NEEDS A HARD CONFLICT" IS USUALLY THE WRONG REQUIREMENT
+
+`func_s66_8002401C` (ovl_dng_s66), 2026-11-27, agent-h320. The park had
+concluded that a three-way register rotation needed "FOUR references at its
+live length **AND** a hard conflict it does not currently have". The first
+half is `allocno_compare` and stands. **The second half is wrong and is
+retracted**: the target has no such hard conflict either.
+
+`global.c:959-990` (`scratch/gcc-src/cdk-gcc-b18`):
+
+```
+  COPY_HARD_REG_SET (used, used1);
+  IOR_COMPL_HARD_REG_SET (used, regs_used_so_far);
+  IOR_HARD_REG_SET (used, regs_someone_prefers[allocno]);
+  for (i = FIRST_PSEUDO_REGISTER, pass = 0; pass <= 1 && ...; pass++)
+    { if (pass == 1) COPY_HARD_REG_SET (used, used1); ... }
+```
+
+and the comment says it outright: *"In the first pass, skip registers that are
+preferred by some other pseudo to give it a better chance of getting one of
+those registers."* So pass 0's exclusion set is
+
+    hard_reg_conflicts[A] | ~regs_used_so_far | regs_someone_prefers[A]
+
+and only if pass 0 finds nothing are the last two terms dropped.
+`regs_someone_prefers[A]` (`prune_preferences`, `global.c:838-886`) is the
+union of `hard_reg_full_preferences[B]` over every allocno **B of LOWER
+priority that CONFLICTS with A** -- minus A's own preferences when B is no
+larger. Then, after the scan, the preference stage (`global.c:995-1070`) can
+**override `best_reg` outright** with any preferred register of the same class.
+
+Three things follow, and they are what to check before concluding a register
+residue is unreachable:
+
+1. **A hard conflict is sufficient but not necessary.** To push an allocno off
+   a register it is enough that some LOWER-PRIORITY allocno which CONFLICTS
+   with it prefers that register. On this body the target's `0x10000000` mask
+   dies four words before the colour is born, so there is no hard `$v1`
+   conflict in the target at all -- the park was looking for the wrong object.
+2. **One preference can move TWO allocnos.** Here `q` is allocated first and
+   takes `$a0` only because nothing excludes `$a0` from its pass 0. A single
+   `$a0` preference on the lower-priority colour would both exclude `$a0` from
+   `q`'s pass 0 (sending `q` to `$a1`) and then pull the colour itself to
+   `$a0` at the preference stage. Count the rotation as one fault, not three.
+3. **A CALL-CROSSING ALLOCNO HAS NO PREFERENCES AT ALL, whatever
+   `set_preference` gave it.** `prune_preferences` ORs `call_used_reg_set`
+   into the pruning mask for any allocno with `allocno_calls_crossed != 0`, so
+   every caller-saved register is stripped. On this body the parameter `p` IS
+   copied from hard `$a0` at insn 4 and therefore does get an `$a0` copy
+   preference -- and loses it, because it crosses four calls. **Do not reason
+   from a preference an allocno cannot keep**, and remember the `.greg` dump
+   prints only the surviving `;; N preferences:` line, so a stripped
+   preference is invisible rather than absent.
+
+### THE DEAD END THIS TURNS A SWEEP INTO
+
+`set_preference` (`global.c:1535-1600`) fires only on a SET with a hard
+register (or a pseudo local-alloc already renumbered to one) on one side and a
+global pseudo on the other; `expand_preferences` only merges into a REG
+destination. A value **set by constants and used by a store** can reach
+neither hook. If such a value is the one that has to move, and its basic block
+contains no call that would put it in an argument register, **no source
+spelling can give it a preference** -- which is a reason to retire the residue,
+not an axis to sweep. State it that way in the park so the next agent does not
+spend a run on reference counts.
+
+The one spelling that looks like it should work and does not: latching the
+switch selector (the one allocno that DOES carry `preferences: 3`) into a local
+so that it conflicts with the value. The latch spans the switch, so it crosses
+the calls in the early arms, takes a CALLEE-SAVED register, buys a `sw`/`lw`
+pair -- and leaves `$v1`, so it is not even the conflict it was meant to be:
+177 words / 35 rows against 174 / 13. **A latch that crosses a call cannot
+donate a caller-saved preference**; that is the same fact as (3) above.
+
+## A WIN THAT GIVES A POINTER A **SECOND SET** PAYS FOR IT IN THE POSITION OF ITS `lui`/`addiu` PAIR
+
+`func_s66_8002401C`, 2026-11-27, agent-h320 -- the coupling behind a park that
+improved 22 rows to 13 and acquired 4 new position rows in the same line.
+
+Merging a pointer read into a local that already exists is a known lever
+(`MERGING A POINTER READ INTO A LOCAL THAT ALREADY EXISTS IS WORTH MORE THAN
+NAMING IT IN A NEW ONE`, `:63524`). **What that lever costs, and what the
+entry does not say, is `adjust_priority`'s launch boost on the local's OTHER
+set.** The boost is `birthing_insn_p`, gated on `reg_n_sets[dest] == 1`; the
+merge makes it 2, and the symbol-address `(set (reg) (lo_sum ...))` loses the
+boost while every other insn in the entry block keeps it. In the sched1 trace
+the unboosted insn is visible as a bare `(1)` among `(7f000001)`s and it loses
+every single cycle:
+
+```
+;; ready list at T-2: 15 (2) 18 (1) 329 (7f000001), now 329 15 18
+;; ready list at T-4: 18 (1) 13 (7f000001) 327 (7f000001)
+;; ready list at T-7: 18 (1), now 18
+```
+
+It wins T-7 only because nothing else is left -- and in a backward schedule the
+largest T is emitted FIRST, so the address pair moves from the target's words
+8-9 to words 3-4. **Four position rows, bought by the line that sold nine
+register rows.**
+
+Two practical consequences:
+
+* **Check `reg_n_sets` before you call a `(high)`/`lo_sum` position row a
+  lifetime question.** The brief's two doors for a misplaced `(high)` are
+  `ref_count == 0` (a hole filler) and `ref_count > 0` (the loop.c/cse2 hoist).
+  Here `sched.py --sched1 --insn 17` prints `ref_count = 1`, so it is not a
+  filler -- and it is not the cse2 door either. **There is a third door, and
+  it is the boost on the `lo_sum`, not the `high`.**
+* A park holding both halves should say they are COUPLED through
+  `reg_n_sets[local]`, because a sweep that varies one necessarily varies the
+  other, and "flat" then means "the trade did not change sign".
+
+## SECOND BODY FOR THE "THIRD DOOR": A PINNED `lui`/`addiu` PAIR IS THE `lo_sum`'s LOST BOOST, AND THE $v0 REUSE THEN WELDS IT
+
+`func_s56_8002616C` (ovl_dng_s56, 218 words), 2026-11-27, agent-h318 --
+written independently of, and confirming, `A WIN THAT GIVES A POINTER A
+**SECOND SET** PAYS FOR IT IN THE POSITION OF ITS `lui`/`addiu` PAIR`
+(`func_s66_8002401C`, agent-h320, same day). **Two bodies, one mechanism, so
+it is a cause and not a number:** give a pointer local a second set to win
+register or dependence rows, and the symbol-address `(set (reg) (lo_sum ...))`
+loses `adjust_priority`'s boost, is picked last in its sched1 group, and is
+emitted EARLY.
+
+h320's entry has the sched1 half exactly right. **What this body adds is what
+happens AFTERWARDS, which is why no sched2 spelling can undo it:**
+
+1. Emitted early at sched1, the one-insn `(high)` pseudo's live range now
+   precedes the block's constant temps instead of overlapping them.
+2. `local_alloc` gives it `$v0`, the first free register in alloc order,
+   because **`combine_regs` cannot tie it to the `lo_sum`'s destination** --
+   the pointer is multi-set and multi-block, so `reg_qty` is -1 and
+   local-alloc.c's "Can't combine if SREG is not a register we can allocate"
+   fires. (Same refusal as `:58406`.) The constant temps then also take `$v0`.
+3. **At sched2 the pair is PINNED, not outranked.** The dump shows the
+   `li $v0, 0x40` carrying
+   `(insn_list:REG_DEP_OUTPUT <high> (insn_list:REG_DEP_ANTI <lo_sum> (nil)))`
+   -- an output dependence on the `(high)` and an anti dependence on the
+   `lo_sum`, because all three write or read `$v0`. The whole `$v0` chain is
+   strictly ordered and no ready-list lever exists.
+
+**So the diagnostic order for a misplaced symbol-address pair is now three
+deep, and each step rules out the next:** `ref_count == 0` (hole filler) ->
+`ref_count > 0` with the pair's dest single-set (the loop.c/cse2 lifetime
+door) -> `ref_count > 0` with the dest MULTI-set (this door: lost boost at
+sched1, then a hard register dependence at sched2). Step three looks like a
+scheduling fault at every point where you can observe it and is an
+ALLOCATION fault.
+
+Priced both directions on this body, which is the part a single witness cannot
+give you: with the pointer multi-set, 218 words / 4 rows and the pair three
+slots early in `$v0`; with the arm's base a separate single-set local, the pair
+is **byte-exact at the target slot in `$a0`** and the body loses the word the
+second set was bought for -- 217 / 11. A copy between the two pointers is
+inert (218 / 4), because `combine` merges the copy chain and the `lo_sum`'s
+destination is the multi-set pointer again. **Expect the trade to be a trade;
+the two halves are coupled through `reg_n_sets` on one pseudo.**
