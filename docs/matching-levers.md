@@ -16465,6 +16465,61 @@ and not `$rT` -- means the source assigned the quotient back to the dividend.
 `bgez $rD, L` / `nop` / `addiu $rD, $rD, imm` means it did not. One word, and
 it is not a device, a schedule or a delay slot; it is one `=` in the source.
 
+### A THIRD ESCAPE, AND IT IS THE CHEAPEST: A MODE MISMATCH MEANS `make_regs_eqv` IS NEVER CALLED
+
+`func_s22_80024C74`, ovl_dng_s22, 2026-11-26. 421w 12 rows -> **0**, and the
+second of the two changes is **one declaration keyword**. The entry above says
+"the only reachable half is the second clause, and the lever is C-level: the
+source pseudo must be referenced at or after the copy". That is true and it is
+NOT the only door, because `insert_regs` (`cse.c`) only reaches
+`make_regs_eqv` through
+
+```c
+	  if (classp)
+	    for (classp = classp->first_same_value; classp; classp = classp->next_same_value)
+	      if (GET_CODE (classp->exp) == REG && GET_MODE (classp->exp) == GET_MODE (x))
+		{ make_regs_eqv (regno, REGNO (classp->exp)); return 1; }
+	  make_new_qty (regno);
+```
+
+**`GET_MODE (classp->exp) == GET_MODE (x)`.** Declare the copy's destination
+narrower than its source and the two pseudos never enter one quantity at all:
+`canon_reg` leaves the later compare reading the ORIGINAL pseudo, cse.c:7500's
+swap cannot fire (its own gate is
+`qty_first_reg[reg_qty[REGNO (SET_SRC)]] == REGNO (SET_DEST)`), the source does
+not die in the copy, and `regmove` cannot absorb it either.
+
+    s32 i; s32 j;   j = i;   -> cse rewrites the setter of i to set j,
+                                deletes the copy, body is ONE WORD SHORT
+    s32 i; u8  j;   j = i;   -> separate quantities, copy stands, 421/0
+    s32 i; u16 j;            -> 421/0
+    s32 i; s16 j;            -> 421/0
+    s32 i; s8  j;            -> 421 words / 1 row
+
+**`u8`, `u16` and `s16` compile to BYTE-IDENTICAL assembly** (one
+`tools/cdkgcc -S` each, same md5) -- so the width among those three is FREE,
+not merely masked, and the choice is a semantic one. There is no `andi`: the
+value is only ever consumed as QImode by the two `sb` stores, so nothing has to
+be extended, and the copy stays a plain `addu $v0, $a0, $zero`.
+
+**WHY THIS MATTERS MORE THAN THE DIVIDE CASE.** The other two doors both move a
+LIFETIME: referencing the source later makes it a multi-block pseudo. On this
+body that was measurable and wrong -- adding a use of `i` in a later `switch`
+arm did keep the copy (421 words, down from 420) but turned `i` into a global
+allocno, which cost 7 register rows (`i` took `$v0` where the target has the
+local accumulator's `$a0`). **The mode mismatch keeps both lifetimes exactly
+where they were.**
+
+The other half of that body's pair, for the record, is the park's own named-but-
+never-run direction: the two reads of `p[0x9]` expand to different RTL shapes
+(the `>> 1` term narrows to QImode, the `* 2` term does not), so cse cannot
+merge them and pays a `move`. An **embedded assignment** fixes it without
+making a statement-level local -- `((nv = *(u8 *)(p + 0x9)) >> 1) + nv * 2` --
+and `nv` must be UNSIGNED or the shift is `sra` where the target has `srl`
+(`u8`/`u16`/`u32` are byte-identical; `s32` is 1 row). On its own the embedded
+read is 420 words / 6 rows, i.e. **one word SHORT and nothing else wrong**, and
+a sweep that ranks on words discards it. It is the half that cannot pay alone.
+
 ### THE SECOND WORD: A GIV INITIALISER IS A COPY ONLY IF THE ARRAY BASE IS ALREADY IN A PSEUDO
 
 Same function, same day, the other word. The target's preheader is
@@ -25328,6 +25383,84 @@ hoisted out of the loop by `scan_loop' (loop.c:804) into a callee-saved
 register and costs two words of save/restore. A DEAD second set after it
 restores 344 words, because flow deletes the dead store and `reg_n_sets' is 1
 again -- which is the same trap from the other side.
+
+### READ IT THE OTHER WAY ROUND: AN ACCUMULATOR VARIABLE DENIES THE BOOST TO EVERY ALU RESULT IT HOLDS, AND SPLITTING IT INTO SINGLE-SET DESTINATIONS IS WORTH 8 ROWS
+
+`func_lo16_80018A70`, ovl_dng_lo16, 2026-11-26. 260w 12 -> 4 -> 2 -> **0** in
+three source changes, all of them this one gate read forwards instead of
+backwards. The entry above is about ESCAPING `birthing_insn_p`; this is about
+BUYING it, and three agents' sweeps of that park missed it because every one of
+them held the accumulator fixed.
+
+The park's arm was
+
+```c
+t = rand();
+u = rand() << 16;
+... four zero stores ...
+t |= u;                      /* reg_n_sets[t] == 3 */
+t ^= *(u16 *)(b + 4);
+*(s32 *)D_80081468h = t;
+```
+
+`t` is **one pseudo set three times**, so neither the `or` nor the `xor` is
+birthing, while the two `(high SYM)` pseudos beside them are set once and get
+`LAUNCH_PRIORITY` 0x7f000001. sched1's whole window is then decided by the two
+address insns, and the park's 21 measured spellings (store order, `s32`/`u32`
+on `t` and `u`, a local for the stored zero, a second pointer local, `f` as
+`s16`, a local for the xor operand on either side of the stores) were all
+flat at 12 because **not one of them changed how many ready insns carry the
+boost.**
+
+Give each ALU result its own destination and both of them carry it:
+
+```c
+t2 = t | u;                  /* reg_n_sets == 1 -> boosted */
+t3 = t2 ^ *(u16 *)(b + 4);   /* reg_n_sets == 1 -> boosted */
+*pub = t3;
+*(s32 *)r = t3;
+```
+
+**12 aligned rows -> 4, same 260 words.** `combine` does not re-merge the pair
+(`(xor (ior a b) c)` is not a MIPS insn), so it costs nothing. The remaining 4
+were the symbol `high` alone.
+
+### AND AMONG BOOSTED INSNS THE TIE IS LUID, SO A POINTER LOCAL'S STATEMENT POSITION PLACES THE `high`
+
+Same body, the last 4 rows and then the last 2. Once several ready insns all
+read 0x7f000001, `rank_for_schedule` falls through priority and class to
+`INSN_LUID (tmp) - INSN_LUID (tmp2)` -- **higher LUID is chosen first in the
+backward scan, so the LATER insn in the source is placed later.** A `(high)`
+that must be placed EARLY therefore needs the LOWEST LUID in the block, and
+that is reachable from C: hoist the store's address into a pointer local and
+move its ASSIGNMENT.
+
+```c
+pub = (s32 *)D_80081468h;    /* the high's LUID is this statement's */
+```
+
+| where `pub = ...` sits in the arm | words | rows |
+|---|---|---|
+| not at all (address inline at the store) | 260 | 4 |
+| after the `t2 = t \| u` statement | 260 | 6 |
+| before `t2 = t \| u`, after the four stores | 260 | 2 |
+| before the four stores | 260 | 2 |
+| **between the two `rand()` calls** | **260** | **0** |
+
+The last row is the only one whose LUID is below the `sll` of
+`rand() << 16`, which is the insn the `high` has to beat. The pointer local
+costs no word: `combine` folds `(mem (reg pub))` back to
+`(mem (lo_sum (high SYM) SYM))` and the `lo_sum` insn dies, so the store is
+still `lui` + `sw %lo(SYM)(reg)`.
+
+**AND THE REGISTER FOLLOWS THE SCHEDULE, NOT THE REVERSE.** `local-alloc` runs
+AFTER sched1, so with the `high` glued to its `sw` it was handed the `$v0` that
+had just died in the `or` -- and at sched2 the resulting WRITE-AFTER-READ on
+`$v0` pinned the `or` nine words too early. With the `high` placed at the block
+top its range crosses the `lhu`'s and the `sll`'s, `$v0`/`$v1`/`$a0` are all
+busy, and it takes `$a1`, which is the target's register. **A residue of two
+transposed insns and two register names was ONE sched1 decision, two passes
+upstream of both.**
 
 ## A DEPENDENCE IS IN PROGRAM ORDER, SO THE TARGET'S LISTING GIVES YOU ITS SOURCE ORDER
 
