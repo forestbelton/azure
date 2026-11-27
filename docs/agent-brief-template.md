@@ -1,5 +1,24 @@
 # BATCH 35 BRIEF
 
+## DO NOT COMMIT `docs/matching-levers.md`. WRITE IT AND HAND IT BACK.
+
+**The dispatcher commits that file. You write your hunks, leave them in the
+working tree, and name them in your hand-back.** Your own park files you may
+commit as usual, by path.
+
+**Why: it is shared mutable state, and in one batch on 2026-11-26 it
+cross-committed THREE times.** `git add <path>` stages a path but `git commit`
+commits the WHOLE INDEX, so one agent's commit swept another's staged lever
+edits twice; the third time an agent had *deliberately* left the file
+uncommitted to avoid exactly that, and a sibling committed it anyway from the
+other side. Nothing was ever lost -- the file's line count rises monotonically
+and the heading counts track the new sections -- but every message was wrong
+about what it carried, and an agent cannot verify a diff it did not author.
+
+**If you commit anything at all, name the paths on the commit line
+(`git commit -- <paths>`) and read `git show --stat` afterwards.** Three commit
+messages today claimed contents the commit did not have.
+
 ## START HERE: WHAT YOU OBSERVED -> WHAT TO GREP
 
 **`docs/matching-levers.md` holds 1951 levers and is searchable:
@@ -23,7 +42,8 @@ Every row below is a real closure from 2026-11-26, not a guess:
 | One word short, and the body computes an absolute value anywhere | `abs` spelled as a conditional is ONE insn that emits its own delay slot; spelled as an `if` it emits three through a real label whose slot gets filled. **Sweep every abs triple, not just the first** | `abssi2` |
 | A length fault **and** several branch rows | **no grep -- run `aligndiff --breakdown`.** Branch displacements are derivative of the length fault, so your real count is smaller; two parks read 8 and 10 and were really 3 and 4 | -- |
 | Register rows where the target **reloads** a field your body keeps cached | a missing RELOAD, not allocation: `COMPONENT_REF` sets `MEM_IN_STRUCT_P` unconditionally, a cast deref of a constant base does not | `MEM_IN_STRUCT_P` |
-| A `lui`/symbol-address row, or a `(high)` in the wrong place | the symbol's `(high)` **lifetime**: once loop.c hoists it, cse2 rewrites the hoist off any live `(high SYM)` and promotes a local quantity to a block-spanning allocno | `cse2` |
+| A `lui`/symbol-address row, or a `(high)` in the wrong place | **TWO DOORS, and the dump tells you which.** Ask `sched.py --insn N` for its `ref_count` FIRST. **ref_count 0** means nothing in the block uses it: it is a **hole filler**, its position is decided by what else was ready in that cycle, and no lifetime or luid spelling touches it. **ref_count > 0** means the `(high)`'s **lifetime** -- once loop.c hoists it, cse2 rewrites the hoist off any live `(high SYM)` and promotes a local quantity to a block-spanning allocno. An agent went through the cse2 door on a ref_count-0 filler and lost half a run; the park it was working had the same wrong framing, calling it "a luid question", which it was never. | `ref_count`, then `cse2` |
+| A value emitted far EARLIER or LATER than its statement, and its destination is assigned **once** | `adjust_priority`'s boost, gated on `reg_n_sets == 1` and running in **sched1 only**. A single-set value insn is picked the moment it is ready and, the scheduler running backward, **emitted as late as possible**; a pseudo set **twice** loses the boost, lingers, and is emitted **early**. `sched.py --sched1` prints `(7f000001)` beside every boosted insn -- read it instead of reasoning about it. **Giving a pointer a second set as an in-place `+=` costs no words**, because it removes a local rather than adding one. | `birthing` |
 | The park already carries a `do { } while (0)` or an `__asm__` device | **the device may BE the residue.** Twice on 2026-11-26 -- one sat *on a call*, and a loop note attaches to the first insn AFTER it, so the barrier landed on the call's own argument setup | `LOOP_BEG` |
 | **Every** single change prices flat | price **PAIRS**. One park needed two changes each wholly inert alone; 23 cells, a five-slot sweep and 205,805 permuter iterations all returned the same number | `each half` |
 | The park **rejected** a change with a terrible figure | try it **paired anyway**. One park rejected a hoist measured at 223 words / 58 rows; that hoist was half of the change that closed the body at 0 | `rejection` |
