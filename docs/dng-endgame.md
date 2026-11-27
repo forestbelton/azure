@@ -1310,3 +1310,62 @@ which would legitimise all six and clear the warning.
 > call to a proper declaration and the corpus reaches zero warnings. If it is
 > not, the `void` definition is load-bearing and the six `u8 *` declarations are
 > the thing to document rather than fix.
+
+## func_b57_80170A4C: THE SEGMENT SURGERY, NOW A SPECIFIC THREE-LINE CHANGE
+
+The park says this body is finished at **1366 words / 0 differing**, that all 33
+bodies of `ovl_dng_b57` verify with it in place, and that the only remaining work
+is "segment surgery on splat's data segment". That is now specific.
+
+**The duplicate, read out of `asm/data/12C5000.data.s`:**
+
+    D_b57_80170800  @12c5000  1 word   .word func_b57_801708AC     <- a function pointer
+    D_b57_80170804  @12c5004  5 words  0x00050004 0x00070006
+                                        0x00010000 0x00030002      <- u16[8]={4,5,6,7,0,1,2,3}
+                                        0x00000000                 <- AND A TRAILING ZERO WORD
+
+**That fifth word is the whole problem.** `u16 t[8] = {4,5,6,7,0,1,2,3}` makes gcc
+emit a **16-byte** `$LC0` pool; the ROM object is **20 bytes**. So keeping both
+grows the image by 0x10, and deleting the data object leaves it 4 bytes short —
+exactly as the park says. The trailing zero is not padding gcc would reproduce;
+it is a word of its own.
+
+**And the yaml already has a `.rodata` subsegment for this unit, in the wrong
+place** (`splat/dungeon.bin.yaml:895-897`):
+
+    - [0x12c5000, data]
+    - [0x12c5018, .rodata, ovl_dng_b57]
+    - [0x12c50ac, c, ovl_dng_b57]
+
+The unit's rodata starts at `0x12c5018`, *after* the ROM's array, so the
+compiler's pool lands there instead of at `0x12c5004` where the ROM wants it.
+
+### The change to try, and why it should work now
+
+Split the data subsegment so the unit's rodata begins exactly where the pool
+belongs, with the trailing zero word left as data:
+
+    - [0x12c5000, data]                      1 word, the function pointer
+    - [0x12c5004, .rodata, ovl_dng_b57]      the compiler's 16-byte pool
+    - [0x12c5014, data]                      the trailing zero word
+    - [0x12c5018, .rodata, ovl_dng_b57]      the unit's existing rodata
+    - [0x12c50ac, c, ovl_dng_b57]
+
+**The precondition that lo16 lacked is satisfied here.** When I tried the
+equivalent change on `ovl_dng_lo16` it failed, because the owner of the table was
+still `INCLUDE_ASM` and splat migrates a table into its owner's listing — so
+nothing emitted the bytes. Here the owner **is the body being landed**, so the
+compiled pool is what fills the region. That is the difference, and it is why
+this is worth trying where that was not.
+
+**The risk, stated rather than discovered:** splat may refuse a `.rodata`
+subsegment that is interrupted by a `data` one and resumed, or may require the
+two `.rodata` runs to be one. If it does, the fallback is to move the trailing
+zero word into the C as part of the initialiser — but note that changes the
+object's size, and for a non-static local initialiser that would move the frame
+and the copy length, so it would have to be re-measured against the 1366/0 rather
+than assumed.
+
+> **This needs `make splat` plus a container gate, so it waits for an empty
+> board.** Nothing else blocks it: the body is finished and the words are right,
+> and the park says so in capitals at the top.
