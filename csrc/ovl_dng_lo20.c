@@ -92,6 +92,11 @@ extern u8 D_lo20_800266B0[];
 extern s32 D_80029508[];
 void func_8004A7D8(s32, s32);
 extern u8 D_lo20_80027D7C[];
+void D_lo20_80027E10(u8 *);
+void D_lo20_80027E84(u8 *);
+void func_lo20_800255AC(u8 *);
+extern u32 D_80029548;
+extern u32 D_8002954C;
 void func_lo20_80028648(u8 *);
 u8 *func_80049004(u8 **, s32, s32);
 s32 func_80048FBC(u8 *, s32);
@@ -1346,10 +1351,92 @@ void func_lo20_800263C0(u8 *p, u8 *q)
     **(u8 ***)(p + 0xC) = func_8004DC14(q, 0);
 }
 
-/* TWO functions, and the carve was wrong twice here: a spurious boundary at
-   0x800264D4 (interior, now a label) and a MISSING one at 0x80026508. My own
-   size:0x140 this morning merged the two real functions. */
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_8002640C);
+/* 63 words, 0 differing.  The carve was wrong twice here: a spurious boundary
+   at 0x800264D4 (interior, now a label) and a MISSING one at 0x80026508; the
+   size:0x140 of an earlier pass merged the two real functions.  This listing
+   is now one function, one prologue, one `jr $ra'.
+
+   SECOND BODY for func_lo20_80025A0C's d-pad step, and the whole shape came
+   from it: same `Unk80083160 *g' struct pointer, same 0x10-held / 0x08-pressed
+   pair, same `>= 9' repeat counter, same `if (d != 0)' tail.  Here the bits
+   are 0xC (0x4 up / 0x8 down) rather than 0x5000, the counter lives at
+   p + 0x4, and the tail is func_lo20_80026508's two statements with `d' for
+   its -1.  The PARAMETER IS THE +0x20 VIEW, not the object base: the fields
+   are p + 0x4/0x8/0x10/0x70 with no `q = p + 0x20', which is what both
+   callers (D_lo20_80026690 and D_lo20_800266B0) pass.
+
+   The frame agrees: two callee-saved ($s0, $s1) against one live parameter
+   (`p') = one long-lived local, `d'.  `g' is not one -- its last use is
+   before the first `jal', so it gets the caller-saved $a0.
+
+   LOAD-BEARING, 1 word / 5 aligned differences (2 register-only): `d = 0'
+   must be written BEFORE `if (g->unk_08 != 0)', not as the first statement
+   inside it.  The target fills the `beqz $v1' delay slot with
+   `addu $s0, $zero, $zero', and reorg can only take a conditional branch's
+   slot from an insn that PRECEDES the branch -- there is no annulling here.
+   Written inside, the slot takes a `nop' and the `move' lands one insn later
+   in the next branch's slot instead.  func_lo20_80025A0C has `d = 0' inside
+   its arm and matches, because there the gate it follows is
+   `(g->unk_08 & 0x5000)' and the `andi' is what fills that slot.
+   This is also why func_lo20_800274F0's `if (d != 0)' placement matters --
+   see its header for the other half of the same question.
+
+   NOT a volatile/mixed-spelling re-read: `g->unk_10' is read twice in the
+   first arm and `g->unk_08' twice in the second, but `g->unk_08' is also
+   REUSED from the gate's load for the `& 0xC' test (the `andi $v0, $v1, 0xC'
+   in the first branch's delay slot).  The re-reads are the COMPONENT_REF /
+   MEM_IN_STRUCT_P mechanism func_lo20_80025A0C priced: the `p + 0x4' store
+   between them makes invalidate_memory drop the entry.  The gate's test has
+   no store before it, so cse keeps that one. */
+void func_lo20_8002640C(u8 *p)
+{
+    Unk80083160 *g;
+    s32 d;
+
+    g = &D_80083160;
+    d = 0;
+    if (g->unk_08 != 0)
+    {
+        if ((g->unk_10 & 0xC) != 0)
+        {
+            *(s32 *)(p + 0x4) = 0;
+            if ((g->unk_10 & 0x4) != 0)
+            {
+                d = -1;
+            }
+            else if ((g->unk_10 & 0x8) != 0)
+            {
+                d = 1;
+            }
+        }
+        else if ((g->unk_08 & 0xC) != 0)
+        {
+            if (*(s32 *)(p + 0x4) >= 9)
+            {
+                *(s32 *)(p + 0x4) -= 1;
+                if ((g->unk_08 & 0x4) != 0)
+                {
+                    d = -1;
+                }
+                else if ((g->unk_08 & 0x8) != 0)
+                {
+                    d = 1;
+                }
+            }
+            else
+            {
+                *(s32 *)(p + 0x4) += 1;
+            }
+        }
+        if (d != 0)
+        {
+            func_80053DA8(0x502);
+            *(s32 *)(p + 0x8) =
+                func_lo20_80026388(d, *(s32 *)(p + 0x8), *(s32 *)(p + 0x10));
+            func_lo20_80026370(*(u8 **)(p + 0x70), *(s32 *)(p + 0x8));
+        }
+    }
+}
 
 /* 17 words, 0 differing.  First compile off the landed func_lo20_800265B8
    below, whose last two statements these are with -1 for its 1.  The symbol
@@ -2364,24 +2451,328 @@ void func_lo20_80027454(u8 *p, s32 b, s32 c, s32 d)
     }
 }
 
-/* Two functions under one symbol. */
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800274A8);
+/* 18 words, 0 differing.  First compile.  The "cancel" entry for the
+   0x800274F0/0x800277A8 pair: install the hold handler at p - 0x10, republish
+   p[0] from p[4], and run the two teardown calls.  The stale
+   "Two functions under one symbol" note that used to sit here was from the
+   bad carve -- this listing has one prologue and one `jr $ra'.
 
-/* TWO functions across FOUR symbols, with the second one's entry hidden inside
-   the third. Locating every prologue and return across the chain settles it:
-   a prologue at 0x800274F0 with no return in its own symbol, nothing at all in
-   0x80027534, then 0x8002773C carrying the RETURN at 0x800277A0 and a fresh
-   PROLOGUE at 0x800277A8 -- so one function ends and another begins inside that
-   symbol -- and 0x800277F4 carrying only the second one's return.
-   174w + 158w = 332 = 17 + 130 + 46 + 139 exactly.
+   D_lo20_80027E10 is the FIFTH part of func_lo20_80027BBC's merged symbol and
+   keeps splat's data-label name; its own header predicted this landing would
+   need that spelling ("parts 5 and 6 are referenced by the three
+   still-stubbed func_lo20_800274A8 / ... listings, so their names are
+   load-bearing for a later landing").  It is a real function there, so the
+   reference is a plain `void D_lo20_80027E10(u8 *)' forward declaration and
+   NOT the `extern u8 ...[]' spelling the other parts use.
 
-   0x80027534, 0x8002773C and 0x800277F4 are now labels; see the chain block in
-   splat/dungeon.bin_symbol_addrs.txt. My own earlier split of this area was
-   half right: func_lo20_800274A8 (18w) is a complete function and correctly
-   separated, but the 0x44 I gave 0x800274F0 made a fragment with no `jr $ra'. */
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800274F0);
+   The frame agrees: one callee-saved ($s0) against one live parameter (`p')
+   = no long-lived locals, and there are none.
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_800277A8);
+   Measured and FREE at 18 words / 0 aligned differences: the `p - 0x10'
+   handler store and `*(s32 *)p = *(s32 *)(p + 0x4)' in EITHER order.  The
+   listing emits the handler store first and puts the p[0] store in the
+   func_lo20_80025598 `jal' delay slot, which looks like this unit's
+   store-before-the-call fact -- it is NOT, and the 0 is not a witness to what
+   the author wrote.  Both stores are SImode at non-overlapping constant
+   displacements off one base, so memrefs_conflict_p resolves them and sched
+   is free to order them either way; reorg then takes whichever ends up last.
+   Written in source order here.
+*/
+void func_lo20_800274A8(u8 *p)
+{
+    *(void (**)(u8 *))(p - 0x10) = D_lo20_80027E10;
+    *(s32 *)p = *(s32 *)(p + 0x4);
+    func_lo20_80025598(*(u8 **)(p + 0x44));
+    func_lo20_80028620(p - 0x20);
+}
+
+/* 174 words, 0 differing.  The head of the chain the symbol table was fixed
+   for this morning: a prologue at 0x800274F0 with its return at 0x800277A0,
+   running through the former symbols 0x80027534 and 0x8002773C (now labels).
+   174w + 158w = 332 = 17 + 130 + 46 + 139, exactly the four old symbols.
+
+   func_lo20_80025A0C's per-frame tick at full size: the same `Unk80083160 *g'
+   struct pointer, the same 0x20 cancel / 0x10 confirm / 0x40 open ladder on
+   the +0x10 pressed word, and the same held-repeat counter, here at p + 0xC
+   with FOUR directions (0x8000 -1, 0x2000 +1, 0x1000 -9, 0x4000 +9) over a
+   72-cell page.  func_lo20_800277A8 below is its twin.
+
+   The frame agrees and it is what found the one residue: two callee-saved
+   ($s0, $s1) against one live parameter (`p') = ONE long-lived local, `d'.
+   `g' takes the caller-saved $a1 and `n' the caller-saved $a1 again later;
+   neither crosses a call.
+
+   THE FACT, 2 words / 13 aligned differences (11 of them register-only):
+   `if (d != 0)' must sit inside a FINAL `else' together with the
+   `(g->unk_08 & 0xF000)' test, NOT as a sibling statement after the whole
+   if/else-if chain.  Semantically identical -- `d' is 0 on every other arm --
+   but as a sibling it is LIVE on all four arms, and $s0 is then no longer
+   free in the 0x40 arm for the 0x38E38E39 division magic, so a third
+   callee-saved register appears and the frame grows by its save/restore pair.
+   Written in the final `else', flow sees no use of `d' reachable from the
+   0x20/0x10/0x40 arms (each ends in a jump to the epilogue) and $s0 is
+   reused for the magic, which is exactly what the listing's
+   `lui $s0, (0x38E38E39 >> 16)' at 0x80027570 says.
+   THE FRAME NAMED THE FAULT BEFORE A ROW WAS READ, for the fifth time in
+   this unit -- 3 callee-saved against 1 parameter = 2 long-lived locals, and
+   there was only ever one.
+
+   LOAD-BEARING, measured on the twin (1 word / 33 aligned differences here,
+   13 register-only): the page-change test is `(n - d) / 72 == n / 72' with
+   the func_lo20_80026D0C arm FIRST.  func_lo20_800277A8 needs the OPPOSITE
+   spelling of the same test; see its header for the mechanism and the figure
+   in the other direction.
+
+   `(n - d)' really is in the source and not a lost register: there is no
+   reload of p + 0x8 and no spill, and `n - d' is the only way the listing's
+   `subu $v0, $a1, $s0' at 0x80027720 arises.  The `*(s32 *)(p + 0x8) = n'
+   store lands in the `bne' delay slot -- the store-before-a-CONDITIONAL-branch
+   half of this unit's delay-slot fact, not measured alone here.
+   func_lo20_80026D0C's second argument is spelled `*(s32 *)(p + 0x8)' and cse
+   forwards the value just stored, the same as D_lo20_80027D7C_f.
+
+   The range test is written as the DIFFERENCE, `lim - n > 0 && lim - n <= lim'
+   rather than `0 <= n && n < lim': the listing computes `subu $v0, $v1, $a1'
+   once and then compares the limit against that same difference
+   (`slt $v0, $v1, $v0'), which only the difference spelling produces. */
+void func_lo20_800274F0(u8 *p)
+{
+    Unk80083160 *g;
+    s32 d;
+    s32 n;
+
+    g = &D_80083160;
+    d = 0;
+    if (g->unk_08 != 0)
+    {
+        if ((g->unk_10 & 0x20) != 0)
+        {
+            func_80053DA8(0x515);
+            func_lo20_800274A8(p);
+        }
+        else if ((g->unk_10 & 0x10) != 0)
+        {
+            func_80053DA8(0x503);
+            func_lo20_800274A8(p);
+            func_lo20_800255AC(*(u8 **)(p + 0x44));
+        }
+        else if ((g->unk_10 & 0x40) != 0)
+        {
+            func_80053DA8(0x503);
+            func_lo20_80027454(p + 0x38, *(s32 *)(p + 0x14),
+                               *(s32 *)(p + 0x8) / 72 * 72,
+                               *(s32 *)(p + 0x28));
+            func_lo20_800265B8((u8 *)func_lo20_8002553C(*(u8 **)(p + 0x44)),
+                               *(u8 **)(p + 0x40) +
+                                   *(s32 *)(p + 0x8) % 72 * 2);
+            if (*(s32 *)(p + 0x14) == 1 ||
+                func_lo20_80026BFC(*(u8 **)(*(u8 **)(p + 0x48) + 0x28)) != 0)
+            {
+                func_lo20_800274A8(p);
+                func_lo20_800255AC(*(u8 **)(p + 0x44));
+            }
+        }
+        else
+        {
+            if ((g->unk_08 & 0xF000) != 0)
+            {
+                if ((g->unk_10 & 0xF000) != 0)
+                {
+                    *(s32 *)(p + 0xC) = 0;
+                    if ((g->unk_10 & 0x8000) != 0)
+                    {
+                        d = -1;
+                    }
+                    else if ((g->unk_10 & 0x2000) != 0)
+                    {
+                        d = 1;
+                    }
+                    else if ((g->unk_10 & 0x1000) != 0)
+                    {
+                        d = -9;
+                    }
+                    else if ((g->unk_10 & 0x4000) != 0)
+                    {
+                        d = 9;
+                    }
+                }
+                else if (*(s32 *)(p + 0xC) >= 9)
+                {
+                    *(s32 *)(p + 0xC) -= 1;
+                    if ((g->unk_08 & 0x8000) != 0)
+                    {
+                        d = -1;
+                    }
+                    else if ((g->unk_08 & 0x2000) != 0)
+                    {
+                        d = 1;
+                    }
+                    else if ((g->unk_08 & 0x1000) != 0)
+                    {
+                        d = -9;
+                    }
+                    else if ((g->unk_08 & 0x4000) != 0)
+                    {
+                        d = 9;
+                    }
+                }
+                else
+                {
+                    *(s32 *)(p + 0xC) += 1;
+                }
+            }
+            if (d != 0)
+            {
+                func_80053DA8(0x502);
+                n = *(s32 *)(p + 0x8) + d;
+                if (*(s32 *)(p + 0x3C) - n > 0 &&
+                    *(s32 *)(p + 0x3C) - n <= *(s32 *)(p + 0x3C))
+                {
+                    *(s32 *)(p + 0x8) = n;
+                    if ((n - d) / 72 == n / 72)
+                    {
+                        func_lo20_80026D0C(*(u8 **)(p + 0x88),
+                                           *(s32 *)(p + 0x8));
+                    }
+                    else
+                    {
+                        func_lo20_80026CD8(*(u8 **)(p + 0x88));
+                        *(void (**)(u8 *))(p - 0x10) = D_lo20_80027E84;
+                        *(s32 *)p = *(s32 *)(p + 0x4);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/* 158 words, 0 differing.  FIRST COMPILE off func_lo20_800274F0 above, whose
+   twin this is: the entry was hidden inside the former 0x8002773C symbol and
+   its return sat in the former 0x800277F4, both now labels.
+
+   The same four-arm ladder with three differences, all of them in the
+   listing: the +0x40 arm hands its buffer to func_lo20_8002661C (the `strcpy'
+   sibling) instead of func_lo20_800265B8 and has no `p + 0x14 == 1' tail; the
+   held bits are 0x5000 with only TWO directions (0x1000 -9, 0x4000 +9), i.e.
+   this body moves whole rows of 9; and the range test divides --
+   `*(s32 *)(p + 0x3C) - n / 9', which is the row index against a row count,
+   where the 174-word twin compares cells directly.
+
+   THE 0x20 ARM IS func_lo20_800274A8's FOUR STATEMENTS WRITTEN OUT, NOT A
+   CALL TO IT, and the order of the two calls is REVERSED: 80028620 then
+   80025598 here, 80025598 then 80028620 there.  That is what makes it a
+   separate body rather than a `func_lo20_800274A8(p)' -- the 0x10 arm below
+   DOES call it, in the same listing, which is what settles the reading.
+
+   The frame agrees: two callee-saved ($s0, $s1) against one live parameter
+   (`p') = one long-lived local, `d'; `g' and `n' are caller-saved.
+   `if (d != 0)' sits inside the final `else' for the reason priced on
+   func_lo20_800274F0 (there, 2 words / 13 rows).
+
+   LOAD-BEARING, 1 word / 28 aligned differences (14 register-only): the
+   page-change test must be `n / 72 != (n - d) / 72' with the
+   func_lo20_80026CD8 arm FIRST -- the OPPOSITE of func_lo20_800274F0's
+   `(n - d) / 72 == n / 72', which costs 2 words / 33 rows there if written
+   this way.  Same mechanism, opposite answer, and the range test is why:
+   here `n / 9' already needs `mult $a1, $a3' on n, and the page test's
+   `n / 72' reuses that very `mfhi' (`sra 1' for /9 at 0x80027998,
+   `sra 4' for /72 at 0x800279B8 off the same $v1).  Putting `n / 72' first
+   keeps `mult n' first and the share intact; putting `(n - d) / 72' first
+   emits `mult (n - d)' first and breaks it.  func_lo20_800274F0's range test
+   has NO division, so there is no `mfhi' to share and the natural
+   `(n - d)'-first order is what matches there.
+   The mechanism is a reading of the listing; the two figures are measured. */
+void func_lo20_800277A8(u8 *p)
+{
+    Unk80083160 *g;
+    s32 d;
+    s32 n;
+
+    g = &D_80083160;
+    d = 0;
+    if (g->unk_08 != 0)
+    {
+        if ((g->unk_10 & 0x20) != 0)
+        {
+            func_80053DA8(0x515);
+            *(void (**)(u8 *))(p - 0x10) = D_lo20_80027E10;
+            *(s32 *)p = *(s32 *)(p + 0x4);
+            func_lo20_80028620(p - 0x20);
+            func_lo20_80025598(*(u8 **)(p + 0x44));
+        }
+        else if ((g->unk_10 & 0x10) != 0)
+        {
+            func_80053DA8(0x503);
+            func_lo20_800274A8(p);
+            func_lo20_800255AC(*(u8 **)(p + 0x44));
+        }
+        else if ((g->unk_10 & 0x40) != 0)
+        {
+            func_80053DA8(0x503);
+            func_lo20_80027454(p + 0x38, *(s32 *)(p + 0x14),
+                               *(s32 *)(p + 0x8) / 72 * 72,
+                               *(s32 *)(p + 0x28));
+            func_lo20_8002661C((u8 *)func_lo20_8002553C(*(u8 **)(p + 0x44)),
+                               *(u8 **)(p + 0x40) +
+                                   *(s32 *)(p + 0x8) % 72 * 2);
+        }
+        else
+        {
+            if ((g->unk_08 & 0x5000) != 0)
+            {
+                if ((g->unk_10 & 0x5000) != 0)
+                {
+                    *(s32 *)(p + 0xC) = 0;
+                    if ((g->unk_10 & 0x1000) != 0)
+                    {
+                        d = -9;
+                    }
+                    else if ((g->unk_10 & 0x4000) != 0)
+                    {
+                        d = 9;
+                    }
+                }
+                else if (*(s32 *)(p + 0xC) >= 9)
+                {
+                    *(s32 *)(p + 0xC) -= 1;
+                    if ((g->unk_08 & 0x1000) != 0)
+                    {
+                        d = -9;
+                    }
+                    else if ((g->unk_08 & 0x4000) != 0)
+                    {
+                        d = 9;
+                    }
+                }
+                else
+                {
+                    *(s32 *)(p + 0xC) += 1;
+                }
+            }
+            if (d != 0)
+            {
+                func_80053DA8(0x502);
+                n = *(s32 *)(p + 0x8) + d;
+                if (*(s32 *)(p + 0x3C) - n / 9 > 0 &&
+                    *(s32 *)(p + 0x3C) - n / 9 <= *(s32 *)(p + 0x3C))
+                {
+                    *(s32 *)(p + 0x8) = n;
+                    if (n / 72 != (n - d) / 72)
+                    {
+                        func_lo20_80026CD8(*(u8 **)(p + 0x88));
+                        *(void (**)(u8 *))(p - 0x10) = D_lo20_80027E84;
+                        *(s32 *)p = *(s32 *)(p + 0x4);
+                    }
+                    else
+                    {
+                        func_lo20_80026D0C(*(u8 **)(p + 0x88),
+                                           *(s32 *)(p + 0x8));
+                    }
+                }
+            }
+        }
+    }
+}
 
 extern void (*D_80029514[])(void);
 s32 func_8004CB2C(u8 *);
@@ -3073,7 +3464,107 @@ void func_lo20_80028620(u8 *p)
     func_lo20_80026CD8(*(u8 **)(q + 0x88));
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo20", func_lo20_80028648);
+/* TWO FUNCTIONS UNDER THIS ONE SYMBOL, 75 words together, 0 differing,
+   measured with
+   `PAIRVERIFY_SPLIT=1 pairverify.py <copy> func_lo20_80028648
+   func_lo20_80028654'.
+   The symbol table is still wrong HERE and this is the one place in my batch
+   where it is: the listing carries a `jr $ra' at its SECOND word (0x8002864C,
+   delay slot 0x80028650) and a fresh frameless entry at 0x80028654 that
+   nothing branches to.  Plain `ovlverify' takes the candidate's extent from
+   the head symbol, so it reports "target 75 words, candidate 3 words,
+   72 differing" however right both bodies are -- and `relcand' and
+   `aligndiff' have the same head-extent limit, which is why the second half's
+   relocations were audited with `objdump -r' instead (six R_MIPS_HI16/LO16
+   against D_8002954C/D_80029548 at +0x10/+0x14/+0x54 and +0x90/+0x9c/+0xe0,
+   matching the listing exactly).
+
+   0x80028654 is in NO symbol file -- not dungeon.bin_symbol_addrs.txt, not
+   dungeon.bin_undefined_syms_auto.txt -- and nothing in the tree references
+   it, so the second half takes a plain func_lo20_ name and no name here is
+   load-bearing.  A SPLIT of this symbol would be the clean fix and is left
+   for whoever owns the yaml.
+
+   THIS PART, 3 words: the "enter" flag for the 0x8002845C object, called by
+   the landed func_lo20_80028320 and func_lo20_800283B4 with the OBJECT BASE
+   (p + 0x40 is their `q + 0x20').  First compile.  Frameless: the whole body
+   is `addiu $v0, $zero, 0x1' plus the `sw' that reorg puts in the `jr $ra'
+   delay slot. */
+void func_lo20_80028648(u8 *p)
+{
+    *(s32 *)(p + 0x40) = 1;
+}
+
+/* 72 words, the second function under func_lo20_80028648's symbol -- see its
+   header for how this is measured and why the name is free.  Fills four
+   0xC-byte records at p, p + 0xC, p + 0x18 and p + 0x24 from the 8-byte
+   source `s': the +0x1 code byte 0x48 in all four, the +0x4 word from
+   D_8002954C for the first two and D_80029548 for the last two, s[0]/s[2]
+   into +0x2/+0x3, s[4]/s[6] into +0xA/+0xB with a +1 on records 1 and 3, and
+   +0x0 = 3 on records 2 and 3.  Frameless leaf, no callee-saved register, so
+   the frame rule says nothing here.
+
+   TWO facts, each priced alone from a body at 0 on a throwaway copy:
+
+   1. IT RETURNS p, 1 word / 74 words against 75 spelled `void'.  SECOND BODY
+      for func_lo20_80028774's fact ("The return value pins p into $v0 before
+      the move starts, which is the target's opening `addu $v0, $a0, $zero'"),
+      and here that opening copy is the whole price.  `p' is the BUMPED
+      pointer, so the value returned is the original p + 0x24, the address of
+      the LAST record -- odd, but it is what the listing says and no caller
+      exists to contradict it.  A separate local cursor (`u8 *q = p;', void
+      return) is NOT the same thing: it reaches the right 75 words but 71
+      differ, because the copy it produces does not force $v0.
+
+   2. THE GLOBAL MUST BE READ BEFORE THE BYTE STORES in each record:
+      `*(u32 *)(p + 0x4) = D_...;' FIRST, then `p[1] = 0x48;' -- 79 words
+      against 75 with the byte store written first, four extra `nop's, one per
+      record.  A QImode store through a varying `(plus (reg) (const_int))'
+      address is classified `all' by cse.c (the mode test at :7620 is exactly
+      QImode), so sched's dependence test will not hoist a constant-address
+      `lw' above it and the load-delay slot has nothing to fill it; the
+      0x48 constant fills it when the `lw' comes first.  THIS IS THE SAME
+      cse.c SITE func_lo20_80025A0C's header cites for the opposite outcome
+      there -- the mechanism is one lever with two faces, and the mode of the
+      intervening store is what picks the face.
+      The byte stores at +0x1/+0x2/+0x3/+0xA/+0xB and the word store at +0x4
+      are all at resolvable non-overlapping displacements off one base, so
+      their order among THEMSELVES is a scheduling outcome, not source order:
+      the listing emits `sb +0x1' before `sw +0x4' even though the source
+      writes +0x4 first. */
+u8 *func_lo20_80028654(u8 *p, u8 *s)
+{
+    *(u32 *)(p + 0x4) = D_8002954C;
+    p[1] = 0x48;
+    p[2] = s[0];
+    p[3] = s[2];
+    p[0xA] = s[4];
+    p[0xB] = s[6];
+    p += 0xC;
+    *(u32 *)(p + 0x4) = D_8002954C;
+    p[1] = 0x48;
+    p[2] = s[0];
+    p[3] = s[2];
+    p[0xA] = s[4] + 1;
+    p[0xB] = s[6] + 1;
+    p += 0xC;
+    *(u32 *)(p + 0x4) = D_80029548;
+    p[1] = 0x48;
+    p[2] = s[0];
+    p[3] = s[2];
+    p[0xA] = s[4];
+    p[0xB] = s[6];
+    p[0] = 3;
+    p += 0xC;
+    *(u32 *)(p + 0x4) = D_80029548;
+    p[1] = 0x48;
+    p[2] = s[0];
+    p[3] = s[2];
+    p[0xA] = s[4] + 1;
+    p[0xB] = s[6] + 1;
+    p[0] = 3;
+    return p;
+}
 
 /* 30 words, 0 differing, three compiles.  Copies the 0x18-byte D_80029550
    record onto p.  TWO facts, both measured here:

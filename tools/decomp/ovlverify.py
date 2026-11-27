@@ -476,6 +476,27 @@ def main():
         src_txt = ""
     total = 0
     for f in args.funcs:
+        # A NAME overlay_for() CANNOT CLASSIFY USED TO KILL THE WHOLE RUN. It
+        # does `int(func.split("_")[1], 16)' as its last resort, which raises
+        # ValueError on any name that is not `func_<tag>_<8hex>' -- a
+        # `D_lo20_80026690' part of a merged symbol, or an `__asm__' alias
+        # spelled `..._2' / `..._f'. The exception propagated out of the loop,
+        # so every name AFTER it was silently never measured.
+        #
+        # An agent hit this on 2026-11-26: its gate printed FOUR ROWS FOR 114
+        # NAMES and would have read as a pass. It only noticed because it had
+        # asserted rows == names, which is the habit this whole file keeps
+        # teaching. Reported per name now, and the loop goes on.
+        try:
+            overlay_for(f)
+        except Exception as exc:
+            print(f"{f}: CANNOT CLASSIFY -- {type(exc).__name__}: {exc}. "
+                  f"ovlverify needs a `func_<tag>_<8hex>' name; a merged "
+                  f"symbol's part or an __asm__ alias has none, so measure "
+                  f"that symbol with pairverify.py instead. SKIPPED, and the "
+                  f"remaining names were still measured.")
+            total += 1
+            continue
         if not args.allow_stub and re.search(
                 r'INCLUDE_ASM\("[^"]*",\s*%s\s*\)' % re.escape(f), src_txt):
             print(f"{f}: STILL AN INCLUDE_ASM STUB in {args.src} -- refusing "
