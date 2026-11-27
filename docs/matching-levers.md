@@ -20535,6 +20535,51 @@ stays in front of it.
 | `void *p = (void *)s->unk_28;` then `p` | in-struct | 26 | **0** |
 | `*(void **)((u8 *)s + 0x28)` -- a `NOP_EXPR` on top | NOT | 28 | 18 |
 
+### THE SAME RULE ON THE *STORE* SIDE, AND IT IS ALL-OR-NOTHING ACROSS THE GROUP OF STORES
+
+`func_b29_80172FC0`, ovl_dng_b29, 2026-11-26, same symbol `D_800814A0` as the
+entry above -- and its park had spent a whole session on a sched2 "LUID tie"
+without finding this heading, because it was searching for a schedule and this
+heading is filed under an argument load. **If your residue is "a `%lo(SYM)`
+load sits below a group of pointer stores and the target has it above them",
+this is the entry, whichever side the flag has to go on.**
+
+Three clears of the actor record stand between a `lw %lo(D_800814A0)` and the
+place the target schedules it:
+
+    *(s16 *)(p + 0xAC) = 0;  *(s32 *)(p + 0xA4) = 0;  *(s32 *)(p + 0x90) = 0;
+    ((s16 *)p)[0x56] = 0;    ((s32 *)p)[0x29] = 0;    ((s32 *)p)[0x24] = 0;
+
+The second row is `mem/s` in `-da` and the first is not, for the reason above
+(`NOP_EXPR` on top versus `PLUS_EXPR` on top), and with the second row
+`true_dependence` stops reporting a conflict and sched1 moves the `lw` from
+word 403 to word 399 -- the target's slot.
+
+**ALL THREE STORES HAVE TO CARRY THE FLAG.** One or two of the three measures
+byte-identical to the all-cast body (492 words / 8 rows, the same 8 rows);
+only the full group moves the load. The load has to clear EVERY store in the
+group, so the weakest spelling in the group is the one that counts.
+
+**AND THE FLAG IS FREE ON ITS OWN HERE, WHICH IS HOW IT GOT MISSED.** With the
+rest of the park's body unchanged, all three array refs measure 492 / 7 --
+identical to the cast spelling, same rows. It only pays in combination with a
+statement swap, and the park had recorded its own COMPONENT_REF experiment as
+"MEASURED FREE here, so the invented typedef is not in this body" and dropped
+it. This is the brief's price-in-pairs rule with `MEM_IN_STRUCT_P` as the
+inert half.
+
+**THE HOIST HAS A SIDE EFFECT ON local-alloc, AND IT CAN COST MORE THAN IT
+BUYS.** Hoisting the clears to the top of the block SHORTENS the `high`
+pseudo's live range (`.lreg`: "across 18 insns" -> "across 12 insns"), which
+RAISES its `QTY_CMP_PRI` (local-alloc.c:1693, the local-alloc twin of
+`allocno_compare`) and moves it from last to first in `block_alloc`'s queue --
+so it takes `$v0` where the target has `$a0`, and three values rotate. On this
+body the trade is exact and unresolved: cast clears give the right register
+and the wrong position, array-ref clears the right position and the wrong
+register. **So price a `MEM_IN_STRUCT_P` change on the REGISTERS as well as
+the schedule; the two are not independent, because sched1 runs before
+local-alloc and sets the lives it prices.**
+
 **AT DISPLACEMENT 0 NO *CAST* SPELLING CAN SET THE FLAG**, because the
 `PLUS_EXPR` folds away: on `func_800AE414`, whose argument sits at +0x0, both
 `((UnkNode **)s)[0]` and the plain inline deref are 30 words / 16 differing,
@@ -62418,3 +62463,64 @@ gets the alias is NOT MEASURABLE -- aliasing the `cb` side instead also reaches
   complete tables and 80017F88's eight-row cb-position table were all correct
   and all held the same thing fixed: *how many quantities compete in the entry
   block*. Statement position cannot change that; a decl or a local-for-the-early-read can.
+
+## A "sched2 LUID TIE" IS USUALLY A REGISTER ANTI-DEPENDENCE -- READ THE INSN'S OWN DEP LIST BEFORE BLAMING `rank_for_schedule`
+
+`func_b29_80172FC0`, ovl_dng_b29, 2026-11-26. **This diagnosis rule was worth
+22 rejected spellings** -- a park had measured 22 statement orders, all leaving
+the same 7 rows, and concluded from the identical figures that they were "ONE
+fact and not twenty-two". The figures were right and the fact was wrong.
+
+The residue: two independent chains in one block (a `lui/lw/ori/sw` on a global
+and a `lhu/ori/sh` through a pointer copy) come out interleaved the other way
+round from the target, and the delay slot of the block's entry branch holds the
+copy where the target holds the `lui`. The park's reading was that both chains
+have the same critical path, so `rank_for_schedule` falls through to
+`INSN_LUID`, and whichever statement's RTL comes first wins. That reading
+predicts a statement order can win. **Nothing could, because the order was not
+a tie.** `-da` `.sched2` on a one-function probe prints the dependence list on
+the insn itself:
+
+```
+(insn 976 ... (set (reg:SI 2 v0) (high:SI (symbol_ref:SI ("D_800814A0"))))
+     157 {high} (insn_list:REG_DEP_ANTI 959 (nil)))
+```
+
+`REG_DEP_ANTI 959` -- the `high` insn sets `$v0`, insn 959 is the pointer copy
+that READS `$v0`, so the `high` cannot be scheduled ahead of the copy at all.
+The target has the `high` in `$a0`, where no such dependence exists. The
+schedule was downstream of a register, and the register was chosen by a pass
+the sweep never touched.
+
+**HOW TO TELL THE TWO APART IN ONE LOOK.** This file already records the
+ready-list form of the test (`;; ready list at T-N:` priorities; an insn that
+is ABSENT from the list has a dependence, not a tie). The dep-list form is
+cheaper and does not need the scheduler trace: in the `.sched2` dump every
+insn's dependences are printed on its own line, after the pattern. If the insn
+you want moved earlier carries `REG_DEP_ANTI` or a data dependence on the insn
+you want it moved past, **no statement order can do it** and the lever is
+whatever decides the register.
+
+**AND THE PASS ORDER SETTLES WHICH WAY ROUND TO WORK.** `toplev.c` runs sched1
+(:3548), local_alloc (:3585), global_alloc (:3617), sched2 (:3661) -- the
+allocators sit BETWEEN the two schedulers. So:
+
+* a sched2 anomaly CAN be caused by a register, and usually is;
+* a register anomaly CAN be caused by sched1's order, because local-alloc
+  prices lives on the insn sequence sched1 emitted;
+* a sched1 anomaly CANNOT be caused by any register.
+
+On this body the whole chain ran: source statement order -> sched1's order ->
+which local quantity `block_alloc` allocates first -> `$v0` on the `high` ->
+the anti-dependence -> sched2's interleave -> what `dbr` finds to put in the
+delay slot. Seven rows, five links, and the park was holding the first link
+fixed while varying nothing else.
+
+**THE CURE THAT FOLLOWS FROM IT, for a `high`/`lo_sum` pair specifically:**
+give the `high` insn a LUID below the copy's by splitting the global's
+read-modify-write into a read into a local and a late store
+(`w = D_800814A0; ... ; D_800814A0 = w | 0x8000;`). That alone put
+`lui $a0, %hi(D_800814A0)` in the delay slot with the right register -- and the
+park had REJECTED exactly that change at "500 words / 32 rows", where
+re-measured from its own body it is 492 / 8. (Which is the standing rule about
+a park's rejection lines, with a 7-word error this time.)

@@ -1,159 +1,189 @@
-/* PARKED at 492 target words / 492 candidate words / 7 ALIGNED DIFFERENCES.
-   ovl_dng_b29, 1 member (dngfam.py), so landing it lands one body -- but it
-   also OWNS TWO JUMP TABLES, jtbl_b29_80170850 (8 words = 7 cases + 1 pad,
-   dispatch bound 7, states 0..6, all seven real arms) and jtbl_b29_80170870
-   (7 words = 7 cases + 0 pad, bound 7, dispatch on
-   ((d + 0x46) & 0x3FFF) - 1 so the case set is 1..7, with entry index 3
-   (case 4) carrying the DEFAULT label -- the range-check `beqz' targets
-   .Lb29_801730DC, which is that entry).  Together with the landed
-   func_b29_80171094 these four tables are the whole of this unit's first
-   .rodata subsegment, so this park is what still keeps that subsegment in
-   assembly.
+/* PARKED at 492 target / 492 candidate words / 10 ALIGNED DIFFERENCES,
+   ALL TEN REGISTER-ONLY.  agent-h363, 2026-11-26, rewritten from the
+   agent-h2xx park whose body measured 492/7.
+
+   READ THIS FIRST: THE HEADLINE COUNT WENT UP 7 -> 10 ON PURPOSE, and
+   `parkresidue' will now rank this park lower than it deserves.  The 7-row
+   body had 1 opcode row, 4 position rows and 2 register rows and a WRONG
+   stated mechanism.  This body has ZERO position and ZERO opcode rows: every
+   word, every opcode, every displacement and every instruction POSITION in
+   the whole function is now the target's, and the entire residue is that
+   three values hold each other's register in one basic block.  The old
+   spelling is one line away (see the table) if a count is ever wanted back.
+
+   THE PREVIOUS PARK'S MECHANISM IS DISPROVED, and its proof stands as a
+   measurement of something else.  It said: "It is a sched2 tie: both chains
+   have the same critical path, so rank_for_schedule falls through to
+   INSN_LUID ... TWENTY-TWO SPELLINGS MEASURED AND REJECTED, and because they
+   all leave the same seven rows they are ONE fact and not twenty-two."  The
+   twenty-two figures are real.  The conclusion is not: nothing in that list
+   could have won, because the thing that pinned the schedule was a REGISTER,
+   not a tie.  Read `-da' `.sched2' on a one-function probe and the `high'
+   insn carries
+
+       (insn 976 ... (set (reg:SI 2 v0) (high:SI (symbol_ref "D_800814A0")))
+            157 {high} (insn_list:REG_DEP_ANTI 959 (nil)))
+
+   -- an ANTI-DEPENDENCE on insn 959, the `n' copy, because local-alloc had
+   put the `high' in $v0, which is the register the copy READS.  The target
+   has the `high' in $a0.  So the D_800814A0 chain could not be scheduled
+   ahead of the copy in ANY statement order: it was not allowed to be.  The
+   park had the right basic block, the right two chains and the wrong pass.
+   WHAT ITS SWEEP HELD CONSTANT: all 22 spellings varied STATEMENT ORDER and
+   the shape of the `n' copy; not one of them changed which register the
+   `high' pseudo could be given, and the register is upstream of the schedule
+   (toplev.c: sched1 :3548, local_alloc :3585, global_alloc :3617, sched2
+   :3661 -- the allocators sit BETWEEN the two schedulers).
+
+   THE PARK'S DEVICE IS NOT THE RESIDUE, measured rather than assumed.  The
+   brief's "the park's own do { } while (0) may BE the residue" was checked:
+   moving the bump off `*(s32 *)(p + 0xA0) = 0;' and onto the park's other
+   priced scope, `*(s16 *)(p + 0xB2) = z;' in case 2, measures 492 words / 8
+   rows AND THE SAME 8 ROWS on the body below's predecessor -- byte-identical
+   output.  The two scopes are interchangeable and the loop note's barrier
+   lands on a store the target already has last.  Keep the bump; it is still
+   worth 132 rows -> 7 (the $s2/$s3 exchange), and vE2 below shows what
+   happens when a statement move disturbs it: 133 rows.
+
+   WHAT ACTUALLY MOVED THE WORDS, three changes, each useless alone:
+
+   1. `D_800814A0 |= 0x8000;' BEFORE `n->unk_1E |= 0x8000;' (the park had them
+      the other way round, one of its 8 orderings).  ALONE on the old body:
+      492 / 8, and it fixes the ORDER of the four interleaved ori/store words
+      -- 404 ori(D), 405 ori(n), 406 sw(D), 407 sh(n) all land right.
+
+   2. THE THREE p CLEARS AS ARRAY REFS -- `((s16 *)p)[0x56] = 0;',
+      `((s32 *)p)[0x29] = 0;', `((s32 *)p)[0x24] = 0;' for p + 0xAC, p + 0xA4,
+      p + 0x90.  ALONE: 492 / 7, byte-identical to the park's body -- FREE,
+      and that is why the park recorded its own COMPONENT_REF experiment as
+      "MEASURED FREE here and the invented typedef is not in this body".  It
+      is half of a pair.  This is MEM_IN_STRUCT_P without inventing a struct:
+      expr.c:5347 (`case INDIRECT_REF') sets MEM_IN_STRUCT_P whenever
+      TREE_OPERAND (exp, 0) is a PLUS_EXPR, and an array ref IS
+      INDIRECT_REF (PLUS_EXPR (...)) while `*(s32 *)(p + K)' is
+      INDIRECT_REF (NOP_EXPR (PLUS_EXPR (...))) -- the cast interposes and the
+      test fails.  The dumps show it: the clears become `(mem/s:SI ...)' and
+      the landed `d[0x72] = ...' array refs in this same body were already
+      `mem/s' all along.  What it BUYS is sched.c:860 true_dependence's
+      fixed-scalar-versus-varying-struct escape, so the `lw %lo(D_800814A0)'
+      stops depending on the three clears and moves from 403 to 399.
+      ALL THREE MUST BE ARRAY REFS: one or two of the three measures 492 / 8
+      and reverts to the pre-hoist shape (vC2/vC3/vC4 below, identical rows).
+
+   3. `D_800814A0' READ AND STORED THROUGH A LOCAL -- `w = D_800814A0;' as the
+      FIRST statement of the block and `D_800814A0 = w | 0x8000;' later.  This
+      is what gives the `high' insn a LUID below the `n' copy's, which is what
+      lets local-alloc give it $a0 and dbr put `lui $a0, %hi(D_800814A0)' in
+      the `beqz' delay slot.  The park REJECTED this at "splitting D_800814A0
+      into a load local and a late store 500 words / 32" -- re-measured here
+      it is 493 / 8 with the n-store first and 492 / 8 with the D-store first,
+      so that rejection line is wrong by 7 words; I cannot tell whether the
+      park's 500 came from reusing the existing `x' local (whose live range
+      spans case 0 and ten calls) or from a different statement order, but the
+      brief's "try a rejected change paired anyway" fired exactly as written.
+
+   THE WHOLE RESIDUE IS ONE local-alloc TIE.  The ten rows are five
+   instructions and they are a THREE-WAY ROTATION of $v0/$v1/$a0:
+
+       value                             target   this body
+       the p + 0xA0 test load (350)      $v0      $v1
+       high (D_800814A0 address) (352)   $a0      $v0
+       the D_800814A0 value (98/355)     $v0      $v1
+       the n + 0x1E value (356/357)      $v1      $a0
+       n (89)                            $a1      $a1   ok
+
+   and the test load is DERIVATIVE: 350 is a global allocno, global_alloc runs
+   after local_alloc, and it only takes $v1 because local_alloc has already
+   put the `high' in $v0 over an overlapping range.  So ONE decision decides
+   all ten rows: WHICH LOCAL QUANTITY local_alloc ALLOCATES FIRST in block 52.
+   find_free_reg (local-alloc.c:2229) scans hard registers ASCENDING and the
+   MIPS backend defines no REG_ALLOC_ORDER, so first-allocated takes $v0,
+   second $v1, third $a0.  The target's order is therefore
+   (D value, n value, high); this body's is (high, D value, n value).
+
+   THE ARITHMETIC, AND WHY I COULD NOT FINISH IT.  block_alloc sorts by
+   QTY_CMP_PRI (local-alloc.c:1693)
+
+       (int) ((double) (floor_log2 (qty_n_refs) * qty_n_refs * qty_size)
+              / (qty_death - qty_birth) * 10000)
+
+   descending (qty_compare returns PRI(q2) - PRI(q1); qty_order[0] is
+   allocated first), ties broken on qty NUMBER, earlier-born first.  The
+   direction is confirmed by the pair vD/vV below: with cast clears the
+   `high' pseudo 352 lives "across 18 insns" (`.lreg') and is allocated LAST
+   -> $a0; with all three clears as array refs sched1 hoists them to the top
+   of the block, 352's life falls to 12 insns, its PRI rises above the other
+   two and it is allocated FIRST -> $v0.  That is the whole trade this park is
+   now stuck in, and it is a real trade, not a sweep artefact: THE HOIST THAT
+   FIXES THE POSITIONS IS THE SAME HOIST THAT SHORTENS THE high's LIFE.
+   What I could NOT do is predict the crossing point, because
+   `qty_birth'/`qty_death' are local-alloc's own half-insn indices and NO DUMP
+   PRINTS THEM -- `.lreg''s "used N times across M insns" is flow's
+   REG_LIVE_LENGTH, computed before sched1, so plugging it into QTY_CMP_PRI
+   gives an order that does not reproduce either observed assignment.  This is
+   the same unit-mismatch the brief records for global_alloc, one pass down.
+   ASSUMPTION, NOT ESTABLISHED: that 98/355 and 356/357 are each ONE quantity
+   (they share a register in every variant, which is consistent with both
+   combine_regs merging them and with disjoint births at the `ior').
+
+   WHAT TO TRY NEXT, and it is a ONE-DIMENSIONAL search now: make the `high'
+   quantity's PRI fall below the n value's WITHOUT losing the hoist -- i.e.
+   lengthen 352's life (its 3 refs are fixed: set, lw, sw) by one or two
+   local-alloc slots, or shorten the n value's.  What I measured and what it
+   cost:
+
+   | spelling (all on the 492 / 10 body below unless said)   | words | rows |
+   |---------------------------------------------------------|-------|------|
+   | THE BODY BELOW (3 array clears, D-first, w local)       |  492  |  10  | all register
+   | the park's old body (cast clears, n-first, D |=)        |  492  |   7  | 1 opcode + 4 position + 2 register
+   |   ... + all three clears as array refs, NOTHING ELSE    |  492  |   7  | FREE, same rows
+   |   ... + D-first swap only (vB)                          |  492  |   8  | ori/store order FIXED, lui still $v0
+   |   ... + D-first swap + array clears (vU)                |  492  |   8  | lw at 399 right, lui/copy transposed
+   |   ... + w local + D-first, CAST clears (vD)             |  492  |   8  | lui $a0 RIGHT, lw before copy
+   |   ... + w local, n-store first, cast clears (v1)        |  493  |   8  |
+   |   ... + w local only, &D_800814A0 address local (v2)    |  492  |  10  |
+   | one or two of the three clears as array refs (vC2-4)    |  492  |   8  | identical rows to vD
+   | the A0 test/read/store as array refs too (vC1)          |  492  |  10  | identical rows
+   | the clears reordered 0x90, 0xA4, 0xAC (vE1)             |  492  |  14  |
+   | the clears moved above the `n' read (vE2)               |  492  | 133  | breaks the p/d reference balance
+   | `w |= 0x8000; D_800814A0 = w;' as two statements (vD1)  |  492  |   8  | reverts to the vD shape
+   | n-store, A0 store, D-store last (vD2)                   |  492  |  10  | sw lands at 408
+   | D-store, A0 store, n-store (vD3)                        |  493  |  20  |
+   | the device moved to the p + 0xB2 scope (vP)             |  492  |   8  | BYTE-IDENTICAL to vD
+   | do { } while (0) round `D_800814A0 = w | 0x8000;' (vW1) |  492  |  12  | barrier beats the ref bump
+   | do { } while (0) round `w = D_800814A0;' (vW2)          |  492  |   9  |
+   | do { } while (0) round `D_800814A0 |= 0x8000;' (vW3)    |  494  |  18  |
+   | `w = &D; n = ...; v = *w;' three statements (vJ)        |  492  |   8  | combine folds it back to vD exactly
+   | D statement second, no w local (vA)                     |  494  |  20  |
+   | D-first with `w = &D' + array clears (vG/vY3)           |  494  |   8  |
+
+   THE REF-BUMP ROUTE IS CLOSED BY THE BARRIER, and that is a finding: a
+   `do { } while (0)' would double qty_n_refs (local-alloc weights a reference
+   by loop_depth the same way flow does), but all three placements lose more
+   to sched.c's loop_notes barrier than they gain -- 12, 9 and 18 rows.  The
+   bump has to come from a reference that survives to local-alloc and costs no
+   note, i.e. combine's deleted-operation trick, and I did not find one here.
+
+   EVERYTHING ELSE THE PREVIOUS PARK ESTABLISHED STILL HOLDS and is unchanged
+   by this rewrite: the two jump tables, the b21 donor, the five measured
+   facts (the D_80176490 table named twice, the 0x14-before-0x10 store order
+   in case 5, the four-deep c + 0x28 chain, out[2] through `z', and
+   `n->unk_1E' as the struct field -- that last one re-checked on THIS body:
+   as `*(u16 *)((u8 *)n + 0x1E) |= 0x8000' it is still two words longer).  The
+   two "not levers" (&& versus nested ifs, 0xBFFFFFFF versus ~0x40000000) were
+   not re-priced on this body and should be treated as unpriced.
 
    WHAT IT IS: the actor's +0x9B seven-state machine for the three-slot carry.
    State 0 picks the slot triple out of (d + 0x46) & 0x3FFF and hands it to
    func_800A94A0; state 1 waits on func_8003F270; states 2..6 run a +0xAE
-   countdown each with its own payload.
-
-   SOURCE: the landed func_b21_80175480 in csrc/ovl_dng_b21.c (286 words),
-   found through CALLEE.txt at 13-of-19 symbols, not through dngtwin (whose
-   best row for this body is func_b55_8017256C at 0.641).  Same frame class:
-   six callee-saved registers plus ra, -0x40 here against b21's -0x38 because
-   this body has an `s16 out[4]' at sp+0x18.  Every one of b21's/b03's stated
-   facts HELD unchanged:
-     - the two sign fixes are `__builtin_abs', not two `if (x < 0) x = -x;'
-       (the `sw $v0, 0x60($s3)' keeps its own word here, exactly as b21 says
-       it does with __builtin_abs);
-     - `k' is `s16';
-     - the inner compare-chain arms are written 3, 2, 1 (descending);
-     - the D_8006DE24 record through `tbl'/`i'/`e' locals.
-
-   DELTAS FROM b21, all read off this listing: four more states (2..6); the
-   0xAE countdown; D_80083160 reached through an Unk80083160 POINTER LOCAL
-   whose unk_C8 is the facing index (the SAME ADDRESS as D_80083228, which
-   state 6 spells directly -- two different source expressions for one
-   address, and the listing proves it: state 2 emits
-   `lui/addiu $s0, %lo(D_80083160)' once and indexes +0xC8 off it twice,
-   state 6 emits `lui $v0, %hi(D_80083228)'); the bank-local tables
-   D_80176490 / D_80176498 / D_80176460; and the func_8003DE58 projection
-   block with `s16 out[4]' zeroed DESCENDING.
-
-   FIVE MEASURED FACTS, each priced on this body:
-
-   1. THE D_80176490 FACING TABLE MUST BE NAMED DIRECTLY AT BOTH SITES, not
-      held in a `u8 *f' local.  With the local it is 492 words / 26 aligned
-      differences and the whole 0xBFFFFFFF/table block re-schedules; named
-      twice it is 8.  That is the OPPOSITE of b25's and b41's "one table
-      local per dress site", so the fact does not carry from them -- which
-      the brief predicts, because those bodies have a different frame.
-
-   2. `*(u16 *)(c + 0x14) |= 0xC;' MUST BE WRITTEN BEFORE
-      `*(u16 *)(c + 0x10) |= 0x20;' in case 5, although the listing emits
-      the 0x10 store first: source order 0x10-then-0x14 is 155 aligned
-      differences against 145 for 0x14-then-0x10 on the same baseline.
-      Delay-slot/load scheduling inverts the apparent order.
-
-   3. THE c + 0x28 CHAIN IS FOUR LOADS DEEP, not three:
-      ((u8 **)*(u8 **)*(u8 **)*(u8 **)(c + 0x28))[D_80176498[...]].  Three
-      derefs is 174 differences and a missing `lw'.
-
-   4. `out[2]' MUST GO THROUGH AN s16 LOCAL (`z') before the p + 0xB2 store,
-      because the store to p + 0xB2 forces a reload of out[2] for the
-      p + 0x92 divide otherwise: 155 differences with out[2] read twice.
-
-   5. `n->unk_1E |= 0x8000' MUST BE THE UnkNode STRUCT FIELD.  As
-      `*(u16 *)((u8 *)n + 0x1E) |= 0x8000' it is 494 words / 19 -- two words
-      LONGER, both load-delay `nop's, because MEM_IN_STRUCT_P on that load
-      is what lets sched1 interleave it with the D_800814A0 chain
-      (sched.c:817 anti_dependence's fixed-scalar-versus-varying-struct
-      escape).  This is the same clause the brief records for the b + 0x14
-      case, used in the opposite direction.
-
-   THE ONE DEVICE, AND IT IS A REFERENCE BUMP I COULD NOT SPELL AWAY.
-   Without it the body is the right 492 words with 132 aligned differences:
-   `p' and `d' exchange $s2/$s3 from the prologue down, with every
-   instruction in place -- a WRONG PRIORITY, not a wrong pseudo count.
-   From `-da' on this unit, global.c's allocno_compare
-   (floor_log2(n_refs) * n_refs / live_length * 10000) gives
-
-       c (reg 82)   51 refs / 622 insns   ->  4099
-       d (reg 83)   51 refs / 630 insns   ->  4047
-       p (reg 80)   62 refs / 778 insns   ->  3984
-
-   so the sort is c, d, p and `d' takes $s2 before `p' can.  `p' needs one
-   more reference to reach 5*63/778 = 4048, which is above `d' and still
-   below `c', and flow.c:2122 counts a reference once per ENCLOSING LOOP --
-   so a `do { } while (0)' round a single-p-reference statement buys exactly
-   that one reference and emits no instruction.  Two scopes measured, both
-   492 words / 7 differences: round `*(s32 *)(p + 0xA0) = 0;' (kept, since
-   the whole 0xA0 release reads as one macro) and round
-   `*(s16 *)(p + 0xB2) = z;'.  Scopes that OVERSHOOT, because they carry
-   two p references or three: round `*(u16 *)(p + 0x98) |= 0x80;' 133,
-   round the case-2 `*(s16 *)(p + 0xAE) = 8; p[0x9B] += 1;' pair 495 words /
-   125, round the case-2 A0 publish 131, round case 6's handler install 493
-   words / 18, round case 4's `*(s16 *)(p + 0xAE) = 9;' 494 words / 36.
-   Macro residue rather than a device: the released-node block is one
-   coherent unit of work.
-
-   THE REMAINING 7 DIFFERENCES ARE ALL ONE THING and I could not reach it.
-   In case 6's released-node block the target schedules the D_800814A0 chain
-   FIRST and this body schedules the n + 0x1E chain first, so dbr fills the
-   `beqz $v0, .Lb29_80173624' delay slot with `lui $a0, %hi(D_800814A0)'
-   where this body puts `addu $a1, $v0, $zero' (the `n' copy) there, and the
-   two chains' `ori'/store pairs then interleave the other way round:
-
-       target                      this body
-       397 lui  $a0, %hi(D)  [ds]  397 move a1, v0        [ds]
-       398 addu $a1, $v0, 0        398 lui  v0, %hi(D)
-       399 lw   $v0, %lo(D)($a0)   399 sh   zero, 0xAC(s2)
-       400 sh   zero, 0xAC($s2)    400 sw   zero, 0xA4(s2)
-       401 sw   zero, 0xA4($s2)    401 sw   zero, 0x90(s2)
-       402 sw   zero, 0x90($s2)    402 lhu  v1, 0x1E(a1)
-       403 lhu  $v1, 0x1E($a1)     403 lw   a0, 0(v0)
-       404 ori  $v0, $v0, 0x8000   404 ori  v1, v1, 0x8000
-       405 ori  $v1, $v1, 0x8000   405 ori  a0, a0, 0x8000
-       406 sw   $v0, %lo(D)($a0)   406 sh   v1, 0x1E(a1)
-       407 sh   $v1, 0x1E($a1)     407 sw   a0, 0(v0)
-
-   It is a sched2 tie: both chains have the same critical path, so
-   rank_for_schedule falls through to INSN_LUID, i.e. to which statement's
-   RTL comes first -- and the `n' copy's insn is created by cse where the
-   SECOND read of p + 0xA0 sits, so it is always ahead of the D_800814A0
-   address `lui'.  TWENTY-TWO SPELLINGS MEASURED AND REJECTED, and because
-   they all leave the same seven rows they are ONE fact and not twenty-two:
-
-     statement order inside the released-node block (8 orderings of
-       {three p clears, D_800814A0 |= 0x8000, n + 0x1E |= 0x8000}): 7..158
-     `n' read at the top of the block from the test's own load (kept)   7
-     `n' read after the D statement (a RELOAD, cse blocked by the
-       D store): 495 words / 143
-     `m = *(u8 **)(p + 0xA0); if (m != NULL) { n = (UnkNode *)m; ... }'
-       with the copy before the clears 8, after them 7, after D 16
-     no local at all, `*(u16 *)(*(u8 **)(p + 0xA0) + 0x1E) |= 0x8000'
-       494 words / 143
-     the three p clears as COMPONENT_REFs through an invented struct, which
-       DOES buy the sched1 hoist of the D load (the `lw' moves from 402 to
-       399) and still measures 7 or 8 -- so MEM_IN_STRUCT_P on the CLEARS is
-       MEASURED FREE here and the invented typedef is not in this body
-     `if (1)' round the n + 0x1E statement 7, round the D statement 7,
-       round the D statement with D first 8
-     `do { } while (0)' round the D statement 494 words / 19
-     splitting D_800814A0 into a load local and a late store 500 words / 32
-
-   WHAT I DID NOT TRY, and what I would try next: the copy only loses the
-   LUID tie, so anything that makes the D_800814A0 address `lui' older than
-   the copy insn wins.  Two candidates neither of which this unit can
-   express today -- a second reference to D_800814A0 earlier in case 6 (cse
-   would hoist one address pseudo for both), and p as a struct pointer
-   THROUGHOUT so the test's load is a COMPONENT_REF and cse's forwarding
-   across the clears changes.  A permuter run on the released-node block
-   alone is the cheap answer; I am not allowed to spend one.
-
-   TWO FACTS THAT ARE *NOT* LEVERS HERE, measured free, so do not preserve
-   them: `&&' against nested `if's for case 6's
-   `*(s16 *)(p + 0xAE) > 0 && (*(u16 *)(c + 0x14) & 0x8000) == 0' gate, and
-   `*(s32 *)(d + 0x1C) &= 0xBFFFFFFF' against `&= ~0x40000000' (both 26 on
-   the baseline that measured 26).
+   countdown each with its own payload.  SOURCE: the landed func_b21_80175480
+   in csrc/ovl_dng_b21.c (286 words), via CALLEE.txt at 13-of-19 symbols.
+   OWNS TWO JUMP TABLES, jtbl_b29_80170850 (8 words, states 0..6 + 1 pad) and
+   jtbl_b29_80170870 (7 words, case set 1..7, entry index 3 carrying the
+   DEFAULT label .Lb29_801730DC).  ARM ORDER NOT RE-CHECKED BY COMPILE in this
+   session -- ovlverify cannot see it, so a future agent must run
+   `tools/cdkgcc -S' and read the .rdata labels in address order before
+   landing.  dngfam: 1 member, so landing it lands one body.
 
    DECLARATIONS
    extern u8 D_80176460[];
@@ -192,6 +222,7 @@ void func_b29_80172FC0(u8 *p, UnkVec *b, u8 *c, u8 *d)
     s32 i;
     s32 x;
     s32 y;
+    u32 w;
     s16 out[4];
 
     k = 0;
@@ -392,12 +423,13 @@ void func_b29_80172FC0(u8 *p, UnkVec *b, u8 *c, u8 *d)
         }
         if (*(s32 *)(p + 0xA0) != 0)
         {
+            w = D_800814A0;
             n = *(UnkNode **)(p + 0xA0);
-            *(s16 *)(p + 0xAC) = 0;
-            *(s32 *)(p + 0xA4) = 0;
-            *(s32 *)(p + 0x90) = 0;
+            ((s16 *)p)[0x56] = 0;
+            ((s32 *)p)[0x29] = 0;
+            ((s32 *)p)[0x24] = 0;
+            D_800814A0 = w | 0x8000;
             n->unk_1E |= 0x8000;
-            D_800814A0 |= 0x8000;
             do
             {
                 *(s32 *)(p + 0xA0) = 0;
