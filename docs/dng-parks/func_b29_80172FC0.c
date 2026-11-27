@@ -11,6 +11,19 @@
    (`ovlverify': target 492, candidate 492, 7 differing -- positional
    inflation; `aligndiff': 4) and on a one-function probe, which agree.
 
+   ONE PROTOTYPE RECONCILED, SAID LOUDLY.  The park's DECLARATIONS block has
+   carried `u8 *func_8003DE58(u8 *, UnkSlot *, s16 *, s16);' while
+   csrc/ovl_dng_b29.c declares `u8 *func_8003DE58(u8 *, u8 *, void *, s16);'.
+   `parksplice' drops the park's and keeps the UNIT's, so every figure this
+   park has ever recorded was measured against the unit's prototype -- and
+   with the park's `(UnkSlot *)c' cast at the one call site that made
+   `declcheck b29 --src' report `passing arg 2 of func_8003DE58 from
+   incompatible pointer type'.  **Dropping the cast is FREE -- 492 words / 4
+   aligned differences, the identical partition and the identical four
+   rows -- and `declcheck' then reports 0 warnings.**  So the park now spells
+   the declaration the way the unit does and passes `c' uncast.  NOTHING IN
+   csrc/ WAS CHANGED; this is the park catching up to what is already landed.
+
    ========================================================================
    agent-h327: WHAT MOVED THE TEN WORDS, AND IT IS TWO CHANGES
    ========================================================================
@@ -459,7 +472,7 @@
    extern s16 D_80083228;
    extern Unk80083462 D_80083460;
    s32 func_8003F270(void);
-   u8 *func_8003DE58(u8 *, UnkSlot *, s16 *, s16);
+   u8 *func_8003DE58(u8 *, u8 *, void *, s16);
    s32 func_800A05A4(u8 *, s32, s32, s16, s32);
    s32 func_800A94A0(u8 *, u8 *, s32, u8 *);
    void func_800BB044(u8 *);
@@ -622,7 +635,7 @@ void func_b29_80172FC0(u8 *p, UnkVec *b, u8 *c, u8 *d)
         out[2] = 0;
         out[1] = 0;
         out[0] = 0;
-        if (func_8003DE58(*(u8 **)(c + 0x8), (UnkSlot *)c, out, 0) != NULL)
+        if (func_8003DE58(*(u8 **)(c + 0x8), c, out, 0) != NULL)
         {
             *(s16 *)((u8 *)b + 0x2) = *(u16 *)((u8 *)b + 0x2) + out[0];
             *(s16 *)((u8 *)b + 0x6) = *(u16 *)((u8 *)b + 0x6) + out[1];
