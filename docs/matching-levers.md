@@ -65181,3 +65181,320 @@ Second, the park here had rejected "`c` and `cv` reused for these two stores" at
 time; `cv` must not be shared (873 / 40 on its own, eight rows worse). **`c` yes,
 `cv` no.** A rejected cell that bundles two variables is evidence about the
 bundle and about neither variable.
+
+## A HARD-REGISTER DESTINATION NEVER GETS `adjust_priority`'S BOOST, SO AN ARGUMENT SETUP LANDS IN WHATEVER HOLE THE SCHEDULE LEAVES
+
+**`sched.py --sched1` prints the boost as `(7f000001)` beside an insn in the
+ready list, and the partition is exact: a PSEUDO destination set once gets it,
+a HARD register destination and a STORE get nothing.** Verified on three
+blocks across two bodies on 2026-11-27 (func_s53_80024B54 case 1, its case 0,
+and func_s36_8002401C's spawn loop). In func_s53_80024B54's case-1 block,
+sixteen of seventeen insns print `(7f000001)` and the seventeenth prints `(1)`:
+
+```
+;; ready list at T-4: 113 (6) 116 (1), now 113 116
+;; ready list at T-5: 116 (1), now 116
+;; --insn 116 -> (set (reg:SI 4 a0) (const_int 4))
+```
+
+Insn 116 is `func_80053EF0`'s argument setup. It has no LOG_LINKS, so it is
+ready from the start of the backward pass, and at priority 1 it loses every
+contest. **It is therefore picked only when nothing else is ready -- it does
+not "move", it FALLS INTO A HOLE, and the only way to relocate it is to move
+the hole.** The same is true of the `(lo_sum)` that loads an argument register
+with a symbol address: in that body's case 0, insn 56 (`$a2 = lo_sum(...)`)
+sat in the ready list from T-2 to T-6 at priority 1 and was picked at T-6, the
+first cycle nothing beat it.
+
+**The practical consequence, and it is worth a word.** When a body is one word
+LONG and the surplus is a nop beside an argument setup, do not sweep spellings
+of the argument. Find the schedule's other stall -- `sched.py` prints it as
+`launching N before M with 1 stalls at T-k` -- and make that stall the only
+hole. On func_s53_80024B54 the target's hole is the load-delay slot after
+`lbu $v0, 0x8($s2)` at T-12 and this build's was at T-5; moving it removed the
+word. 507 w / 65 rows -> 506 w / 55.
+
+**Do not read this as "arguments are scheduled last".** They are scheduled
+*wherever the holes are*, which in a block with no stall is last and in a block
+with an early stall is early. The boost decides the ORDER OF CONTESTS, not the
+position.
+
+## SPLIT A STATEMENT INTO A LOAD AND A STORE TO PUT THE LOAD ABOVE AN INTERVENING STORE -- A MEMORY ANTI-DEPENDENCE IS REACHABLE ONLY FROM RTL ORDER, AND A STATEMENT-ORDER SWEEP CANNOT GET THERE
+
+**This closed the length fault on BOTH parks in batch 35's mirror pair and a
+third site besides, so it is one lever, not three coincidences.**
+
+The shape to recognise: the target emits a LOAD before a STORE where your body
+emits the store first, the two addresses are on bases the compiler cannot
+disambiguate, and the word counts differ by the nop that the missing filler
+leaves behind. `sched.py --insn N` shows it directly -- your load's dep list
+CONTAINS the store, so RTL order forces store-before-load and no scheduling
+pressure can reorder them. In func_s53_80024B54:
+
+```
+--insn 111 -> (set (reg:HI 121) (mem:HI (plus (reg/v:SI 90) (const_int 42))))
+              (insn_list 84 (insn_list 91 (insn_list 96 (insn_list 108 ...
+                                                              ^^^ the store
+```
+
+**The fix is not an order of statements, it is a different NUMBER of
+statements.** One statement `*(s16 *)(p + 0xE) = *(u16 *)(h2 + 0x2A);` becomes
+two, with the intervening statement between them:
+
+```c
+    t = *(u16 *)(h2 + 0x2A);                        /* the load, hoisted */
+    *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;      /* the intervening store */
+    *(s16 *)(p + 0xE) = t;                          /* the store, left behind */
+```
+
+**It costs NO words** -- the temp is a register the compiler already had -- and
+the load now precedes the store in RTL, so the anti-dependence runs the other
+way and the scheduler is free to emit the target's order.
+
+Three sites, three figures:
+
+```
+func_s53_80024B54 case 1   p+0xE store split over the p+0xA bump
+                                               507 w / 65  ->  506 w / 55
+func_s53_80024B54 case 0   D_800814A8 pointer load hoisted above the
+                           p+0x10 and p+0xA stores, its own
+                           sw $zero,0xF4 left below them
+                                               506 w /  8  ->  506 w /  5
+func_s36_8002401C case 0   velocity channel 2's base and its v+0x6 load
+                           hoisted above channel 1's v->unk_0C store
+                                               481 w / 206 ->  480 w / 190
+```
+
+**WHY A PARK'S STATEMENT SWEEP CANNOT FIND IT, and this is the generalisable
+part.** agent-h194's park had run "case 1's five statements, all 60 orders with
+B before C" and concluded ABCDE was the only order at both 507 w and 65 rows.
+That sweep is exhaustive over its own search space and the answer is not in it,
+because **every cell held each statement ATOMIC**. When a park records an
+exhaustive order sweep that came out flat, the thing it held constant is the
+statement boundaries -- read its sweep for what it varied, not for what it
+concluded.
+
+**The near-miss to watch for.** On func_s36_8002401C the same split was applied
+with the load going into a MULTI-SET local (`a`), and sched1 then pulled the
+load one slot too far, into the `lb`'s own delay slot where the target keeps a
+nop: 479 w, the right count, but reached by two compensating errors. Routing it
+through a FRESH single-set local kept the `adjust_priority` boost, held the load
+back to the target's slot, and gave 480 w -- one word long but structurally
+right, which is the base the rest of the body was then fixed on. **A right word
+count reached by two errors is worse than a wrong one reached by none.**
+
+## A LOOP-INVARIANT `la` THAT loop.c HOISTS IDENTICALLY IN BOTH BODIES CAN STILL APPEAR IN ONLY ONE OF THEM -- THE DECIDER IS CALLEE-SAVED PRESSURE, NOT `move_movables`
+
+**Read `.loop` for BOTH bodies before blaming `move_movables`.** On
+func_s36_8002401C a park had built its whole open question on the claim that
+one spelling makes loop.c hoist a `&D_800DECF8` pair out of the spawn loop. It
+does not. The two dumps print IDENTICAL decisions -- the same two `moved` pairs
+and the same five `savings 1 not desirable` lines:
+
+```
+with the `m' local   Loop from 104 to 310: 75 real insns
+                     Insn 140 regno 115 (life 2) savings 2  moved
+                     Insn 267 regno 152 (life 2) savings 2  moved
+destination inline   Loop from 104 to 313: 77 real insns
+                     Insn 140 regno 115 (life 2) savings 2  moved
+                     Insn 270 regno 155 (life 2) savings 2  moved
+```
+
+The `29 * savings * lifetime >= insn_count` arithmetic is real and correctly
+quoted in that park, but **it decides nothing when it comes out the same both
+times.** loop.c moves the pair into the preheader in both bodies; whether it
+STAYS there is settled two passes later, by whether global_alloc can afford a
+callee-saved register for a pseudo live across a loop containing five calls.
+With one more call-crossing local in the loop there is none, the pseudo is
+rematerialised, and the `la` lands back inside the loop where the target has
+it. Delete that local and `$s8` comes free, the pseudo keeps it, and the
+preheader grows a real `lui`/`addiu` pair.
+
+**AND THE HOIST DOES NOT COST THE TWO WORDS IT LOOKS LIKE.** The preheader pair
+is two words; the in-loop pair the target has is also two words. The real cost
+is that the two insns are no longer in the loop's basic block, so **sched1 has
+two fewer dependency-free fillers for the load-delay slots in the loop body**,
+and one slot the target fills with a constant's `lui` becomes a nop. Net: ONE
+word, and it appears nowhere near the preheader. Measured on func_s36_8002401C
+as a nop at word 100 against the target's `lui $v1, (0x101010 >> 16)`.
+
+**THE LEVER: give the loop one more call-crossing local at no word cost, and
+`reg_n_calls_crossed` is the knob because flow computes it BEFORE sched1 runs.**
+Moving `q = (u8 *)np + 0x20;` from after the loop's three `rand()` calls to
+before them took func_s36_8002401C from 480 w / 187 rows to **479 w / 35 rows**
+in one step. sched1 then SINKS the `addiu` back below the calls, so the emitted
+position is unchanged -- what changed is only the allocator's price. **A local
+can be charged as call-crossing while the final schedule never has it crossing
+a call**, which makes this a free pressure knob: the statement moves, the code
+does not.
+
+Dead ends measured on that body, all still hoisting, all on the right word
+count: eight spellings of the invariant's own uses, including both an explicit
+second reference to the symbol and an interposed store through an
+unaliasable pointer (`477..482 w / 189..211 rows`). **The read-back is not the
+lever** -- the target forwards the stored address too, reading through a copy
+rather than from memory, so the symbol has two uses in the target as well.
+
+## `expand_divmod` DONATES THE ASSIGNMENT TARGET'S PSEUDO TO THE QUOTIENT WHEN THE MODES MATCH, WHICH COSTS THE VARIABLE ITS SINGLE-SET BOOST -- A NARROWER DESTINATION BUYS IT BACK
+
+**Worth 15 rows on one body, and it was PREDICTED from the source before it was
+measured.** `expmed.c`:
+
+```c
+  if (target && GET_MODE (target) == compute_mode)
+    tquotient = target;
+  else
+    tquotient = gen_reg_rtx (compute_mode);
+```
+
+`store_expr` passes the lhs's rtl as `target`, and `compute_mode` is SImode.
+So for `s32 ang; ... ang = rand() % 0x1000;` the signed-modulo expansion puts
+the QUOTIENT in `ang`'s own pseudo and then overwrites it with the remainder:
+
+```
+built    sra $s7,$a3,12 / sll $v1,$s7,12 / subu $s7,$a0,$v1     ang = $s7, TWO sets
+target   sra $v0,$a1,12 / sll $v0,$v0,12 / subu $s7,$a0,$v0     ang = $s7, ONE set
+```
+
+**Two sets on that pseudo costs it `adjust_priority`'s boost, so the whole
+modulo tail lingers in the ready list and is emitted EARLY instead of late** --
+which is the same mechanism as the argument-setup lever above, arriving from the
+other direction. Declaring `ang` as `s16` breaks the mode match, the quotient
+gets a fresh pseudo, the variable keeps its single set and its boost, and the
+tail lands where the target has it: **506 w / 23 rows -> 506 w / 8 rows.**
+`u16` is identical; `s32` is the 23-row reading.
+
+**Check the listing before taking the narrowing.** It is only legitimate here
+because the target renders `ang + 0xAAA` as `addiu $a3, $s7, 0xAAA / sll 16 /
+sra 16` and passes it to an `s16` parameter, so a 16-bit `ang` is what the
+target has and not merely what is cheaper. Rejected on the same body, all
+worse: a temp for the `rand()` result (`506 w / 25..27`), `ang = rand();
+ang %= 0x1000;` (`506 w / 29`), and a separate variable copied into `ang`
+(`507 w / 34`).
+
+**The generalisation to look for elsewhere:** any `expand_*` that takes a
+`target` suggestion can merge a user variable's pseudo with a temporary and
+cost it its single-set status. A WIDTH on a local is therefore a scheduling
+lever, not only a sign-extension one.
+
+## `regs_someone_prefers` IS EMPTY WHEN THE ONLY CONFLICTING ALLOCNO CROSSES CALLS, SO A FIRST-PRIORITY ALLOCNO TAKES `$a0` AND NOTHING HOLDS IT BACK -- MANUFACTURE A CONFLICT WITH A LOCAL-ALLOC-PLACED QUANTITY
+
+`global.c`'s `find_reg` runs two passes, and pass 0 is:
+
+```c
+  COPY_HARD_REG_SET (used, used1);
+  IOR_COMPL_HARD_REG_SET (used, regs_used_so_far);
+  IOR_HARD_REG_SET (used, regs_someone_prefers[allocno]);
+```
+
+`regs_someone_prefers` is built by `prune_preferences` as the union of
+`hard_reg_full_preferences` over every **lower-priority conflicting** allocno.
+And `prune_preferences` first strips each donor's own preferences:
+
+```c
+      if (allocno_calls_crossed[allocno] == 0)
+	IOR_HARD_REG_SET (temp, fixed_reg_set);
+      else
+	IOR_HARD_REG_SET (temp,	call_used_reg_set);
+      ...
+      AND_COMPL_HARD_REG_SET (hard_reg_preferences[allocno], temp);
+```
+
+**So a donor that crosses calls has every call-clobbered register removed from
+its preferences, and a parameter pseudo's preference for its own argument
+register is exactly what gets removed.** This is the mechanism behind the
+recorded note that `.greg` prints preferences after pruning and an inherited
+preference's donor shows an empty line -- and it explains the common case where
+an allocno has NO brake at all.
+
+Worked example, func_s53_80024B54 case 3: `m` is allocno 87, **first** in
+`;; 16 regs to allocate`, and its whole conflict list is `80 87 2 3 29` -- one
+pseudo (`p`) plus `$v0`, `$v1`, `$ra`. `p` crosses calls, so its `$a0`
+preference is pruned to nothing, `regs_someone_prefers[87]` is empty, and
+`find_reg` hands `m` the first non-conflicting register in `reg_alloc_order`:
+`$a0`. The target has `$a2`.
+
+**The fix is a CONFLICT, and the cheapest source of one is a quantity
+local-alloc has already placed**, because local_alloc runs before global_alloc
+and its results count as hard registers. Extending `m`'s live range into the
+later block that holds two colour constants -- which local-alloc had put in
+`$a0` and `$a1` -- pushed `m` to `$a2`:
+
+```c
+            m = *(u8 **)(w - 0x14);          /* was written out inline */
+            *(u32 *)(m + 0xC) = 0x808080;
+```
+
+**506 w / 55 rows -> 506 w / 23 rows, 32 rows for one reused local.** The park
+had this whole area recorded as "NOT MEASURABLE, all 507 w / 65 or 67",
+including a separate local for the same read -- true on the 507-word base,
+false on the 506-word one.
+
+## WHICH OF TWO LOCALS WINS `$s0` IS DECIDED BY WHETHER ONE OF THEM IS *LOCAL* AT ALL, AND `QTY_CMP_PRI` IS ARITHMETIC YOU CAN DO BY HAND
+
+`local-alloc.c`:
+
+```c
+#define QTY_CMP_PRI(q)		\
+  ((int) (((double) (floor_log2 (qty_n_refs[q]) * qty_n_refs[q] * qty_size[q]) \
+	  / (qty_death[q] - qty_birth[q])) * 10000))
+```
+
+so priority is `floor_log2(n_refs) * n_refs * size / live_length`, and
+**local_alloc places every local quantity before global_alloc places any global
+one.** A global allocno therefore can never beat a local one to a register, no
+matter what the priorities say.
+
+That is the whole explanation of a 24-row group on func_s36_8002401C: the loop's
+slot pointer `r` was block-local and took `$s0`, while `q` -- shared with two
+other switch arms, hence global -- got `$s1`. The target has them the other way
+round. Doing the arithmetic for both as locals gives `q` about 7900 against
+`r`'s about 5300, so **`q` wins when it is local**, and the fix is to change
+which one spans blocks rather than to touch either live range:
+
+```
+q given its own loop-local (q local, r local)     480 w / 187   hoist returns
+r re-shared with case 0   (q global, r global)    479 w /  18   <- 17 rows
+case 0's other pointer folded into r              479 w /  10
+```
+
+**And this is where I retracted my own proof in the same session.** I had
+proved -- correctly, with the copy visible in the listing -- that case 0's slot
+pointer must be a local of its own, because sharing it with the loop forces a
+callee-saved register and leaves a `move $a1, $s0` the target does not have.
+That proof holds on the 480-word base. On the 479-word base it is false:
+re-sharing goes 35 -> 18 rows and **the copy is gone**, because making the
+variable a global allocno is what lets `q` win `$s0`. A correct proof, applied
+to a base it was not measured on. **Re-price every allocation conclusion after
+any change that moves the word count, including conclusions reached minutes
+earlier.**
+
+## "MERGE INTO AN EXISTING LOCAL" HAS BOTH SIGNS, AND THE SAME SESSION MEASURED EACH
+
+The recorded lever is that merging a read into an existing local beats naming it
+in a new one (13 rows against 20 and 22). Both directions showed up on
+2026-11-27 and the difference is what the merge does to the quantity:
+
+```
+func_s36_8002401C  loc[2]'s value carried in the EXISTING `n'   479 w /  7
+                   ... in `a'                                   479 w / 10
+                   ... in `b', as inherited                     479 w / 10
+                   ... in a FRESH `c'                           478 w / 35  loses a word
+func_s53_80024B54  case 1's hoisted load in a FRESH `t'         506 w / 55  BEST
+                   ... in the existing `k'                      506 w / 57
+                   ... in the existing `i'                      506 w / 63
+                   ... in the existing `n'                      507 w / 64
+```
+
+**A merge helps when you want the merged quantity to gain conflicts or sets; a
+fresh local helps when you want the new value to KEEP a single set and its
+`adjust_priority` boost.** Those are opposite goals, so decide which one the
+residue is asking for before sweeping names. In the s36 row above the goal was
+an extra conflict on `n`; in the s53 row it was a boost on the hoisted load, and
+every reuse destroyed it.
+
+**Each merge moved the register by exactly one position** on s36 -- `$v0` with
+`n` carrying only the spawn count, `$v1` once `loc[2]` rode in it too, with
+`$a0` wanted. That is a usable gradient: if a merge moves the register in the
+right direction but not far enough, the residue is a conflict count and another
+conflict is the next cell, not a different name.

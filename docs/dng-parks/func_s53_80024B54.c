@@ -1,6 +1,32 @@
 /* PARK: func_s53_80024B54, csrc/ovl_dng_s53.c, agent-h322, 2026-11-27.
    Previous park: agent-h194, 2026-11-25, at 507 built / 506 target, 65 rows.
 
+   DISPATCHER'S ANSWER on the prototype h322 flagged as mine: IT IS NOT THE
+   FAULT, and the partition is what settles it. h322 wrote that
+   `func_s53_80024494''s third parameter type is my call and that "if it is
+   wrong, s53's last 5 rows are a prototype fault, not a scheduling one.
+   Untested." Right to flag it; here is the answer, 2026-11-27.
+
+   1. It is DEFINED IN THIS UNIT at csrc/ovl_dng_s53.c:219 as
+      `void func_s53_80024494(u8 *p, u8 *q, u32 r)', ABOVE this body in source
+      order, so the caller sees the definition as its declaration -- and that
+      definition is a landed body measuring 0 differing in h322's own gate
+      (8 names, 7 of them at 0, this park the only non-zero). parksplice
+      dropping the park's own declaration in favour of it is therefore correct.
+   2. **The residue's partition is `3r 0i 0o 2p` -- ZERO immediate and ZERO
+      opcode rows.** A wrong parameter signedness changes how the CALLER
+      extends a narrower argument: it adds or removes an `andi' / `sll'+`sra',
+      which shows up as an OPCODE row (a different mnemonic at the same index)
+      or as a length fault. Neither exists here, and the body is at the exact
+      word count. So no extension instruction differs anywhere in this body and
+      the third parameter's type CANNOT be the cause of the five rows.
+
+   The residue stands as h322 described it: two transpositions with the same
+   word multiset, which is a scheduling shape. Do not spend a cell on the
+   prototype. (And h322's own LUID argument for it is marked as inference, not
+   measurement -- sched1 was not re-dumped for that block after the final
+   change, so that is the thing to measure, with a -da probe.)
+
    TARGET 506 words.  NOW 506 BUILT, 5 ALIGNED DIFFERENCES (aligndiff.py):
    3 register-only, 2 position, 0 opcode, 0 immediate.  1 member, 506 words
    (dngfam.py), no replication value beyond its own body.  dngfam.py --landed
