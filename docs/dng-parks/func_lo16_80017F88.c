@@ -1,112 +1,141 @@
 /* func_lo16_80017F88 -- ovl_dng_lo16, 121 target words.
-   ADVANCED by agent h197, batch 36, 2026-11-25, from 124 words / 17 ALIGNED
-   differences to 121 WORDS -- EXACT -- and 11 ALIGNED differences.
 
-       built 121 words, target 121 words, 11 aligned differences
-       func_lo16_80017F88: target 121, candidate 121, 21 differing (masked)
+   MATCHED by agent h330, batch 37, 2026-11-26.  121 words, 0 aligned
+   differences, 0 differing under ovlverify, and the differential unit gate
+   over all 58 landed bodies of ovl_dng_lo16 reports 0 changed rows with the
+   new declaration in place.  DELETE THIS PARK WHEN THE BODY LANDS.
 
-   h176 NAMED THE JOB EXACTLY -- "get `(s16)f` into a callee-saved register
-   with `cb` still spilled" -- AND THE ANSWER IS ONE STATEMENT`S POSITION.
-   The extension must be an explicit local assigned AT THE TOP OF THE OUTER
-   LOOP BODY, not at function scope:
+   IT NEEDS ONE NEW DECLARATION -- A SECOND ALIAS OF D_8008333C:
 
-       for (n = ...; n > 0; n--)
-       {
-           fl = f;                       <<< here, and nowhere else
-           x = D_800E2970_s[r].unk_00;
+       extern UnkDngLo16Grid D_8008333C_g __asm__("D_8008333C");
 
-   loop.c then hoists `fl = f` into the outer preheader -- which is where the
-   target`s `sll $v0, $a3, 16` / `sra $fp, $v0, 16` pair sits, words 30-31 --
-   and because `flow.c:2122` counts a reference once per ENCLOSING LOOP the
-   hoisted definition is worth TWO references instead of one.  `fl` then
-   scores 5 weighted references against `cb``s 4 in `allocno_compare`, takes
-   $fp, and `cb` spills to 0x10($sp) exactly as the target does.  At function
-   scope the two allocnos TIE at 4 references each and the tie breaks on
-   allocno number, which `cb` wins because it is declared first -- and that
-   is why h176 measured every declaration order at the same 22 rows.  The
-   position sweep, all with `s32 fl`:
+   That is the whole first half of the fix and it is LOUD on purpose.  The
+   unit already carries a two-alias pair for one address (`D_800E3548_s` as
+   `UnkDungeonSlot[]` and `D_800E3548_w` as `s32[]`), so the idiom is house
+   style here, but this is the first place in the unit where the SECOND alias
+   is load-bearing for the CODE rather than for the types.
 
-       fl = f at the top of the OUTER loop body        121w / 11   <- kept
-       fl = f just before the outer `for`              122w / 22
-       fl = f after `y = ...`                          122w / 22
-       fl = f as the first statement                   122w / 22
-       fl = f at the top of the INNER loop body        124w / 17
-       no `fl` at all, `f == 0` inlined                124w / 17
-       `s16 fl` (any position)                         124w / 17
-       `s32 fl = (s16)f`                               122w / 22
+   THE PARK'S OWN HEADLINE WAS WRONG, AND ITS PROOF STANDS.  It said:
 
-   WHY THE REFERENCE DEVICES DO NOT WORK HERE, measured, because they are the
-   first thing the brief suggests for an `allocno_compare` residue:
-       `do { } while (0)` round the `f` gate (with fl)  122w / 65
-       `do { } while (0)` round the 0x8400 gate         122w / 65
-       `do { } while (0)` round the `f` gate (bare f)   125w / 73
-   A wrapper inside the inner loop raises BOTH allocnos` counts and adds a
-   sched barrier in the hot block; the hoist raises only one and adds none.
+     "NEXT AGENT: a `-da` `.sched`/`.lreg` pair is the only thing left; do not
+      re-sweep the fl position (closed above), the cb position, or the store
+      order."
 
-   WHAT IS LEFT -- 11 ROWS, AND THEY ARE ONE REGISTER CHOICE IN THE ENTRY
-   BLOCK.  The target puts `%lo(D_800E2970)` in $a1 and `%hi(D_8008333C)` in
-   $v0; the candidate puts them in $a2 and $a1.  Because the candidate needs
-   an argument register for the SECOND address it spills `ox` ($a1) early,
-   at word 12, where the target`s parameter home store for $a1 is at word 4
-   and `oy` ($a2) at word 21 -- so the two parameter home stores come out in
-   the opposite order and the `lui %hi(D_8008333C)` is scheduled eleven words
-   early.  RULED OUT for it, all at 121 words / 11:
-       `cb = ...` after `y = ...`, before the `for`, or first             11
-       `cb = ...` at the top of the inner loop                     121w / 21
-       `cb = ...` at the top of the outer loop                     122w / 25
-       `if (1)` round the `cb` load, after `y` or first                  11
-       `do { } while (0)` round the `cb` load                      123w / 25
-       `cb` read through a `u8 *` cast instead of `D_8008333C[0]`        11
-       `*ox`/`*oy`/`best` in the orders ox,best,oy and best,ox,oy        11
-       `*oy` before `*ox`                                          121w / 15
-   So the cb load`s source position does not move its schedule, and the
-   residue is below the C level.  NEXT AGENT: a `-da` `.sched`/`.lreg` pair
-   is the only thing left; do not re-sweep the fl position (closed above),
-   the cb position, or the store order.
+   The `.lreg` pair was the right instrument and the wrong conclusion: the
+   residue is NOT below the C level.  It is TWO INDEPENDENT source changes,
+   and they separate exactly:
 
-   FACTS MEASURED AND LOAD-BEARING:
+     parked body                                            121w / 11
+     the alias alone (`fl = f` still at the top of the
+       outer loop body)                                     121w /  2
+     the `fl = f` move alone (no alias)                     121w /  9
+     both                                                   121w /  0
+     the alias on the `cb` SIDE instead (`extern s32
+       D_8008333C_c[] __asm__("D_8008333C")`, loop keeps
+       `((UnkDngLo16Grid *)D_8008333C)->unk_14`)            121w /  0
 
-   1. THE CELL BASE IS AN `s32', NOT A `UnkDungeonCell *'.  The subscript is
-      `(UnkDungeonCell *)((x + (y << g->unk_14)) * 6 + cb)' and the target's
-      final add is `addu $v0, $v0, $t0' -- INDEX FIRST.  Off a
-      `UnkDungeonCell *cb' it is `addu $v0, $t0, $v0', base first, because
-      pointer_int_sum always builds PLUS(ptr, intop): 124 words / 18 with
-      the pointer form against 124 / 17 with the integer one, and the
-      operand exchange is visible in the diff.  Same rule as
-      func_lo16_80019A84 and func_lo16_80017480 in this unit.
-   2. `g' MUST BE INLINED AT ITS USE SITE as
-      `((UnkDngLo16Grid *)D_8008333C)->unk_14' and must NOT be a local.  As
-      a local assigned inside the inner loop, loop.c hoists it to the outer
-      preheader, it needs a register the body has not got and gcc spills it
-      across the func_800BCB04 call: 123 words / 46 differing with
-      `sw a3,24(sp)' in the dress block.  Inlined, the `lui'/`addiu %lo'
-      pair is re-materialised per inner iteration, which is what the target
-      has.  NOTE THAT THIS INVERTS func_lo16_8001816C, 500 words away in the
-      same unit, where `g' as a function-scope local is what lands -- the
-      brief's "TWO BODIES IN ONE UNIT CAN WANT OPPOSITE ANSWERS", and the
-      discriminator is the frame: 8001816C saves nine and has a register to
-      spare, this one saves nine and does not.
-   3. The subscript operand order is `x + (y << g->unk_14)' -- the INDEX
-      first and the shift second, the opposite of func_lo16_80017668's
-      `(y << g->unk_14) + j'.  Read `addu $v1, $a0, $v1' in the listing.
-   4. `best' is `s16' and takes the RAW call result (`addu $s3, $a0, $zero'),
-      while both comparisons go through its sign extension.  `h' is `s16'
-      for the same reason and keeps TWO pseudos, the raw $a0 for `best = h'
-      and the extended $v1 for `h < 0x200' and `best < h'.
-   5. The two cell-flag tests are NESTED `if's and the `f' gate is an `||'
-      INSIDE the second one, in that order: `(v & 0x8400) == 0' then
-      `f == 0 || (v & 0x300) == 0x200'.  Swapping the `||' operands is
-      125 words / 22.
-   6. `u16 t = y * 64 + 0x20' as a local, hoisted by loop.c into the inner
-      loop's preheader; inlining it at the call measures the same 124 / 17
-      (NOT MEASURABLE here) and writing it as an explicit outer-loop
-      statement is 124 / 25.
+   9 + 2 = 11 with no interaction.  The last row ALSO MATCHES, so WHICH of
+   the two reads gets the alias is NOT MEASURABLE -- what the words require is
+   only that the two reads of D_8008333C go through DIFFERENT DECLS.  The grid
+   side is kept here because `cb = (s32)D_8008333C[0]` off the declared array
+   is the unit's established spelling (see func_lo16_8001816C's header).
 
-   (h176's closing note -- "the whole job is to get (s16)f into a callee-saved
-   register with cb still spilled" -- IS DONE; see the top of this header.)
+   PART 1, NINE ROWS: THE TWO READS OF D_8008333C SHARED ONE `(high)`, AND
+   SHARING IT COSTS AN ARGUMENT REGISTER.  `.lreg` on the parked body:
+
+       (insn 23  (set (reg:SI 98) (high:SI (symbol_ref:SI ("D_8008333C")))))
+       (insn 26  (set (reg/v:SI 87) (mem/s:SI (lo_sum:SI (reg:SI 98)
+                                     (symbol_ref:SI ("D_8008333C"))))))
+       ... gate, preheader ...
+       (insn 312 (set (reg:SI 144) (lo_sum:SI (reg:SI 98)
+                                     (symbol_ref:SI ("D_8008333C"))))
+                 (REG_DEAD (reg:SI 98)))
+
+   insn 312 is loop.c's hoist of the inlined `g` address into the OUTER
+   preheader, and cse2 rewrote it off the ENTRY BLOCK's `(high)` -- the
+   preheader is the gate's fall-through, so it is the same cse block.  Pseudo
+   144 is then SPILLED and rematerialised per use as the `lui`/`addiu %lo`
+   pair the target has, so insn 312 emits NOTHING.  It costs nothing in words
+   and everything in registers: 98 is now a GLOBAL allocno live from insn 23
+   all the way to the preheader, where the target's `(high)` dies one insn
+   after it is born.
+
+   `.greg` on the parked body, and this is what to read rather than infer:
+
+       ;; 22 regs to allocate: 94 174 173 140 90 91 101 88 93 142 165 98 89
+                               122 96 85 87 99 144 82 83 120
+       ;; 98 conflicts: 82 83 85 87 88 89 93 96 98 99 101 120 122 2 3 29
+       ;; 99 conflicts: 82 83 85 87 88 89 93 96 98 99 101 2 3 4 29
+       ;; 98 in 5   99 in 6
+
+   98 is allocated ELEVENTH and 99 (the D_800E2970 address) EIGHTEENTH, so 98
+   takes $a1 first and 99 is pushed to $a2.  $a1 is `ox`'s incoming register,
+   so `ox` has to go home EARLY to free it -- that is the `sw $a1, 0x44($sp)`
+   / `sw $a2, 0x48($sp)` pair coming out in the opposite order and at words
+   12/4 instead of 4/21 -- and the `lui` lands at word 13 in $a1 instead of
+   word 24 in $v0.  All nine rows are that one allocno's lifetime.
+
+   With the alias the two symbol_refs are `D_8008333C` and `*D_8008333C` --
+   gcc prefixes an `__asm__` name with `*` -- so cse2 cannot match them, the
+   entry `(high)` stays local to its block, local-alloc gives it the $v0 that
+   the row address frees at word 23, and 99 gets $a1.  THE `*` IS WHY THIS
+   WORKS; the emitted relocation is `%hi(D_8008333C)` either way.
+
+   SO THE RULE, which is the inverse of func_lo16_8001CBD4's in this same
+   unit: cse2 SHARING A `(high)` ACROSS A GATE IS A LIFETIME YOU MAY NOT WANT.
+   8001CBD4 needs that sharing (it is the preheader copy that supplies its
+   missing word); this body needs it broken.  Two aliases break it; nothing
+   about statement position does, which is why the park's cb-position sweep
+   was flat at 11 for eight spellings.  WHAT THAT SWEEP HELD CONSTANT: every
+   row of it had both reads going through the SAME DECL, so every row had
+   pseudo 98 living into the preheader.
+
+   PART 2, TWO ROWS: `fl = f` GOES BELOW `x = D_800E2970_s[r].unk_00;`, NOT
+   ABOVE IT.  The remaining pair was `addu $s7, $a0, $zero` at the target's
+   word 29 against word 31 in the candidate -- the preheader's copy of
+   `(s16)r` (insn 308) scheduled after `f`'s sign extension (insns 301/302)
+   instead of before it.  Both are loop.c hoists out of the OUTER loop and
+   loop.c emits them in the order it meets them in the body, so the order of
+   the two STATEMENTS that need them is the order of the two hoists.  h176's
+   and h197's position sweep moved `fl = f` all over the FUNCTION (before the
+   `for`, after `y = ...`, first, into the inner loop) and never moved it
+   WITHIN the outer loop body -- that is the second thing their table held
+   constant.  `fl = f` back above `x = ...` is 121w / 2.
+
+   FACTS CARRIED FORWARD FROM h176/h197, all still measured and load-bearing:
+
+   1. `s32 fl` assigned at the top of the OUTER loop body is what gets
+      `(s16)f` into a callee-saved register with `cb` spilled.  loop.c hoists
+      it into the outer preheader and flow.c:2122 counts the hoisted
+      definition once per ENCLOSING loop, so `fl` scores 5 weighted
+      references against `cb`'s 4 in `allocno_compare`, takes $fp, and `cb`
+      spills to 0x10($sp).  At function scope the two TIE at 4 and the tie
+      breaks on allocno number, which `cb` wins; `s16 fl` is 124w / 17, no
+      `fl` at all is 124w / 17, `s32 fl = (s16)f` is 122w / 22.
+   2. THE CELL BASE IS AN `s32`, NOT A `UnkDungeonCell *`.  The target's final
+      add is `addu $v0, $v0, $t0` -- INDEX FIRST -- and `pointer_int_sum`
+      always builds PLUS(ptr, intop), so the pointer form transposes it.
+   3. `g` MUST NOT BE A LOCAL.  As a local assigned in the inner loop it is
+      hoisted to the outer preheader, needs a register the body has not got,
+      and spills across the func_800BCB04 call: 123w / 46 with
+      `sw a3,24(sp)`.  This INVERTS func_lo16_8001816C 500 words away in the
+      same unit, where `g` as a function-scope local is what lands; the
+      discriminator is the frame.
+   4. The subscript operand order is `x + (y << ...)`, index first.
+   5. `best` is `s16` and takes the RAW call result; `h` is `s16` and keeps
+      two pseudos.
+   6. The two cell-flag tests are NESTED `if`s with the `f` gate an `||`
+      INSIDE the second, in that order; swapping the `||` operands is
+      125w / 22.
+   7. `u16 t = y * 64 + 0x20` as a local; inlining it at the call was NOT
+      MEASURABLE and an explicit outer-loop statement is 124w / 25.
+   8. The reference devices do not work here: a `do { } while (0)` round
+      either gate is 122w / 65, because a wrapper inside the inner loop
+      raises BOTH allocnos' counts and adds a sched barrier in the hot block.
 
    DECLARATIONS
    extern u32 D_8008333C[];
+   extern UnkDngLo16Grid D_8008333C_g __asm__("D_8008333C");
    END DECLARATIONS
 */
 s32 func_lo16_80017F88(s16 r, s16 *ox, s16 *oy, s16 f)
@@ -128,11 +157,11 @@ s32 func_lo16_80017F88(s16 r, s16 *ox, s16 *oy, s16 f)
     y = D_800E2970_s[r].unk_02;
     for (n = D_800E2970_s[r].unk_06; n > 0; n--)
     {
-        fl = f;
         x = D_800E2970_s[r].unk_00;
+        fl = f;
         for (w = D_800E2970_s[r].unk_04; w > 0; w--)
         {
-            c = (UnkDungeonCell *)((x + (y << ((UnkDngLo16Grid *)D_8008333C)->unk_14)) * 6 + cb);
+            c = (UnkDungeonCell *)((x + (y << D_8008333C_g.unk_14)) * 6 + cb);
             v = c->unk_04;
             if ((v & 0x8400) == 0)
             {
