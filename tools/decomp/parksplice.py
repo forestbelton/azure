@@ -506,6 +506,31 @@ def main():
     os.makedirs(env["AZURE_SCRATCH"], exist_ok=True)
     last = None
     for i, text in enumerate(cands):
+        # COLLAPSE ANY RUN OF BLANK LINES THE SPLICE LEFT BEHIND. The assembly
+        # left THREE newlines at the spliced body's end, so every spliced copy
+        # reported exactly one clang-format replacement while the committed
+        # unit and the un-spliced copy both report zero. Cosmetic in itself,
+        # but it broke a check agents are told to run: "clang-format leaves
+        # your copy untouched" could not be confirmed for a parksplice output,
+        # so the one real replacement had nothing to stand out against.
+        # Done without a regex, deliberately -- this is a C file, and the rule
+        # against regexing one does not get an exception for whitespace.
+        while "\n\n\n" in text:
+            text = text.replace("\n\n\n", "\n\n")
+        # ...and exactly ONE newline at end of file, which is a separate fault
+        # from the one above: collapsing a run of three leaves two, and at EOF
+        # two is still one too many.
+        text = text.rstrip("\n") + "\n"
+        # WHAT THIS DOES *NOT* FIX, so that a leftover replacement means
+        # something: a park's own DECLARATIONS text is written through
+        # unchanged, and some parks write a typedef with its members
+        # unindented. clang-format then reports a replacement per member line
+        # on the spliced copy. That is the park author's text, not the
+        # splicer's, so the tool does not rewrite it -- which means
+        # "clang-format reports 0 on my spliced copy" is the right check for
+        # the splice itself, while a small non-zero count localised inside the
+        # park's declaration block is expected and harmless. Check the count
+        # against the committed unit AFTER landing, where it must be 0.
         open(out, "w").write(text)
         r = subprocess.run(
             [sys.executable, "tools/decomp/aligndiff.py", out, func],
