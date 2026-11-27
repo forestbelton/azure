@@ -1,5 +1,138 @@
 /* func_s56_8002401C -- ovl_dng_s56, 219 words.  THE UNIT'S JUMP-TABLE OWNER.
 
+   ==== THE agent-h311 RESULT, 2026-11-26.  PARK BODY UNCHANGED AT 219 / 2.
+   **h302'S REMAINING FAULT IS CLOSED: THE TWO GLOBAL STORES CAN BE PUT IN THE
+   TARGET'S ORDER, AND ROWS 35, 36, 37, 39, 41 AND 43 THEN MATCH EXACTLY WITH
+   THE 2732C LOAD ON TARGET INDEX 32.**  The body that does it is cell M1
+   below, at 219 words / 16 aligned rows -- a HIGHER score than the park's 2,
+   so the park body is left as it was, but M1's stream is structurally exact
+   from row 35 on and the park's 2-row stream is not (h229's point, in
+   reverse).  Read this before h302's section; it RETRACTS one sign in h302's
+   (F) and leaves every h302 measurement standing.
+
+   (A) RETRACTED, h302's (F): "the handle is whatever lengthens the 273C0
+   store's chain or shortens the 2732C store's".  **THE SIGN IS BACKWARDS.**
+   By this park's own settled tie-break -- higher rank is picked FIRST and
+   therefore EMITTED LAST (h292's (1), and the batch brief) -- the 273C0 store
+   must be emitted EARLIER, so it must be picked LATER, so it must rank LOWER.
+   The handle is to LENGTHEN THE 2732C STORE'S CHAIN or SHORTEN THE 273C0
+   STORE'S.  Everything else in (F) is right, including that the two stores
+   have no dependence on each other.
+
+   (B) THE PRIORITY ARITHMETIC FOR THIS BLOCK, READ OFF `.sched' AND THEN USED
+   PREDICTIVELY.  `priority()' is the longest LATENCY path from the block
+   START (sched.c; `tools/decomp/sched.py's docstring says so and the dump
+   agrees).  The two costs that matter here, both measured from the parked
+   body's own dump:
+       a memory dependence (store -> load)      cost 0
+       a load -> use dependence                 cost 1
+   so for the parked body `.sched' prints exactly
+       insn 22  sh %lo(D_800273BC)      priority 1
+       insn 29  sb %lo(D_800273BE)      priority 2   (its value is a load)
+       insn 34  sw %lo(D_s56_80027328)  priority 1
+       insn 39  lw 0($s1)   [273C0]     priority 2   (below the 273BE store)
+       insn 41  sw %lo(D_800273C0)      priority 3
+       insn 46  lw 0($s1)   [2732C]     priority 3   (below the 273C0 store)
+       insn 48  sw %lo(D_s56_8002732C)  priority 4
+   **AND BOTH `p + 0' LOADS CARRY REAL EDGES TO EVERY PRECEDING GLOBAL STORE**
+   -- insn 39's LOG_LINKS are 22, 29, 34 and insn 46's are 22, 29, 34, 41.
+   That is why the parked body cannot reach the target at all: the target
+   emits BOTH loads ABOVE BOTH stores, which no ordering of these five
+   statements permits while the second load depends on the first store.
+
+   (C) THE CELL THAT WORKED, AND IT IS A STATEMENT ORDER NOBODY HAD TRIED.
+   Start from h292's (3) body (`b' and `q' both two-set carriers, so both
+   escape the launch boost) and **MOVE `D_800273BE = b' ABOVE `q = *(u8 **)p',
+   leaving `D_s56_80027328 = 0' BETWEEN THE TWO `p + 0' LOADS**:
+
+       D_800273BC = 1;
+       b = p[0x9];
+       D_800273BE = b;            <- moved up, above the first p+0 load
+       q = *(u8 **)p;
+       D_s56_80027328 = 0;        <- now the store between the two loads
+       D_800273C0 = *(u32 *)p;
+       D_s56_8002732C = q;
+       *(u32 *)(D_800814A8 + 0xF4) = 0;
+       *(u8 *)(D_800814A8 + 0x102) = 1;
+       *(u8 *)(D_800814A8 + 0xA8) = p[0x8];
+
+   WHY IT WORKS, as predicted before it was compiled: with the 273BE store
+   (priority 2) ABOVE the first load, that load's chain becomes 2 instead of
+   1, so the 2732C store rises from 2 to 3 and TIES the 273C0 store at 3.
+   `rank_for_schedule' then falls through to INSN_LUID, the 2732C store is
+   written LAST so it has the higher LUID, it is picked first and therefore
+   **EMITTED LAST** -- the target's order.
+
+   MEASURED (aligndiff, all 219 words unless stated):
+
+   | cell                                                        | rows |
+   |-------------------------------------------------------------|------|
+   | the park body (unchanged)                                   |   2  |
+   | h292's (3) body, reproduced again today                     |  11  |
+   | M1  (3) + the 273BE store moved above the first p+0 load    |  16  |
+   | M2  M1 + the 27328 store ALSO above the first p+0 load      | 218w |
+
+   M1's partition is 11 register-only, 1 immediate, 2 OPCODE, 2 position --
+   and **every one of the position and opcode rows is in the 28-34 span**:
+   rows 35, 36, 37, 39, 41 and 43 are byte-identical, row 32 (the 2732C load),
+   row 38 (the 814A8 `lw'), row 40 (the 2732C store), row 42 and row 44 are
+   REGISTER-ONLY.  The park's two-row slot fault and h302's store-order fault
+   are both gone.
+
+   (D) M1'S NEW RESIDUE, AND IT IS A THREE-WAY CONSTRAINT I COULD NOT SATISFY.
+   M1 swaps the 273BE and D_s56_80027328 stores (target emits 27328 at row 30
+   and 273BE at row 34; M1 emits 273BE at 31 and 27328 at 34).  The cause is
+   the same arithmetic: the store that sits BETWEEN the two loads inherits an
+   anti-dependence from the first load and so inherits ITS priority, 2 -- the
+   same priority as the 273BE store -- and then the LUID tie-break emits
+   whichever was written LAST, which is the mid store.  So the block needs all
+   three of these at once and the five-statement set provides only two:
+     (i)  a priority-2 store ABOVE the first p + 0 load      (-> 2732C ties 273C0)
+     (ii) a store BETWEEN the two p + 0 loads, or cse collapses them
+          (M2 measures this: with nothing between, the body is 218 WORDS)
+     (iii) that mid store at priority 1, i.e. with a LOWER LUID than the
+          273BE store                                        (-> 27328 emitted first)
+   (i) and (iii) both want the 273BE store first, and (ii) then has nothing
+   left to put between the loads except an 814A8 store, whose address comes
+   from a load and whose priority is therefore 3 or more -- which would push
+   the 273C0 store back above the 2732C store.
+
+   **THE TWO WAYS OUT, NEITHER TRIED, AND ONE IS NOT MINE TO TAKE:**
+   * A SIXTH STORE of priority 1 between the two loads.  h229 already proved a
+     sixth statement in this block is FREE (cell K1, 2 rows, bit-identical),
+     so the axis is open; what is missing is a priority-1 store that does not
+     cost a word.  `D_800273A8 = 0' is the only priority-1 global store left
+     in case 0, and moving it up out of the `ax'/`az' region moves its two
+     words.  MEASURE THAT.
+   * `MEM_IN_STRUCT_P' ON EXACTLY ONE OF THE TWO LOADS -- the SECOND one.
+     With the flag on the 273C0 load only, that load loses its edges to every
+     preceding store, its priority drops to 1, the 273C0 store drops to 2, the
+     2732C store stays at 3, and 3 > 2 picks the 2732C store first and emits
+     it last with NO tie needed.  **The flag at displacement 0 needs a
+     COMPONENT_REF (this park's (3) proves that), i.e. a struct type for `p'
+     -- a SHARED-STRUCT decision and therefore the dispatcher's, not mine.  I
+     have NOT measured it.**  Note this is a DIFFERENT cell from the park's
+     own (4), which put the COMPONENT_REF on the 2732C load, in the parked
+     body, before the carrier work -- (4)'s "DO NOT re-measure MEM_IN_STRUCT_P
+     on this load" is about the 2732C load and does not cover this one.
+
+   (E) WHAT I DID NOT ESTABLISH.  I did not read `.sched' for M1 itself -- the
+   priority figures in (D) are computed from the two costs in (B) and the
+   parked body's dump, not printed for M1, so **treat (D)'s priority numbers
+   as a MODEL that correctly predicted M1 and has not been verified on M1.**
+   I did not touch the register residue in M1's 28-44 span (11 rows) and did
+   not run `.lreg'/`.greg' on anything.
+
+   GATE, 2026-11-26 (agent-h311): ovlverify over all 21 bodies this unit
+   defines, named explicitly, on the M1 copy -- 21 names, 21 rows,
+   `func_s56_8002401C' asserted present in the DEFINITION list by name, every
+   other body 0 differing, M1 at 219/219 and 16 masked.  The park body itself
+   is UNCHANGED, so no csrc/ change was made.  relocheck NOT RUN.
+   **TABLE WARNING STILL APPLIES: this body owns jtbl_s56_80024008 and a clean
+   ovlverify is not proof of its arm order.  I did not re-run the standalone
+   compile for the arm order; the park's own resolution of the five arms
+   stands unchallenged and unverified by me.**
+
    ==== THE h302 RESULT, 2026-11-26.  STILL 219 / 2, PARK BODY UNCHANGED.
    **h292's READING OF ITS OWN 11-ROW BODY IS WRONG, AND IT IS WRONG BECAUSE
    `aligndiff' MASKS THE `%lo' SYMBOL: THE 8 "REGISTER" ROWS AND THE "VALUE

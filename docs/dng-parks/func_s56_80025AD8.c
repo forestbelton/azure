@@ -1,5 +1,93 @@
 /* func_s56_80025AD8 -- ovl_dng_s56, 109 words.
-   PARKED at 109 words / 7 ALIGNED DIFFERENCES.  Agent h179 (batch 35)
+
+   ==== THE agent-h311 RESULT, 2026-11-26.  PARK BODY UNCHANGED AT 109 / 7.
+   I re-ran this park's own named-but-unrun axis and its rejected cell.  Both
+   REPRODUCE EXACTLY, the byte-identical verdict on the sum's operand order
+   now has a SECOND witness, and the residue of the rejected cell is now named
+   as a register-allocation question with a specific loser.  Nothing improved
+   on 7; three things are newly settled.
+
+   (1) THE TWO-ARM `tbl' CELL REPRODUCES AT 109 WORDS / 10 ALIGNED ROWS,
+   figure for figure with the old header, and row 79 (`lui $v0, %hi') MATCHES.
+   Partition: 5 register-only, 3 immediate, 0 opcode, 2 position -- of which
+   **2 are BRANCH DISPLACEMENTS and therefore derivative**, so the real count
+   is 8 independent rows, not 10.  The old header's 10 is a correct aligndiff
+   total but overstates the fault by two.
+
+   (2) THE 8 ROWS ARE **ONE** FAULT PLUS ITS CONSEQUENCES, AND THE FAULT IS
+   THAT `e' LOSES $a0 TO THE BASE PSEUDO.  Target: `e' = $a0, base = $v0 with
+   the `lui' and the `lo_sum' TIED in one register.  Cell: base = $a0 with the
+   `lui' in $v0 (two registers), `e' = $a1.
+     * rows 72, 78, 85 are `e' in $a1 where the target has $a0.
+     * row 61 is DERIVATIVE of that: with `e' in $a1, reorg fills the `beqz'
+       delay slot with `move a1,zero' (the `e = NULL' from the branch target),
+       where the target leaves a `nop' -- because in the target `e' is $a0,
+       which is the else-arm call's FIRST ARGUMENT and so is not dead on the
+       fall-through path.  Rows 60 and 62 are the two branch displacements
+       that follow.  **Fix the register and five of the eight rows go.**
+     * rows 80, 83 and the 81/83 insert-delete pair are the base needing two
+       registers and `i * 4' still being expanded first.
+   WHY THE BASE WINS $a0: setting `tbl' in both arms makes it a GLOBAL allocno
+   (live across the join edge) competing with `e', also global.  Both have
+   3 references, so `allocno_compare's `floor_log2(n)*n/live_length' is decided
+   by LIVE LENGTH, and `e' lives TWO INSNS LONGER than the base (to the store,
+   not to the first `addu'), so `e' ranks lower, is allocated second, and
+   `find_reg's ascending scan has already given $a0 away.
+   **AND THE DECLARATION ORDER IS NOT THE TIE-BREAK HERE: measured.**  `e'
+   declared before `tbl' is BYTE-IDENTICAL (109/109, the same 10 rows), so
+   `allocno_compare' is not reaching its `v1 - v2' fallback -- the priorities
+   genuinely differ. Do not re-try declaration order on this body.
+   The target's base is NOT a global allocno at all: it is local to the join
+   block, which is why local-alloc can tie its `lui' and `lo_sum' into one
+   quantity and why it dies in time for `i * 4' to reuse $v0.
+
+   (3) SECOND WITNESS FOR THE SUM'S OPERAND ORDER BEING CANONICALISED.
+   `*(u8 **)((s32)tbl + j * 0x20 + i * 4)' ON TOP OF the two-arm cell -- i.e.
+   with the base a REAL PSEUDO, where the old header says only six spellings
+   were tested -- is **BYTE-IDENTICAL** to `i * 4 + (j * 0x20 + (s32)tbl)'
+   (109/109, the same 10 rows, the same partition).  So the old header's
+   "(ii) IS NOT REACHABLE FROM THE SOURCE AT ALL" holds with one more witness
+   under the shape where it should have been visible.
+   **STILL NOT ESTABLISHED, AND IT IS STILL THE PARK'S NAMED NEXT STEP: WHICH
+   PASS CANONICALISES A THREE-TERM ALL-VARIABLE SUM.**  I ruled out one more
+   candidate by reading it: fold-const.c's `associate:' branch cannot be the
+   one when all three terms are variables, because `split_tree' returns a null
+   constant part for each operand and the reassociation is skipped -- it is
+   only the SYMBOL-INLINE spelling that `associate' rewrites (which is the old
+   header's 9-row cell, correctly diagnosed).  So the canonicaliser for the
+   all-variable case is SOMETHING ELSE.  The candidates I did not test are
+   `loop.c' (both `i * 4' and `j * 0x20' are givs of the two loops, even though
+   neither is strength-reduced here) and `expr.c's `force_operand' /
+   `memory_address' expansion of the nested PLUS rtx.  **Decide it with `-da'
+   on a single-function probe, reading the order in `.loop' against `.cse2'
+   against `.combine'; do not sweep another spelling.**
+
+   (4) WHAT MY OWN SWEEP HELD CONSTANT.  Everything except the base's storage
+   class and the sum's text -- so exactly what the old header said it had
+   already swept, plus declaration order.  **I did NOT vary: the live length of
+   `e' (the one quantity (2) says decides the register), the position of the
+   `tbl' assignments WITHIN each arm, or anything that would make the base
+   local to the join block while keeping it a real pseudo.**  That last one is
+   the open structural question and the old header's five inert cells are all
+   attempts at it.
+
+   NEXT STEPS, IN ORDER
+   * From the two-arm cell: SHORTEN `e''s live range or LENGTHEN the base's, so
+     `e' is allocated first and takes $a0.  Five of the eight rows depend on
+     it.  Diagnose with `.greg's printed `;; N regs to allocate:' order, which
+     is the FACTS; do not compute priorities from `.flow'.
+   * Then the remaining three rows are (A)+(ii) as the old header states them.
+   * Do NOT re-measure: declaration order, the sum's grouping under either
+     base shape, the five single-set-invariant cells, devices (devsweep is
+     clean), shift-vs-multiply.
+
+   GATE, 2026-11-26 (agent-h311): ovlverify over all 21 bodies this unit
+   defines, named explicitly, on the two-arm cell's copy -- 21 names, 21 rows,
+   `func_s56_80025AD8' asserted present in the DEFINITION list by name, every
+   other body 0 differing.  The park body is UNCHANGED, so no csrc/ change was
+   made.  relocheck NOT RUN.
+
+   ==== PARKED at 109 words / 7 ALIGNED DIFFERENCES.  Agent h179 (batch 35)
    recorded 5; re-measured by agent-h295 on 2026-11-26 against the current
    unit it is 7, so THE 5 IN THE OLD HEADER IS STALE -- the body below is
    unchanged and still the best known.
