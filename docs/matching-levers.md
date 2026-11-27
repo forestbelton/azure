@@ -63941,3 +63941,147 @@ move the live length** (three sites, all 4 refs / 82 insns, the `.cse2` dump
 showing the chain at the tail in each), and **a phantom on a `u8` local does
 not fold at all** -- the promotion to int hides the identity and it emits real
 words (163 words / 49 rows).
+
+## `combine_regs` HAS **FOUR** SOURCE-REACHABLE REFUSAL CONDITIONS, NOT TWO -- AND THE TWO NOBODY USES KEEP THE BROKEN-OFF PSEUDO **LOCAL**
+
+`func_b32_80174428` (ovl_dng_b32), 2026-11-26. Five of six head register rows,
+and it unpicked a route two agents had closed by proof.
+
+The park's record of `local-alloc.c`'s tie refusal named two conditions. The
+full list for a pseudo-to-pseudo tie, read off `combine_regs`
+(`scratch/gcc-src/cdk-gcc-b18/local-alloc.c:1791`) and its caller `block_alloc`:
+
+| where | condition | what the broken-off pseudo becomes |
+|---|---|---|
+| :1831 | `reg_qty[ureg] < 0` -- the USED reg is non-local or dies twice | the USED reg goes to **global_alloc** |
+| :1856 | `reg_qty[sreg] == -1` -- the SET reg is not eligible | the SET reg goes to **global_alloc** |
+| :1860 | `reg_qty[sreg] >= -1`, i.e. the SET reg **ALREADY HAS A QUANTITY** | both stay **LOCAL** |
+| :1870 | no `REG_DEAD` note for `ureg` on this insn -- the USED reg **does not die here** | both stay **LOCAL** |
+
+**That difference decides which registers are even reachable.** On this body
+the two global routes land `$a1`/`$a2`/`$s6` (global.c's `find_reg` pass 0
+excludes `regs_someone_prefers`, which holds `$a0`), while the target's
+broken-off pseudo is a LOCAL quantity sharing a register with a later, disjoint
+quantity. So if the target's register is a low one, you need condition 3 or 4,
+and only those.
+
+Reaching them from C:
+
+* **condition 4** needs the used value to have a SECOND USE later in the SAME
+  BLOCK. Sharing it with a switch arm does NOT do this -- that reaches
+  condition 1 and makes it global (measured: shared with case 3 it takes `$a2`,
+  shared with case 2 it takes `$s6`).
+* **condition 3** needs the SET pseudo to have been born earlier in the block.
+  An in-place `+=` adds a SET **without** adding a DEATH, because flow emits no
+  `REG_DEAD` for a register that is also set in the same insn -- so
+  `reg_n_deaths` stays 1 and `reg_qty` stays -2/local. The obstacle is that cse
+  runs before flow and folds a split first assignment away; no spelling found
+  yet.
+
+Also re-confirmed rather than retracted: **`MODES_TIEABLE_P` on MIPS is
+float-class equality only** (`config/mips/mips.h:1462-1466`), so no
+integer-mode spelling reaches any of the four. Do not spend a cell on it.
+
+## `qty_compare` HAS THREE MOVABLE TERMS AND THE INDEX IS THE EXPENSIVE ONE -- RAISE THE **BASES'** PRIORITY WITH THE INDIRECT_REF-OF-PLUS FORM
+
+Same body, same day, and it is the other half of the pair above: **each half
+alone is a loser and the park's own rejected table holds both of them.**
+
+    the facing word in its own local, `u0'/`u1' kept       340 words / 21 rows
+    both lookups MEM-form, no facing local                 340 / 18
+    the park body (neither)                                340 / 15
+    BOTH                                                   340 / 18, and five
+                                                           of six head register
+                                                           rows GONE
+
+`QTY_CMP_PRI` (`local-alloc.c:1693`) is
+`floor_log2(qty_n_refs) * qty_n_refs * qty_size / (death - birth)`, highest
+allocated first, and `find_free_reg` scans hard registers **ascending** with no
+`REG_ALLOC_ORDER` on this port -- so the first quantity allocated takes `$v0`,
+the second `$v1`, the third `$a0`. Three agents spent ~40 cells trying to LOWER
+the index's priority (7 refs / 6 insns, PRI 2.333) under the bases' 1.200 and
+1.091. **The denominator of the OTHER two terms is the cheaper lever.**
+
+* `u0 = (s32)SYM; u0 += kk; dx = *(s16 *)u0;` names the symbol in its own
+  statement, so `expand_expr` forces the SYMBOL FIRST and the base's range is
+  the whole block (11 insns, PRI 1.091).
+* `dx = *(s16 *)((s32)SYM + kk);` is an INDIRECT_REF of a PLUS: the INDEX is
+  expanded first and the symbol forced LAST, collapsing the base's range and
+  lifting its PRI above the index's. (Same mechanism as this file's
+  `(D_80086A40 + bank)->f ... life 1` entry, used on a base rather than an
+  array.)
+
+**So for a `$v0`/`$v1`/`$a0` rotation among an index and two symbol bases, ask
+which quantity should be allocated LAST and then shorten the OTHERS' ranges.**
+Read the three figures straight off `.lreg`'s
+`Register N used R times across L insns in block B` lines -- they are the
+`qty_n_refs` and `death - birth` of the combined quantity when you sum a tied
+chain's registers.
+
+## loop.c's HOIST COUNT IS AN EXACT ARITHMETIC, `.loop` PRINTS EVERY TERM, AND A FREE EXTRA MOVABLE MUST BE A **REMATERIALISABLE CONSTANT**
+
+`func_s43_80024ACC` (ovl_dng_s43), 2026-11-26. Closed a park's named open
+question ("anything that stops 0x1F80006C being hoisted should land this body,
+and I could not find the spelling") into an arithmetic, 500/23 -> 497/19.
+
+The test is `loop.c:1730`
+`already_moved[regno] || (threshold * savings * m->lifetime) >= insn_count`, and
+**every term is printed or fixed**:
+
+* `threshold = (loop_has_call ? 1 : 2) * (1 + n_non_fixed_regs)` = **29** on
+  this port for a loop holding a call (`loop.c:631`), and `threshold -= 3`
+  **once per movable moved** -- at `:1818` AND `:2003`, both branches, so a
+  `forces` pair costs 6.
+* `savings = n_times_used[regno]`, which `loop.c:696` bcopies from
+  **n_times_set** -- it is a SET count, **not** a use count, so it is 1 for
+  every single-set pseudo. Do not read it as "how many times the value is
+  used".
+* `m->lifetime` is the whole-function luid span `uid_luid[regno_last_uid] -
+  uid_luid[regno_first_uid]` (`loop.c:891`).
+* `insn_count` is the dump's own `Loop from A to B: N real insns`.
+
+Worked, with the dump beside it: 385 real insns, seven moves before the
+argument block (two QImode dress constants, two sign-extend pairs and an
+`slt`), so threshold 8 at the first address -- `8*1*186 = 1488 >= 385`, moved,
+threshold 5 -- `5*1*186 = 930 >= 385`, the SECOND address moved too (that is
+the fault), threshold 2 -- `2*1*186 = 372 < 385`, the other eight declined by
+**thirteen insns**. The reference has EIGHT moves before the block, so the
+second address is declined at threshold 2. Adding exactly one earlier hoisted
+movable reproduces the reference's hoist pattern insn for insn.
+
+**AND THE NEW RULE, WHICH IS WHAT MAKES THIS USABLE: a hoisted movable is FREE
+only if reload rematerialises it identically.** A 16-bit constant
+(`addiu $t0,$zero,8`) or a `lui`-only constant (`0xFF000000`) is invisible in
+the output -- that is why the two dress constants are hoisted in both builds and
+show in neither. Two things that are NOT free:
+
+* **a symbol-address local costs ONE WORD PER SITE IT COVERS.** Once loop.c
+  hoists it, the symbol is propagated into its MEMs and each site collapses
+  from `lui` + `addiu` + `lw 0($t0)` to `lui` + `lw %lo(SYM)($t0)`. Moving one
+  `g = &D_80083160` into the loop was -1 (the fixed hoist) and -4 (four
+  collapsed sites) = 495 words, read as a loser by the previous agent when it
+  was the mechanism, one word short. A SECOND symbol local covering only two
+  sites is -1 -2 = 497 / 19.
+* **a constant-pointer local re-assigned inside the loop is a disaster**, not a
+  movable: with `sp` set in the loop body, cse (same basic block) constant-folds
+  every `sp + K` and four address movables VANISH from the list. 500 words /
+  **333** rows.
+
+> **The diagnostic: an extra `lui`/`ori` pair spilled in the prologue, with the
+> reference computing that same address inside the loop, is a MOVE COUNT
+> problem. Count the `moved` lines in `.loop` before the faulting address and
+> compare with `29 - 3n`.**
+
+## A PARK TABLE ROW THAT STACKS ON THE ROW ABOVE IT IS NOT A PRICE
+
+Small, and it cost a cell on each of two bodies today. `func_b32_80174428`'s
+table has `... + kk computed first` indented under `ONE base local reused for
+both lookups`, i.e. CUMULATIVE. Priced alone for the first time, `kk` computed
+before the base is **340 / 15 -- byte-identical to the base**, where the table
+reads 23. The same park's `kk`-split rows were cumulative in the same way and a
+previous agent had already found them inert when priced standalone.
+
+**So when a park's table indents a row, the figure belongs to the stack, not to
+the change named on that line.** Either re-price it alone or treat it as
+unmeasured; and when you write a table, repeat the full spelling rather than
+indenting.
