@@ -1354,7 +1354,193 @@ s32 func_s21_800259DC(u8 *p, UnkVec *v, UnkSlot *s)
     return 0;
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s21", func_s21_80025BA0);
+extern UnkDng26478 D_80026648[];
+void func_s21_80025BA0(void);
+
+/* The 0x202 spawner for the trail ring: for every live entry of D_800265C8
+   take a node, park func_s21_800255E8 as its step and func_s21_800259DC as its
+   draw, seed the mover at the average of four ring entries (entry i, the next
+   entry in its 0x10-wide ring, and the two matching entries of the second bank
+   at D_80026648 = D_800265C8 + 0x80), jitter the three velocities by
+   `(rand() & 0xF) - 8' in the high halfword, jitter the slot's +0x16/+0x18 by
+   `(rand() & 0x1FF) - 0x100', set the payload's +0x1A life to 0x20, copy the
+   four ring entries into the corner records at +0x34..+0x53, pick the colour
+   pair by `i % 0x20 < 0x10', and clear D_80026476 on the way out.
+   170 words, 0 differing.
+   A FAMILY BODY: dngfam gives 2 members at 170 words each, 340 words, so
+   func_s20_80026010 in ovl_dng_s20 lands with it through dngclone.py.  The
+   park's s20 relink map held and is reproduced at the end of this comment.
+
+   PARKED AT 170 WORDS / 5 ALIGNED DIFFERENCES THROUGH BATCH 35 -- four
+   reproductions, two of them on the s20 member, a 317,225-iteration permuter
+   run from an informed seed, and an ACCEPT recommendation.  Closed by SPLITTING
+   ONE SUM INTO FOUR STATEMENTS.  Nothing else in the parked body changed:
+
+       x = w->unk_00;              was  x = w->unk_00 + a->unk_00
+       x += a->unk_00;                      + b->unk_00 + c->unk_00;
+       x += b->unk_00;
+       x += c->unk_00;
+
+   `y' and `z' stay single expressions -- splitting all three is 170 / 47.
+   Folding any two of the three terms back together (`x += b->unk_00 +
+   c->unk_00') is 170 / 20, so all three increments have to be their own
+   statement.  `x = x + a->unk_00' spells identically to `x += a->unk_00'.
+
+   WHY IT MOVES THE FIVE ROWS, AND WHY FIVE AGENTS COULD NOT SEE THE CAUSE IN
+   THE TARGET.  The five rows were the `(i + 1) & 0xF' chain (pseudos 106 ->
+   93 -> 94, one `combine_regs' quantity, block-local, crossing no call) taking
+   $v0 where the target has $v1; the park proved there is no value in the
+   TARGET's emitted words 30..43 that could be holding $v0, and concluded no
+   such holder was reachable from C.  Both halves of that are right about the
+   emitted code and wrong about the compiler, because THE HOLDER DOES NOT HAVE
+   TO SURVIVE TO THE EMITTED CODE -- it only has to exist when local-alloc
+   runs, and sched2 moves it out of the window afterwards:
+
+     * `x = <one expression>' makes the `w->unk_00' load the birthing insn of a
+       SINGLE-SET pseudo, and `adjust_priority' (sched.c:2551) raises such an
+       insn to LAUNCH_PRIORITY -- which in sched.c's BACKWARD list scheduler
+       means scheduled first and therefore placed as LATE as possible.  That is
+       why the park's own "hoist `x = w->unk_00' above `ia'" row sinks the load
+       back below the index block (170 / 33, which I reproduce exactly): the
+       boost defeats it no matter where the statement is written.
+     * four statements make `x' a FOUR-SET pseudo.  `birthing_insn_p' requires
+       `reg_n_sets[i] == 1', so there is no boost, and sched1 leaves the load at
+       the TOP of the window: in `.sched' the load is insn 101, emitted between
+       the `func_8004491C' call (insn 50) and the `li -16' that starts the index
+       block (insn 53).  `x's quantity grows from "4 times across 11 insns" to
+       "16 times across 31 insns" (`.lreg'), spanning the index window, and the
+       chain's quantity moves from `in 2' to `in 3' -- $v0 to $v1, the target's
+       register (`.lreg' dispositions: 93 in 3, 94 in 3, 106 in 3).
+     * sched2 then moves the load back DOWN to the first ring load, because
+       after reload `birthing_insn_p' returns 0 outright (`reload_completed')
+       and nothing boosts it.  So the finished code shows no $v0 (indeed no)
+       holder in words 30..43, which is exactly what the park kept finding.
+   WHAT I HAVE NOT ESTABLISHED, and it is the one gap: WHICH register's
+   liveness denies the chain $v0 in `find_free_reg'.  `x' itself is allocated
+   $a0 ("Register 89 ... in 4"), not $v0, so the exclusion is not simply "x
+   holds $v0 across the window" -- that was my prediction and the dump
+   retracts it.  The OUTCOME is measured four ways (two bodies, two
+   dispositions); the exclusion inside local-alloc is NOT traced, and anyone
+   extending this should read `regs_live_at' over the chain's range rather than
+   trust a story about `x's own register.
+
+   The park's RETRACTED claims, with their proofs left standing: "the only two
+   things that can move it are (a) a zero-word $v0 holder, which is
+   impossible, or (b) the chain crossing a call" -- (a) was the right object
+   and the impossibility argument assumed the holder must be visible in the
+   target; "a pseudo needs a set and a use, flow deletes a dead set before
+   local-alloc ever sees it" is true and does not bite here, because this
+   holder is a live value whose insn is merely MOVED later; and "sched1 SINKS
+   the load back ... so the quantity never overlaps the chain" is true only of
+   a single-set pseudo.  Everything the park measured still measures the same:
+   I reproduced 170 / 5 on the parked body first (the fifth reproduction), and
+   h146's 33 and the park's 5 both reproduce to the digit.
+
+   MEASURED FROM THIS BODY AT 0, one change at a time, 170 words unless said:
+     | x as one expression (the parked sums)             | 170 | 33 |
+     | x not hoisted and not split (the parked body)     | 170 |  5 |
+     | `x += b->unk_00 + c->unk_00' (two statements)     | 170 | 20 |
+     | all three sums split into `+='                    | 170 | 47 |
+     | `y' split instead of `x'                          | 170 | 47 |
+     | `m = n->unk_08' after the three sums              | 170 |  3 |
+     | `ic = ib + 0x10' before the `a' statement         | 170 |  3 |
+     | the three `+=' in the order c, b, a               | 170 | 25 |
+     | `ia' declared `s16' / `s8'                        | 172 | 28 |
+     | `ia' declared `u16' / `u8'                        | 169 | 11 |
+     | `ib' declared s16/u16/s8/u8/u32                   | 170 |  0 | inert
+     | `ic' declared u16/s8/u8                           | 170 |  0 | inert
+     | `m' taken before or inside the index block        | 170 |  0 | inert
+     | `w = &D_800265C8[i]' above the index block        | 170 |  0 | inert
+     | `x = w->unk_00' anywhere between `w' and the      |     |    |
+     |   first `+=' (sched1 places it, not the source)   | 170 |  0 | inert
+   The width rows are new and all negative: the park had tried `ia'/`ib'/`ic'
+   as `u32' and `ic' as `s16', and narrowing `ib'/`ic' is simply FREE (the
+   value is provably four bits wide, so combine deletes the extension), which
+   is why no width could ever have been the lever.
+
+   THE s20 RELINK MAP (from the park, confirmed there twice):
+     D_80026476 -> D_s20_8002632A, D_800265C8 -> D_80026478,
+     D_80026648 -> D_800264F8, D_800265C0/D_800265C4 -> D_80026470/D_80026474,
+     func_s21_800255E8 -> func_s20_80025A58, func_s21_800259DC ->
+     func_s20_80025E4C; every payload offset from +0x34 down is FOUR LOWER
+     (corner records +0x30..+0x4C, colour pair +0x50/+0x54); +0x1A unchanged.
+     ovl_dng_s20 needs only `extern UnkDng26478 D_800264F8[];' as of batch 35.
+   `rand' is func_80069EF8 (splat/common_syms.txt) and needs no declaration;
+   func_s21_800255E8 and func_s21_800259DC are defined above in this unit.
+   agent-h298, 2026-11-26. */
+void func_s21_80025BA0(void)
+{
+    UnkNode *n;
+    UnkVec *m;
+    UnkDng26478 *w;
+    UnkDng26478 *a;
+    UnkDng26478 *b;
+    UnkDng26478 *c;
+    u8 *e;
+    u8 *q;
+    s32 i;
+    s32 x;
+    s32 y;
+    s32 z;
+    s32 ia;
+    s32 ib;
+    s32 ic;
+
+    for (i = 0; i < D_80026476; i++)
+    {
+        n = func_8003FC64(0x202);
+        if (n != NULL)
+        {
+            n->unk_10 = (u32)func_s21_800255E8;
+            func_8004491C(n, (u32)func_s21_800259DC);
+            ia = i & -0x10;
+            ib = (i + 1) & 0xF;
+            a = (UnkDng26478 *)(((ia + ib) << 3) + (u32)D_800265C8);
+            b = (UnkDng26478 *)(((i + 0x10) << 3) + (u32)D_800265C8);
+            ic = ib + 0x10;
+            c = (UnkDng26478 *)(((ia + ic) << 3) + (u32)D_800265C8);
+            w = &D_800265C8[i];
+            m = n->unk_08;
+            x = w->unk_00;
+            x += a->unk_00;
+            x += b->unk_00;
+            x += c->unk_00;
+            y = w->unk_02 + a->unk_02 + b->unk_02 + c->unk_02;
+            z = w->unk_04 + a->unk_04 + b->unk_04 + c->unk_04;
+            *(s16 *)((u8 *)m + 0x2) = x >> 2;
+            *(s16 *)((u8 *)m + 0x6) = y >> 2;
+            *(s16 *)((u8 *)m + 0xA) = z >> 2;
+            m->unk_0C = ((rand() & 0xF) - 0x8) << 16;
+            m->unk_10 = ((rand() & 0xF) - 0x8) << 16;
+            m->unk_14 = ((rand() & 0xF) - 0x8) << 16;
+            e = (u8 *)n->unk_0C;
+            *(s16 *)(e + 0x16) = (rand() & 0x1FF) - 0x100;
+            *(s16 *)(e + 0x18) = (rand() & 0x1FF) - 0x100;
+            q = (u8 *)n + 0x20;
+            *(s16 *)(q + 0x1A) = 0x20;
+            *(u32 *)(q + 0x34) = *(u32 *)w;
+            *(s16 *)(q + 0x38) = w->unk_04;
+            *(u32 *)(q + 0x3C) = *(u32 *)a;
+            *(s16 *)(q + 0x40) = a->unk_04;
+            *(u32 *)(q + 0x44) = *(u32 *)((i << 3) + (u32)D_80026648);
+            *(s16 *)(q + 0x48) = b->unk_04;
+            *(u32 *)(q + 0x4C) = *(u32 *)(((ia + ib) << 3) + (u32)D_80026648);
+            *(s16 *)(q + 0x50) = c->unk_04;
+            if (i % 0x20 < 0x10)
+            {
+                *(u32 *)(q + 0x54) = D_800265C0;
+                *(u32 *)(q + 0x58) = D_800265C4;
+            }
+            else
+            {
+                *(u32 *)(q + 0x58) = D_800265C0;
+                *(u32 *)(q + 0x54) = D_800265C4;
+            }
+        }
+    }
+    D_80026476 = 0;
+}
+
 
 /* BEGIN func_s21_80025E48 */
 /* The step handler of the 0x202 node that func_s21_8002522C spawns: a

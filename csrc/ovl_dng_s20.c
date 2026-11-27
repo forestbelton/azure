@@ -38,6 +38,7 @@ typedef struct UnkDng26478
     u8 pad_06[0x2];
 } UnkDng26478;
 extern UnkDng26478 D_80026478[];
+extern UnkDng26478 D_800264F8[];
 extern u32 D_80026470;
 extern u32 D_80026474;
 extern s16 D_s20_8002632A;
@@ -1591,7 +1592,95 @@ s32 func_s20_80025E4C(u8 *p, UnkVec *v, UnkSlot *s)
     return 0;
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s20", func_s20_80026010);
+/* THE s20 MEMBER of func_s21_80025BA0's family, hand-relinked: the 0x202 ring
+   spawner, seeding each node's mover at the average of four entries of
+   D_80026478 and its second bank D_800264F8, and clearing D_s20_8002632A on
+   the way out.  170 words, 0 differing.
+   The representative in csrc/ovl_dng_s21.c carries the whole write-up and the
+   two-token close of a park that stood at 170 / 5 through batch 35.  The one
+   fact to repeat here: THE FIRST SUM IS FOUR STATEMENTS, `x = w->unk_00' then
+   three `x += ', and that is the only difference from the parked body.  As one
+   expression it is 170 / 5 (this member measured it twice, in batches 32 and
+   35, at the same five target words).
+   This member needs ONE declaration the unit did not have,
+   `extern UnkDng26478 D_800264F8[];', which is what makes dngclone.py refuse
+   it -- a clone carries the body, not a new extern.  With that line added the
+   clone is unnecessary: the body here is the relink map applied by hand (every
+   payload offset from +0x34 down is FOUR LOWER than the s21 member's, the
+   corner records running +0x30..+0x4C and the colour pair +0x50/+0x54).
+   agent-h298, 2026-11-26. */
+void func_s20_80026010(void)
+{
+    UnkNode *n;
+    UnkVec *m;
+    UnkDng26478 *w;
+    UnkDng26478 *a;
+    UnkDng26478 *b;
+    UnkDng26478 *c;
+    u8 *e;
+    u8 *q;
+    s32 i;
+    s32 x;
+    s32 y;
+    s32 z;
+    s32 ia;
+    s32 ib;
+    s32 ic;
+
+    for (i = 0; i < D_s20_8002632A; i++)
+    {
+        n = func_8003FC64(0x202);
+        if (n != NULL)
+        {
+            n->unk_10 = (u32)func_s20_80025A58;
+            func_8004491C(n, (u32)func_s20_80025E4C);
+            ia = i & -0x10;
+            ib = (i + 1) & 0xF;
+            a = (UnkDng26478 *)(((ia + ib) << 3) + (u32)D_80026478);
+            b = (UnkDng26478 *)(((i + 0x10) << 3) + (u32)D_80026478);
+            ic = ib + 0x10;
+            c = (UnkDng26478 *)(((ia + ic) << 3) + (u32)D_80026478);
+            w = &D_80026478[i];
+            m = n->unk_08;
+            x = w->unk_00;
+            x += a->unk_00;
+            x += b->unk_00;
+            x += c->unk_00;
+            y = w->unk_02 + a->unk_02 + b->unk_02 + c->unk_02;
+            z = w->unk_04 + a->unk_04 + b->unk_04 + c->unk_04;
+            *(s16 *)((u8 *)m + 0x2) = x >> 2;
+            *(s16 *)((u8 *)m + 0x6) = y >> 2;
+            *(s16 *)((u8 *)m + 0xA) = z >> 2;
+            m->unk_0C = ((rand() & 0xF) - 0x8) << 16;
+            m->unk_10 = ((rand() & 0xF) - 0x8) << 16;
+            m->unk_14 = ((rand() & 0xF) - 0x8) << 16;
+            e = (u8 *)n->unk_0C;
+            *(s16 *)(e + 0x16) = (rand() & 0x1FF) - 0x100;
+            *(s16 *)(e + 0x18) = (rand() & 0x1FF) - 0x100;
+            q = (u8 *)n + 0x20;
+            *(s16 *)(q + 0x1A) = 0x20;
+            *(u32 *)(q + 0x30) = *(u32 *)w;
+            *(s16 *)(q + 0x34) = w->unk_04;
+            *(u32 *)(q + 0x38) = *(u32 *)a;
+            *(s16 *)(q + 0x3C) = a->unk_04;
+            *(u32 *)(q + 0x40) = *(u32 *)((i << 3) + (u32)D_800264F8);
+            *(s16 *)(q + 0x44) = b->unk_04;
+            *(u32 *)(q + 0x48) = *(u32 *)(((ia + ib) << 3) + (u32)D_800264F8);
+            *(s16 *)(q + 0x4C) = c->unk_04;
+            if (i % 0x20 < 0x10)
+            {
+                *(u32 *)(q + 0x50) = D_80026470;
+                *(u32 *)(q + 0x54) = D_80026474;
+            }
+            else
+            {
+                *(u32 *)(q + 0x54) = D_80026470;
+                *(u32 *)(q + 0x50) = D_80026474;
+            }
+        }
+    }
+    D_s20_8002632A = 0;
+}
 
 /* Apply status kind 0x17 at a strength scaled off the second parameter, then
    print the D_800E1D01 message, both gated on func_8009D218 coming back zero.

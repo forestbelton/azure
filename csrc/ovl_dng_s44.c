@@ -682,7 +682,160 @@ void func_s44_80024A34(u8 *p, UnkVec *q, u8 *c)
     func_s44_80024600(p, q);
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s44", func_s44_80024C0C);
+/* The homing missile's per-frame step. Bumps the +0x14 counter on the node at
+   the actor's +0x0, then dispatches on +0x4. State 0 spins the slot's +0x1A by
+   0x200, advances the mover on all three axes from the two angles at +0xE and
+   +0x10 exactly as func_s44_80024710 above does (the same `>> 4' trig idiom
+   and the same 0x1C / 0x1C00 scales), then recomputes the FIRST of those three
+   terms a fourth time as a trial step and asks whether taking it would move
+   the mover AWAY from the target at the mover's +0xC: if the target is still
+   ahead (sense chosen by the +0x12 flag) and the trial step overshoots, the
+   state is left alone; otherwise func_s44_80024A34 fires the burst and the
+   state advances. State 1 dims the slot's three tint bytes by 0x20 while +0xC
+   is non-zero, grows it by 0x400 both ways, hands the renderable to
+   func_800478B8 TWICE, and on 0x6000 bumps the node's +0x16 and retires the
+   actor through the usual D_800814A0 pair.
+   157 words, 0 differing.
+   PARKED AT 157 WORDS / 10 ALIGNED DIFFERENCES THROUGH BATCH 35 and closed by
+   TWO TOKENS, both about WHICH PSEUDO IS WHICH -- not about statement order,
+   which the park had swept to exhaustion (twenty-four flat spellings).
+
+   THE TWO CHANGES, each priced alone against this body at 0:
+     * `u', A LOCAL OF ITS OWN FOR STATE 0's TRIAL PRODUCT.  Written into the
+       `t' that case 1 also uses, that pseudo is referenced from several blocks
+       (`.lreg': "used 9 times across 11 insns; dies in 3 places"), so it
+       CONFLICTS with `cur', takes $a1, and every register in the gate rotates:
+       158 words / 19 aligned differences.  With its own local it is 7 refs /
+       7 insns, prefers $v0 and gets it.
+     * `s16 over', NOT `s32'.  With `s32' this body is 157 / 5 -- the whole
+       load pair at words 77/78 is already right and the five rows are
+       `over' in $v1 and `nxt' in $v0 where the target has $v0 and $a2.
+   Neither alone is enough and the park's table is what both held constant.
+
+   THE MECHANISM, read out of `-da' (`.lreg', `.greg') and local-alloc.c /
+   global.c, in two halves.  THE NARROWING DOES TWO THINGS AT ONCE:
+     (1) `over = *(s16 *)(p + 0x12)' into an HImode local is a DEAD STORE --
+         the `if (over != 0)' that follows reads it back sign-extended, so
+         combine keeps only `(set (reg:SI 156) (sign_extend (mem:HI ...)))'
+         and drops the HImode set.  That makes the flag ITS OWN single-use
+         pseudo, and because it is born and dies inside the gate block it is
+         LOCAL-ALLOCATED rather than a global allocno: `.lreg' has it as
+         "Register 156 used 2 times across 3 insns in block 3 ... in 3", i.e.
+         $v1, the first register free in local-alloc's ascending scan.  $v1 is
+         then a hard conflict for `cur', which denies `cur' its OWN $v1
+         preference (set_preference, global.c:1545, gives `cur' $v1 from
+         `subu <local $v1>, cur, tgt' -- the first abs) and pushes it to $a1.
+         THAT is the load order: in sched2 the `lh' into $v1 carries the
+         anti-dependence on the earlier `b->unk_04' block's $v1 and so outranks
+         the `lw' into $a1, which is the target's `lw' then `lh'.  With one
+         `s32 over' holding both the flag and the two comparison results, one
+         pseudo cannot have two hard registers, and the file's own residue
+         table was measuring that impossibility.
+     (2) the two arms' `slt' results are SImode and `over' is HImode, so each
+         arm ends in a narrowing COPY into `over' -- which gives `over's
+         allocno a hard-register PREFERENCE for $v0 (`.greg': "87 preferences:
+         2"; with `s32 over' it has none).  That preference is load-bearing in
+         a way worth naming: `nxt' prefers $v0 too (it inherits it from `u'
+         through `expand_preferences', and set_preference gives it $v0 again
+         from `subu <local $v0>, nxt, tgt'), and `prune_preferences'
+         (global.c) puts a lower-priority CONFLICTING allocno's preferences
+         into `regs_someone_prefers', which `find_reg' excludes in PASS 0.
+         The escape is the clause "if we also prefer some of those registers,
+         don't exclude them": because `over' prefers $v0 as well, $v0 is NOT
+         excluded, `over' takes it, and `nxt' then finds $v0 (over), $v1 (the
+         first abs temp), $a0 (tgt) and $a1 (cur) all taken and lands in $a2.
+         Dispositions: 87 in 2, 90 in 3, 84 in 5, 85 in 6, 86 in 4.
+   WHAT IS NOT ESTABLISHED: I did not check whether `u8'/`u16' fail for the
+   masking reason I assume (both are 158 words / 2 rows, one word over).
+
+   MEASURED FROM THIS BODY AT 0, one change at a time, 157 words unless said:
+     | trial product written into case 1's `t'        | 158 | 19 |
+     | `s32 over'                                     | 157 |  5 |
+     | `u16 over' / `u8 over'                         | 158 |  2 |
+     | `s8 over'                                      | 157 |  0 | (also exact)
+     | the flag in its own `s32 f', `over' s16        | 157 |  0 | (also exact)
+     | `u' declared `s16'                             | 158 |  3 |
+     | the flag read as `*(u16 *)'                    | 157 |  1 |
+     | `nxt = u + cur'                                | 157 |  1 |
+     | arms swapped with the test inverted            | 157 |  3 |
+     | `abs(nxt - tgt) < abs(cur - tgt)'              | 157 |  4 |
+     | `tgt' loaded once before the gate              | 154 | 13 |
+     | the flag read before `cur', or after `nxt'     | 157 |  0 | (inert)
+     | `u'/`f' declared first                         | 157 |  0 | (inert)
+     | nested `if' instead of `&&'                    | 157 |  0 | (inert)
+   So the park's two settled facts both survive -- the abs operand order and
+   `tgt' loaded separately in each arm -- while its "statement order is not the
+   fault" is now a stronger statement than it knew: statement order, the arm
+   order and the declaration order are all INERT at 0, and the residue was a
+   type and a local all along.  The park's sched1 story (`rank_for_schedule' on
+   INSN_PRIORITY, `birthing_insn_p' boosting `cur's `lw') is RETRACTED as the
+   cause: the load order follows from the register assignment, not the reverse.
+   Its proof stands as a description of what the ten rows were.
+   STATE 1 IS UNCHANGED from the park, including its two locals, and it is
+   still true that they are needed -- the first store is to the SLOT and the
+   re-read would be from the ACTOR.
+   agent-h298, 2026-11-26. */
+void func_s44_80024C0C(u8 *p, UnkVec *b, u8 *c, u8 *d)
+{
+    s32 cur;
+    s32 nxt;
+    s32 tgt;
+    s16 over;
+    s32 t;
+    s32 u;
+
+    *(s16 *)(*(u8 **)(p + 0x0) + 0x14) = *(u16 *)(*(u8 **)(p + 0x0) + 0x14) + 1;
+    switch (*(s16 *)(p + 0x4))
+    {
+    case 0:
+        *(s16 *)(c + 0x1A) = *(u16 *)(c + 0x1A) + 0x200;
+        b->unk_00 += (func_800644B8(*(s16 *)(p + 0xE)) >> 4) * (func_800644B8(*(s16 *)(p + 0x10)) >> 4) * 0x1C;
+        b->unk_04 += (func_800644B8(*(s16 *)(p + 0xE)) >> 4) * (func_80064584(*(s16 *)(p + 0x10)) >> 4) * 0x1C;
+        b->unk_08 += (func_80064584(*(s16 *)(p + 0xE)) >> 4) * 0x1C00;
+        u = (func_800644B8(*(s16 *)(p + 0xE)) >> 4) * (func_800644B8(*(s16 *)(p + 0x10)) >> 4) * 0x1C;
+        cur = b->unk_00;
+        over = *(s16 *)(p + 0x12);
+        nxt = cur + u;
+        if (over != 0)
+        {
+            tgt = b->unk_0C;
+            over = tgt < cur;
+        }
+        else
+        {
+            tgt = b->unk_0C;
+            over = cur < tgt;
+        }
+        if (over && abs(cur - tgt) > abs(nxt - tgt))
+        {
+            break;
+        }
+        func_s44_80024A34(p, b, c);
+        *(s16 *)(p + 0x4) = *(u16 *)(p + 0x4) + 1;
+        break;
+    case 1:
+        if (c[0xC] != 0)
+        {
+            t = c[0xE] - 0x20;
+            c[0xE] = t;
+            c[0xD] = t;
+            c[0xC] = t;
+        }
+        t = *(u16 *)(c + 0x1E) + 0x400;
+        *(s16 *)(c + 0x1E) = t;
+        *(s16 *)(c + 0x1C) = t;
+        func_800478B8(c);
+        func_800478B8(c);
+        if ((*(u16 *)(c + 0x14) & 0x6000) != 0)
+        {
+            *(s16 *)(*(u8 **)(p + 0x0) + 0x16) = *(u16 *)(*(u8 **)(p + 0x0) + 0x16) + 1;
+            *(u16 *)(p - 0x2) |= 0x8000;
+            D_800814A0 |= 0x8000;
+        }
+        break;
+    }
+}
+
 
 /* Spawn the 0x212 node that carries this effect's homing burst: the step
    func_s44_80024C0C below as its +0x10, the caller node's +0x0 link in the
