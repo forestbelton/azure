@@ -2934,8 +2934,22 @@ void func_b31f_8016DF50(void)
    `lw %lo(D_b31f_80174704)' reload has LOG_LINKS {the (high), the +0xD2 `sb'}
    in BOTH the parked and the landed body -- byte for byte the same -- so the
    constant-base stores never aliased it either way.  That half of the park's
-   reading STANDS (re-taken after the 2026-11-27 dump-directory fix).  What
-   the flags do to this body's schedule is NOT established.
+   reading STANDS (re-taken after the 2026-11-27 dump-directory fix).
+   AND THE ESCAPE IS ELIMINATED HERE, NOT MERELY UNPROVEN: the four flags
+   change NO sched1 dependence edge at all.  The table-row load keeps
+   LOG_LINKS {18, 21, 24, 27, 38, 47, 67} in the parked body, in the
+   `t'-hoisted cell and in the landed body alike -- only `mem' versus `mem/s'
+   differs -- and the whole block's PRIORITY MULTISET is identical both ways
+   (59 insns: 16 at 1, 10 at 2, 12 at 3, 3 at 4, 3 at 5, 14 at 6, 1 at 7),
+   which is a function of nothing but the LOG_LINKS graph and the insn costs.
+   The one figure that moves is a `ref_count' 4 -> 3, which is the `s32 *t'
+   local disappearing.  Every site flagged in THIS body is a FIXED address at
+   sched1, so the escape has no varying partner to fire against.  The insn
+   numbering shifts between the two bodies, so the difference is already in the
+   RTL BEFORE sched1.  THE PASS I HAVE NOT CHECKED IS cse -- see the levers
+   entry "MEM_IN_STRUCT_P AGAINST fixed_scalar_and_varying_struct_p -- WHY A
+   CAST LOSES A RELOAD", which records this same flag changing what cse may
+   prove.
 
    RE-PRICED FROM THIS BODY AT 0 -- park facts that HELD:
      `i' must be `s16': `s32' is 98 words / 28 rows (the park's fact C).
@@ -5243,11 +5257,24 @@ void func_b31f_80171168(s32 i)
    excuses the `D_800E296C' group against them -- the park's whole residue --
    and the witness is direct: with only that one change, F's source position
    becomes NOT MEASURABLE, 35 rows in all eight slots.  The g-block has to be
-   flagged too because its base is a PSEUDO, so it varies as well; left as
-   plain casts it is the `fixed non-struct scalar' the pair gets excused
-   against, and the whole 0x3714/0x371A/0x371C block floats to the top of the
-   function.  The excusing side must not be QImode (sched.c:856), so no `sb'
-   site can ever carry this lever.
+   flagged too, and the reason is the OPPOSITE of a varying base: at sched1 it
+   is FIXED.  `true_dependence' reassigns both MEMs from `canon_rtx' before it
+   calls `rtx_addr_varies_p', and `canon_rtx' substitutes `reg_known_value[]'
+   for a REG only when REGNO >= FIRST_PSEUDO_REGISTER (sched.c:374-381), that
+   table being filled from REG_EQUAL notes by `init_alias_analysis'.  So
+   `(plus (pseudo carrying REG_EQUAL (const_int -2147418112)) K)' folds to a
+   bare CONST_INT and the g-block is a FIXED address at sched1 -- while at
+   sched2 the same base is a HARD register, canon_rtx skips it, and the
+   identical MEM VARIES.  Left as plain casts the g-block is therefore the
+   `fixed non-struct scalar' the +0xB2 pair gets excused against, and the whole
+   0x3714/0x371A/0x371C block floats to the top of the function; flagged, it is
+   fixed AND in_struct, which is neither side of the escape, so the conflict
+   stands -- read off the dump, the 0x3714 load keeps LOG_LINKS on all three of
+   the +0xB2/+0xB0 stores and the record copy.  THE PASS IS SCHED1: with the
+   four sites flagged the F group is already in its target position in the
+   sched1 output, and in the parked body it is already displaced there, so
+   sched2 only shuffles inside what sched1 chose.  The excusing side must not
+   be QImode (sched.c:856), so no `sb' site can ever carry this lever.
 
    RE-PRICED FROM THIS BODY AT 0:
      `i' must be `s32' here: `s16' is 83 words / 24 rows (the park's fact 4,
