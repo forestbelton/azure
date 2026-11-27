@@ -1,5 +1,139 @@
 /* func_s56_8002401C -- ovl_dng_s56, 219 words.  THE UNIT'S JUMP-TABLE OWNER.
 
+   ==== THE h292 RESULT, 2026-11-26.  **THE PARK'S FAULT IS SOLVED.**  THE
+   LOAD LANDS ON TARGET ROW 32 AND ITS STORE ON TARGET ROW 40, AND THE BODY
+   THAT DOES IT IS 219 WORDS / 11 ALIGNED ROWS.  Read this before every
+   section below; it replaces h285's "WHAT IS LEFT, STATED EXACTLY", retracts
+   two of its claims, and leaves its measurements standing.
+
+   THE PARK BODY IS STILL THE 2-ROW ONE, because 2 < 11 and the contract says
+   keep the best measured score.  **BUT THE 2-ROW BODY IS A DEAD END AND THE
+   11-ROW BODY IS NOT.  START FROM THE BODY IN (3).**
+
+   (1) RETRACTED, h285's "WHAT IS LEFT": "a sched1-output LUID ABOVE uid 50's".
+   THE SIGN IS BACKWARDS -- it must be BELOW.  `rank_for_schedule'
+   (sched.c:2429) ends `return INSN_LUID (tmp) - INSN_LUID (tmp2);' with
+   `tmp = *y' and `tmp2 = *x', so qsort puts the HIGHER LUID FIRST; ready[0] is
+   picked first; and because the scan is backward, picked first means EMITTED
+   LAST.  Target row 32 is EARLIER than candidate row 37, so the load must be
+   picked LATER (T-16, not T-11), so it must rank LOWER, so its LUID must be
+   LOWER than uid 50's.  Everything else in that paragraph is right.
+
+   METHOD, and it is reusable: sched1's OUTPUT ORDER is the REVERSE OF ITS
+   PICK ORDER, and the pick at each T is the first insn of the `now' list
+   unless a `has a greater potential hazard' line names another.  Reading that
+   off the parked body's block 3 gives
+
+     0:76 1:17 2:20 3:22 4:27 5:31 6:34 7:24 8:29 9:39 10:36 11:41 12:50
+     13:46(THE LOAD) 14:53 15:43 16:48 17:55 18:64 19:657 20:69 21:71 22:658 23:73
+
+   which reproduces h285's own "stores at indices 3, 6, 8 and 11 and uid 50 at
+   index 12" independently, so the reconstruction is checked.  `tools/decomp/
+   sched.py' prints the trace; the index list has to be built from it.
+
+   (2) RETRACTED, h285's "A SECOND SET ON THE CARRIER DOES NOT MOVE THE LOAD
+   AT ALL".  It moves it exactly ONE index, and it is a NECESSARY HALF of the
+   fix.  Re-measured cell J1 (`q = *(u8 **)p; D_s56_8002732C = q;' in the
+   parked slot, `q' two-set via case 1): 219 w / 12 rows, and in its sched1
+   trace the load is `44 (3)' with NO `7f000001' -- the LAUNCH boost IS denied
+   -- and its sched1-output index goes 13 -> 12, i.e. it drops BELOW uid 50
+   (demand (1) met).  What it does NOT do on its own is drop the load's sched2
+   PRIORITY, which is 3 because the `sw %lo(D_800273C0)' is still above it at
+   index 11.  One demand of two: that is why a carrier alone looked inert.
+
+   (3) THE SECOND HALF, AND THE BODY.  Priority 1 needs the load above EVERY
+   store whose own sched2 priority exceeds 1 -- uid 29 (`sb %lo(D_800273BE)',
+   priority 2) and uid 41 (`sw %lo(D_800273C0)', priority 3); uid 22 and uid 34
+   are priority 1 and are harmless above it.  So the 2732C LOAD must be written
+   above BOTH of those stores while the 2732C STORE stays last, AND some store
+   to a global must sit between the two `p + 0' loads or cse collapses them
+   (218 words).  The only shape that satisfies all four constraints splits BOTH
+   statements -- and `b' must be SINGLE-set, which is the one thing K8 got
+   wrong:
+
+       D_800273BC = 1;
+       b = p[0x9];
+       D_s56_80027328 = 0;
+       q = *(u8 **)p;
+       D_800273BE = b;
+       D_800273C0 = *(u32 *)p;
+       D_s56_8002732C = q;
+       *(u32 *)(D_800814A8 + 0xF4) = 0;
+       *(u8 *)(D_800814A8 + 0x102) = 1;
+       *(u8 *)(D_800814A8 + 0xA8) = p[0x8];
+
+   with `u8 b;' declared last and everything else exactly as the park body.
+   **219 WORDS / 11 ALIGNED ROWS.**  Rows 24-31, 34, 36, 39, 41-43 and 45-47
+   are BYTE-IDENTICAL; the load is at 32 and its store at 40, both on the
+   target's own index.  This is K8 minus K8's `b = p[0x8]' reuse: 11 rows
+   against K8's 19, so the SECOND SET MUST BE ON THE POINTER CARRIER ONLY.
+
+   (4) THE 11 ROWS, DECOMPOSED -- and the residue is now an ALLOCATION one,
+   which is a different and smaller problem than this park has ever had:
+     * 8 rows are REGISTER NAMES ($a3/$a0, $a0/$a1, $a1/$v1) in rows 32-44.
+       Three of them are one fact: value numbering CROSSES the two `p + 0'
+       loads, so the row-32 load feeds the D_800273C0 store and the row-35 load
+       feeds the 2732C store, where the target has it the other way round.
+     * 1 row is case 1's `move $a1, $a3' where the target has a `nop' -- the
+       price of reusing `q'.
+     * 2 rows are ONE displacement: `lw %lo(D_800814A8)' at 36 where the
+       target has it at 38.
+
+   (5) THE CARRIER'S IDENTITY IS NOW THE WHOLE REMAINING AXIS, and `q' and
+   `w8' have COMPLEMENTARY faults.  All five cells are the (3) statement shape
+   with only the carrier changed, so every difference below is allocation:
+
+     | carrier (2nd set's home)         | w   | rows | what is wrong        |
+     |----------------------------------|-----|------|----------------------|
+     | q   (case 1)                     | 219 |  11  | 814A8 `lw' 2 early;  |
+     |                                  |     |      | case-1 `move'        |
+     | w8  (case 1's inner if)          | 219 |  11  | 814A8 `lw' RIGHT, no |
+     |                                  |     |      | `move'; BE `lui'     |
+     |                                  |     |      | 31->37; 3 case-1 rows|
+     | g2  (case 4)                     | 219 |  13  | as w8 + 5 case-4 rows|
+     | t   (case 1, the call result)    | 220 |  13  | costs a word         |
+     | x   (the tail)                   | 220 |  24  | costs a word         |
+
+   THE NEXT MOVE: a two-set carrier whose second set is in a block that pays
+   nothing, or `q' plus whatever holds the 814A8 `lw' down two slots.  Diagnose
+   it in `.lreg'/`.greg', not with more statement spellings.
+
+   (6) POSITION CELLS MEASURED THIS PASS, all with the two-set `q' carrier
+   (the park's own position sweep was done with a BOOSTED load and is
+   therefore about a different compilation):
+
+     | cell                                              | w   | rows |
+     |---------------------------------------------------|-----|------|
+     | whole statement (unsplit) at slot 1               | 219 |   7  |
+     | load split to slot 1, store last                  | 219 |  12  |
+     | load split to slot 2 (before 27328), store last   | 219 |  16  |
+     | load split to slot 3 (after 27328), store last    | 218 |  15  |
+     | 27328 before BE, load slot 2, store last          | 219 |  13  |
+     | (3) above: BE also split, `b' single-set          | 219 |  11  |
+
+   Read the failures, they are informative: slot 1 puts the load at row 28
+   (priority 1, LUID too low); slot 2 puts it at row 32 but EXCHANGES the
+   D_800273BE and D_s56_80027328 stores; slot 3 lets cse COLLAPSE the two
+   `p + 0' loads (218 words); and leaving the BE statement whole after the load
+   lands its `lbu' four slots late.  Only splitting BE puts the `lbu' at 28,
+   the 27328 store at 30, the load at 32 and the BE store at 34 all at once.
+
+   (7) SO QUALIFY, NOT RETRACT, THE FACT "`D_800273BE = p[0x9]' MUST BE THE
+   SECOND STATEMENT OF CASE 0".  Its measurement stands for the UNSPLIT
+   statement.  In the (3) shape the statement is SPLIT and its two halves sit
+   in slots 1 and 4, which is what the target's own six-slot gap between
+   `lbu $v1, 0x9($s1)' (row 28) and `sb $v1, %lo(D_800273BE)' (row 34) was
+   telling us all along.
+
+   (8) WHAT I HAVE NOT ESTABLISHED, AS AN ASSUMPTION.  I have not read
+   `.lreg'/`.greg' for the (3) body at all -- every claim about rows 32 and 40
+   is from `aligndiff', and the attribution of the 8 register rows to
+   allocation rather than to a further scheduling fault is an INFERENCE from
+   the five carrier cells all sharing one statement shape, not a dump reading.
+   I have also not established why value numbering crosses the two `p + 0'
+   loads, and I have NOT re-derived the target's sched1 output index for the
+   (3) body.
+
    ==== THE PERMUTER HAS BEEN SPENT ON THIS PARK, 2026-11-25. NEGATIVE.
    32 minutes, 205,805 iterations, 8 jobs, seeded from this body:
    `base = 60 -> best = 60, found = none'. NOT ONE improving candidate in

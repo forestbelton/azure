@@ -1,6 +1,148 @@
 /* PARK: func_s30_800241D4, the ovl_dng_s30 slot renderer registered by
    func_s30_80024640 through func_8004491C.
 
+   ==== THE h292 RESULT, 2026-11-26.  STILL 283 WORDS / 2 ALIGNED, BODY
+   UNCHANGED -- AND THE LAST WORD IS NOW PROVED UNREACHABLE BY ANY ORDER OF
+   THESE STATEMENTS, for a reason that is NEITHER `w's reference count NOR its
+   live length.  Read this before (2), (3), (4) or (5) below; it replaces their
+   mechanism and RETRACTS (4)'s central claim, and their measurements stand.
+
+   (0) WHAT THE RESIDUE IS, exactly (aligndiff -v, parked body):
+
+       word  target                  candidate
+       124   addiu $v1, $zero, 0x3F  li v1,63
+       125   sb $v0, 0xD($s4)        sb v0,13(s4)
+       126   sb $v0, 0x19($s4)       sb v0,25(s4)
+       127   addiu $v0, $v0, 0x3F    addiu v0,v0,63
+       128   sb $zero, 0xC($s4)      sb zero,12(s4)
+       129   sb $v1, 0x18($s4)       sb v1,24(s4)
+       130   sb $v1, 0x24($s4)  u2   sb v0,37(s4)   v2
+       131   sb $v0, 0x25($s4)  v2   sb v1,36(s4)   u2
+       132   sb $zero, 0x30($s4)     sb zero,48(s4)
+       133   sb $v0, 0x31($s4)       sb v0,49(s4)
+
+   It is a SWAP OF TWO ADJACENT, MUTUALLY INDEPENDENT BYTE STORES.  Nothing
+   else in 283 words differs, and the registers are already the target's.
+
+   (1) RETRACTED: "THE LAST WORD IS A KNIFE EDGE IN local-alloc" AND THE
+   `QTY_CMP_PRI' FRAMING FOR `w'.  `w' IS NOT ALLOCATED BY local-alloc AT ALL.
+   `dump_local_alloc's `;; Register N in M.' list in `.lreg' has NO ENTRY for
+   reg 92 in either body -- it is a GLOBAL-alloc quantity, settled in `.greg'.
+   And its two inputs to QTY_CMP_PRI barely move: `.lreg's flow info reads
+
+       2-row body   Register 92 used 8 times across 30 insns in block 2
+       33-row body  Register 92 used 8 times across 31 insns in block 2
+
+   -- same n_refs, one insn of live length.  The proof below is unaffected by
+   either number.  (The formula is real and it IS what decides this function's
+   register wall, but it decides the 0x3F CONSTANT against the bump temp, one
+   pass earlier, and that is what decides `w'.)
+
+   (2) THE ACTUAL CHAIN, read off `.greg' for the two bodies.  The ONLY
+   difference in reg 92's global-alloc state is that hard reg 2 joins its
+   conflict set:
+
+       2-row   ;; 92 conflicts: 83 85 86 91 92 3 4 5 6 7 8 9 10 11 12 13 29
+               ;; 92 preferences: 2
+               92 in 2
+       33-row  ;; 92 conflicts: 83 85 86 91 92 2 3 4 5 6 7 8 9 10 11 12 29
+               (no preferences line)
+               92 in 13
+
+   $v0 joins because LOCAL alloc, which runs first, had already given $v0 to
+   the QImode 0x3F constant:
+
+       2-row   ;; Register 155 in 3.   (0x3F = $v1)  ;; Register 157 in 2.
+       33-row  ;; Register 155 in 2.   (0x3F = $v0)  ;; Register 158 in 2.
+
+   0x3F and the bump temp can SHARE $v0 only when their ranges are disjoint,
+   i.e. only when 0x3F's last use -- the `u2' store -- comes BEFORE the bump
+   insn.  `.lreg' flow info: reg 155 lives across 12 insns in the 2-row body
+   and 8 in the 33-row one.  So the whole register wall turns on ONE question:
+   DOES THE u2 STORE COME AFTER THE BUMP IN SCHED1'S OUTPUT?
+
+   (3) CORRECTION to h285 (1): the sched1 boost is NOT "max_priority = the
+   current frontier's best".  `schedule_block' sets the just-scheduled insn's
+   priority to `LAUNCH_PRIORITY' = 0x7f000001 (sched.c:189) BEFORE calling
+   `schedule_insn', and `schedule_insn' does
+   `max_priority = MAX (INSN_PRIORITY (ready[0]), INSN_PRIORITY (insn))' --
+   so max_priority IS LaunchPriority and `adjust_priority's birthing arm hands
+   the newly-ready single-set insn 0x7f000001 outright.  MEASURED, in the
+   parked body's own sched1 dump, basic block 2:
+
+       ;; ready list at T-41: ... 257 (1) 254 (1) 249 (1) 246 (1) 262 (7f000001), now 262 660 ...
+       ;; ready list at T-44: ... 249 (1) 246 (1) 252 (7f000001), now 252 660 ...
+
+   262 is the `addiu w,w,0x3F' and 252 the `li 0x3F'.  A boosted insn is in a
+   PRIORITY GROUP OF ITS OWN, so `schedule_select' never reaches its
+   `potential_hazard' comparison for it, and it is picked the cycle it becomes
+   ready.  Operationally: a boosted insn is placed IMMEDIATELY BEFORE ITS
+   FIRST CONSUMER in the chain, whatever the source order says.
+
+   (4) TWO WITNESSES FOR THAT, the second a new cell:
+
+       parked body (`q->v2' 5th, `q->u2' 6th)
+         sched1 output: u0 v0 li u1 v1 BUMP v2 u2 u3 v3
+       NEW CELL: `w2 = w + 0x3F;' written BETWEEN the v1 and u2 stores, with
+       the stores in the order u0 v0 u1 v1 u2 v2 u3 v3   283 w / 33 rows
+         sched1 output: u0 v0 li u1 v1 u2 BUMP v2 u3 v3
+         -- sched1 moved the bump BACK DOWN PAST the u2 store, to sit
+            immediately before the v2 store; `;; ready list at T-40: ...
+            265 (1) ... 260 (7f000001), now 260 ... 265 ...'
+
+   So the "bump's source position is inert" row in (4) below is right, and the
+   REASON is the boost, not insensitivity.
+
+   (5) DENYING THE BOOST OVERSHOOTS -- there is no intermediate position.
+
+       bump into `t' (already set once, so two sets, no birthing), written
+       between the v1 and u2 stores, stores u0 v0 u1 v1 u2 v2 u3 v3
+                                                       283 w / 37 rows
+         -- the `addiu' lands at WORD 104, immediately after the sll3 and
+            BEFORE the whole lui/ori block
+       `w += 0x3F' (a third set of `w'), same order    283 w / 33 rows
+         -- the v0 store, the v1 store AND the addiu are all hoisted to
+            words 104-106
+
+   Why: unboosted the bump is priority 1, and inside the priority-1 group
+   `schedule_select' prefers the insn with the largest `potential_hazard' --
+   which on MIPS is every STORE and then every lui ahead of an ALU op.  It
+   therefore loses every cycle from T-41 to the end of the block and is placed
+   at the CHAIN HEAD.  Boosted => index(first consumer) - 1; unboosted =>
+   index 0.  Nothing in between.
+
+   (6) THE PROOF.  Run the parked body's own sched2 pick rules on the chain
+   [u0, v0, li, u1, v1, BUMP, u2, v2, u3, v3] and they emit
+   li, v0, v1, bump, u0, u1, u2, v2, u3, v3 -- the TARGET's group, exactly.
+   So the target's sched1 output is that chain, with the bump at index 5 and
+   its first consumer (v2) at index 7, one slot of daylight between them.
+   But the bump sits at index(min(pos v2, pos v3)) - 1, and we need
+   pos(bump) < pos(u2) < pos(v2):
+
+     * first consumer is v2  =>  pos(bump) = pos(v2) - 1: NO ROOM for u2.
+     * first consumer is v3  =>  pos(v3) < pos(u2) < pos(v2), so v3 is
+       emitted BEFORE u2 -- and the target emits v3 LAST.
+
+   Both excluded.  That is why all 24 permutations of the tail bottom out at
+   2 rows and why every one of the minima writes `v2' before `u2': the five
+   that reach 2 are exactly the ones whose first bump consumer is v2.
+
+   (7) WHAT IS NOT ESTABLISHED, AS AN ASSUMPTION.  I have proved nothing about
+   changes OUTSIDE this ten-insn group.  The one axis I can NAME and did not
+   reach: give the bump a `potential_hazard' or a LUID that beats the ten
+   lui/ori pairs, so that the UNBOOSTED bump stops at index 5 instead of
+   sinking to 0.  `potential_hazard' is a function of `insn_unit', which no
+   source spelling chooses, and the lui/ori pairs have higher pre-sched LUIDs
+   than the stores because the RotAverage4 call is below them in source -- so
+   I have no lever on either.  I have also NOT established anything about
+   `reg_preferred_class' or about direction (2) (not reaching the primitive as
+   a POLY_GT4 at all), which remains the park's only untouched direction.
+
+   DO NOT RE-RUN: any permutation of the eight UV stores; the bump's source
+   position; a separate single-set `w2' local; a two-set bump (`t', `w +=');
+   MEM_IN_STRUCT_P on any of the stores; `const'.  All are measured, and (6)
+   says why the whole family cannot reach 0.
+
    STATUS: 283 words against the target's 283, and 2 ALIGNED DIFFERENCES
    (ovlverify reports 21 differing, which is the masked count downstream of the
    one fault -- aligndiff is the number of PLACES wrong). This function owns NO
