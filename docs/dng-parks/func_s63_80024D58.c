@@ -1,9 +1,14 @@
-/* PARK -- func_s63_80024D58, WORD-EXACT: 339 words target, 339 words built,
-   46 aligned differences, re-measured by the second agent in batch 34 -- see
-   the SECOND AGENT section below for the four changes that took it there and
-   for the one contradiction left.  THE ORIGINAL HEADER FOLLOWS UNCHANGED; its
-   local map, phase breakdown and index arithmetic are all still correct and
-   are what made the second run possible.
+/* PARK -- func_s63_80024D58.  WHAT IS KEPT, AND WHAT THE BODY BELOW MEASURES:
+   339 words target, 339 words built, 2 ALIGNED DIFFERENCES (ovlverify: 8
+   differing masked), batch 35, agent h321.  The residue is ONE fault -- case
+   2's `addiu $s0, $s1, 0x1' emitted seven words early -- and it is described
+   in the THIRD AGENT section at the end, which is the section to read first.
+   Every other figure in this header belongs to a SUPERSEDED body: the first
+   agent's was 333 / 109, the second agent's 339 / 46, and most of the "N words
+   / N rows" numbers below price spellings that were REJECTED.  The two earlier
+   headers follow unchanged because their local map, phase breakdown, index
+   arithmetic and typedef are all still correct and are what every later run
+   was built on.
 
    PARK -- func_s63_80024D58, 339 words target, 333 words built, 109 aligned
    differences. Batch 33, agent h142. ovl_dng_s63; one-member family. It is
@@ -280,6 +285,161 @@
         every order experiment so far was in the phase B HEAD, none inside an
         arm or inside phase C's cell body.
 
+   ================  THIRD AGENT, batch 35 (h321).  339 / 2.  ================
+
+   NEW FIGURE: 339 built words against 339 target, 2 aligned differences
+   (ovlverify: 8 differing masked).  The park arrived at 339 / 46.  Forty-four
+   rows are gone and the residue is ONE fault.  The body below is the new one.
+
+   BOTH of the second agent's named next steps were right, and its "case 2
+   contradiction" was the thread that unwound the whole body -- but NOT in the
+   way it expected.  Nothing here needed the permuter.
+
+   16. THE MISSING WORD IN CASE 2's `m' FORM IS A LOOP-PREHEADER COPY IN CASE 1,
+       AND THE LISTING SHOWS IT OUTRIGHT.  The second agent measured "m in case
+       1 and case 2" at 338 / 51 -- ONE WORD SHORT -- and recorded case 2 as
+       "one spelling away from correct in a direction the measurement disagrees
+       with".  The word it gives up is `addu $s2, $s5, $zero' at 0x80024F78,
+       which the park's own 8-row case 1 group already named ("$s2 is a copy of
+       $s5 (i * 2) that case 2 does not make") and priced as "No word delta".
+       That reading was correct about the insn and wrong about the price,
+       because case 2's suppressed strength reduction was paying for it.
+       **0x80024F78 is BEFORE the loop label .Ls63_80024F7C**, so it is case 1's
+       LOOP PREHEADER, not its body -- a loop-invariant REG-to-REG copy that
+       loop.c hoisted.  It exists because case 1 spells `i * 2' as its own local
+       inside the loop: cse rewrites that to a copy of the already-available
+       whole-function invariant in $s5, and `move_movables' lifts the copy to
+       the preheader.  Case 2 must NOT have it -- 0x8002500C is
+       `addu $a1, $s5, $a1', $s5 direct.
+           m in case 1 and case 2, park's body                  338 /  51
+           + `w = i * 2' local in case 1 only                   339 /  46
+       The row count did not move, which is why a one-change-at-a-time sweep
+       discards this.  What moved is the FAULT KIND: 21 register rows became 12,
+       3 opcode rows became 1, and 18 position rows became 26.  **Read the
+       --breakdown partition, not the total, when a change is word-restoring.**
+
+   17. `r' MUST BE ONE LOCAL PER ARM -- 17 ROWS, AND THE LEVER WAS ALREADY IN
+       THE CORPUS.  docs/matching-levers.md's "A VARIABLE SET IN SEVERAL BLOCKS
+       CAN NEVER BE TIED BY `combine_regs'" is this body exactly:
+       `local_alloc' sets `reg_qty' to -2 only when
+       `reg_basic_block[i] >= 0 && reg_n_deaths[i] == 1', and the park's single
+       `r' is assigned in cases 1, 2 and 3, so `reg_n_deaths' is 3, `reg_qty' is
+       -1, and `combine_regs' refuses every tie on it.  The sign-extension then
+       comes out `sll $v0, $v1, 16' / `sra $v1, $v0, 16' where the target has
+       `sll $a1, $a1, 16' / `sra $a1, $a1, 16' IN PLACE, and the whole arm's
+       register names rotate behind it.
+           one shared `r' (the park's)                          339 /  46
+           `r' / `r2' / `r3', one per arm                       339 /  29
+       Both parks' "7 rows across the three sign-extend pairs" group is this,
+       and it is free.  Two minutes of `leverindex.py --grep combine_regs' found
+       it; the park had framed it as an allocation question.
+
+   18. PHASE C's FOUR CORNER STORES ARE CONTIGUOUS -- 8 ROWS.  The park's
+       `*(s32 *)&t->x3 = c[k + 1][j + 1];' sits LAST in the cell body, after the
+       u/v box.  It belongs immediately after `t->x2'.  Swept across every slot:
+           x3 right after x2                                    339 /  21
+           x3 after `t->u0 = t->u1'                             339 /  30
+           x3 after `t->u2 = t->u3'                             339 /  30
+           x3 after `t->v0 = t->v2'                             339 /  32
+           x3 last (the park's)                                 339 /  29
+       Convex with a single minimum at slot 1, so this was bisectable.  The park
+       said phase C's cell body "has not been touched" and it was right that it
+       was the cheapest thing left.
+
+   19. CASE 2's TWELVE REGISTER ROWS ARE A STATEMENT ORDER FAULT, NOT AN
+       ALLOCATION ONE -- and the declaration-permute test proves it before any
+       device.  `m2 = k + 1;' must come BEFORE `r2 = *(s16 *)&rec.unk_18;'.
+           m2 after r2                                          339 /  21
+           m2 before r2                                         339 /   9
+       Permuting the DECLARATION order of r/r2/r3 and m/m2 measured 339 / 21,
+       bit-identical -- so allocation priority was out and the cause had to be
+       in the arithmetic or the order, which is where it was.  The residue it
+       cured is the textbook one the brief warns about: r2's chain in $v0 and
+       the row-address chain in $a1 where the target has them exchanged, with
+       every instruction already in place.
+
+   20. CASE 1's TWO ROWS ARE A LUID FAULT AND THE CURE IS A SPLIT STATEMENT.
+       `m' has to be EMITTED AFTER the `addu $a1, $s2, $a1', and all six orders
+       of case 1's three statements measure 339 / 4 -- FLAT, so the position is
+       not reachable from their order at all.  It is reachable from RTL order:
+       by the settled tie-break, higher LUID -> picked first -> emitted LAST, so
+       `m' needs a HIGHER LUID than the add, which means the add must be its own
+       statement EARLIER in the source.  Splitting `e = w + r;' out does it.
+           `c[w + r - m][i]', the park's                        339 /   4
+           `e = w + r;' then `c[e - m][i]'                      339 /   2
+       The same split applied to case 2 is 26 rows and to case 2's row index is
+       340 / 33, so this is case 1's fault alone.
+
+   21. THE PHASE B HEAD'S ORDER WAS NEVER EXHAUSTED -- 5 ROWS, AND THE ANSWER IS
+       AN ORDER THE PARK'S TWELVE DO NOT CONTAIN.  Every one of the second
+       agent's twelve orders begins with `unk_00', `unk_04' or `unk_18'.  **None
+       begins with `unk_0C'**, and `unk_0C' first is what lands:
+           unk_0C, unk_00, unk_04, unk_18, a[0].vx              339 /   4
+           unk_00, unk_04, unk_0C, unk_18, a[0].vx (park's)     339 /   9
+           unk_0C, unk_04, unk_00, unk_18, a[0].vx              339 /  14
+       The listing says so directly -- target word 55 is `lhu $a0, 0x12($fp)',
+       the unk_0C SOURCE read, four words before the `sw $a1, 0x510($sp)' that
+       stores unk_00.  **The park's table is what was tried, not what is
+       possible**, and a twelve-row sweep that never varies the first element
+       along one axis is exhaustive along an axis that cannot win.
+
+   22. THE `RotTransPers' ARGUMENT CASTS ARE FREE AND THE PARK NEEDED THEM.
+       The park's body draws TWELVE `passing arg N of RotTransPers from
+       incompatible pointer type' warnings from
+       `declcheck.py s63 --src <copy>'; the committed unit is clean, so the park
+       introduced them.  psyq declares
+       `long RotTransPers(SVECTOR *, long *, long *, long *)' and this unit's
+       own landed func_s63_8002441C already writes the `(long *)' casts.
+       Adding them at all four call sites: 339 / 2, partition bit-identical,
+       declcheck clean.  FREE, and the house idiom.
+
+   RE-PRICED FROM THE 339 / 2 BODY -- the park's figures were taken against a
+   body with five live faults and two of them inverted.
+       `m' shared between case 1 and case 2       338 / 51 park -> 341 / 16
+       `m2' only in case 2, m2 after r2           (not measured) -> 339 / 21
+   The park's "m in case 1 and case 2 measures WORSE and costs a word, against
+   a listing that plainly has it" is RETRACTED as a conclusion and KEPT as an
+   observation: the listing does plainly have it, the word was real and
+   findable, and sharing one `m' across the two arms is 2 words worse once the
+   body is clean.  Its proof stands -- 338 / 51 is reproducible from the park's
+   body.
+
+   MEASURED AND REJECTED FROM THE 339 / 2 BODY -- do not re-derive these.
+       case 2's column through a local `e = i * 2 + r2'      339 /  26
+       case 2's row through a local `e = i + r2 - 1'         340 /  33
+       case 2's `m2' computed after the RotTransPers call    340 /  20
+       case 1's `w = i * 2' before `r' instead of after      339 /   4  (free)
+       all six orders of case 1's r / w / m                  339 /   4  (FLAT)
+       declaration order of r/r2/r3 and m/m2 permuted        339 /  21  (FLAT)
+       phase B head with unk_0C second rather than first     339 /  14
+
+   WHAT THE 2 ROWS ARE, priced from the 339-word body.
+
+     * 2 rows, case 2 and nothing else: `addiu $s0, $s1, 0x1' is emitted at
+       word 167 where the target has it at 174 -- SEVEN WORDS EARLY, a pure
+       sched1 position fault with the registers now correct and every
+       instruction in the arm present and in the right place.  It is
+       insensitive to both orders of case 2's two statements (m2 first is
+       339 / 2, m2 second is 339 / 21 -- and the 21 is twelve REGISTER rows
+       plus these same 2, so the position row survives either way).
+
+   NEW NAMED NEXT STEP, and it is narrow.  One insn, seven slots, in an arm
+   whose other eleven instructions are exact.  `m2' is single-set, so by
+   `adjust_priority' it should be boosted and emitted LAST, which is the
+   target's behaviour and not this body's -- so either the boost is not firing
+   here or something else in the arm outranks it.  **I have NOT established
+   which**, and `-da` on a single-function probe of case 2's arm reading
+   `.sched1' for the `(7f000001)` marker beside `addiu $s0, $s1, 0x1` is the one
+   measurement that would settle it; a whole-unit `-da` dumps only the first
+   function in the file, so the probe has to be built.  Do NOT re-sweep the two
+   statements' order, the row or column locals, or the shared `m': all are
+   priced above from the clean body.
+
+   ASSUMPTION, marked as one: I have assumed throughout that the second agent's
+   local map, the `UnkDngS63Rec' typedef, the four index-arithmetic arms, the
+   `a[0].vx' reading and the `d' / `q' facts are correct.  I re-derived none of
+   them and every change above is additive to that body.
+
    DECLARATIONS
    typedef struct UnkDngS63Rec
    {
@@ -313,8 +473,13 @@ s32 func_s63_80024D58(u8 *p)
     s32 j;
     s32 k;
     s32 r;
+    s32 r2;
+    s32 r3;
     s32 d;
     s32 m;
+    s32 m2;
+    s32 w;
+    s32 e;
     SVECTOR a[16];
     SVECTOR b[16];
     s32 c[16][16];
@@ -335,9 +500,9 @@ s32 func_s63_80024D58(u8 *p)
         rec.unk_1A = 0;
         for (i = 7; i >= 0; i--)
         {
+            rec.unk_0C = *(u16 *)(q + i * 6 + 0x12);
             rec.unk_00 = (u8 *)&a[i];
             rec.unk_04 = (u8 *)&b[i];
-            rec.unk_0C = *(u16 *)(q + i * 6 + 0x12);
             rec.unk_18 = (8 - i) * 2;
             a[0].vx = (*(s16 *)(q + 0x4) + i) * 0x40;
             for (k = i; k < i + rec.unk_18; k++)
@@ -353,29 +518,32 @@ s32 func_s63_80024D58(u8 *p)
                 case 0:
                     for (k = i; k < i + rec.unk_18; k++)
                     {
-                        RotTransPers(&b[k], &c[i][k], &w0, &w1);
+                        RotTransPers(&b[k], (long *)&c[i][k], (long *)&w0, (long *)&w1);
                     }
                     break;
                 case 1:
                     for (k = i; k < i + rec.unk_18; k = m)
                     {
                         r = *(s16 *)&rec.unk_18;
+                        w = i * 2;
+                        e = w + r;
                         m = k + 1;
-                        RotTransPers(&b[k], &c[i * 2 + r - m][i], &w0, &w1);
+                        RotTransPers(&b[k], (long *)&c[e - m][i], (long *)&w0, (long *)&w1);
                     }
                     break;
                 case 2:
-                    for (k = i; k < i + rec.unk_18; k++)
+                    for (k = i; k < i + rec.unk_18; k = m2)
                     {
-                        r = *(s16 *)&rec.unk_18;
-                        RotTransPers(&b[k], &c[i + r - 1][i * 2 + r - (k + 1)], &w0, &w1);
+                        m2 = k + 1;
+                        r2 = *(s16 *)&rec.unk_18;
+                        RotTransPers(&b[k], (long *)&c[i + r2 - 1][i * 2 + r2 - m2], (long *)&w0, (long *)&w1);
                     }
                     break;
                 case 3:
                     for (k = i; k < i + rec.unk_18; k++)
                     {
-                        r = *(s16 *)&rec.unk_18;
-                        RotTransPers(&b[k], &c[k][i + r - 1], &w0, &w1);
+                        r3 = *(s16 *)&rec.unk_18;
+                        RotTransPers(&b[k], (long *)&c[k][i + r3 - 1], (long *)&w0, (long *)&w1);
                     }
                     break;
                 }
@@ -396,11 +564,11 @@ s32 func_s63_80024D58(u8 *p)
                 *(s32 *)&t->x0 = c[k][j];
                 *(s32 *)&t->x1 = c[k][j + 1];
                 *(s32 *)&t->x2 = c[k + 1][j];
+                *(s32 *)&t->x3 = c[k + 1][j + 1];
                 t->u0 = t->u1 = 0xC0;
                 t->u2 = t->u3 = 0xDF;
                 t->v0 = t->v2 = 0;
                 t->v1 = t->v3 = 0x1F;
-                *(s32 *)&t->x3 = c[k + 1][j + 1];
                 addPrim((u32 *)(g->unk_00 + 0xB0), t);
             }
         }
