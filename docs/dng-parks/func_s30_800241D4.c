@@ -6,8 +6,111 @@
    one fault -- aligndiff is the number of PLACES wrong). This function owns NO
    jump table: its listing has no .section .rodata.
 
+   AGENT-H285, 2026-11-26: THE PARK'S STATED FAULT IS FIXED AND THE BODY
+   BELOW IS A NEW ONE.  Still 283 words / 2 aligned rows, but the `sll3' is
+   now at word 103 -- CORRECT -- with every register and every other word
+   right, and the one remaining place is the `sb $v1, 0x24($s4)' (u2) store
+   ONE SLOT LATE.  Read this before anything below it: most of the mechanism
+   recorded further down is about the WRONG PASS.
+
+   USE `tools/decomp/sched.py'.  It reads both scheduler dumps and maps an
+   insn number back to an instruction; I did all of the below by hand with
+   `tools/cdkgcc ... -dR -dc -S' before finding it.
+
+   (1) THE PASS IS sched2, NOT sched1.  Every figure below this section is
+   explained by `adjust_priority' -> `birthing_insn_p' raising a single-set
+   insn to `max_priority'.  That is sched1.  `birthing_insn_p' (sched.c:2513)
+   opens `if (reload_completed == 1) return 0;' and `adjust_priority' is
+   wrapped in `if (reload_completed == 0)', so IN sched2 -- which runs after
+   register allocation and emits the final order -- THE BOOST CANNOT FIRE.
+   Dumped for the parked body: in sched2's `basic block number 2' the sll3 is
+   `insn 247' at priority 1, it becomes ready at T-46 and is PICKED at T-47
+   ahead of the twenty lui/ori, which are also priority 1.  Everything in that
+   block is priority 1 (MIPS ALU latency is 1 and `priority()' subtracts one,
+   as its own comment says), so the order is settled by `rank_for_schedule's
+   last key, `INSN_LUID (tmp) - INSN_LUID (tmp2)' -- higher LUID preferred,
+   picked first, EMITTED LAST -- and sched2's LUIDs are SCHED1'S OUTPUT ORDER.
+   So sched1's boost is still the first cause, but it acts by lifting the
+   sll3's LUID above the lui/ori block and sched2 then keeps it there.  Fix
+   the LUID and the slot follows.
+
+   (2) `w = w * 8' AND `w = w << 3' ARE NOT THE SAME INSN.  THAT IS THE LEVER,
+   and it refutes this header's "combine merges the two sets into one".  From
+   `-dc' on the two bodies, same statement, same block:
+
+       w = w * 8;    (set (reg:SI 156) (ashift:SI (reg/v:SI 92) (const_int 3)))
+                     with REG_DEAD (reg/v 92) and REG_EQUAL (mult ... 8)
+       w = w << 3;   (set (reg/v:SI 92) (ashift:SI (reg/v:SI 92) (const_int 3)))
+
+   `expand_mult' writes its result to a FRESH pseudo; `expand_shift' writes it
+   IN PLACE.  So `* 8' leaves `w' at ONE set and makes a single-set temp --
+   which sched1 boosts -- while `<< 3' gives `w' TWO sets, which it cannot.
+   Combine never gets a chance to merge anything, because `w = t % 4;
+   w = w * 8;' was never two sets of `w' to begin with.  `w *= 8' behaves as
+   `* 8' and `w <<= 3' as `<< 3' (33 rows, measured, identical to `w = w<<3').
+
+   (3) WITH `<< 3' THE sll3 LANDS AT 103 AND THE WHOLE RESIDUE BECOMES A
+   STORE ORDER.  All 283 words, aligndiff rows, `w = t % 4; w = w << 3;' with
+   setUV4 expanded to its eight field stores (free, as recorded below):
+
+   | store order (setUV4 argument order unless stated)   | rows | w's reg |
+   |-----------------------------------------------------|------|---------|
+   | u0 v0 u1 v1 u2 v2 u3 v3  (the macro's own order)    |  33  |  $t5    |
+   | u0 v0 u1 v1 v2 u2 u3 v3  (THE BODY BELOW)           |   2  |  $v0    |
+   | u0 v0 u1 v1 v2 u3 u2 v3                             |   2  |  $v0    |
+   | u0 v0 u1 v1 v2 u2 v3 u3                             |   3  |  $v0    |
+   | v0 u0 v1 u1 v2 u2 v3 u3                             |   3  |  $v0    |
+   | v0 v1 u0 u1 u2 v2 u3 v3  (the target's own EMITTED  |  33  |  $t5    |
+   |                           order, written as source) |      |         |
+   | u0 v0 u1 v1 u2 v2 u3 v3 but with `* 8'              |   2  |  $v0    |
+   |                           (= the OLD park residue)  |      |         |
+
+   ALL 24 permutations of the last four stores were measured with the head
+   fixed at u0 v0 u1 v1, and ALL 24 permutations of the head with the tail
+   fixed at u2 v2 u3 v3.  THE HEAD IS INERT -- 24 of 24 read 33 with that
+   tail.  Over the tail the minimum is 2, reached by five of the 24, and
+   EVERY ONE of them writes `v2' before `u2'.
+
+   (4) SO THE LAST WORD IS A KNIFE EDGE IN local-alloc, NOT IN sched.
+   Writing `u2' before `v2' is exactly what moves `w' out of $v0 into $t5,
+   which rotates the ten scratchpad addresses and the five stack-argument
+   stores: 33 rows.  Writing `v2' first keeps $v0 -- and then the u2 store is
+   emitted one slot AFTER v2 instead of one before.  The target needs both.
+   `QTY_CMP_PRI' (local-alloc.c) is
+   `floor_log2(n_refs) * n_refs * size / (qty_death - qty_birth)', so the
+   lever is `w's reference count against its live length IN SCHED1'S OUTPUT.
+   I could raise neither: the bump's source position is inert (`w2 = w + 0x3F'
+   at four different points, all byte-identical), a third set of `w'
+   (`w += 0x3F') does not help (33 rows in that order), and MEM_IN_STRUCT_P on
+   any one of u1/v1/u2/v2 is free -- each read 2 rows in the good order and 33
+   in the bad one through a `u8 *' cursor -- so it is not a mobility question
+   either.
+
+   (5) WHY THE TWO v-STORES COME FIRST IN THE TARGET, which is worth knowing
+   before anyone tries to re-derive the order: sched2 runs on HARD registers,
+   so `addiu $v0, $v0, 0x3F' has a real ANTI-DEPENDENCE on `sb $v0, 0xD' and
+   `sb $v0, 0x19'.  That edge exists only because local-alloc tied `w' and the
+   bump to the same $v0; in the 33-row state `w' is $t5, the edge disappears
+   and the v-stores float to 129/130.  So "v0,v1 at 125,126" is a CONSEQUENCE
+   of `w' being in $v0, not an independent fact to aim at.
+
+   NOT WORTH ANOTHER PASS: the chain family (`q->v1 = q->v0 = w;' and the
+   three analogous chains, all 24 orders x both chain directions -- minimum 26
+   rows); reusing `t' or `d' for the shifted value (35 and 36 rows); a
+   separate `w2' local for the bump; all eight stores through a `u8 *' cursor
+   (284 words); and any spelling that keeps `setUV4' as the macro, since the
+   macro fixes the one store order that costs the register.
+
+   ONE CAVEAT ON THE BODY BELOW.  `w = w << 3' on a possibly-negative `w'
+   (`t % 4' is in [-3, 3]) is a left shift of a negative value.  gcc 2.7.2
+   emits the `sll' the ROM has, so it matches, but if a later reader prefers
+   `* 8' for its semantics the price is the old residue: the sll3 back at 123.
+
    AGENT-H232, 2026-11-26: THE CAUSE IS NOW NAMED AND THE RESIDUE HAS BEEN
    MOVED, BUT NOT YET AT A PROFIT.  Read this before anything below it.
+   NOTE (h285): its conclusion that `w = t % 4; w = w * 8;' is "not a two-set
+   form at all, combine merges it" is right in its effect and wrong in its
+   cause -- see (2) above; combine is not involved.
 
    THE MECHANISM, read out of the compiler and confirmed by measurement.
    sched.c's `adjust_priority' is called the moment an insn becomes ready.
@@ -300,7 +403,15 @@ s32 func_s30_800241D4(u8 *p, UnkVec *b, UnkSlot *s)
     setRGB3(q, p[0xA], p[0xA], p[0xA]);
     t = *(s16 *)(p + 0x4);
     w = t % 4;
-    setUV4(q, 0, w * 8, 0x3F, w * 8, 0x3F, w * 8 + 0x3F, 0, w * 8 + 0x3F);
+    w = w << 3;
+    q->u0 = 0;
+    q->v0 = w;
+    q->u1 = 0x3F;
+    q->v1 = w;
+    q->v2 = w + 0x3F;
+    q->u2 = 0x3F;
+    q->u3 = 0;
+    q->v3 = w + 0x3F;
     sp->unk_B4 = RotAverage4((SVECTOR *)((u32)sp | 0x64), (SVECTOR *)((u32)sp | 0x6C),
                              (SVECTOR *)((u32)sp | 0x74), (SVECTOR *)((u32)sp | 0x7C),
                              (long *)((u32)sp | 0xD8), (long *)((u32)sp | 0xDC),

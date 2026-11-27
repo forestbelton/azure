@@ -333,6 +333,119 @@
      MEM_IN_STRUCT_P on either p + 0 read, a local for either value, the store
      widths, or the permuter.
 
+   ==== THE h285 RESULT, 2026-11-26.  STILL 219 WORDS / 2 ALIGNED.  THE PASS
+   EVERY SECTION ABOVE REASONS ABOUT IS THE WRONG ONE, AND THE SLOT IS NOT A
+   TIE AT ALL -- IT IS A PRIORITY, SET BY A MEMORY DEPENDENCE THAT CANNOT BE
+   REMOVED.  Read this before (2), (3), (4) or the h229 result; it replaces
+   their mechanism, not their measurements.
+
+   USE `tools/decomp/sched.py' FOR ANY OF THIS.  Everything below was read out
+   of `tools/cdkgcc ... -dR -S' by hand before I found that tool; it collects
+   both scheduler dumps and maps an insn number back to an instruction.
+
+   (1) sched1 IS NOT THE DECIDING PASS.  `birthing_insn_p' (sched.c:2513)
+   opens with `if (reload_completed == 1) return 0;' and `adjust_priority' is
+   wrapped in `if (reload_completed == 0)'.  sched2 runs AFTER register
+   allocation and is the pass that emits the final order, so IN sched2 THERE
+   IS NO LAUNCH BOOST AT ALL.  sched1's boost still matters, but only
+   indirectly: it fixes sched1's OUTPUT ORDER, which is what sched2 reads as
+   INSN_LUID.  Any claim of the form "the boost put this insn at word N" is a
+   claim about LUIDs, not about the slot.
+
+   (2) EVERY WORD OF CASE 0'S OPENING MAPS TO A sched2 PICK.  `-dR' on this
+   body plus the DECLARATIONS below gives `basic block number 3', 24 insns,
+   and the pick order T-1..T-24 reversed is rows 24..47 exactly:
+
+       76 17 20 22 27 31 34 24 50 29 39 36 41 46 53 43 48 55 64 657 69 71
+       658 73
+
+   `uid 46' IS THE LOAD (`(set (reg:SI 107) (mem:SI (reg/v:SI 80)))'), and it
+   sits at index 13 = row 37.  The target wants it at index 8 = row 32.
+
+   (3) ITS SLOT IS A PRIORITY, NOT A TIE-BREAK.  sched2 prints
+   `insn[46]: priority = 3, ref_count = 5'.  The five dependents are its own
+   store (48) plus anti-dependences to the three later stores (55, 64, 73).
+   The priority is 3 because `sw %lo(D_800273C0)' -- insn 41, priority 3 --
+   PRECEDES it in the chain and `true_dependence' conflicts them.  It is
+   therefore picked at T-11 on priority alone:
+
+       ;; ready list at T-11: 46 (3) 76 (1) 50 (1), now 46 50 76
+
+   against two priority-1 insns it would lose to on LUID.  To be emitted at
+   row 32 it must be picked at T-16 instead, which needs priority <= 1 AND a
+   sched1-output LUID above uid 50's (`lui %hi(D_800814A8)', index 12).
+
+   (4) THE ESCAPE CLAUSE (2) ABOVE RELIES ON CANNOT FIRE AGAINST ANY STORE IN
+   THIS BLOCK, AND THE REASON GENERALISES TO THE WHOLE PROJECT.
+   `true_dependence's second escape needs
+   `! MEM_IN_STRUCT_P (mem) && ! rtx_addr_varies_p (mem)' on the STORE.  Every
+   store here is to an out-of-$gp global, so its address is
+   `(lo_sum (reg:SI <pseudo>) (symbol_ref ...))' -- and `rtx_addr_varies_p'
+   walks that tree and returns 1 for the pseudo.  **No store to a %hi/%lo
+   global can ever be on the clean side of that escape, whatever the load
+   looks like.**  MEASURED, not merely read: with
+   `D_s56_8002732C = (u8 *)((UnkSlot *)p)->unk_00;' the load emits as
+   `(mem/s:SI (reg/v:SI 80))' -- MEM_IN_STRUCT_P SET, mode SI, address varies,
+   every conjunct on the LOAD side satisfied -- and its sched2 priority is
+   STILL 3 and the stream is byte-identical.  That is the direct test (3) and
+   (4) above never ran, and it is why "do not re-measure MEM_IN_STRUCT_P on
+   this load" was right for the wrong reason.
+
+   (5) `const' IS NOT AN EXIT EITHER.  `true_dependence' returns 0 outright on
+   `RTX_UNCHANGING_P (x) && ! RTX_UNCHANGING_P (mem)', which would kill this
+   edge.  But expr.c's INDIRECT_REF arm sets
+   `RTX_UNCHANGING_P (temp) = TREE_READONLY (exp) & TREE_STATIC (exp);' and an
+   INDIRECT_REF is NEVER TREE_STATIC.  Measured: `*(u8 *const *)p' emits a
+   plain `(mem:SI ...)' with no `/u' flag and reads 2 rows, unchanged.  A
+   `const' on a cast dereference buys nothing in this compiler -- for aliasing
+   or for anything else that reads that flag.
+
+   MEASURED THIS PASS, all 219 words unless stated, aligndiff rows:
+
+   | cell                                                      | rows      |
+   |-----------------------------------------------------------|-----------|
+   | the parked body                                           |     2     |
+   | `((UnkSlot *)p)->unk_00' at slot 5                        |     7     |
+   | ... at slot 4 (before the D_800273C0 statement)           |     2     |
+   | `*(u8 *const *)p' at slots 0,1,2,3,4                      | 9,9,8,2,2 |
+   | `const' on the OTHER p+0 read instead / on both           |   2 / 2   |
+   | carrier local `z', PLAIN cast, load hoisted to slot 0..4   | 9,10,10,  |
+   |                                                           | 218w/6, 2 |
+   | ... same, `z' given a SECOND set by reusing it for         | 18,18,20, |
+   |     `(u8 *)D_800814A8' ahead of the +0xA8 store            | 218w/21,16|
+   | COMPONENT_REF carrier, load hoisted to slot 0..4           | 6,6,6,    |
+   |                                                           | 218w/4, 7 |
+   | ... same with the two-set `z'                              | 17,17,20, |
+   |                                                           | 218w/21,16|
+   | `z' two-set, 2732C store moved after the +0x102 store      |    21     |
+   | `z' two-set, ONE load serving all three D_800814A8 reads   |  218w/20  |
+   | reusing the EXISTING case-1 `w8' for both case-0 roles      |    19     |
+
+   TWO THINGS WORTH KEEPING FROM THAT TABLE.
+
+   * A SECOND SET ON THE CARRIER DOES NOT MOVE THE LOAD AT ALL.  `z' with two
+     sets leaves it at row 37 -- exactly where the one-set cse temp leaves it.
+     So the h229 section's reading of K8 is wrong: whatever K8 bought, it was
+     not the set count defeating a boost, because sched2 has no boost and the
+     priority is unchanged.
+   * "HOIST THE LOAD" AND "SET THE FLAG" ARE MUTUALLY EXCLUSIVE HERE.  A
+     COMPONENT_REF carrier whose load is hoisted above the stores COLLAPSES
+     the two p + 0 reads (218 words, a `move' where the target has an `lw'),
+     because cse spares a MEM_IN_STRUCT_P varying load from invalidation by
+     those same stores.  The target genuinely loads p + 0 twice, so any
+     spelling that wins the dependence loses the second load.
+
+   WHAT IS LEFT, STATED EXACTLY.  The load needs sched2 priority 1 -- i.e. NO
+   store before it in SCHED1'S OUTPUT -- together with a sched1-output LUID
+   above uid 50's.  sched1's output has stores at its indices 3, 6, 8 and 11
+   and uid 50 at index 12, so the two demands cannot both be met by moving
+   this statement, with or without a carrier.  What would have to change is
+   WHICH INSNS sched1 EMITS BEFORE ITS OWN INDEX 12 -- that is the only axis
+   left, and it is a question about the OTHER four statements, not this one.
+   Do not spend another sweep on this statement's position, on
+   MEM_IN_STRUCT_P, on `const', or on a carrier's set count: all four are now
+   measured rather than argued.
+
    DECLARATIONS
    extern u32 D_s56_80027328;
    extern u8 D_800273BE;
