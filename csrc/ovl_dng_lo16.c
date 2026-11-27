@@ -1412,7 +1412,60 @@ s16 func_lo16_80017EBC(s16 r)
     return n;
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_80017F88);
+extern u32 D_8008333C[];
+extern UnkDngLo16Grid D_8008333C_g __asm__("D_8008333C");
+s32 func_lo16_80017F88(s16 r, s16 *ox, s16 *oy, s16 f);
+
+s32 func_lo16_80017F88(s16 r, s16 *ox, s16 *oy, s16 f)
+{
+    UnkDungeonCell *c;
+    s32 cb;
+    s16 y;
+    s16 n;
+    s16 x;
+    s16 w;
+    s16 h;
+    s16 best;
+    u16 v;
+    u16 t;
+    s32 fl;
+
+    best = -0x200;
+    cb = (s32)D_8008333C[0];
+    y = D_800E2970_s[r].unk_02;
+    for (n = D_800E2970_s[r].unk_06; n > 0; n--)
+    {
+        x = D_800E2970_s[r].unk_00;
+        fl = f;
+        for (w = D_800E2970_s[r].unk_04; w > 0; w--)
+        {
+            c = (UnkDungeonCell *)((x + (y << D_8008333C_g.unk_14)) * 6 + cb);
+            v = c->unk_04;
+            if ((v & 0x8400) == 0)
+            {
+                if (fl == 0 || (v & 0x300) == 0x200)
+                {
+                    t = y * 64 + 0x20;
+                    h = func_800BCB04((x * 64 + 0x20) & 0xFFE0, t, -0x400);
+                    if (h < 0x200 && best < h)
+                    {
+                        *ox = x;
+                        *oy = y;
+                        best = h;
+                    }
+                }
+            }
+            x++;
+        }
+        y++;
+    }
+    if (best == -0x200)
+    {
+        best = 0x200;
+    }
+    return best;
+}
+
 
 /* 102 words, 0 differing.  func_lo16_80017EBC's room walk with a height
    probe in the inner loop.  ONE MEASURED FACT and it is the brief's
@@ -2242,7 +2295,40 @@ INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_8001C06C);
 
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_8001C5E4);
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_8001CBD4);
+s16 func_lo16_8001CBD4(s16 x, s16 y, s16 d);
+
+s16 func_lo16_8001CBD4(s16 x, s16 y, s16 d)
+{
+
+    s32 sh;
+    s32 i;
+    s16 *dx;
+    s16 *dy;
+    s16 nx;
+    s16 ny;
+    s32 k;
+
+    sh = D_80083350;
+    i = d;
+    dx = D_8006CCD8;
+    nx = x + (u16)dx[i];
+    dy = D_8006CCE8;
+    ny = y + (u16)dy[i];
+    if (D_800EA000_s[(ny << sh) + nx].unk_04 != 0)
+    {
+        for (k = 2; k < 7; k += 4)
+        {
+            nx = x + (u16)dx[(d + k) & 6];
+            ny = y + (u16)dy[(d + k) & 6];
+            if (D_800EA000_s[(ny << D_80083350) + nx].unk_04 == 0)
+            {
+                return (d + k) & 6;
+            }
+        }
+    }
+    return d;
+}
+
 
 /* 74 words, 0 differing.  FIRST COMPILE.  A compare-chain `switch' on the
    direction with cases 0, 2, 4 and `default' -- three real labels plus a
