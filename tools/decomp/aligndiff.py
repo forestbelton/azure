@@ -244,6 +244,19 @@ if '--breakdown' in sys.argv:
         return ('I', (op,) if rel else (op, w & 0xFFFF),
                 ((w >> 21) & 0x1F, (w >> 16) & 0x1F))
 
+    # CAVEAT, and two agents hit it: A `nop' WHERE THE TARGET HAS A REAL INSN
+    # IS A POSITION FAULT HOWEVER THIS PARTITION LABELS IT. When a store moves
+    # one way and a `nop' moves the other, the two streams stay the SAME LENGTH,
+    # so difflib aligns them and the rows come out as `opcode' -- there is a
+    # word at that index on both sides, and the classifier is right about the
+    # encoding and misleading about the cause.
+    #
+    # On 2026-11-27 one park's recorded "3 position rows / register-only"
+    # reading is what HID such a fault for several runs, and a second body's
+    # "2 opcode rows" were three agents' "position rows". So: 0 position with a
+    # `nop' anywhere in the differing rows means READ THE ROWS, and an opcode
+    # row whose two sides are a real insn against a `nop' is a filled-versus-
+    # empty delay slot, which is a scheduling question and not a spelling one.
     kinds = {'register': 0, 'immediate': 0, 'opcode': 0, 'position': 0}
     for tag, gi, tj in out:
         if tag == '=':
