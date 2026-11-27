@@ -1,262 +1,185 @@
-/* PARKED at 528 words against a 529-word target, 29 ALIGNED DIFFERENCES --
-   26 independent plus 3 branch displacements derivative of the one-word
-   length fault.  `aligndiff --breakdown': 10 register-only, 5
-   immediate/displacement, 3 opcode, 11 position.  agent-h333 (after
-   agent-h157), 2026-11-27.  WAS 529 / 56 on arrival.  1 member (dngfam.py).
+/* PARKED at 529 words against a 529-word target, 25 ALIGNED DIFFERENCES, all
+   25 INDEPENDENT and 0 branch displacement.  `aligndiff --breakdown': 11
+   register-only, 2 immediate/displacement, 2 opcode, 10 position.  agent-h337
+   (after agent-h333, after agent-h157), 2026-11-27.  WAS 528 / 29 on arrival
+   (529 / 56 for h157).  1 member (dngfam.py).
 
-   THE RESIDUE GROUPED BY ADDRESS -- h157's ONE fault was really THREE, and
-   two of them are now closed.  On arrival, grouping the 56 rows by address:
+   WHAT CHANGED THIS ROUND, AND IT IS A DEVICE: the first q-store is now
+   `*(volatile s32 *)(q + 0x50) = yy << 12;'.
 
-       | case 1, words 81..130   (0x80175924..0x801759E8) | 27 rows |
-       | case 2, words 233..258 + 303,305                  | 25 rows |
-       | cases 4 and 5, words 403,410,433,434              |  4 rows |
+       | h333's body, plain store                             | 528 | 29 |
+       | first q-store `volatile'                             | 529 | 25 |
+       | BOTH q-stores `volatile'                             | 529 | 25 |  bit-identical
 
-   h157's header says "every differing row is one consistent TWO-REGISTER
-   TRANSPOSITION plus the scheduling that follows from it" and "there is no
-   extra or absent instruction anywhere outside those two clusters".  THE
-   THIRD GROUP IS NEITHER: it is 60 words past case 2, in two sibling cases
-   h157 never names, and it is a different mechanism with a different fix.
-   GROUP ROWS BY ADDRESS BEFORE BELIEVING ANY "it is all one decision".
+   `volatile' on the store is the corpus's only spelling that stops cse
+   forwarding a stored value to a same-base reload, so the target's
+   `lw $v1, 0x50($s2)' read-back comes back and the word count is right.  The
+   three branch-displacement rows were derivative of the length fault and are
+   gone with it; the INDEPENDENT count moved 26 -> 25, so the volatile buys ONE
+   real row and the word.  SAY WHAT IT IS: it does NOT fix the store/load order
+   that fault 4 is about -- it supplies the word that order would have supplied.
+   Drop it the moment the order is fixed and re-measure.
 
-   ---------------------------------------------------------------------
-   FAULT 1 and 2 (CLOSED, 23 rows): THE $s0/$s1 EXCHANGE IS *NOT* A
-   PREFERENCE QUESTION.  `dx' IS A SINGLE-BLOCK LOCAL THAT CROSSES A CALL,
-   SO *local-alloc* TAKES $s0 BEFORE global_alloc EVER RUNS.
-   ---------------------------------------------------------------------
-
-   Read off `-da' on the one-function standalone (onefunc.py + dump.sh), not
-   inferred.  `.lreg' and `.greg' for the parked body:
-
-       Register  95: used 6 times across 11 insns IN BLOCK 10; crosses 1 call
-       Register  86: used 28 times across 33 insns; crosses 3 calls
-       ;; 19 regs to allocate: 88 97 86 87 94 85 338 489 80 90 358 82 81 98
-                               83 264 263 150 91
-       ;; 86 conflicts: 80 81 82 83 85 86 87 98 150 2 3 4 5 6 7 16 29
-       dispositions: 95 in 16   132 in 16   141 in 16   264 in 16
-                     86 in 17   263 in 17
-
-   reg 95 is `dx' and reg 86 is `m'.  `dx' is referenced only in block 10, so
-   `reg_basic_block' is not GLOBAL and **local-alloc allocates it**; it
-   crosses the second `rand', so it needs a callee-saved register, and
-   `find_free_reg' scans `reg_alloc_order' and takes the FIRST one, $s0 (16).
-   local-alloc runs BEFORE global_alloc (toplev.c), so by the time `m' is
-   considered -- and it is considered THIRD, which is right, its priority is
-   the third highest in the function -- **16 is already a HARD CONFLICT in
-   86's conflict set** and `m' can only have $s1.  h157's conclusion that
-   "`find_reg's preference machinery and not `allocno_compare' is deciding
-   here, which is why none of the reference-count levers below moved it" is
-   RETRACTED: nothing was deciding in `find_reg' at all, and no reference
-   bump on a global allocno could ever have moved a conflict put there by the
-   previous pass.  The 2.80 priority figure h157 quotes is CORRECT and is
-   exactly why the fault is invisible from the priority side.
-
-   THE SECOND HALF, group 2, is `allocno_compare' and the arithmetic is
-   confirmed 19 FOR 19 on this body -- the printed `;; N regs to allocate'
-   order is exactly descending `floor_log2(refs) * refs / length':
-
-       263 (xx): 3 refs / 50 insns -> 1 * 3 / 50 = 0.0600
-       264 (yy): 3 refs / 46 insns -> 1 * 3 / 46 = 0.0652   <- wins, takes $s0
-
-   so `yy' is allocated first and takes $s0 where the target has `xx' there.
-
-   THE FIX FOR BOTH, ONE CHANGE: **case 1's first jitter and case 2's `yy'
-   ARE ONE LOCAL VARIABLE.**  Spelling case 1's `dx' as `yy' makes that
-   pseudo span blocks, so local-alloc skips it, $s0 is free when `m' is
-   reached, and the merged allocno then CONFLICTS with $s0 through `m' and
-   takes $s1 -- after which `xx', which does not conflict with `m', takes
-   $s0.  All four assignments land the target's way in one step:
-
-       | as h157 parked it                                    | 529 | 56 |
-       | case 1's `dx' spelled `yy' (merge with case 2's yy)   | 528 | 33 |
-
-   and the register rows fall from 40 to 14.  `m' -> $s0, `dx' -> $s1,
-   `xx' -> $s0, `yy' -> $s1, and rows 303/305 (the second call's argument
-   copies) vanish.
-
-   **THE MERGE PARTNER IS NOT ARBITRARY AND THAT IS THE EVIDENCE.**  Merging
-   case 1's jitter with `k' instead -- which makes it global just as well --
-   is 528 words / 70 rows, 47 of them register, far WORSE than the parked
-   body, and leaves group 2 untouched.  Only `yy' is consistent with the
-   target's $s0/$s1 contents, and only `yy' fixes both groups.  The other
-   three candidates are excluded by the target's own registers: `xx' is $s0
-   where the jitter is $s1, `dy' is $a1, `hh' is a `$v0' call result.
+   AND IT WEAKENS h333's DIAGNOSIS, which is retracted as stated: h333 wrote
+   "the one-word shortfall is DERIVATIVE of that order and not a separate
+   fault".  The word is obtainable WITHOUT the order, so the two are separable.
+   The order is still wrong, and the rest of h333's reading of fault 4 stands.
 
    ---------------------------------------------------------------------
-   FAULT 3 (CLOSED, 4 rows): `u8 *e' IS AN INVENTED LOCAL.  CASES 4 AND 5
-   WRITE THE SYMBOL AT BOTH SITES.
+   THE THREE QUESTIONS h333 MARKED NOT ESTABLISHED ARE NOW ANSWERED FROM THE
+   DUMPS.  Read these before measuring anything.
    ---------------------------------------------------------------------
 
-       word 403  mine `lui $v1'  target `lui $a1, %hi(D_801760A4)'
-       word 410  mine `addiu $a1, $v1'  target `addiu $a1, $a1, %lo(...)'
-       word 433  mine `lui $v0'  target `lui $a1, %hi(D_b42_8017609C)'
-       word 434  mine `addiu $a1, $v0'  target `addiu $a1, $a1, %lo(...)'
+   (1) THE TWO NARROW LOADS NEVER MEET IN A READY LIST, so no tie-break ever
+   compares them.  In case 1's block 10 at sched1 they are insn 224
+   (`lhu m+0x2') and insn 233 (`lhu m+0x6'), BOTH priority 1, ref_count 7 each.
+   224 is picked at T-58; 233 is not in the ready list at T-54 or T-52 and
+   first appears at T-53, because it becomes ready only after its consumer
+   (insn 237, the `addu') is scheduled at T-51.  Its position is DEPENDENCE
+   READINESS, not a tie-break, and that is why h333's load hoist was inert.
 
-   The POSITIONS are right in both (the `lui' is in a branch delay slot in
-   each case); only the `(high)' pseudo's register differs, and in the target
-   it is the SAME register as the `lo_sum' destination.  Dropping `e' and
-   writing `D_801760A4' / `D_b42_8017609C' at both of their uses closes all
-   four:
+   (2) FAULT 4's EMITTED ORDER IS FIXED AT **SCHED2**, NOT SCHED1, and this
+   retracts the inherited lever's application here.  Three independent facts
+   from `sched.py' on block 10:
 
-       | with the `e' pointer local (h157's body)             | 528 | 33 |
-       | `e' dropped, symbol written at both sites            | 528 | 29 |
+     * at sched2 NOTHING in the block prints `(7f000001)'.  `adjust_priority's
+       `birthing_insn_p' boost runs in sched1 only, so the "first tie-break key
+       is a FLAT CONSTANT, therefore INSN_LUID is the only handle left" lever
+       (docs/matching-levers.md, from func_b29_80172FC0) is a SCHED1 statement
+       and does not reach fault 4 at all;
+     * at sched2 the cluster's priorities are DISTINCT and do most of the
+       ordering: 224:1, 219:1, 221:1, 228:2, 230:2, 233:2, 237:3, 239:3, 241:3,
+       243:3, 245:3, 247:3;
+     * `potential_hazard' FIRES TWICE in that block -- "insn 224 has a greater
+       potential hazard" at T-56 and "insn 243 has a greater potential hazard"
+       at T-46 -- so it is live here, not the 0 the lever assumes.
 
-   Removing the now-unused `u8 *e;' declaration is FREE (528 / 29 either
-   way).  NOTE the tell for next time: an adjacent `lui'/`addiu' pair whose
-   two destinations DIFFER means the `(high)' pseudo is not dying into the
-   `lo_sum', and a pointer local holding the address is what keeps it alive.
+   The decisive evidence that sched2 and not sched1 produces the emitted order:
+   at sched1 the two `sll's are INTERLEAVED with the q-stores (pick order
+   241, 243, 245, 247 at T-49..T-46) and in the OUTPUT they are ADJACENT
+   (words 125/126 here).  Only sched2 can have done that.
 
-   ---------------------------------------------------------------------
-   WHAT IS LEFT: 26 INDEPENDENT ROWS, TWO SCHEDULING FAULTS, NO REGISTER
-   FAULT ANYWHERE.
-   ---------------------------------------------------------------------
+   WHERE THE SCHED1 LUID TIE REALLY IS, since it is worth keeping: block 10's
+   one genuine tie is at T-50, `239 (2)' against `230 (2)' -- the two `sh'
+   stores, both unboosted because a store sets no pseudo.  239 (higher LUID) is
+   `ready[0]', is picked first and is therefore emitted LAST, which is the
+   target's order too.  So the LUID lever bears on the two STORES and not on
+   the loads or the shifts.
 
-   FAULT 4 -- 17 rows and THE ONE MISSING WORD, case 1 words 116..130.  All
-   four stores are dependence-chained and come out in source order in both
-   streams (`sh m+0x2', `sh m+0x6', `sw q+0x50', `sw q+0x54' -- the m-store
-   and q-store bases are different registers, `memrefs_conflict_p' returns a
-   conflict, and `output_dependence' pins them), so the SOURCE ORDER OF THE
-   FOUR STORES IS SETTLED AND IS THE ONE BELOW.  What differs is where the
-   two free insns go:
+   (3) THE `lui'/`%lo' SPLIT 8 WORDS APART IS NOT PART OF FAULT 4 AND NO
+   SOURCE SPELLING OF CASE 1's TABLE READS TOUCHES IT.  The pair is insns 1343
+   and 1344, which loop.c hoisted into the LOOP PREHEADER -- basic block 6,
+   `from 78 to 1344', immediately before `NOTE_INSN_LOOP_BEG' note 83 -- out of
+   case 1's `do { } while (i < 2)'.  `sched.py --sched1 --insn' gives
 
-       target  116 addiu $a1,$v0,-0x10   (dy)
-               117 lui   $t0, %hi(D_8017610C)
-               118 addiu $t0, $t0, %lo(D_8017610C)
-               119 lhu   $v0, 0x2($s0)
-               120 lhu   $v1, 0x6($s0)       <- BOTH loads up front
-               121 addu  $v0, $v0, $s1
-               122 addu  $v1, $v1, $a1
-               123 sh    $v0, 0x2($s0)
-               124 sll   $v0, $s1, 12
-               125 sh    $v1, 0x6($s0)
-               126 sw    $v0, 0x50($s2)
-               127 sll   $v0, $a1, 12
-               128 sw    $v0, 0x54($s2)
-               130 lw    $v1, 0x50($s2)      <- THE MISSING WORD
+       insn[1343] (the `high', i.e. the `lui')    priority 1, ref_count 1
+       insn[1344] (the `lo_sum', i.e. the `addiu') priority 1, ref_count 0
 
-       mine    116 lhu   $v1, 0x2($s0)
-               117 addiu $v0, $v0, -0x10     (dy, used as the delay filler)
-               118 addu  $v1, $v1, $s1
-               119 sh    $v1, 0x2($s0)
-               120 lhu   $v1, 0x6($s0)       <- second load LATE
-               121 lui   $t0                 (the %lo is 8 words away, at 129)
-               122 addu  $v1, $v1, $v0
-               123 sh    $v1, 0x6($s0)
-               124 sll   $v1, $s1, 12
-               125 sll   $v0, $v0, 12
-               126 sw    $v1, 0x50($s2)
-
-   The one-word shortfall is DERIVATIVE of that order and not a separate
-   fault: the target slots `sll dy << 12' BETWEEN the `sw q+0x50' and the
-   `+=' that reads it back, which clobbers the register, so the value has to
-   come back from memory as `lw $v1, 0x50($s2)'.  Mine emits both `sll's
-   before the store, the shifted value is still live in $v1, and the read-back
-   costs nothing.  Get the order and the word returns.
-
-   SO FAR INERT ON THIS FAULT, all measured from the 528 / 29 body:
-       | the m+0x6 load hoisted into its own local          | 528 | 33 |
-         (cse folds it straight back -- bit-identical to not doing it)
-       | the m+0x6 update written before the m+0x2 update   | 528 | 31 |
-       | `tbl' hoisted as a pointer local in CASE 1 too,
-         materialised before the two m-updates              | 528 | 43 |
-   That last row RE-CONFIRMS h157's settled fact at the new baseline: case 1's
-   two cell reads are NOT a pointer local, and giving them one costs 14 rows.
-   It was worth trying because the target's FIRST D_8017610C `lui'/`addiu'
-   pair is emitted at words 117/118, ahead of both m-loads, which by the LUID
-   rule means that materialisation is EARLIER in the target's RTL than the
-   m-updates -- and a `tbl` local is the obvious way to put it there.  It is
-   not the way; the pair's early position has some other source, and finding
-   it is the live question on fault 4.
-
-   A SIBLING'S UNCOMMITTED LEVER BEARS DIRECTLY ON THIS and the next agent
-   should read it first: `sched's TIE-BREAK LADDER HAS FOUR KEYS, AND THE
-   FIRST ONE IS A FLAT CONSTANT' (docs/matching-levers.md, from
-   func_b29_80172FC0).  `adjust_priority's boost is `max_priority', a flat
-   constant printed as `(7f000001)', so two boosted insns tie EXACTLY and no
-   dependence-depth change separates them; `potential_hazard' is 0 for every
-   non-memory insn on r3000, so two ALU insns never reorder on it.  Block 10's
-   ready lists here print `(7f000001)' on almost everything, so fault 4's
-   competitors are very likely all boosted and **INSN_LUID is the only handle
-   left** -- which is exactly why the two source-order cells above move the
-   count and the load hoist does not.
-
-   AND TWO THAT SCORE BETTER AND ARE STRUCTURALLY WRONG, kept here because
-   the next agent will find them and should not keep them:
-       | the two q-stores moved BEFORE the two m-updates    | 529 | 29 |
-       | each jitter's m-update and q-store paired          | 529 | 30 |
-   Both restore the word count, and both reverse the m-store/q-store
-   dependence above, so their emitted store order contradicts the target's.
-   **A better row count on a shape the target's own store order excludes is
-   not an improvement.**
-
-   FAULT 5 -- 9 rows, case 2 words 242..258.  The registers are right; the
-   `xx' chain and the `yy' chain are emitted in the opposite order from the
-   target's, which computes `xx' first.  Swapping the two source statements
-   is INERT (528 / 29, the same rows), so this is not an `INSN_LUID'
-   tie-break; the two chains are not tying.  The visible asymmetry is that in
-   the target the raw sum of XX occupies $s1 and the truncation goes to $s0,
-   while in mine the raw sum and the truncation of YY share $s1 -- i.e. the
-   target's short-lived raw sum is in the register the OTHER coordinate later
-   gets, and mine is tied into its own variable's.  I did not establish
-   which pass does that.
+   so by the brief's own discriminator this is the HOLE-FILLER door, not the
+   cse2 lifetime door: ref_count 0 means nothing in the block uses it and no
+   lifetime or luid spelling moves it.  reload then REMATERIALISES the pair
+   from its `REG_EQUAL (symbol_ref)' note, and the rematerialised insns show up
+   in block 10's SCHED2 ready lists as 1346/1347 at priority 1 and 1348/1349 at
+   priority 4.  1346 enters the list at T-51 and 1347 sits in it from T-50 all
+   the way down to T-43, losing every comparison to the cluster's priority-3
+   insns until a hole appears -- which is exactly the 8-word split.  Its
+   position is a CONSEQUENCE of the cluster's priorities, which is also why
+   h333's `tbl'-pointer-local cell cost 14 rows.
 
    ---------------------------------------------------------------------
+   A REGISTER FAULT THAT h333's BODY HID, and it is the live hypothesis
+   ---------------------------------------------------------------------
 
-   MARKED AS ASSUMPTIONS, AND THE PASSES I HAVE **NOT** ESTABLISHED:
+   h333 wrote "WHAT IS LEFT: 26 INDEPENDENT ROWS, TWO SCHEDULING FAULTS, NO
+   REGISTER FAULT ANYWHERE".  At 529 words the residue has 11 register-only
+   rows, and word 116 is one of them: `dy' is in `$v0' here where the target
+   has it in `$a1'.
 
-   * that fault 4's order is fixed at SCHED1 rather than at SCHED2.  I read
-     `.sched' for block 10 (it exists, priorities 1..8, and the ready lists
-     print) but I did NOT resolve the insn numbers of the two `lhu's and so
-     never read their priorities or the ready list they compete in.  That is
-     the next thing to do and it is one `sched.py --insn N' away.
-   * that the `lui'/`%lo' split 8 words apart in mine (words 121 and 129) is
-     part of fault 4 rather than a fault of its own.  I did NOT ask
-     `sched.py --insn N' for that `lui''s `ref_count', which the brief says
-     decides between the hole-filler door and the cse2 lifetime door.
-   * fault 5's cause entirely.
+   THE HYPOTHESIS, AND IT IS MARKED AS ONE: the target holding `dy' in `$a1'
+   leaves BOTH `$v0' and `$v1' free for the two narrow loads, so both can be
+   hoisted to the front (target words 119/120); with `dy' in `$v0' only `$v1'
+   is left, so the two load/add/store chains have to SERIALISE, which is fault
+   4's whole shape.  If that is right, fault 4 is a LOCAL-ALLOC question -- `dy'
+   is referenced only in block 10, crosses no call, so `block_alloc' hands it a
+   register by `find_free_reg's `reg_alloc_order' scan and `$v0' is first --
+   and NOT a scheduling question at all.  NOT ESTABLISHED: I did not read
+   `.lreg's quantity order for block 10 to confirm which quantity takes `$v0'
+   first, and `local-alloc.c:1593-1618' hand-rolls that comparison for a small
+   block so only three of six orders are reachable.  That is the next thing to
+   do and it is one `-da' compile.
 
-   RETRACTED from h157, with its measurements left standing:
+   FAULT 5 -- 9 rows, case 2 words 243..258 -- IS UNCHANGED AND ITS ALLOCATION
+   SIDE IS NOW RULED OUT.  h333 recorded that swapping the two source
+   statements is inert.  Re-priced from the 529 / 25 body, the swap is inert
+   AND SO IS THE DECLARATION PERMUTATION, both BIT-IDENTICAL in residue rather
+   than merely equal in count -- which is the brief's own test that allocation
+   PRIORITY is out and the cause is in the arithmetic or the statement order.
+   Correct h333 on one detail: rows 252, 254, 256 and 258 ARE register rows
+   ($s0/$s1 and $a0/$a1 exchanged), so "the registers are right" is wrong; they
+   are the consequence of whichever chain is computed first.
 
-   * "every differing row is one consistent TWO-REGISTER TRANSPOSITION plus
-     the scheduling that follows from it" and "nothing is structurally
-     missing ... outside those two clusters" -- the four rows in cases 4 and 5
-     are outside both clusters and are a third mechanism.
-   * "`find_reg's preference machinery and not `allocno_compare' is deciding
-     here" -- it is local-alloc's prior claim on $s0 in group 1 and plain
-     `allocno_compare' in group 2.  The `-da' figures h157 quotes are right.
-   * "THIS IS GOOD PERMUTER INPUT: ... the search space is which of two
-     pseudos is allocated first" -- the search space was one local variable's
-     identity, which no permuter mutation reaches.
-   * **EVERY NUMBER IN h157's REJECTION TABLE IS NOW STALE** and must not be
-     read as a verdict: it was priced against a 529/56 body with three live
-     faults.  Two of its rows have already inverted in sign at the new
-     baseline (the two store-order rows above now read 29 and 30 where they
-     read 56 and 56).  RE-PRICE THE WHOLE TABLE; do not trust a row of it.
+   MEASURED THIS ROUND, ALL FROM THE 529 / 25 BODY, ALL BIT-IDENTICAL IN
+   RESIDUE (checked by diffing the row lists, not by comparing counts):
 
-   STILL STANDING, re-confirmed at 528 / 29: the +0x2A angle wrap as a
-   three-statement local in cases 3 and 7; `xx'/`yy' as `s32' passed to the
-   `func_800BCB04u(u16, u16, s16)' alias; the two +0x96 countdowns as
-   pre-decrements; and `tbl' as a pointer local in case 2 with case 1's two
-   reads re-materialising the `%hi'/`%lo' pair each time (the target listing
-   has three pairs for D_8017610C: 801759B4/801759B8 adjacent,
-   801759FC/80175A10 split by five words, and 80175B84/80175B9C in case 2).
+       | both q-stores `volatile' instead of the first only  | 529 | 25 |
+       | one shared local with TWO SETS for both m-update
+         sums, to kill `birthing_insn_p's boost on the two
+         `addu's                                             | 529 | 25 |
+       | `yy' declared before `xx'                           | 529 | 25 |
+       | case 2's `xx' and `yy' statements swapped           | 529 | 25 |
 
-   IT OWNS jtbl_b42_80170890, AND THE ARM ORDER IS CONFIRMED BY STANDALONE
-   COMPILE, not by the row count.  `tools/cdkgcc -S' on this body emits 17
-   `.word's as $L3 $L5 $L14 $L35 $L39 $L42 $L44 $L47 $L51 $L53 $L2 x6 $L54,
-   and those labels appear in the emitted text in the order $L3 $L5 $L14 $L35
-   $L39 $L42 $L44 $L47 $L51 $L53 $L54 $L2 -- cases 0..9, then case 16, then
-   the default.  The target's entries in EMITTED-ADDRESS order are
-   8017584C 801758B0 80175AE4 80175DC4 80175E0C 80175E94 80175EE8 80175F28
-   80175F70 80175F94 80175FC4(case 16) 80175FF0(default, six entries), the
-   same sequence.  17 entries = 17 cases + 0 pad, MINVAL 0, 12 distinct
-   targets, cases 10..15 all the range check's own `beqz' target.
+   and from the 528 / 29 body:
+
+       | BOTH m-loads hoisted into their own locals          | 528 | 29 |  bit-identical
+
+   The shared-local cell is worth a note because it had a named mechanism and
+   failed: sharing one local across two consecutive read-modify-write
+   statements does NOT give the pseudo two sets.  `sched's block-10 trace still
+   prints `(7f000001)' on the second `addu' afterwards, because each assignment
+   dies at its own store and the two stay separate single-set pseudos.  If you
+   want `reg_n_sets == 2' you need a value that is genuinely written twice and
+   read after both.
+
+   STILL STANDING from h333, re-confirmed at 529 / 25: the four stores are
+   dependence-chained and their source order is the one below; the +0x2A angle
+   wrap as a three-statement local in cases 3 and 7; `xx'/`yy' as `s32' passed
+   to the `func_800BCB04u(u16, u16, s16)' alias; the two +0x96 countdowns as
+   pre-decrements; `tbl' as a pointer local in case 2 with case 1's two reads
+   re-materialising the pair each time; and h333's two closed faults (case 1's
+   first jitter spelled `yy', and `u8 *e' dropped in cases 4 and 5).
+
+   RETRACTED THIS ROUND, with the measurements left standing:
+
+   * h333's "the one-word shortfall is DERIVATIVE of that order and not a
+     separate fault" -- separable, see above.
+   * h333's "no register fault anywhere" -- 11 register-only rows at 529.
+   * h333's "Block 10's ready lists here print `(7f000001)' on nearly
+     everything, so instruction order is very likely the only handle left" --
+     true of SCHED1 and false of SCHED2, which is the pass that fixes this
+     order.  The sched1 reading itself is correct.
+   * h333's "I did NOT resolve the insn numbers of the two `lhu's" and "I did
+     NOT ask `sched.py --insn N' for that high's `ref_count'" -- both done, see
+     (1) and (3).
+   * AND h157's WHOLE REJECTION TABLE REMAINS RETRACTED AS A TABLE.  It was
+     priced against a 529 / 56 body with three live faults.
+
+   IT OWNS jtbl_b42_80170890 AND THE ARM ORDER IS RE-SETTLED BY STANDALONE
+   COMPILE, this round, after the edit.  `tools/cdkgcc -S' emits 17 `.word's as
+   $L3 $L5 $L14 $L35 $L39 $L42 $L44 $L47 $L51 $L53 $L2 x6 $L54, and those
+   labels appear in the emitted text at lines 79, 120, 303, 599, 623, 667, 698,
+   712, 736, 754, 772 and 789 -- i.e. in the order $L3 $L5 $L14 $L35 $L39 $L42
+   $L44 $L47 $L51 $L53 $L54 $L2, cases 0..9, then case 16, then the default.
+   That is h333's recorded sequence unchanged, and it matches the target's
+   entries in EMITTED-ADDRESS order: 8017584C 801758B0 80175AE4 80175DC4
+   80175E0C 80175E94 80175EE8 80175F28 80175F70 80175F94 80175FC4 (case 16)
+   80175FF0 (default, six entries).  17 entries = 17 cases + 0 pad, MINVAL 0,
+   12 distinct targets, cases 10..15 all the range check's own `beqz' target.
 
    NO PROTOTYPE, ARITY, ALIAS, `const' OR WIDTH WAS CHANGED, and no shared
-   struct field was touched.  The only declaration changes are the REMOVAL of
-   two of this body's own locals, `s32 dx;' and `u8 *e;'.
+   struct field was touched.  The only source change this round is the
+   `volatile' qualifier on one of this body's own stores.
 
-   NO TWIN AT ANY RATIO (h157's dngtwin rows stand; all five are the +0x8C
-   handler family and this is a +0x9B state machine).
+   NO TWIN AT ANY RATIO (h157's dngtwin rows stand).
 
    DECLARATIONS
    extern u8 D_800DE870[];
@@ -272,15 +195,17 @@
    `UnkDngB09A28 []'), D_801760A4, D_b42_8017609C, D_80083228, D_8008346C and
    rand.
 
-   UNIT GATE (agent h333): csrc/ovl_dng_b42.c has 40 definitions and exactly
-   ONE INCLUDE_ASM stub, this function (cfuncs describe_functions /
-   describe_stubs, the two sets disjoint).  With this body spliced into a
-   working copy there are 41 definitions; ovlverify over all 41 names written
-   literally on the command line gives 41 rows, 40 at `0 differing' with
-   candidate words == target words, and the ONE non-zero row is this body
-   (529 target / 528 candidate; its 414 word-against-word differences are
-   ovlverify's positional inflation, and `aligndiff's 29 is the figure).  The
-   stub is NOT spliced into the committed unit and csrc/ is unmodified. */
+   UNIT GATE (agent h337): cfuncs reports 41 definitions and 0 INCLUDE_ASM
+   stubs in the working copy with this body spliced in, func_b42_801757E0
+   asserted present in the definition list by name; ovlverify over all 41 names
+   written literally on the command line gives 41 rows, 40 at `0 differing'
+   with candidate words == target words (checked per row), and the ONE non-zero
+   row is this body at 529 target / 529 candidate, 21 word-against-word
+   differences where `aligndiff's figure is 25 -- aligndiff resynchronises an
+   insert/delete pair into two rows, so 25 is the number to rank with.
+   `aligndiff' was re-run immediately after `ovlverify' to rule out a stale
+   build.  The stub is NOT spliced into the committed unit and csrc/ is
+   unmodified. */
 void func_b42_801757E0(u8 *p, UnkVec *b, u8 *c, u8 *d)
 {
     SVECTOR out;
@@ -346,7 +271,7 @@ void func_b42_801757E0(u8 *p, UnkVec *b, u8 *c, u8 *d)
                 dy = (rand() & 0x1F) - 0x10;
                 *(s16 *)((u8 *)m + 0x2) = *(u16 *)((u8 *)m + 0x2) + yy;
                 *(s16 *)((u8 *)m + 0x6) = *(u16 *)((u8 *)m + 0x6) + dy;
-                *(s32 *)(q + 0x50) = yy << 12;
+                *(volatile s32 *)(q + 0x50) = yy << 12;
                 *(s32 *)(q + 0x54) = dy << 12;
                 *(s32 *)(q + 0x50) +=
                     ((UnkDngB09A28 *)((u8 *)D_8017610C + ((*(u16 *)(d + 0x2A) >> 7) & 0x1C)))

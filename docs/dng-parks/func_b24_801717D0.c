@@ -1,209 +1,179 @@
-/* PARKED: func_b24_801717D0 (ovl_dng_b24), 172 target words.
-   BEST: 172 candidate words, 10 aligned differences (aligndiff --breakdown:
-   6 register-only, 0 immediate/displacement, 0 opcode, 4 position, 0 branch
-   displacement).  Was 26 on arrival.  1 copy (dngfam.py --landed: ONE family
-   is left in the whole carved set and it is not this one, so this body is
-   worth its own 172 words).  No jump table, no rodata of its own.
-   dngtwin: no carved sibling at 0.70.  agent h398, batch 35, continuing
-   agent h170's park.
+/* LANDED: func_b24_801717D0 (ovl_dng_b24), 172 target words, 172 candidate
+   words, 0 differing under ovlverify and 0 aligned differences under
+   aligndiff.  agent h337, 2026-11-27, closing agent h398's park, which closed
+   agent h170's.  Was 10 rows on arrival, 26 for h398, and this file is kept
+   because the MECHANISM that closed it is general and two of h398's stated
+   facts are retracted by it.  1 copy (dngfam.py).  No jump table.
 
-   WHAT IT IS.  Unchanged from h170 and still correct: the banked room
-   script's state-0x12 installer, reached from func_b24_801723F8 with the
-   bank-local D_800E2418 facing table and func_b24_80171A80 as the +0x8C
-   continuation.  Past the record's +0x71 bump it either takes the
-   D_800E3D7C "party member 2" hand-off (the engine 0x2000 flag plus a +0x46
-   room id of 5 or more) or runs the ordinary D_80083462 & 8 /
-   func_800A2B5C / func_800C77D0 / func_800A2B5C gate chain, then publishes
-   state 0x12, dresses the slot and bumps D_80083460 + 0xA.
+   WHAT IT IS.  Unchanged from h170 and still correct: the banked room script's
+   state-0x12 installer, reached from func_b24_801723F8 with the bank-local
+   D_800E2418 facing table and func_b24_80171A80 as the +0x8C continuation.
 
-   THREE OF h170's FOUR FAULTS ARE CLOSED, 26 -> 10 ROWS, ALL THREE FROM THE
-   LEVERS CORPUS RATHER THAN FROM A SWEEP.  In order, with the figure after
-   each:
+   THE LAST FAULT WAS `b' AND `c' EXCHANGING $s3 AND $s4 -- 4 prologue
+   positions plus 6 uses, nothing else differing in 172 words.  h398's
+   diagnosis was right: it is `allocno_compare's order.  Mine allocates
+   80(p) 82(c) 81(b) 83(t); the target needs 80 81 82 83, and a TIE is enough
+   because `allocno_compare' falls through to `v1 - v2' and 81 < 82.
 
-   (1) 26 -> 22.  h170's fault (3), the four-row `*(u32 *)(w + 0x14) |=
-   0x80000000' gate, is the corpus's SOLVED `|= 0x80000000' LOCALITY entry
-   verbatim (docs/matching-levers.md, "THE `|= 0x80000000' GATE IS A LOCALITY
-   PROBLEM, NOT UNREACHABLE"): split the `&&' into nested ifs, assign the
-   constant to a `u32 cc' in the block that holds the `>= 0' TEST, and give
-   it a second reference with a `do { } while (0)' round the store.  h170 had
-   priced only respellings of the `or' itself (`0x80000000 | *(...)', the
-   same 4 rows) -- the constant is what has to move, and moving it is free.
-   Our listing matched the entry's recorded "mine" line (`lw $v1' / `bltz
-   $v1' / `lui $v0' / `or $v0, $v1, $v0') insn for insn.
+   ------------------------------------------------------------------
+   THE FIX, AND IT IS A GENERAL LEVER: A SINGLE-USE CONSTANT LOCAL WHOSE
+   ASSIGNMENT IS IN A *DIFFERENT BASIC BLOCK* FROM ITS USE COSTS NO WORDS AND
+   ADDS EXACTLY ONE INSN TO THE LIVE LENGTH OF EVERY REGISTER LIVE THERE.
+   ------------------------------------------------------------------
 
-   (2) 22 -> 12.  h170's fault (2), the 12-row D_8006DE24 index block, is a
-   `combine_regs' TIE and the cure is ONE LOCAL FEWER: write the index and
-   the byte it fetches into the SAME variable -- `n = (*(u16 *)(w + 0x46) &
-   0x3FFF) - 1;' then `n = w[n * 3 + 8];' where h170 had `i = w[n * 3 + 8];'.
+   Two of them, at the top of the `if (k == 0)' block, each used once in a
+   later block: `cc2 = 0x4000' for the +0x46 gate's mask and `cc3 = 0x3FFF'
+   for the index mask.
 
-   local-alloc.c:1830-1918 is decisive and was read rather than guessed:
-   `combine_regs' refuses the tie when `reg_qty[sreg] >= -1', and
-   `local-alloc.c:472' gives a pseudo a quantity only when
-   `reg_basic_block >= 0 && reg_n_deaths == 1'.  Two sets means two deaths,
-   so `n' is not a local quantity, the `addiu' is not tied to the `andi',
-   and global_alloc hands `n' $a0 while local-alloc keeps the lhu/andi and
-   the three address temps in $v0 and the %hi/%lo pair in $v1 -- the
-   target's assignment exactly.  This is the corpus entry "A LOCAL-ALLOC TIE
-   CHAIN PUTS A WHOLE ADDRESS COMPUTATION IN THE INDEX'S REGISTER" with a
-   second, cheaper route to the same break: h170's separate `j' local was
-   the opposite move and could not work, because a THIRD local keeps every
-   pseudo single-death.  Note the target reuses one hard register ($a0) for
-   `n' and then for the byte, which is the tell that the source has one
-   variable, not two.
+   Why it is free: `combine' cannot fold a constant into a use in another
+   basic block -- `update_equiv_regs's own comment in local-alloc.c says "If
+   the register is only used in one basic block, this can't succeed or combine
+   would have done it" -- so the `addiu $reg, $zero, K' is still in the insn
+   stream at sched1 and is counted in every live register's length.  Then
+   local-alloc's `update_equiv_regs' folds the constant into the use and the
+   init insn goes.  Net: +1 insn of live length, +0 words.
 
-   (3) 12 -> 11.  THE SECOND `lhu $v0, 0x46($s0)' IS A `volatile' READ, and
-   h170's whole "no spelling here reproduces it" paragraph is retracted
-   below.  Both of the target's +0x46 loads go through `w'/$s0; h170 bought
-   the word by reading one through `p' instead, which cost the base-register
-   row at 80171994.  cse deletes the duplicate because -- corpus entry "A
-   cse BASIC BLOCK ENDS ONLY AT A `CODE_LABEL'" -- the gate's fall-through
-   arm is the gate's own cse block, and the same entry names the cure:
-   `cse.c:6506' skips a volatile MEM and `:7226' keeps it out of the table.
-   Measured here, all three at 172 words unless stated:
+   THE MEASURED LADDER, every row at 172 words, `c' true length read off
+   `.shorten':
 
-       | gate read `volatile', index read through `w'   | 172 | 11 |
-       | index read `volatile', gate read plain         | 172 | 11 |
-       | both plain, both through `w'                   | 171 | 22 |
+       | both masks written as literals (h398's park body)  | 10 rows | c 113 |
+       | `cc2' only                                         | 10 rows | c 114 |
+       | `cc2' and `cc3'  <- LANDED                          |  0 rows | c 115 |
+       | both locals, each assigned IN THE BLOCK OF ITS USE  | 10 rows | c 113 |
+       | `cc2 = 0x3FFF' plus `cc3 = 7' for the shift mask    | 10 rows | c 114 |
 
-   Either placement works; the body below makes the GATE volatile, which
-   leaves the index load free to schedule.
+   The fourth row is the mechanism's control: same two locals, same two uses,
+   assignments moved into the using block, and the length does not move at all
+   -- combine folds them before anything counts.  The fifth row says the lever
+   is NOT simply "one local per constant": that pair bought only one insn, so
+   the use's position matters and each candidate has to be measured.
 
-   (4) 11 -> 10.  `addu $v0, $v0, $s0' against the target's
-   `addu $v0, $s0, $v0' is NOT an operand-order spelling, and five
-   permutations of the address prove it (`w[n*3+8]', `*(u8*)(w+n*3+8)',
-   `w[8+n*3]', `w[n+n+n+8]', `*(u8*)(n*3+8+(s32)w)' -- all 11, all with the
-   row).  `expr.c''s `both_summands' is the cause and it is read off the
-   source: when the index arrives as a sum WITH A CONSTANT, the comment
-   "Ensure that MULT comes first if there is one" rebuilds the address as
-   `(plus mult base)'.  The `.rtl' dump confirms it is already transposed at
-   expand (`(set (reg 160) (plus (reg 159) (reg/v 86)))').  So the cure is
-   to take the add OUT of the MEM address, where the `mode == ptr_mode'
-   branch sends it to `binop' instead -- `q = w + n * 3;' then `n = q[8];'.
-   A FRESH local is needed; reusing `e' for it (two sets on `e') is 12.
+   THE ARITHMETIC, and it is exact.  `allocno_compare' computes
+   `(int)((floor_log2(refs) * refs / length) * 10000)' with the four parameter
+   lengths DOUBLED by `update_equiv_regs' (local-alloc.c:1105):
 
-   WHAT IS LEFT: ONE FAULT, 10 ROWS, AND IT IS `c''s live_length -- THE
-   SHAPE, THE SCHEDULE, EVERY OTHER REGISTER AND ALL 172 WORDS ARE THE
-   TARGET'S.  The rows are the 4 prologue positions (`sw $s3' / `addu $s3,
-   $a1' against our `move s4,a1' / `sw s3') and 6 uses: `b' and `c' exchange
-   $s3 and $s4 and nothing else differs anywhere in the body.
+       81 (b)  2 refs / 46   -> 1*2/46  * 10000 = 434
+       82 (c)  5 refs / 226  -> 2*5/226 * 10000 = 442   loses to nothing, wins
+       82 (c)  5 refs / 228  -> 438                      still ahead of b
+       82 (c)  5 refs / 230  -> 434                      EXACT TIE, b wins
+       80 (p)  6 refs / 226  -> 2*6/226 * 10000 = 531    must stay above b
+       94 (k)  5 refs / 57   -> 2*5/57  * 10000 = 877    must stay above p
 
-   THE ARITHMETIC IS SETTLED AND THE TOLERANCE IS KNOWN.  From `.lreg' on a
-   single-function probe of the body below:
+   so `b' has to land in [442, 531) or `c' at or below 434, and the usable
+   window is tiny.  At the landing `.greg' prints
+   `;; 12 regs to allocate: 143 93 90 86 95 91 94 109 80 81 82 83' and
+   `80 in 18  81 in 19  82 in 20  83 in 21' -- $s2 $s3 $s4 $s5, the target's
+   prologue exactly.
 
-       80 (p)  6 refs / 226 insns   floor_log2(6)*6/226 *10000 = 531
-       82 (c)  5 refs / 226 insns              2*5/226 *10000 = 442
-       81 (b)  2 refs /  46 insns              1*2/ 46 *10000 = 434
-       83 (t)  4 refs / 236 insns              2*4/236 *10000 = 339
+   ------------------------------------------------------------------
+   RETRACTED FROM h398, WITH ITS MEASUREMENTS LEFT STANDING
+   ------------------------------------------------------------------
 
-   and `;; 12 regs to allocate: ... 80 82 81 83' in `.greg'.  `allocno_compare'
-   needs `b' at or above `c', and a TIE suffices (it falls through to
-   `v1 - v2' and 81 < 82).  So EITHER `b' at live_length <= 45 -- and it must
-   also stay BELOW `p', which bounds it at >= 38 -- OR `c' at live_length
-   >= 230 (10/230 = 434, an exact tie with 2/46).  Four more insns of `c'.
+   (A) "the three classes not yet tried are ... (c) `c' at 4 references, which
+   is 2*4/226 = 354 and wins outright".  THAT AXIS IS IMPOSSIBLE, and the
+   proof is one read of the target's own listing: $s4 is referenced FIVE times
+   there -- the prologue `addu $s4, $a2, $zero' at 801717E8, `lbu $a1,
+   0x24($s4)' at 801719D8, `lbu $a2, 0x25($s4)' at 801719DC, `sw $s5,
+   0x2C($s4)' at 80171A10 and `addu $a0, $s4, $zero' at 80171A1C.  The target's
+   `c' has the same five references this body has, so no source that emits
+   these 172 words can give it four.  GENERALISE IT: when two streams agree
+   word for word except in registers, every REFERENCE COUNT is pinned by the
+   listing and only the LIVE LENGTHS are free -- and they are free only through
+   an insn that is deleted after local-alloc.
 
-   PROOF, and it is now a ONE-ROW proof rather than h170's nine.  Moving
-   `*(u8 **)(c + 0x2C) = t' to AFTER the func_80047784 call takes `c' from
-   226 to 242 insns, `.greg' prints `... 80 81 82 83', and the body measures
-   172 words / 2 ALIGNED DIFFERENCES -- both of them the one displaced store.
-   h170 measured that same move as 18 rows and rejected it; from the cleaned
-   body it buys ten rows and sells two, so the REJECTION was sound but its
-   figure was an artefact of the three other live faults.  It is still not
-   the answer: the listing puts the store in the `lh %lo(D_80083228)'
-   load-delay slot at 80171A10, before the `jal', and sched cannot move a
-   store across a call.
+   (B) "the real deficit is TWO PRE-COMBINE INSNS".  Right number, wrong pass,
+   and the pass model this project has been carrying is wrong in two places:
 
-   WHERE THE FOUR INSNS MUST COME FROM, measured, not reasoned:
-   `b' IS NOT LIVE IN THE 0x2000 THEN-ARM.  One extra statement
-   (`w[0x6E] = 0;') inside that arm moves `c' 226 -> 228 and `p' 226 -> 228
-   and leaves `b' at 46.  So the then-arm -- and everything after the
-   .Lb24_80171934 join -- is `c'-live and `b'-dead, and ANY two words added
-   there closes the fault.  They have to be free, and that is the whole
-   remaining problem.
+     * `flag_shorten_lifetimes' is 0 on this target.  Only
+       `config/pa/pa.h:166' sets it, so the Cygnus-local `shorten_lifetimes'
+       pass (toplev.c:3568, guarded by `optimize && flag_shorten_lifetimes')
+       NEVER RUNS here.  The `.shorten' dump is still written, because
+       toplev.c:3570 guards the DUMP on `shorten_lifetimes_dump' alone -- so a
+       non-empty `.shorten' is not evidence the pass ran.
+     * what actually recomputes the lengths between `.flow' and `.lreg' is
+       `sched.c:5116' (`reg_live_length[regno] = sched_reg_live_length[regno]'),
+       from the POST-SCHED1 insn stream, accumulated per block at
+       `sched.c:3953' as one count per scheduled insn while the reg is live.
 
-   AND THE DENOMINATOR IS DOUBLED, WHICH NARROWS THE SEARCH.  Every one of
-   these four is a PARAMETER, so each carries the `REG_EQUIV (mem (plus $0
-   N))' note `function.c' attaches to the incoming stack slot, and
-   `update_equiv_regs' does `reg_live_length *= 2' (local-alloc.c:1105) --
-   the corpus entry "A `REG_EQUIV' NOTE DOUBLES A PSEUDO'S `live_length'".
-   So `c''s true length is 113 and `b''s is 23, and the target needs `c' at
-   TRUE 115: TWO pre-combine insns, not four.  The doubling also kills the
-   obvious lever in both directions: a SECOND SET skips the doubling
-   (local-alloc.c:1043) and adds a reference, which takes `b' to 3/23 = 1304
-   or `c' to 6/113 = 1062 -- both far past `p''s 531.
+   Witness, all four dumps of this one body:
 
-   MEASURED AND NOT IT, this agent, each from the 10-row body:
+       reg   .flow   .shorten   .lreg
+        80    133      113       226     p
+        81     32       23        46     b
+        82    141      113       226     c
+        83    138      118       236     t
+        86    133      116       116     w (a local: no doubling)
 
-   | change                                                  | words | rows |
-   | `& 0xFFFF' on the g2 +0xA store (then-arm)               |  172  |  10  |
-   | `& 0xFFFF' on the g +0xA store too (two sites)           |  172  |  10  |
-   | `& 0xFFFF' on the +0x2A store (after the join)           |  172  |  10  |
-   | `bb = (u8 *)b' copied at the top, call takes `bb'        |  173  |  24  |
-   |   (and at three other positions -- all 173 / 24)         |       |      |
-   | `k = 0' moved into the else arm after the call           |  169  |  32  |
+   So `.shorten' is a FREE READOUT OF THE TRUE PRE-DOUBLING LENGTHS -- read it
+   instead of halving `.lreg' and guessing.  And the right statement of the
+   requirement is: an insn must survive cse, combine, regmove AND sched1 to be
+   counted, and must be deleted AFTER local-alloc to cost no words.  That is
+   why h398's three mask spellings were inert (fold removes them at tree level)
+   and why the cross-block constant local works.
 
-   The masks were the deliberate attempt at "two pre-combine insns, free in
-   words": they ARE free in words, and `.lreg' shows `c' STILL at 226, so
-   fold or cse removes them before flow counts.  That reproduces the
-   corpus's own recorded failure under "A `REG_EQUIV' NOTE DOUBLES ..." --
-   "no spelling was found that survives cse and dies in combine" -- now
-   witnessed on live_length as well as on reg_n_refs.  The `bb' copy is the
-   corpus's "A NEVER-REASSIGNED PARAMETER ... COPY IT TO WIN IT A REGISTER";
-   here the copy does NOT coalesce into the prologue's `addu $sN, $aN,
-   $zero' (b's only use is through `bb', so both insns survive) and it costs
-   a word.  It is one word LONG, so by the batch rule it deserves pairing
-   with anything that comes out one word SHORT -- nothing here does.
+   (C) h398's hypothesis (b), "a pointer local in the then-arm whose `addiu'
+   combine folds away", was tried as `tbl = D_8006DE24' hoisted above the
+   +0x4000 gate: 173 words / 19 rows, `c' STILL 113, and a 13TH allocno.
+   MOVING an insn within `c's live range changes no count -- only ADDING one
+   does -- and hoisting it across the func_800A6D30 call made `tbl' a global
+   allocno that cost a word.
 
-   WHAT THE NEXT AGENT SHOULD DO, and what this sweep HELD CONSTANT.  Held
-   constant: the parameter list, the statement set, and the position of
-   every statement except the +0x2C store and `k = 0'.  The open question is
-   narrow and arithmetical -- "two pre-combine insns inside the 0x2000
-   then-arm or the post-join region, at zero emitted words" -- and the three
-   classes not yet tried are (a) a statement SPLIT that cse leaves alone and
-   combine merges (the mask route failed because fold/cse eat it; an operand
-   that is not constant-foldable and whose insn combine merges into a MEM
-   displacement or a store is the shape to look for), (b) a pointer local in
-   the then-arm whose `addiu' combine folds away, and (c) `c' at 4
-   references, which is 2*4/226 = 354 and wins outright -- that needs one of
-   c's four uses (c[0x24], c[0x25], the +0x2C store, the call argument) to go
-   through something else without adding an allocno, and it was NOT swept.
+   (D) h398 did not try a reference bump on `b', and it is now priced: a
+   `do { } while (0)' round the func_800C77D0 call is FREE IN WORDS (172) and
+   takes `b' to 3 refs, `w' to 25.  `b' then scores 1*3/46 = 652, which
+   OVERSHOOTS `p's 531, and the order comes out `;; ... 81 80 82 83' with
+   `80 in 19  81 in 18' -- p and b exchange instead, 11 rows.  So the
+   reference lever cannot reach b's [442, 531) window at all: at 2 refs it
+   would need length 38..45 and at 3 refs 58..66.
 
-   RETRACTED, with the proof that replaced it: h170's "one row of it is a
-   SECOND LOAD the target has and no spelling here reproduces" and the
-   reading-through-`p' device built on it.  The second load is reproducible
-   through `w' with `volatile', which is why the base-register row is gone.
-   h170's measured table for that paragraph (array ref 171, `(s16)' read
-   171, empty-then-arm gate 171) stands -- none of those makes cse keep the
-   load; they were simply not the lever.
+   ------------------------------------------------------------------
+   h398's THREE CLOSED FAULTS, RE-PRICED FROM THE BODY AT 0
+   ------------------------------------------------------------------
 
-   STILL STANDING from h170, re-measured or re-derived here: the
-   func_800A4ACC arm is the `else' (the target branches FORWARD to it); the
-   `(s16)' cast on the `>= 5' gate is worth the `slti'/`sltiu' word at
-   8017182C and is free in words; and `c' lengthened is the whole cause of
-   the exchange.
+       | the `do { } while (0)' round `*(u32 *)(w + 0x14) |= cc' removed | 172 |  4 |
+       | the `volatile' on the +0x46 gate read removed                   | 171 | 21 |
+       | `cc2' removed (0x4000 written literally)                        | 172 | 10 |
+       | `cc3' removed (0x3FFF written literally)                        | 172 | 10 |
 
-   PROTOTYPE CHECKED BY GREP, NOT BY SWEEP: func_800C77D0 takes FOUR
-   arguments in 13 landed declarations and the exact call
-   `func_800C77D0(d - 0x20, (u8 *)b, 8, 0x300)' appears in ELEVEN landed
-   carved units (b04 b06 b08 b10 b12 b14 b16 b18 b20 b29 b44), so the park's
-   arity and its `(u8 *)' cast are both confirmed.
+   Both of h398's devices HOLD.  The `do'-wrapper is worth 4 rows, the same
+   figure h398 recorded for it; the `volatile' read is worth the missing word
+   and 21 rows.  h398's `n'-reused-for-index-and-byte fix, its `q = w + n * 3'
+   split and its `(s16)' cast on the `>= 5' gate were not re-priced
+   individually this round -- they were inherited untouched and the body is at
+   0, so they are consistent but unmeasured HERE.
 
-   UNIT GATE (agent h398): 38 definitions, 0 INCLUDE_ASM stubs, definitions
-   and stubs disjoint, func_b24_801717D0 asserted present in the definition
-   list; ovlverify over all 38 names passed literally via xargs -> 38 rows,
-   37 at `0 differing', the one non-zero being this body (172/172, 9 masked).
-   Differential against committed csrc/ovl_dng_b24.c over the other 37:
-   byte-identical row sets, changed-row set EMPTY.
+   WHAT THE TWO NEW LOCALS ARE, HONESTLY.  They are a DEVICE by the brief's
+   taxonomy, and the mechanism is exact while the SPELLING IS NOT WITNESSED:
+   any pair of single-use cross-block constant locals in that region buys the
+   same two insns, so this measurement does not say the original author wrote
+   two mask variables.  The most likely real shape is macro residue -- a mask
+   passed through a temporary by a flag-test macro -- and that is
+   unrecoverable in principle.  Do not read `cc2'/`cc3' as a claim about the
+   source; read the mechanism.
 
-DECLARATIONS
-s32 func_800C77D0(void *, u8 *, s16, s32);
-END DECLARATIONS
+   PROTOTYPE CHECKED BY GREP, NOT BY SWEEP (h398, re-confirmed): func_800C77D0
+   takes FOUR arguments in 13 landed declarations and the exact call appears in
+   eleven landed carved units, so the arity and the `(u8 *)' cast are both
+   confirmed.  NO prototype, arity, alias, `const' or width was changed this
+   round, and no shared struct field was touched; the only declaration change
+   is the ADDITION of two of this body's own locals, `u32 cc2;' and `u32 cc3;'.
+
+   UNIT GATE (agent h337): cfuncs reports 38 definitions and 0 INCLUDE_ASM
+   stubs, func_b24_801717D0 asserted present in the definition list by name;
+   ovlverify over all 38 names written literally on the command line gives 38
+   rows, all 38 at `0 differing' with candidate words == target words checked
+   per row.  declcheck --src: 0 undeclared or mistyped callees.  relcand: ok,
+   5 data symbols and 7 calls.  clang-format leaves the file untouched.  csrc/
+   is unmodified.
+
+   DECLARATIONS
+   s32 func_800C77D0(void *, u8 *, s16, s32);
+   END DECLARATIONS
 
    The unit already declares func_800A4ACC, func_800A2B5C, func_800A6D30,
    func_80047784, func_800A05A4, func_800A56E0, D_80083228, D_800E3D7C,
    D_8006DE24 and this function's own 5-parameter prototype; D_80083460 and
-   D_800814A0 come from structs.h.  (h170's block also listed func_800A05A4,
-   D_8006DE24 and func_800A56E0; parksplice drops all three as park rot from
-   a sibling landing, so they have been removed here.) */
+   D_800814A0 come from structs.h. */
 void func_b24_801717D0(u8 *p, UnkVec *b, u8 *c, u8 *t, void (*h)())
 {
     Unk8006DE24 *tbl;
@@ -217,6 +187,8 @@ void func_b24_801717D0(u8 *p, UnkVec *b, u8 *c, u8 *t, void (*h)())
     s32 n;
     s32 k;
     u32 cc;
+    u32 cc2;
+    u32 cc3;
 
     k = 0;
     w = p;
@@ -263,6 +235,8 @@ void func_b24_801717D0(u8 *p, UnkVec *b, u8 *c, u8 *t, void (*h)())
     }
     if (k == 0)
     {
+        cc2 = 0x4000;
+        cc3 = 0x3FFF;
         if ((*(u32 *)(w + 0x1C) & 0x400) != 0)
         {
             cc = 0x80000000;
@@ -275,10 +249,10 @@ void func_b24_801717D0(u8 *p, UnkVec *b, u8 *c, u8 *t, void (*h)())
                 *(s16 *)(w + 0x2A) = *(u16 *)(w + 0x2A) + ((func_800A6D30() & 7) << 9);
             }
         }
-        if ((*(volatile u16 *)(w + 0x46) & 0x4000) == 0)
+        if ((*(volatile u16 *)(w + 0x46) & cc2) == 0)
         {
             tbl = D_8006DE24;
-            n = (*(u16 *)(w + 0x46) & 0x3FFF) - 1;
+            n = (*(u16 *)(w + 0x46) & cc3) - 1;
             q = w + n * 3;
             n = q[8];
             e = (u8 *)&tbl[n];
