@@ -29,10 +29,21 @@ second agent's nine sections are in `HEAD` unmentioned, and it noticed and told
 me.
 
 Nothing was lost and both agents' sections carry their own headings, so the
-content is attributed even though the message is not. But the rule has a second
-half now: **the number in your message must be the number the stat printed, not
-the number from the report you were summarising.** A stat you looked at and did
-not use is the same as a stat you never ran.
+content is attributed even though the message is not.
+
+**I THEN MADE THE SAME MISTAKE AGAIN ONE COMMIT LATER** -- claimed 152 lines and
+six headings where the stat printed 641 and twenty -- which proved the rule I
+had just written was unfollowable. **The structural cause: the commit message is
+authored in the SAME command that prints the stat**, as a heredoc, so the
+number arrives *after* the message is already written. "Reconcile the stat" is
+impossible in that workflow; the only honest options are to run the stat in a
+SEPARATE EARLIER command, or to put no count in the message at all.
+
+**So the rule is now: DO NOT QUOTE A LINE COUNT OR SECTION COUNT FOR A SHARED
+FILE.** Describe what the content is and whose it is; the diff is the record of
+how much. A number you cannot have when you write the sentence is a number you
+should not write. (For a file only you touched, the count is fine -- you know it
+before you start.)
 
 ## START HERE: WHAT YOU OBSERVED -> WHAT TO GREP
 
