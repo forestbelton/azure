@@ -170,7 +170,18 @@ def sizes(unit):
 def parks():
     """func -> (built, target, diff), or None when the first line says nothing."""
     out = {}
-    for f in glob.glob(PROJ + '/docs/near-misses/func_*.c'):
+    # THIS GLOBBED docs/near-misses/ ALONE -- the OLD block's park directory,
+    # which holds 2 files -- so the `parked' column read 0 FOR EVERY UNIT IN THE
+    # PROJECT and `--parked' printed nothing, while docs/dng-parks/ held 83
+    # parks. Reported by an agent on 2026-11-26; parkstats.py had the identical
+    # wiring and parkresidue.py's own header records three more tools with it.
+    # The dng parks do not carry the `N of M words, N DIFF' header this parses,
+    # so they come back as "no measurement" rather than a figure -- which is
+    # honest, and is what `--parked' then says. parkresidue.py is the tool that
+    # MEASURES them.
+    for f in (glob.glob(PROJ + '/docs/near-misses/func_*.c')
+              + glob.glob(PROJ + '/docs/dng-parks/func_*.c')
+              + glob.glob(PROJ + '/docs/dungeon-parks/func_*.c')):
         m = re.search(r'(\d+) of (\d+) words, (\d+) DIFF', open(f).readline())
         out[os.path.basename(f)[:-2]] = (int(m.group(1)), int(m.group(2)),
                                          int(m.group(3))) if m else None

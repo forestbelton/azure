@@ -245,6 +245,31 @@ unit copy is ever replaced by a pristine one, say so in your next status
 message** -- it is a dispatcher bug and worth knowing about immediately.
 
 
+## A NAME LIST BUILT FROM DEFINITIONS CANNOT FAIL ON A BODY THAT NEVER LANDED
+
+**Assert that your target names are IN the list you gate, by name.** `rows ==
+names` does not establish it, and neither does "every row 0".
+
+The dispatcher did this to itself on 2026-11-26. Two bodies were spliced into
+one unit copy; **`parksplice` regenerates the unit from the committed `csrc/`
+each time**, so the second splice discarded the first. The gate then built its
+name list from `cfuncs.functions()`, which returns **definitions** -- and the
+discarded body was a stub again, so it was never named. 59 names, 59 rows, every
+row 0, and the body being verified was not among them. It was caught from
+`progress.py` -- one function and 121 words where two bodies and 191 had been
+claimed -- not from the gate.
+
+So the gate asserts three things now, and the third is the one that matters:
+
+* the name count and the row count are **equal**, and
+* both are **plausible** (an empty extraction compared 0 against 0 and printed
+  `ROWS == NAMES ok`), and
+* **each body you are verifying appears in the real-body list by name**, with
+  stubs subtracted from it first.
+
+`ovlverify` itself is not the hole -- it refuses a stub loudly, and `aligndiff`
+does too. The hole is a gate that never hands it the name.
+
 ## PRICE FROM A BODY AT ZERO, AND PROTECT WHAT THE VERIFIER CANNOT SEE
 
 **Every figure you quote must come from the finished body, one change at a time.

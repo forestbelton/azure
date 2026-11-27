@@ -522,9 +522,16 @@ def main():
             continue
         if not args.allow_stub and re.search(
                 r'INCLUDE_ASM\("[^"]*",\s*%s\s*\)' % re.escape(f), src_txt):
+            # THIS MESSAGE USED TO CONTAIN THE LITERAL "0 differing", which
+            # is the exact string a gate greps for to count a passing row. A
+            # refusal that reads as a pass to `grep " 0 differing"' is a
+            # footgun, so the number is gone from the wording. (It is not what
+            # bit me on 2026-11-26 -- that was a name list built from
+            # definitions, which omits a stub entirely -- but it would have.)
             print(f"{f}: STILL AN INCLUDE_ASM STUB in {args.src} -- refusing "
-                  f"to measure the stub against itself (it would report 0 "
-                  f"differing). Merge the body first, or pass --allow-stub.")
+                  f"to measure it, because a stub assembles the listing's own "
+                  f"bytes and compares EQUAL TO ITSELF. Merge the body first, "
+                  f"or pass --allow-stub.")
             total += 1
             continue
         if f not in syms:
