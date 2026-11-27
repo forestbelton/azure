@@ -1,142 +1,143 @@
-/* PARKED: func_b24_80174C64 (ovl_dng_b24), 530 target words.
-   BEST: 530 candidate words, 3 differing (ovlverify), 3 aligned differences
-   (aligndiff, R rows INCLUDED).  The shape is fully settled -- the word count
-   is exact, every opcode, immediate and displacement matches, and the whole
-   residue is three consecutive words in ONE basic block.  1 copy (dngfam.py).
-   agent h280 (dir agent-h280), batch 35.
+/* CLOSED: func_b24_80174C64 (ovl_dng_b24) MATCHES.
+   530 target words, 530 candidate words, 0 differing (ovlverify, masked),
+   0 aligned differences (aligndiff, R rows INCLUDED).  agent h288
+   (dir agent-h310), batch 36.  The body below is the matching body; it is
+   left here so the dispatcher can splice it, and this file should be
+   DELETED when it lands.
 
-   THIS FUNCTION OWNS jtbl_b24_80170888, five entries at 0x80170888:
-   .Lb24_80175374, .Lb24_80175388, .Lb24_801753AC, .Lb24_801753C0,
-   .Lb24_801753F0 -- cases 0..4 of p[0xB1] under p[0xB3] == 3, MINVAL 0 (a
-   bare `sltiu $v0, $v1, 0x5' with no subtraction), five distinct targets, and
-   NO DEFAULT AMONG THEM: the range check's `beqz' goes to .Lb24_80175468,
-   the shared func_800BCB04 tail, which is not a table entry.  The standalone
-   compile of the body below emits the five entries in exactly that order
-   (tools/cdkgcc -S, the .rdata table reads $L605 $L606 $L608 $L609 $L611 in
-   strictly increasing address order) and aligndiff reports ZERO differences
-   anywhere in the 0x80175334..0x80175468 region, so the arm order is right.
-   The one word at 0x8017088C of padding in the listing is the table's own
-   trailing 0x00000000 and is not a case.
+   ovlverify --raw reads 52 differing on this body and every one of the 52 is
+   a relocation-bearing word -- `j'/`jal' link addresses and the
+   %hi/%lo pair for D_800E2468 -- which is exactly what the masking is for.
+   aligndiff is the distance measure; it says 0.
 
-   WHAT IT IS.  The banked room script's four-stage p[0xB3] push/pull
-   sequence, called from this unit's landed func_b24_8017558C case 3.  It is
-   FOUR SEQUENTIAL `if' TESTS on p[0xB3] -- 0, 1, 2, 3 -- not a switch: the
-   listing reloads `lbu $v1, 0xB3($s0)' before each one and the first test's
-   failure jumps into the SECOND test's body at .Lb24_80174ED8, reusing the
-   already-loaded byte.  Stage 0 and stage 1 each run a p[0xB1] sub-machine
-   with a p[0xB2] sub-sub-machine inside it; stage 2 is the abort publish
-   (D_800E296C 0x800000, func_8009D8A4, func_800A56E0(0x80F)); stage 3 is the
-   five-case jump table.  func_800D5F80(b, d) is the resident clearance test
-   in csrc/ovl_dungeon_800D50FC.c and its result is taken as (s16) at all four
-   call sites.  d + 0x2A is the facing angle, b + 0x2 / + 0x6 the position,
-   and `k' at the top is the eight-way facing index that selects the
-   D_800E2468 (dx, dz) row.
+   WHAT CHANGED FROM THE PARK, in one line: the INNER p[0xAC] gate gets its
+   OWN load local (`h2'), instead of sharing `h' with the outer gate.
 
-   STRUCTURE FACTS THAT ARE NOT NEGOTIABLE, each read off the listing:
+   CHECKS.  aligndiff 530/530, 0.  ovlverify 530/530, 0 masked.  declcheck
+   b24 --src: 0 with an undeclared or mistyped callee.  relcand: ok
+   (2 data symbols, 9 calls), 0 mismatches.  jtcheck: 0 tables reported,
+   which is not informative for this unit -- the five-entry table is
+   verified instead by the standalone compile, whose .rdata reads
+   $L102 $L103 $L105 $L106 $L108 in strictly increasing order, the same
+   shape the park recorded, and by aligndiff being 0 across the dispatch.
+   UNIT GATE: a DIFFERENTIAL against committed csrc/ovl_dng_b24.c over all
+   36 shared function names, each named explicitly, 36 rows for 36 names on
+   both sides, diff of the two row sets EMPTY.  NOT RUN: relocheck.py (it
+   needs build/csrc/ovl_dng_b24.s, i.e. a build).
 
-   - stage 1's p[0xB1] machine is a LOOP: four backward jumps re-enter case
-     bodies after a state store (.L801750D8 to .L80175080, .L801750E4 to
-     .L80175030, .L8017529C to .L80175240, .L801752AC to .L801750EC).  It is
-     written here as `switch' + labels inside the arms + `goto', NOT as
-     `for (;;)' + `continue'.  THAT IS A MEASURED FACT, not a style choice:
-     the `for (;;)' spelling makes loop.c hoist the three switch comparison
-     constants 1, 2 and 3 into callee-saved registers, which costs THREE extra
-     prologue saves -- frame -0x38 against the target's -0x28 -- and it
-     measured 520 words / 215 aligned differences.  A goto-formed loop gets no
-     NOTE_INSN_LOOP_BEG, so loop.c never sees it.
-   - the three `p[0xB3] = 3; p[0xB1] = 0;' sites cross-join to .L801752B8 and
-     that block JUMPS OVER the p[0xB3] == 2 test to .Lb24_80175334.  The
-     `goto past2' after the shared store is what produces that jump; falling
-     out of the if-chain instead leaves the p[0xB3] == 2 test in the way and
-     is one word short.  cse cannot fold it away for us: cse_end_of_basic_block
-     stops at every CODE_LABEL and .L801752C4 has many uses.
-   - `p[0xB2] += 1' and NOT `p[0xB2] = 1' in stage 1 / p[0xB1] case 2 /
-     p[0xB2] case 0.  cse follows the dispatch's own `beqz' into that arm
-     (LABEL_NUSES == 1, BARRIER in front), so it knows p[0xB2] == 0 there,
-     folds the increment to the constant 1 and reuses the register the
-     compare chain already put 1 in.  Spelled `p[0xB2] = 1' it materialises
-     the constant again: 531 words / 43 aligned differences against 530 / 34.
+   HOW IT WAS FOUND, AND WHAT THE PARK GOT WRONG.
 
-   MEASUREMENT TABLE.  Every row was measured on the body below with one
-   change, restored to byte-identical in between, and every figure is
-   `aligndiff' with R rows included.
+   The park's own body scored 530/3 and the agent that parked it left a
+   better base at docs/dng-parks/leads/func_b24_80174C64.sym6.c at 530/6:
+   symmetric `h = X; if (h) { q = h; r = q + 0x20; ... }' in BOTH gates.
+   THE LEAD WAS THE RIGHT BASE AND ITS 6 ROWS WERE ONE QUESTION.  Both
+   reproduced today against the current unit: park 530/3, lead 530/6.  The
+   lead's whole residue was six R rows at words 201..212 in which `q' and
+   the loop.c-hoisted +0x66 invariant EXCHANGE $v1 and $a0:
 
-   | spelling                                                 | words | aligned |
-   | the body below                                           |  530  |    3    |
-   | stage 1's p[0xB1] machine as `for (;;)' + `continue'      |  520  |  215    |
-   | ONE `t' local for both D_800E2468 row sites               |  530  |   29    |
-   | ONE `q' local for block2 and the history shift loop       |  531  |   30    |
-   | ONE `tb' local for both D_800E2468 base sites             |  529  |   44    |
-   | no `tb' at all, inline `t = D_800E2468[k]'                |  530  |   48    |
-   | `p[0xB2] = 1' in stage 1 / B1 case 2 / B2 case 0          |  531  |   43    |
-   | history shift via `r + 0x62 + i * 4' subscripts, no       |       |         |
-   |   `dst'/`g' pointers (lsr then COMBINES the two givs)     |  525  |   51    |
-   | separate loop counters `i' and `j'                        |  529  |   40    |
-   | node-seed stores in the order +0x62 +0x68 +0x66 +0x64     |  530  |    7    |
-   | block2 scan subscripted off `q + 0x82 + i * 4'            |  530  |   48    |
-   | block2 loop invariants read as `q + 0x86' / `q + 0x88'    |  531  |   14    |
-   | block2 `r' recomputed inside the loop body                |  530  |    6    |
-   | block2 hand-strength-reduced pointer `gp = q + 0x28'      |  530  |    6    |
-   | block2 with a SECOND `r' local of its own                 |  530  |   29    |
-   | an explicit local for the hoisted +0x66 invariant         |  530  |    7    |
-   | declaration order permuted (q, h first)                   |  530  |    3    |
-   | block2 as `if (X != NULL) { q = X; ... }'                 |  530  |    3    |
-   | block2 as `q = X; if (q != NULL) { ... }'                 |  530  |    3    |
+       word  target                     lead candidate
+       201   move  $a0 <- $v0  [t=$v1]  move  $v1 <- $v0   [q=$a0]
+       202   addiu $a2, $v1, 0x20       addiu $a2, $a0, 0x20
+       203   lh    $a0, 0x66($a2)       lh    $v1, 0x66($a2)
+       205   bnez  $a0                  bnez  $v1
+       211   addu  $a3, $a0, $zero      addu  $a3, $v1, $zero
+       212   addiu $a0, $v1, 0x28       addiu $a0, $a0, 0x28
 
-   The last three rows are MEASURED AND FREE, so none of them is the reason
-   this body scores 3, and declaration order is not a lever here either.
+   i.e. the target wants q in $v1 and the invariant in $a0; the lead had
+   them the other way round.  Both caller-saved: a wrong register WITHIN a
+   class, so neither a merge nor a split.
 
-   WHAT IS LEFT: THREE WORDS, ONE CAUSE, AND THE ARITHMETIC IS KNOWN.
+   THE CAUSE IS A HARD-REG PREFERENCE, READ OFF gcc's OWN .greg DUMP, AND
+   THE PARK'S allocno_compare ARITHMETIC IS NOT IT.  A standalone
+   `tools/cdkgcc ... -dg -dl -S' of the lead reproduces the lead's
+   registers exactly and prints:
 
-       word  target                          candidate
-       198   lw    $v0, 0xAC($s0)            lw   $v1, 0xAC($s0)
-       200   beqz  $v0, .Lb24_80174FEC       beqz $v1, .Lb24_80174FEC
-       201   addu  $v1, $v0, $zero           nop
+       ;; 28 regs to allocate: 94 421 89 91 146 339 188 88 186 295 ...
+       ;; 88 preferences: 4
+       ;; 89 preferences: 2 4
+       ;; 421 preferences: 4
 
-   The target holds the node pointer in TWO pseudos in that block -- a short
-   one in $v0 that only the `beqz' reads, and a long one in $v1 that feeds
-   both `addiu $a2, $v1, 0x20' and the loop preheader's `addiu $a0, $v1, 0x28'
-   -- and pays one reg-to-reg copy for it, which reorg then puts in the
-   branch's delay slot.  Every spelling of `q = <the load>' collapses the two,
-   because cse1's make_regs_eqv keeps the LOAD's pseudo as qty_first_reg
-   unless the copy's destination either lives beyond the cse basic block or
-   was first referenced before it starts, and cse1's block here runs from
-   block2's label THROUGH the `||' test and the preheader (flag_cse_skip_blocks
-   lets it skip the second `||' arm), so `r = q + 0x20' and even a repeated
-   `r = q + 0x20' in the preheader are both inside it.
+   with 88 = q, 89 = h, 91 = r, 221 = the +0x66 invariant, 421 = the giv
+   preheader `q + 0x28'.  q (88) is EIGHTH in the allocation order and the
+   invariant (221) is EIGHTEENTH -- so q already sorts FIRST, and the park's
+   priority margin (0.25 against 0.33) cannot be the cause: the allocno it
+   predicted would lose the race wins it and still gets the wrong register.
+   RETRACTED: the park's `allocno_compare' reading, and with it the whole
+   "q wants 4 or more refs" direction.  This is the eighth recorded cause of
+   a register residue and allocno_compare is still the answer to none.
 
-   TWO VARIANTS DO PRODUCE THE COPY, AND BOTH ARE 6 ROWS, NOT 0:
+   What actually happens is find_reg's preference step.  q has NO conflict
+   with $v1 and the plain two-pass scan would hand it $v1 (lowest
+   non-conflicting register, MIPS defines no REG_ALLOC_ORDER), but
+   `hard_reg_preferences[88]' contains $a0, so the preference loop
+   (global.c, after the scan) overrides best_reg with 4.  The invariant,
+   allocated ten places later, then finds $v1 free and takes it.
 
-   | variant                                                  | words | aligned |
-   | symmetric `h = X; if (h) { q = h; ... }' in BOTH 0xAC     |       |         |
-   |   blocks -- copy present, in the delay slot, block1       |       |         |
-   |   byte-exact, ONLY q and the hoisted +0x66 temp swap      |  530  |    6    |
-   | a dead `g = q' inside the scan loop body                  |  530  |    6    |
-   | a dead `q = <the load>' as the arm's first statement       |  530  |    3    |
-   |   (block2 byte-EXACT, block1's pointer takes $v1)          |       |         |
+   AND THE PREFERENCE TRAVELS THROUGH THE SHARED `h'.  expand_preferences
+   (global.c:811) unions hard_reg_preferences across a copy, and also across
+   any insn whose SET_DEST is an allocno and which carries a REG_DEAD note
+   for another allocno.  With ONE `h' for both gates, pseudo 89 is the SAME
+   pseudo in both, so the outer gate's chain reaches the inner gate's q:
+   89 links to the outer gate's `r = h + 0x20' by its REG_DEAD note, and to
+   the inner gate's q by the copy `88 = 89'.  Giving the inner gate its own
+   `h2' (pseudo 90) cuts that link, and the dump then reads
 
-   The symmetric variant is saved at scratch/azure-dng/agent-h280/sym6.c and
-   is the better LEAD even though its number is worse: its whole residue is
-   q and the loop.c-hoisted +0x66 invariant exchanging $v1 and $a0, both
-   caller-saved, i.e. a wrong register WITHIN a class.  The arithmetic, from
-   global.c's allocno_compare and find_reg:
+       ;; 29 regs to allocate: 96 423 92 148 341 190 88 89 90 188 ...
+       ;; 89 preferences: 2 4
+       (no 88 line, and no 423 line)
 
-       q             3 refs / 12 insns  ->  floor_log2(3)*3/12 = 0.25
-       +0x66 temp    3 refs /  9 insns  ->  floor_log2(3)*3/9  = 0.33
+       88 in 3     223 in 4
 
-   so the temp sorts first and takes $v1, and q falls to $a0.  The target
-   needs q first, which wants q at 4 or more refs or the temp at 12 or more
-   insns.  MEASURED AND NOT IT: a fourth q reference bought by reading the
-   `||' second arm as `q + 0x88' (530 / 7 -- the ref count rose and the
-   registers did NOT move), and an explicit local for the invariant, which
-   lengthens the temp but costs a word elsewhere (530 / 7).
+   -- q loses the preference entirely, takes $v1 from the plain scan, and
+   the invariant falls to $a0.  That is the target, byte for byte.
 
-   CAUSE: ARITHMETIC.  One reg-to-reg copy that cse1 deletes, and the
-   allocation margin that decides its register, both quantified above.
+   AND THE PARK'S OPEN INFERENCE -- WHY THE TARGET'S COPY EXISTS AT ALL --
+   IS SETTLED, AGAINST THE PARK'S READING.  The park attributed the deleted
+   copy to cse1's `make_regs_eqv' keeping the load's pseudo as qty_first_reg.
+   It is NOT cse.  Dumping every stage of the lead (-ds -dL -dt -df -dc -dN
+   -dl) and tracking the two copies by insn number:
 
-   NOT RUN: relocheck.py (it needs `build/csrc/ovl_dng_b24.s', i.e. a build).
-   relcand.py on this body is `ok (2 data symbols, 9 calls), 0 mismatches'.
-   declcheck b24 is `0 with an undeclared or mistyped callee'.
+       pass      outer copy (insn 493)   inner copy (insn 548)
+       rtl       present                 present
+       jump      present                 present
+       cse       present                 present
+       loop      present                 present
+       cse2      present                 present
+       flow      present                 present
+       combine   GONE                    present
+
+   cse1 leaves BOTH copies standing.  The pass that deletes one is COMBINE,
+   and the deciding fact is how many uses the copy's destination still has.
+   In the outer gate q has exactly one (`r = q + 0x20'), so combine
+   substitutes h into it and deletes the copy.  In the inner gate loop.c had
+   emitted the giv preheader as `423 = r + 8' (read off the .loop dump), and
+   combine folds that through `r = q + 0x20' into `423 = q + 40' -- creating
+   a SECOND use of q in the same pass -- after which the copy cannot be
+   substituted and survives.  So the target's surviving reg-to-reg copy is
+   evidence that the inner gate's pointer is a COPY of a load whose value is
+   ALSO the base of a strength-reduced loop; it is not evidence about cse.
+
+   WHY THE PARK BODY SCORED 3 AND THE LEAD 6: the park body's inner gate is
+   `q = <the load>', one pseudo, so there is no copy to delete and none to
+   keep -- its 3 rows contain a STRUCTURAL ABSENCE, and that is why six rows
+   of one clear question were the better base.  Nothing in the park's 19-row
+   priced table was wrong as a figure; what was wrong was the pass.
+
+   WHAT THE PARK ESTABLISHED AND THIS BODY KEEPS UNCHANGED, each still
+   load-bearing and none of it re-derived here: stage 1's p[0xB1] machine as
+   `switch' + labels + `goto' and NOT `for (;;)' + `continue' (the loop
+   spelling measured 520 words / 215 rows, three extra prologue saves);
+   `goto past2' after the shared `p[0xB3] = 3; p[0xB1] = 0;' store;
+   `p[0xB2] += 1' and not `p[0xB2] = 1' in stage 1 / B1 case 2 / B2 case 0;
+   the node-seed store order +0x62 +0x64 +0x68 +0x66; separate `t'/`t2' and
+   `tb'/`tb2' locals for the two D_800E2468 row sites; the history shift via
+   `dst'/`g' pointers.  The new `h2' is the ONLY change from the lead, and
+   the lead's only change from the park was the two gates' spelling.
+
+   The unused-local question was priced, since `h2' adds a declaration:
+   compiling the same body with two EXTRA unused locals emits a file
+   byte-identical to the one without them (only the .file directive
+   differs), so a declaration no RTL refers to is free here.
 
 DECLARATIONS
 s32 func_800D5F80(u8 *, u8 *);
@@ -154,6 +155,8 @@ void func_b24_80174C64(u8 *p, UnkVec *b, u8 *c, u8 *d)
     s16(*tb)[2];
     s16(*tb2)[2];
     u8 *q;
+    u8 *h;
+    u8 *h2;
     u8 *dst;
     u8 *r;
     u8 *g;
@@ -272,18 +275,21 @@ void func_b24_80174C64(u8 *p, UnkVec *b, u8 *c, u8 *d)
         }
         else if ((*(s16 *)(p + 0xA8))++ < 0x12C)
         {
-            if (*(u8 **)(p + 0xAC) != NULL)
+            h = *(u8 **)(p + 0xAC);
+            if (h != NULL)
             {
-                r = *(u8 **)(p + 0xAC) + 0x20;
+                q = h;
+                r = q + 0x20;
                 if ((*(s16 *)(r + 0x66) != 0 || *(s16 *)(r + 0x68) != 0) &&
                     *(s16 *)(r + 0x62) == *(s16 *)((u8 *)b + 0x2) &&
                     *(s16 *)(r + 0x64) == *(s16 *)((u8 *)b + 0x6))
                 {
                     goto hit;
                 }
-                q = *(u8 **)(p + 0xAC);
-                if (q != NULL)
+                h2 = *(u8 **)(p + 0xAC);
+                if (h2 != NULL)
                 {
+                    q = h2;
                     r = q + 0x20;
                     if (*(s16 *)(r + 0x66) != 0 || *(s16 *)(r + 0x68) != 0)
                     {

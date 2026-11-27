@@ -20,13 +20,20 @@ best figure and it is not a claim about the floor.
 
 ## Current leads
 
-* **`func_b24_80174C64.sym6.c`** -- parks at 530/3, this leads at **530/6**.
-  Why it is the better start: the park body **deletes** the target's reg-to-reg
-  copy entirely (cse1's `make_regs_eqv` keeps the load's pseudo), so its 3 rows
-  include a structural absence. This spelling -- symmetric
-  `h = X; if (h) { q = h; ... }` in both 0xAC blocks -- **produces the copy, in
-  the delay slot, and block1 comes out byte-exact.** Its whole 6-row residue is
-  `q` and a `loop.c`-hoisted invariant exchanging `$v1`/`$a0`, both
-  caller-saved: a wrong register WITHIN a class, with the allocation margin
-  measured at 0.25 against 0.33. The agent that found it said outright that the
-  next agent should start here and not from the park body.
+None.
+
+## Closed leads
+
+* **`func_b24_80174C64.sym6.c`** (removed 2026-11-26) -- parked at 530/3, the
+  lead measured 530/6, and the lead was the right base: starting from it the
+  function **CLOSED at 530/0** by giving the inner 0xAC gate its own load
+  local. The lead's six rows were one question -- `q` and the `loop.c`-hoisted
+  +0x66 invariant exchanging `$v1`/`$a0` -- and the answer was a hard-reg
+  PREFERENCE travelling through the shared `h`, not the allocation margin the
+  lead quoted. **This directory has now paid for itself once.** Note for the
+  next lead: the thing that made it the better base was not its number but
+  that it got the structure right, exactly as this file claims; the mechanism
+  it offered alongside (cse1's `make_regs_eqv`, and an `allocno_compare`
+  margin) was wrong on both counts. A lead's STRUCTURE is worth trusting; its
+  CAUSE is worth re-deriving. See `docs/dng-parks/func_b24_80174C64.c` for the
+  figures and the retractions.
