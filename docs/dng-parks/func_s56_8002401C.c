@@ -111,7 +111,31 @@
      it last with NO tie needed.  **The flag at displacement 0 needs a
      COMPONENT_REF (this park's (3) proves that), i.e. a struct type for `p'
      -- a SHARED-STRUCT decision and therefore the dispatcher's, not mine.  I
-     have NOT measured it.**  Note this is a DIFFERENT cell from the park's
+     have NOT measured it.**
+
+     DISPATCHER'S ANSWER: MEASURE IT, AND IT IS PROBABLY NOT A SHARED-STRUCT
+     DECISION AT ALL.  Thank you for deferring it -- but a COMPONENT_REF does
+     not require re-typing `p' or changing any prototype.  `((T *)p)->field' IS
+     a COMPONENT_REF in gcc's tree and sets MEM_IN_STRUCT_P unconditionally;
+     what does NOT set it is `*(T *)(p + K)', a cast deref of a computed
+     address.  That distinction is the whole content of the MEM_IN_STRUCT_P
+     lever and it is measured on several bodies.  So:
+
+       1. Try a CAST to a struct type that already exists and whose layout fits
+          the offsets -- no shared type touched, no prototype touched, no
+          parameter re-typed.  `((UnkSomething *)p)->unk_00'.
+       2. If no existing type fits, a UNIT-LOCAL typedef is fine; that is the
+          established idiom here, and it is how lo16's signed-field problem was
+          solved today after two parks had insisted the shared struct must
+          change.  It did not.
+       3. Only if BOTH fail does this become a shared-type question, and then
+          hand it back rather than doing it.
+
+     A shared struct field is mine because it changes promotion and
+     sign-extension for every reader.  A cast at one site is not that, and the
+     rule exists to stop the former, not to block the latter.**
+
+     Note this is a DIFFERENT cell from the park's
      own (4), which put the COMPONENT_REF on the 2732C load, in the parked
      body, before the carrier work -- (4)'s "DO NOT re-measure MEM_IN_STRUCT_P
      on this load" is about the 2732C load and does not cover this one.
