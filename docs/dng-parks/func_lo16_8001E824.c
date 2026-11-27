@@ -5,6 +5,44 @@
    jump table.  IT CAN: its sibling table owner func_lo16_8001D4AC LANDED
    this batch at 75/75, 0 differing, with the switch written as a switch.
 
+   HELD: NOT AN AGENT TASK, AND THE CITED SIBLING LANDING IS NOT IN THE TREE.
+   Checked 2026-11-26: csrc/ovl_dng_lo16.c still carries func_lo16_8001D4AC as
+   an INCLUDE_ASM, and splat/dungeon.bin.yaml still attributes 0x2a3000 as
+   `data' rather than `.rodata, ovl_dng_lo16'. So the 75/75 above was measured
+   in a unit copy by `ovlverify', WHICH CANNOT SEE UNIT .rodata -- its own
+   header says so. A table owner's landing can only be proved by `make
+   containers', and no build has confirmed one here.
+
+   TWO DOCS DISAGREE ABOUT WHETHER THIS BODY CAN EVER LAND, and the question is
+   the TABLE, not the body:
+
+   * docs/dng-sweep.md holds that func_lo16_8001D4AC IS landable -- its table
+     sits at rodata offset 0, where cc1psx's 8-alignment directive is a no-op --
+     while THIS function's table must sit at 0x34, i.e. 4 mod 8, which a
+     C-emitted table cannot do because cc1psx always aligns its rodata items to
+     8 (final.c:1517). On that reading this body is permanently INCLUDE_ASM and
+     the two cases are genuinely different.
+   * This park holds that the sibling's landing disproves that. It does not,
+     because that landing is unverified and concerns the table AT OFFSET 0.
+
+   The sweep's reading is the one with a mechanism attached and is also the one
+   consistent with the ROM, which carries a word of zero padding at the one
+   other 4-mod-8 rodata item in this block -- so the original toolchain
+   8-aligned its rodata exactly as cc1psx does, everywhere except lo16's two
+   adjacent tables.
+
+   THE ORDER OF WORK, and all of it is the dispatcher's because it needs a yaml
+   change and a build, which agents are barred from:
+     1. attribute 0x2a3000 as `.rodata, ovl_dng_lo16' (b01 in the same yaml
+        already has a .rodata subsegment ahead of its `c' subsegment, so the
+        shape is supported and in use);
+     2. `make splat' and confirm the four artefacts are STILL byte-identical
+        with BOTH bodies still INCLUDE_ASM -- that is the safety gate, and it
+        must pass before either body is touched;
+     3. land func_lo16_8001D4AC (75 words) and prove it with `make containers',
+        not with ovlverify;
+     4. only then re-open this body, and expect the alignment to refuse it.
+
    THIS FUNCTION OWNS jtbl_lo16_80016034, AND THE TABLE IS SETTLED.
    18 entries, minval 1 (`lbu $v0,0x1($s3)' / `addiu $v1,$v0,-0x1' /
    `sltiu $v0,$v1,0x12'), so table index k is case value k+1.  Entry list,
