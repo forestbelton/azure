@@ -1,10 +1,13 @@
 /* func_lo16_80017BEC -- ovl_dng_lo16, 180 target words.
-   PARKED by agent h181, batch 35, 2026-11-25.  180 words / 51 ALIGNED
-   DIFFERENCES.  Every instruction, immediate and displacement matches except
-   ONE instruction position; the other 50 rows are CALLER-SAVED REGISTER NAMES
-   in two blocks.  The word count has been exact since the first structural
-   fix, so read the figures below as a register-allocation residue, not a
-   shape problem.
+   PARKED by agent h181, batch 35, 2026-11-25 at 180 words / 51.
+   SWEPT AGAIN by agent h331, batch 35, 2026-11-27.  STILL 180 / 51 -- no
+   spelling found that improves it -- but the residue is now partitioned into
+   FIVE faults instead of "one position fault plus fifty names", two of
+   h181's claims are RETRACTED with their proofs left standing, and ten more
+   spellings are priced.  The park reproduces exactly: a fresh `parksplice'
+   of the committed body measures 180 words / 51 aligned differences.
+   The word count has been exact since the first structural fix, so read the
+   figures below as a register-allocation residue, not a shape problem.
 
    WHAT IT IS: the auto-walk that drags the party marker from the spot
    func_lo16_80017F88 picks to a reachable neighbour, step by step, until
@@ -25,18 +28,71 @@
    the definition.  The sibling func_lo16_80017F88 (parked, 121 words) is the
    same routine WITH the fourth parameter live, which is why the pair exists.
 
-   THE ONE REMAINING INSTRUCTION-POSITION FAULT:
+   RETRACTION 1 -- THERE ARE TWO INSTRUCTION-POSITION FAULTS, NOT ONE.
+   h181's header said "every instruction, immediate and displacement matches
+   except ONE instruction position".  The second is `cnt--': the candidate
+   emits `addiu $a0, $s6, -0x1' / `addu $s6, $a0, $zero' at words 102-103,
+   immediately after the `D_8006CCE8[best]' load, where the target has them
+   at words 118-119, between `addu $v0, $v0, $s7' (the finished cell address)
+   and `lhu $v1, 0x4($v0)'.  Both bodies emit the same two insns; only the
+   position differs, and it accounts for four of the eight insertion and
+   deletion rows in that block.
+   ITS SOURCE POSITION IS NOT MEASURABLE.  Five slots swept in the
+   `best >= 0' arm:
+       cnt-- first, before `ox = ...'                            53
+       between the ox and oy updates                             64
+       between the oy update and the c2 address                  51
+       after the c2 address, before the `|=' (AS PARKED)         51
+       after the `|=', in both arms                              51
+   A FLAT tail means the emitted position is the scheduler's choice and no
+   source position reaches it.  Record it as NOT MEASURABLE, not as free.
+
+   RETRACTION 2 -- THE DELAY SLOT IS A REGISTER FAULT, NOT A sched1 LUID TIE.
+   The fault as h181 recorded it:
 
        -        94 80017D64      sll $v0, $v0, 1       in the bltz delay slot
        +   96                    sll a0,v0,0x1         two insns later
 
-   `best * 2' -- the shared index for the two step tables -- belongs in the
-   `bltz' delay slot.  In the candidate sched1 ranks the `la D_8006CCD8' ahead
-   of it, so reorg fills the slot with the `lui' instead.  At sched1 both are
-   one insn (`la' is still unexpanded), so the priorities TIE and
-   rank_for_schedule breaks the tie on LUID; the target wants the shift to
-   have the later LUID.  Every source reordering of the two table statements
-   was measured and none moves it:
+   and the diagnosis was "at sched1 both are one insn (`la' is still
+   unexpanded), so the priorities TIE and rank_for_schedule breaks the tie on
+   LUID; the target wants the shift to have the later LUID".  The proof that
+   this is the wrong door is in those two rows themselves -- read the
+   DESTINATIONS, not the positions:
+
+       target     94  sll $v0, $v0, 1        IN PLACE, dest == source
+       candidate  96  sll $a0, $v0, 1        a DIFFERENT destination
+
+   reorg fills the `bltz' slot with the FIRST INSN OF THE FALL-THROUGH BLOCK,
+   so the slot follows from which insn comes first, and that follows from
+   which register `best * 2' gets.  In the target it takes $v0 -- the register
+   the sign-extended `best' has just vacated -- and is therefore the block's
+   leading insn.  In the candidate the two `la' temps are allocated first and
+   take $v1 and $v0, `best * 2' is pushed out to $a0, and the `lui' leads the
+   block and lands in the slot.  So NO reordering of the two table statements
+   can move it, and all six reorderings below failing is that prediction
+   rather than a mystery.
+   FROM `-da' ON A `onefunc' PROBE, `.greg' prints
+       ;; 16 regs to allocate: 100 83 172 99 89 90 98 194 197 96 95 97 91 ...
+   with dispositions `100 in 3' ($v1), `83 in 4' ($a0) and `172 in 2' ($v0),
+   BOTH 100 and 83 conflicting with hard register 2, and 172 carrying
+   `preferences: 2 4'.  100 and 83 are allocated ahead of 172 and are the
+   pair that has to move.
+   COUNT THE BLOCK'S QUANTITIES -- the cheap form of the same fact.  The
+   target holds EIGHT distinct caller-saved values across the best-step block
+   ($v0 $v1 $a0 $a1 $a2 $a3 $t0 $t1); the candidate holds SEVEN.  THE
+   CANDIDATE IS ONE QUANTITY SHORT, which is why its `la' temp reaches $v1
+   instead of $t1.  h181's reading -- "registers 2..8 are all taken and the
+   `la' temp lands in $t1" -- was right; what it got wrong is that this is the
+   CAUSE of the delay slot, not a consequence of it.
+   TWO ATTEMPTS TO LOWER THE `la' TEMPS' PRIORITY BY LENGTHENING THEIR LIVE
+   RANGES, both WORSE, and both break a row the parked body gets right:
+       two NEW `s16 *' locals assigned at the top of the arm        57
+       reusing the existing `be' and `bd' locals for the two bases  52
+   In both the `bltz' comes out reading $v1 / $a1 where the target and the
+   parked body both read $v0.
+
+   h181's SIX SOURCE REORDERINGS OF THE TWO TABLE STATEMENTS, kept because
+   they are the evidence for RETRACTION 2:
        ox then oy, both `(u16)' casts (as below)                 51
        oy then ox                                                79
        table read as the FIRST operand of the `+'                77
@@ -44,17 +100,50 @@
        `&D_8006CCD8[best]' into a pointer local first            83
        `*(s16 *)((u8 *)D_8006CCD8 + best * 2)'                   87
 
-   THE 50 REGISTER ROWS ARE LOCAL-ALLOC, AND THE DISCRIMINATOR IS VISIBLE IN
-   THE TARGET.  In the best-step block the target holds seven live
-   caller-saved values -- $v0 the index then the dy pointer then the cell
-   pointer, $v1 the dx pointer then the cell flags, $a0, $a1 the oy sum, $a2
-   the ox sum, $a3 the sign-extended ox, $t0 the sign-extended oy -- so
-   registers 2..8 are all taken and the `la' temp lands in $t1.  The candidate
-   assigns the same block differently and $v1 is free for the `la', so every
-   name in the block rotates.  The two sched1 orderings differ by the one
-   instruction above, and local-alloc PRICES THE SCHED1 ORDER, so the single
-   remaining position fault and the fifty names are very likely ONE fault.
-   Fix the delay slot first.
+   THE 51 ROWS, GROUPED BY ADDRESS.  Work the groups separately and
+   re-measure after each.
+
+   G1 -- 2 rows, words 24 and 145.  `sll $v0, $s4, 16' in the target against
+      `sll $v0, $v0, 0x10' in the candidate: the target sign-extends `h' from
+      the COPY ($s4, set by `addu $s4, $v0, $zero' one word earlier), the
+      candidate from the raw call result still sitting in $v0.  Both bodies
+      emit the copy.  MEASURED FREE: dropping the `(s16)' cast on the
+      `func_lo16_80017F88' result reads 180 / 51 with byte-identical rows, so
+      the cast is not the lever.
+   G2 -- 13 rows, words 31-37 and 150-156 (the c1 and c3 cell addresses).
+      A THREE-QUANTITY PERMUTATION with the insn order ALREADY IDENTICAL:
+          target     oy $v0   g->unk_14 $v1   ox $a0
+          as parked  oy $v0   ox $v1          g->unk_14 $a0
+      Writing the shift term first -- `((oy << g->unk_14) + ox) * 6 + cb' --
+      gives
+          shift-first oy $v1  g->unk_14 $v0   ox $a0
+      which is 180 / 51 at both sites AND IS NOT THE SAME 51 ROWS: the two
+      `lh $a0, 0x10($sp)' rows (ox) DISAPPEAR and two `lh $v0, 0x12($sp)'
+      rows (oy) appear in their place.  Priced at c1 alone 51, at c3 alone
+      51, at both 51, and at the INNER-LOOP site 55 (worse -- do not take it
+      there).  So the operand order permutes these three quantities but the
+      target's permutation is reachable from NEITHER order, which is
+      local-alloc.c's hand-rolled three-quantity comparison: only three of
+      six orders exist.  The missing ingredient is a FOURTH QUANTITY in that
+      block, not a better operand order -- the same shortfall as RETRACTION 2.
+   G3 -- 6 rows, words 49-54.  The two `la' temps that build `bd'/`be' for
+      the inner loop go to $v0 where the target has $t1.  ONE cause, six
+      rows, the same shortfall again.
+   G4 -- 11 rows, words 65-75.  A three-way rotation in the inner-loop cell
+      address: target $a1 = ox + *p1, $v1 = *p2, $a0 = g->unk_14; candidate
+      $v1, $a0, $a1 for the same three.  Insn order identical.
+   G5 -- 19 rows, words 94-126, including all eight insertion and deletion
+      rows.  The delay slot (RETRACTION 2) plus `cnt--'s position
+      (RETRACTION 1) plus the local rotation they drag with them.
+
+   G1 IS INDEPENDENT AND FREE.  G2, G3, G4 and G5 ARE FOUR INSTANCES OF ONE
+   SHORTFALL -- a block that needs one more live caller-saved quantity than
+   this source produces.  So look for a MISSING LOCAL or a MISSING STATEMENT,
+   not for a device: declaration order and reference priority both decide
+   WHICH register, and every group here is short of a register to distribute
+   rather than mis-ranked.  The brief's corollary bounds the search: saves
+   minus parameters bounds the long-lived locals, and this frame saves TEN
+   callee-saved registers plus $fp.
 
    FACTS MEASURED AND LOAD-BEARING, with the cost of the alternative:
 
@@ -119,8 +208,34 @@
       The two bases must be TWO locals, not one reused: merged into one
       pseudo it is 80 differing.
 
-   NEXT AGENT: get `sll $v0, $v0, 1' into the `bltz' delay slot.  Nothing else
-   in this body is unexplained.
+   h331 ADDS TO FACT 5: the `(ox + ...)' operand order is also what ties the
+   `* 6' chain's first `addu' to ox's register, which is what the target does.
+   Read G2 before changing it.
+
+   WHAT h331's SWEEP HELD CONSTANT -- this is the part that is still untried.
+   Every cell kept: the three separate `c1'/`c2'/`c3' locals with `c' for the
+   inner loop (fact 1); both `do { } while (0)' wrappers on `h' (fact 2); the
+   `goto fail' shape (fact 3); every declared width (fact 4); `s32 cb' with
+   the index first (fact 5); `g' function-scope (fact 6); and the two-step
+   table-pointer init (fact 7).  It varied ONLY the `cnt--' position, the
+   cell-address operand order, the symbol-into-a-local spelling and the
+   `(s16)' cast on the call result.  So the sweep said NOTHING about where the
+   missing quantity comes from, and that is the whole remaining question.
+   THREE DIRECTIONS NOBODY HAS PRICED:
+     - a statement this body is MISSING, which is what an eight-quantity
+       block against a seven-quantity one usually means;
+     - `ox' and `oy' are STACK-RESIDENT because their addresses are passed to
+       func_lo16_80017F88 and func_lo16_8001816C.  A separate pair of locals
+       copied out of them after each call would add exactly the one or two
+       quantities these blocks are short of, and the target does reload them
+       with `lhu $a2, 0x10($sp)' / `lhu $a1, 0x12($sp)' and store them back
+       with `sh' at words 122-123 -- so the reload pattern is readable and
+       the copies are the obvious candidate;
+     - the inner loop's `found++' and `best = i' feed the same block as the
+       step-table reads.
+
+   NEXT AGENT: do NOT start at the delay slot, and do not reach for a
+   reference bump.  Find the eighth quantity.
 
    DECLARATIONS
    extern u32 D_8008333C[];
