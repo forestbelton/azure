@@ -56478,7 +56478,33 @@ body's two arms, both assigning one `s32` local:
 mode-preserving and `expand_expr`'s `NOP_EXPR` arm returns the inner operand
 untouched. A `(s16)` on a **u16 `COMPONENT_REF`** does not fold: the field read
 arrives as an HImode MEM off the `get_inner_reference` path and the conversion
-is a separate `extendhisi2`. And an `s16` LOCAL is the wrong answer for a
+is a separate `extendhisi2`.
+
+> **CORRECTED A THIRD TIME, 2026-11-30, AND THIS TIME WITH THE CAUSE RATHER
+> THAN ANOTHER CORRELATION.** The COMPONENT_REF claim above is FALSE in
+> general: on func_s23_800246BC a `(s16)` cast on a `u16` COMPONENT_REF
+> **folds**, at two sites, measuring identically to the plain cast. Ten plain
+> spellings there all produced `lh`.
+>
+> The `extendhisi2` survives or is folded away by **`can_combine_p` /
+> `use_crosses_est_p` (`combine.c:942` and `:10506`)**, not by which syntax
+> produced the load. The LOG_LINK between an HImode load and its sign
+> extension is broken only when one of these sits strictly between them:
+>
+>   * a **store**, or
+>   * a **call**, or
+>   * a **basic-block boundary**.
+>
+> A 12-cell standalone probe found exactly those three shapes keep the triple,
+> and the rule predicted all twelve cells. So this heading's table is a record
+> of which spellings happened to have an intervening insn on ITS body, and the
+> three headings in this file above it (`:39324`, `:54939`, and this one) are
+> the same correlation rediscovered three times. **Stop reading the triple as
+> evidence of a spelling at all: look for what is between the load and its
+> use.** Where nothing can be put there, `*(volatile s16 *)` on the specific
+> operand buys the triple directly -- measured side-specific and additive on
+> that body (one site 465/32, the other 465/32, both 467/32, a third site a
+> regression at 469/30). And an `s16` LOCAL is the wrong answer for a
 two-arm value -- `PROMOTE_MODE` makes it a sign-extended SImode pseudo, so
 every assignment pays the extension and the arm whose load is already `lh`
 gains a redundant pair (794 words / 38 rows against the kept 791 / 25).
