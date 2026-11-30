@@ -18,6 +18,62 @@
    and func_b29_80176330's alias goes -- the target becomes 150 words and the
    table below applies unchanged.
 
+   *** 2026-11-30, DISPATCHER: THE BOUNDARY FIX IS WRITTEN AND VERIFIED END TO
+   *** END IN AN ISOLATED COPY OF THE REPO. It is NOT yet applied here, because
+   *** it needs `make splat' and that rewrites all 43 carved-unit listings,
+   *** three of which were under live agents when I verified it. Apply it in a
+   *** gap between batches. AFTER IT LANDS, THIS FUNCTION IS CALLED
+   *** func_b29_80170890 AND ITS TARGET IS 150 WORDS, so the gate is meetable
+   *** and the four rows below are the whole remaining problem.
+
+   The whole change, and the result: all four containers byte-identical.
+
+   splat/dungeon.bin.yaml, ovl_dng_b29's subsegments --
+
+       - [0xe2d008, .rodata, ovl_dng_b29]
+     - - [0xe2d08c, c, ovl_dng_b29]
+     + - [0xe2d08c, rodata]
+     + - [0xe2d090, c, ovl_dng_b29]
+
+   A BARE `rodata' SUBSEGMENT, not `.rodata, <unit>'. The dotted form means
+   the C file supplies the bytes, which would have meant defining the string
+   in csrc AND getting the compiler to emit it last in .rodata -- not
+   guaranteed. The bare form makes splat emit it from asm/data, and the
+   generated link order puts it exactly where it has to go:
+
+       ovl_dng_b29_RODATA_START = .;
+       build/csrc/ovl_dng_b29.o(.rodata);
+       build/asm/data/E2D08C.rodata.o(.rodata);   <<< at 0x8017088C
+       ovl_dng_b29_TEXT_START = .;
+       build/csrc/ovl_dng_b29.o(.text);           <<< now 0x80170890
+
+   csrc/ovl_dng_b29.c, three edits --
+
+     - extern u8 D_8017088C_str[] __asm__("func_b29_8017088C");
+     + extern u8 D_8017088C_str[] __asm__("D_b29_8017088C");
+     - INCLUDE_ASM("asm/nonmatchings/ovl_dng_b29", func_b29_8017088C);
+     + INCLUDE_ASM("asm/nonmatchings/ovl_dng_b29", func_b29_80170890);
+
+   plus the three prose references to the old name. The alias stops pointing
+   at a FUNCTION symbol and points at the real rodata object splat now emits,
+   which is what it always meant.
+
+   ORDER MATTERS AND THIS IS THE PART THAT COST ME THE TIME: splat's function
+   detection reads the INCLUDE_ASM names out of the C file. Change the yaml
+   alone and re-split and NOTHING is regenerated -- no new listing, no renamed
+   one, not even after deleting the old file. Rename the stub in csrc FIRST,
+   then split, and the listing appears correctly:
+
+       nonmatching func_b29_80170890, 0x258
+       glabel func_b29_80170890
+           /* E2D090 80170890 C0FFBD27 */  addiu  $sp, $sp, -0x40
+       150 words
+
+   WHY IT MUST WAIT FOR A GAP: `splat split' rewrites every func_*.s listing
+   in the carved units -- 43 of them, measured -- so running it while agents
+   are measuring races their listings. It leaves the `ovl_dungeon_*' blocks'
+   function listings alone and only rewrites their D_*.s data ones.
+
    RESIDUE, from aligndiff.py: built 150, target 151, 5 aligned differences,
    of which ONE is the phantom word itself.  The other FOUR are a single
    register choice:

@@ -1,4 +1,4 @@
-/* func_s72_800251F4 -- ovl_dng_s72 -- PARKED at 277 words / 18 aligned rows.
+/* func_s72_800251F4 -- ovl_dng_s72 -- PARKED at 277 words / 5 aligned rows.
 
    WHAT IT DOES.  The thrown object's impact burst: four times over, allocate a
    0x212 node driven by func_s72_80025088 and registered against
@@ -19,6 +19,284 @@
    func_s72_800244BC (the 0x212 spawn head) and func_s72_80025CE8 (the
    s16-loop-counter idiom) as the sources of spelling.
 
+   ===================================================================
+   agent-a313, 2026-11-30.  **18 ROWS -> 5, AT THE SAME EXACT 277 WORDS.  TWO
+   CAUSES, AND BOTH CAME FROM THINGS THIS PARK HAD NEVER DONE: (a) THE FIVE
+   MECHANICAL SWEEPS HAD NEVER BEEN RUN ON IT, and (b) THE DIVISION HAD NEVER
+   BEEN WRITTEN OUT BY HAND, WHICH REMOVES `expand_divmod' AND MAKES THE WHOLE
+   DIVIDEND SPELLING FREE -- VOIDING h329's SECTION (5).**  Everything below is
+   measured; the park body was re-measured as a canary at 18 rows before and
+   after every table.
+
+   (0) THE SWEEPS.  Neither h312's, h329's nor h338's "held constant"
+   paragraph mentions a single mechanical sweep, and three of the five found
+   something on their FIRST ROUND from the 18-row park body:
+
+   | sweep       | best round-0 find                          |  w  | rows |
+   | refsweep    | `w++; w--;' before `b = b + j * w;'        | 277 |   7  |
+   | devsweep    | do-while around `k2 = rand() & 0x3;'       | 277 |   9  |
+   | widthsweep  | `k2' declared `u16'                        | 277 |  10  |
+   | stmtsweep   | nothing                                     | 277 |  18  |
+   | partsweep   | nothing (it only groups `rand() & 0x3')     | 277 |  18  |
+
+   refsweep verified its own find against the real unit at 7/277.  The three
+   finds DO NOT COMPOSE: `w++/--' + do-while on `k2' is 278/11, `w++/--' +
+   `u16 k2' is 278/12, all three 278/12.
+
+   **TWO devsweep FINDS ARE REJECTED AS UB, NOT AS SCORES**: `if (j)' and
+   `if (jp)' duplicated arms around `n = func_8003FC64(0x212);' measure 14 and
+   10 rows, and `j' and `jp' are assigned ONLY inside the UV block, so on the
+   first loop iteration the condition reads an uninitialised local.  Recorded
+   in prose, deliberately not as a body.  `u16 k2' is also not a better park:
+   it buys 8 rows with an OPCODE fault (`andi $a0,$a2,0xffff' where the target
+   has `addu $a0,$a2,$zero'), i.e. the type is simply wrong.
+
+   (1) WHY `w++; w--;' IS WORTH ELEVEN ROWS, AND IT IS NOT THE REFERENCE
+   COUNT.  Swept over all twenty locals at that one position, `w' is unique:
+   `k2' 13, `j' 16 (and 276 words), and FOURTEEN OF THE TWENTY measure 18 and
+   byte-identical to the park.  From `-da' on a `onefunc' probe the single
+   effect is that **`w' acquires a second set, so `birthing_insn_p'
+   (`reg_n_sets == 1', sched.c) fails, `adjust_priority' cannot boost the
+   `sra', and the `sra' is PICKED LATER and therefore EMITTED EARLIER** -- two
+   insns earlier, ahead of the `addu $a0,$s1,$zero' / `addiu $v1,$a0,0x1' pair
+   instead of behind it.  That is this park's own fact (3) run in reverse.
+
+   The `sra' is where the axis-1 dividend DIES, so moving it up shortens that
+   allocno's live range from 7 insns to 5 and **deletes its conflicts with
+   `j' and `jp'**:
+
+       park body:  ;; 23 regs to allocate: 99 157 102 100 88 172 ...
+                   ;; 157 conflicts: ... 100 102 ...          157 -> $v1
+       +w++/--:    ;; 23 regs to allocate: 157 99 102 100 88 172 ...
+                   ;; 157 conflicts: ... (no 99, 100, 102, 172)  157 -> $v1
+
+   With those conflicts gone `jp' SHARES $v1 with `b' and the chain falls into
+   the target's registers: `jp' $a0->$v1, `j' $a1->$a0, the axis-2 dividend
+   $a2->$a1, `k2' $a3->$a2.  Four of the five scratch registers become the
+   target's; the axis-1 dividend does not.
+
+   (2) **THE HAND-WRITTEN DIVIDE IS A NEW BASIN AND EVERY CELL OF IT IS 277
+   WORDS.  THIS VOIDS h329's SECTION (5).**  h329 proved "the ref-steal family
+   cannot be 277 words" from `expand_divmod' (expmed.c:3021) emitting an
+   unconditional `t1 = copy_to_mode_reg (op0)' that a named multi-set dividend
+   leaves behind as a surviving `move'.  **Write the division out and
+   `expand_divmod' never runs:**
+
+       d = hi - lo;
+       if (d < 0)
+       {
+           d += 3;
+       }
+       w = d >> 2;
+
+   emits the ROM's `subu / bgez / addiu ,3 / sra ,2' exactly -- `d/4' for
+   signed d IS `(d < 0 ? d + 3 : d) >> 2', and the ROM's `bgez' is that test.
+   The word cost h329 priced is gone:
+
+   | HAND DIVIDE                                       |  w  | rows |
+   | per-axis `d'/`d2'                                 | 277 |  18  |
+   | one shared `d'                                     | 277 |  17  |
+   | the dividend IS `w' (`w = hi-lo; ...; w >>= 2')    | 277 |  15  |
+   | the dividend is `jp'  (cross-value merge)          | 277 |  20  |
+   | the dividend is `b'   (cross-value merge)          | 277 |  24  |
+
+   | SAME CARRIERS WITH `/ 4' KEPT -- h329's rule holds |  w  | rows |
+   | shared `d'                                         | 278 |  14  |
+   | `d' axis-1 only                                    | 277 |  18  |
+   | per-axis `dv'/`dv2'                                | 277 |  18  |
+   | `b'                 / `b' axis-1 only              | 279 |  15  |
+   |                                                    | 278 |  14  |
+   | `jp'                / `jp' axis-1 only             | 279 |  28  |
+   |                                                    | 278 |  14  |
+   | `j'                                                | 279 |  22  |
+   | `w'                                                | 279 |  32  |
+
+   So the cross-value merge the batch brief points at IS legal and free here.
+   It is simply not the merge that lands this function -- but a hand-written
+   dividend is a NAMED LOCAL whose references, width, position and partition
+   all cost nothing, and that is the space the next agent should work in.
+
+   (3) AND IN THAT BASIN, stmtsweep CLOSES THE PARK'S OLD POSITION ROW FOR
+   FREE.  h312's route (1) for the axis-2 transposition was "write the axis-2
+   `minus' above `b = lo'", which he measured at 273/76 and declared spent,
+   because `expand_divmod's `copy_to_mode_reg' RE-SITES the `minus' back down
+   to the division statement (his cells A and C, both byte-identical to their
+   bases).  **With the division written by hand there is nothing to re-site**,
+   and stmtsweep finds the move by itself:
+
+       `d2 = hi2 - lo2;' moved -11 lines   ->  277 words, 5 rows
+       (verified by stmtsweep against the real unit)
+
+   i.e. the axis-2 subtraction written immediately after the axis-1 rounding
+   block and before `w = d >> 2;'.  It lowers the axis-2 `minus's INSN_LUID
+   below `b = lo's, which is exactly h312's route (1), and `rank_for_schedule'
+   then picks `b = lo' at T-9 and emits it last.  THE AXIS-2 POSITION ROW IS
+   CLOSED.
+
+   (4) THE REMAINING FIVE ROWS, AND THEY ARE ONE COUPLED FACT.
+
+       R  114/114  subu v1,s6,s3     vs  subu $a1, $s6, $s3
+       R  115/115  bgez v1           vs  bgez $a1
+       R  117/117  addiu v1,v1,3     vs  addiu $a1, $a1, 0x3
+       +  118      sra v0,v1,0x2         (the target has it at 120)
+       -       120                   vs  sra $v0, $a1, 2
+
+   Three REGISTER rows (the axis-1 dividend wants $a1, gets $v1) and two
+   POSITION rows for the `sra'.  **They are the same fact twice:** the `sra'
+   being early is what deletes the conflicts that fixed the other four
+   registers (section 1), and it is also what denies the dividend $a1.  Drop
+   the `w++/--' device and the `sra' goes back to 120 -- and the body goes to
+   **17 rows**, all register.  Any candidate that fixes one half without the
+   other is a wash; the table of w-pair positions on the 5-row body:
+   `b = b + j * w;' 5, `j = k;' 5, `b = lo;' 6, `jp = j + 1;' 6,
+   `q[0x3E] = ...' 16, `q[0x46] = b;' 17, `w = d >> 2;' 17, no pair 17,
+   `q[0x3A] = ...' 283 words / 43.
+
+   (5) THE ALLOCATION REQUIREMENT, DERIVED, AND SHARPER THAN h338's.
+   `find_reg's ascending scan, hand-simulated on the sra-LATE conflict graph,
+   gives the target's six registers for allocno order `99 102 100 88 104 103
+   97' AND for `99 102 100 103 88 104 97' AND for `102 100 99 103 88 104 97'.
+   So the condition is ONLY
+
+       score(jp) > score(j) > score(axis-1 dividend)
+
+   where `allocno_compare's score is `floor_log2(R)*R/L'.  h338's "157 must
+   sort fourth" is confirmed as "below `j'", and h329's "99 must be first" is
+   NOT required: 99 conflicts with neither 100 nor 102 and shares $v1 with
+   whichever goes first.
+
+   **AND THE ROM'S OWN STREAM PINS L AND R FOR ALL THREE.**  Counting live
+   segments on the ROM stream in sched1's insns only (the `mflo's and the
+   mult-latency `nop's are created AFTER allocation, by reload spilling reg
+   65, so they are not sched1 insns), block C is
+
+       1 addu(j=k)  2 addiu(jp=j+1)  3 sra(w)  4 mult(jp*w)  5 mult(j*w)
+       6 subu(axis-2)  7 addu(b=lo)  8 addu  9 addiu  10 sb  11 sb
+       12 addu  13 sb  14 sb  15 bgez
+
+   so L(dividend) = 3 (block A: subu, andi, bgez) + 1 (block B: addiu) + 3
+   (block C: 1..3) = **7**, L(j) = 5 + 5 = **10**, L(jp) = 3 + 3 = **6** --
+   all three reproduced to the digit by `.lreg' on both the `/ 4' body
+   (pseudos 157/100/102) and the hand-divide body (pseudos 103/100/102).  And
+   R(dividend) = 5 refs x loop_depth 2 = **10** in BOTH spellings: `/ 4' gives
+   set / compare-use / inc-use / inc-set / shift-use, and the hand divide
+   gives `d = hi-lo' / `d < 0' / `d += 3' (use+set) / `d >> 2' -- the same
+   five.  So
+
+       score(dividend) = 3*10/7 = 4.2857 IS FORCED BY THE ROM,
+
+   and the requirement reduces to **score(j) > 4.2857 with L(j) = 10**, i.e.
+   `floor_log2(R)*R > 42.857':  R=12 (36) FAILS, R=14 (42) FAILS, **R=16 (64)
+   is the first that works -- `j' needs EIGHT source references where the body
+   has six** -- and then `jp' needs R >= 14, i.e. SEVEN where it has four.
+   That is the whole park in one line, and it says the answer is a REFERENCE
+   COUNT ON `j' AND `jp', not another device on `w' or on the dividend.
+
+   (6) SIX FAMILIES MEASURED AND CLOSED, each with what it held constant.
+
+   * **The `j' x `jp' CONJUNCTION, 441 cells** -- a cancelled pair on `j' at
+     every statement position in the UV block CROSSED with one on `jp' at
+     every position.  Derived straight from (5): a pair adds 4 source refs, so
+     `j' reaches R=20 and `jp' R=16, which is exactly the inequality.  Best
+     cell is **16 rows at 276 WORDS** -- a word SHORT -- and the shape says
+     why: a pair on `j' at `b = b + j * w;' lets combine tie the `j = k' copy
+     away.  The inequality is right; cancelled pairs are the wrong instrument.
+   * **NESTED do-while REFERENCE WEIGHTING, 26 cells.**  R is the sum of
+     `loop_depth' over a pseudo's references (flow.c:2122), so nesting a
+     statement in 1 or 2 `do { } while (0)' levels raises the weight of
+     exactly the refs inside it: 0/1/2 levels around `jp = j + 1;' x around
+     `= b + jp * w' x around `b = b + j * w', on the sra-late body.  Every
+     cell is WORSE (best 41 rows / 273 words) because the `NOTE_INSN_LOOP_END'
+     also ends cse1's basic block and the two identical store expressions stop
+     being a common subexpression.  **So reference weighting cannot be bought
+     with loop notes on this body.**
+   * **PER-AXIS PARTITIONS of `j', `jp', `b'** -- the one partition axis
+     `partsweep' does NOT search, because it keys on the assigned expression's
+     TEXT and `j = k' / `j = k2' do not group.  All seven non-empty subsets,
+     on the park body and on the 7-row body: `j' 275/16, `jp' 277/29,
+     `b' 275/32, `j'+`jp' 275/33, `j'+`b' 273/33, `jp'+`b' 275/34, all three
+     273/35.  Per-axis `j' is two words SHORT because single-set lets
+     `combine_regs' tie the copy away (this park's fact (4)), and a cancelled
+     pair on each to buy the second set back does NOT recover it: still
+     275/16.
+   * **THE SHARED-DIVIDEND CROSS-VALUE MERGE in the free basin, 12 cells** --
+     one `d' carrying both axes' values as two provably disjoint ranges (the
+     axis-1 value's last read is `w = d >> 2', before `d = hi2 - lo2'), with
+     the axis-2 assignment placed at each of six positions, on the 5-row and
+     the 17-row bodies.  All 277 words (the basin), all 16-18 rows.
+   * **THE DIVIDEND-CARRIER family with `/ 4'** -- the nine cells in (2).
+   * **COMPOSITIONS of the three sweep finds** -- the table in (0).
+
+   * **PER-AXIS CANCELLED PAIRS ON `j' AND `jp' TOGETHER, 48 cells** -- the
+     sharper form of the conjunction, a pair on `j' in BOTH axes crossed with
+     a pair on `jp' in BOTH axes, at six matched statement positions each, on
+     the sra-late body.  The arithmetic predicts it: per-axis pairs give `j'
+     R=20 / L=12 -> 6.67 and `jp' R=16 / L=8 -> 8.0, which satisfies (5).
+     Best cell is **14 rows at 275 WORDS** -- TWO words short, and every cell
+     in the top of the table carries a `j' pair, so the `j' pair itself is
+     what costs the two words: it lets both `j = k' / `j = k2' copies be tied
+     away, which is this park's fact (4) again.  **So (5)'s inequality is
+     satisfiable and the register half IS reachable -- just not with cancelled
+     pairs, which always pay for the references with the copies.**
+   * **THE `volatile' GATES RE-PRICED IN THE HAND-DIVIDE BASIN**, because (2)
+     shows h329's `/ 4' pricing does not transfer: gate 1 plain 276/10, gate 2
+     plain 276/10, both plain 275/13.  The WORD cost is unchanged at one per
+     gate (so h329's "exactly one word per gate and the two gates are
+     symmetric" does transfer) but the ROWS are far better here than his
+     23/23/26 -- which is only to say the device is still required, and both
+     gates stay.
+
+   ALL FIVE SWEEPS RE-RUN ON THE 7-ROW BODY AND ON THE 5-ROW BODY COME BACK
+   EMPTY -- all five on both.  A sweep negative is scoped to its body, so
+   re-run them after ANY change.
+
+   (7) WHAT IS STILL OPEN, cheapest first.
+     (i) Something that gives `j' two more source references and `jp' three
+         more, at 277 words, LANDS THIS FUNCTION -- that is (5).  Neither
+         cancelled pairs nor loop notes do it: pairs buy the references and
+         pay for them with the two `j = k' copies (275 words), loop notes
+         break the stores' common subexpression (273 words).  **What is NOT
+         tried is a spelling in which `j' or `jp' genuinely CARRIES another
+         value**, which in the hand-divide basin costs no words -- but note
+         that the obvious donors are excluded by the ROM: the dividend cannot
+         merge into `j' or `jp' because the ROM holds the dividend in $a1 and
+         `j'/`jp' in $a0/$v1, and merging `j' with the `j * w' product (they
+         share $a0 in the ROM) doubles L(j) to 24 and drives the score the
+         wrong way.  A donor whose value is dead before `j = k' and whose
+         range adds at most two insns is what is wanted.
+     (ii) h329's cell B family was priced ONLY with `/ 4', and (2) shows that
+         pricing does not transfer; the gates ARE now re-priced here (see
+         above) and stand.
+     (iii) The 15-row "the dividend IS `w'" cell merges the dividend and the
+         quotient into one pseudo and is a genuinely different allocno
+         structure; I did not sweep it (two sweeps I launched on it shared one
+         `AZURE_SCRATCH' with another job and their results were discarded).
+
+   WHAT MY SWEEP HELD CONSTANT.  I did NOT vary: the two `volatile' gates
+   (both kept), the `(s16)' cast, the `>' direction of the min/max gates, the
+   four corner stores, the colour block, the velocity stores, the prologue,
+   the tail, or the declaration order (the park exhausted it).
+
+   GATE, agent-a313, 2026-11-30, on
+   scratch/azure-dng/agent-a313/ovl_dng_s72.c, copied fresh from committed
+   `csrc/ovl_dng_s72.c' AFTER func_s72_800247C0 landed and re-copied before
+   the final measurement: `parksplice' reproduced the park's stated 277/18
+   before anything changed, and the `onefunc' standalone agreed with the unit
+   on every body reported here.  `ovlverify' over all 22 names written
+   literally on the command line -- 22 rows, 21 at `0 differing' and only
+   func_s72_800251F4 at 5 (masked), 277 candidate words against 277 target
+   words.  No prototype, arity, alias, `const' or width was touched, and no
+   shared struct field.  `make' was never run, the permuter was never run,
+   relocheck NOT RUN (it needs a build).
+
+   ===================================================================
+   h338's, h329's AND h312's SECTIONS FOLLOW.  Three of their readings are
+   superseded and are marked here rather than deleted: h329's (5) "the
+   ref-steal family cannot be 277 words" is VOID outside the `/ 4' spelling
+   (see (2)); h312's (3) "the hoist axis is measured and closed" is void for
+   the same reason (see (3)); and h338's (2) "the live-length axis has no
+   handle I can find" was reached without running any of the five sweeps, one
+   of which closed eleven rows on its first round.
    ===================================================================
    agent-h338, 2026-11-27.  BODY UNCHANGED at 277 / 18.  **THIS PARK RULES
    ITS OWN AXIS OUT AND THEN DOES NOT NOTICE.  h329's section (5) --
@@ -619,6 +897,8 @@ void func_s72_800251F4(u8 *p, s16 x, s16 y, s16 z)
     s32 j;
     s32 w2;
     s32 jp;
+    s32 d;
+    s32 d2;
 
     for (i = 0; i < 4; i++)
     {
@@ -664,16 +944,52 @@ void func_s72_800251F4(u8 *p, s16 x, s16 y, s16 z)
             }
             k = rand() & 0x3;
             k2 = rand() & 0x3;
-            w = (hi - lo) / 4;
+            /* THE DIVISION IS WRITTEN OUT BY HAND, and that is what makes the
+               rest of this block free.  `d / 4' for signed `d' goes through
+               `expand_divmod' (expmed.c:3021), which emits an unconditional
+               `t1 = copy_to_mode_reg (d)' -- so every named-dividend spelling
+               costs that surviving `move' (278/279 words; the table is in the
+               header), and the dividend's setter is RE-SITED back down to the
+               division, which is why h312 measured the axis-2 hoist as inert.
+               Spelled out, there is no copy and nothing to re-site: this emits
+               the ROM's `subu / bgez / addiu ,3 / sra ,2' exactly, at 277
+               words, and the `d2 = hi2 - lo2;' hoist below then works. */
+            d = hi - lo;
+            if (d < 0)
+            {
+                d += 3;
+            }
+            /* HOISTED: the axis-2 subtraction written HERE, above
+               `w = d >> 2;', lowers its INSN_LUID below `b = lo's, so
+               `rank_for_schedule' picks `b = lo' at T-9 and emits it last --
+               the ROM's order.  Worth 2 rows; stmtsweep found it. */
+            d2 = hi2 - lo2;
+            w = d >> 2;
             j = k;
             b = lo;
             jp = j + 1;
             q[0x3E] = b + jp * w - 1;
             q[0x3A] = b + jp * w - 1;
+            /* DEVICE: a cancelled pair, so it compiles to nothing (combine
+               folds the two addiu).  It gives `w' a SECOND SET, which fails
+               `birthing_insn_p's `reg_n_sets == 1' (sched.c), so
+               `adjust_priority' cannot boost the `sra'; the `sra' is then
+               picked later and emitted two insns earlier, which shortens the
+               axis-1 dividend's live range and deletes its conflicts with
+               `j' and `jp'.  Worth 11 rows -- without it this body is 17.
+               Swept over all twenty locals at this position, `w' is the only
+               name that does anything: fourteen of the twenty are
+               byte-identical to no device at all. */
+            w++;
+            w--;
             b = b + j * w;
             q[0x46] = b;
             q[0x44] = b;
-            w2 = (hi2 - lo2) / 4;
+            if (d2 < 0)
+            {
+                d2 += 3;
+            }
+            w2 = d2 >> 2;
             j = k2;
             b = lo2;
             jp = j + 1;
