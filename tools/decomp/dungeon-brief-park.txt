@@ -716,3 +716,228 @@ block, the declarations and any prototype change IN ONE message.
 If you do not: UPDATE the park header with everything you measured, so the
 next agent does not repeat it. A park that comes back with new rejected
 spellings and a sharper diagnosis is a good outcome, not a failure.
+
+## LEVERS MEASURED ON 2026-11-30, when nine parks landed in one day
+
+Every item below landed a park that had already survived between three and
+seven agents, or was measured dead on a body where it had been assumed alive.
+Read the whole list before your first compile: most of these parks were held
+up not by a hard residue but by a mechanism stated wrongly in their own header.
+
+### local-alloc's inclusion gate is `reg_n_deaths[i] == 1', NOT `reg_n_sets'
+
+`local-alloc.c:471-477`, plus `reg_basic_block[i] >= 0`. Two sets inside one
+block necessarily means two deaths, so **every "give it a second set" device
+also evicts the variable from local-alloc** and hands it to global-alloc,
+which runs AFTER local-alloc has already spent the low registers. On
+func_s30_800241D4 `w = w << 3' (two sets) put `w' in $t5 and rotated the whole
+$t wall, 33 rows, while the one-set `w = (t % 4) * 8;' kept `w' local and won
+$v0 outright -- QTY_CMP_PRI 8 refs x 4 / 31 insns = 30000 against the rival
+constant's 5000. That park had been paying this cost unnoticed for four days,
+and its header named the wrong field while quoting the right evidence
+(`Register 92 ... dies in 2 places').
+
+### A CROSS-VALUE PARTITION MERGE imports a register from a disjoint range
+
+The same gate, used deliberately. Merge a value into a variable holding a
+DISJOINT EARLIER value: the pseudo gets two sets, is evicted to global alloc,
+and global alloc hands the WHOLE pseudo the earlier range's register.
+func_s72_800247C0 landed this way after seven agents, every one of whom had
+correctly proved that nothing in the value's own three-word window could move
+it -- because the target's register was decided before the loop, visible in
+one ROM word nobody had read.
+
+**So: when a register looks undetermined by its own window, check whether the
+same C variable, or one holding a disjoint earlier value, is live elsewhere in
+the function.** Legality is the whole constraint -- the ranges must be
+provably disjoint, so state the donor's last read. No sweep searches this:
+partsweep.py documents that it does not, and it keys on the assigned
+expression's TEXT anyway (the two candidates there differed by a cast).
+
+### CANCELLED PAIRS HAVE THREE BEHAVIOURS, and refsweep generates one of them
+
+* **Two-name `s += e; s -= e;'** is a LIVE store, so flow keeps both insns and
+  `e's range extends past the statement; combine then folds the addu against
+  the subu and deletes BOTH, at zero words. Use it to BUY A CONFLICT: on
+  func_b31f_8016FCE4 the extended range made `e' conflict with `s', which
+  fails expand_preferences' fourth gate (global.c:523) so `s' could not donate
+  its inherited hard-$a0 preference; `.greg' lost its `preferences:' line
+  entirely and find_reg's pass-0 scan picked the target's $v1. 332/3 -> 332/0.
+* **Single-name `v++; v--;'** is NOT deleted: combine folds it to a surviving
+  no-op `(set v v)' that sched1 reschedules at zero words. Its payoff is
+  perturbing the live LENGTHS sched1 recomputes for pseudos UNRELATED to it.
+  On func_s60_80024D84 the pair was on `r' and it moved `i's length 137 -> 142,
+  dropping i's allocno_compare priority below another local's and reordering
+  .greg into the target's four registers.
+* **A pair whose name is DEAD where it sits is fully inert** -- flow deletes it
+  and no references survive for allocno_compare to count. So the two arms of an
+  if/else are not symmetric: on func_s56_80025AD8 the pair in the `e = NULL'
+  arm was bit-identical to no device, and the same pair in the else arm, where
+  `e' holds a call result, was worth 6 rows.
+
+Note cse can also delete a pair before flow ever sees it, leaving reg_n_sets
+at 1 (measured on func_s30_800241D4, where four positions all read 8 rows).
+
+### A cancelled pair defeats loop hoisting only in the NON-CONSECUTIVE placement
+
+scan_loop's second gate (loop.c:803) is
+`n_times_set[regno] == 1 || consec_sets_invariant_p (...)'. The pair makes
+n_times_set 3, but a pair placed CONSECUTIVELY with the invariant set leaves
+the second disjunct true and the group is still hoisted -- 110 words / 43 rows
+against 0 for the same pair after an intervening statement.
+
+### `do { } while (0);' IS TWO LEVERS, and the second is a scheduler barrier
+
+The known one is flow.c:2128's loop_depth reference weighting. The other:
+`sched_analyze_insn's `if (loop_notes)' arm makes the insn carrying the note
+depend on every prior set and use of EVERY register, flush the pending mem
+lists, and set reg_pending_sets_all -- a two-sided barrier, ref_count 46 on
+func_s30_800241D4 -- so **it is pinned at the head of its basic block**.
+
+**Clean discriminator: if a do-while helps and `if (1)' round the same
+statement does not, you are looking at the barrier, not the weight.**
+
+And **the barrier attaches to the NEXT REAL INSN, so a free local chooses
+which insn gets pinned.** Naming an address or constant the function already
+materialises in a local, placed immediately after the do-while, moves the pin
+onto THAT insn at no instruction cost. That closed the last two rows of
+func_s30_800241D4; hoisting any of the nine other candidate addresses there
+measured 2, 10, 13, 16, 19, 19 instead. No sweep generates it -- devsweep
+wraps statements but never adds the local that re-targets the barrier.
+
+Also: `do { } while (0)' leaves NO CODE_LABEL by the time flow runs, because
+jump1 deletes an unreferenced label before find_basic_blocks, so it cannot buy
+a basic-block split.
+
+### BOTH MEMS VOLATILE IS A DEPENDENCE LEVER; ONE SIDE IS PROVABLY NOTHING
+
+`true_dependence', `anti_dependence', `output_dependence' and
+`read_dependence' (sched.c:825-905, quoted at docs/matching-levers.md:7665)
+each begin `(MEM_VOLATILE_P (x) && MEM_VOLATILE_P (mem)) || ...'. So volatile
+on ONE mem is provably inert, and on BOTH it short-circuits all of
+memrefs_conflict_p, MEM_IN_STRUCT_P and rtx_addr_varies_p.
+
+Corollary: **two volatile stores carry a mutual output_dependence, so sched1
+cannot transpose them and SOURCE ORDER BECOMES EMITTED ORDER** -- an axis that
+measures bit-identical without the device becomes live under it. On
+func_s56_8002616C all four stores had to be volatile for the last word (every
+proper subset measured one short), so sweep the subsets rather than trying one.
+
+**It is nothing at all when either side is not a MEM.** On
+func_b55_80170F84 the residue is a store against a register move, and the move
+has no MEM, so the predicates cannot short-circuit. Check both sides first.
+
+### A STATEMENT SPLIT, NOT A SPELLING, moves a symbol+index address
+
+`fold' moves the TREE_CONSTANT operand right and expand emits operand 0
+first, so in a one-statement `(u8 *)SYM + i * K' the `sll' always precedes the
+lui/addiu. On func_s56_80025AD8 that was proved exhaustively: 14 spellings of
+the base sum x 3 of the store = 42 cells, every one 109 words / 2 rows with
+the same transposition. Splitting the address into two statements is the only
+lever on where the lui lands. (It extends an earlier proof about three-term
+all-variable sums to the two-term symbol+variable case.)
+
+Related, from the same landing: `tbl += j * K' ties the addu's destination to
+the accumulator, while a THIRD variable gives a fresh destination pseudo that
+regmove ties to operand 0 -- which is what the target wants when its
+`addu $v1, $v1, $v0' is tied to the shift temp. Right order with wrong
+registers and right registers with wrong order are different residues; read
+them against each other.
+
+### A `(clobber (reg))' IS THE ONLY ZERO-WORD WAY TO FORCE A HARD CONFLICT
+
+Last resort -- see the asm policy above -- but when the residue is "one
+allocno has the right register and its neighbour has the wrong one", this is
+sometimes the only construct that exists. `mark_reg_clobber' is the SOLE
+caller of `record_one_conflict' that runs BEFORE an insn's REG_DEAD notes are
+processed, and only for a CLOBBER; a plain SET's destination is marked live
+AFTER the deaths, so `(set X (op A B))' never conflicts X with A's or B's
+register. On func_s36_8002401C that is why no plain-C statement could work,
+and `__asm__ __volatile__("" ::: "$3");' closed 17 rows while emitting nothing.
+
+**One conflict does two jobs**, because prune_preferences ANDs each preference
+set with the complement of the conflicts: it both excludes a register AND
+deletes find_reg's preference for it, and find_reg's rescan overwrites its
+pass-0 choice with the FIRST surviving preference. Deleting the lowest one is
+often the whole landing.
+
+If you use it: give the controls. There, "$3" and "v1" measured 0 rows while
+"$2", "memory" and an empty clobber list all measured 17 -- which is what
+distinguishes a real mechanism from "any asm helps". And placement is part of
+it: a CLOBBER has no death note, so it poisons the register for everything
+born later in its block.
+
+### `regs_someone_prefers' DEFEATS THE ALLOCNO-ORDER ARGUMENT
+
+When two conflicting allocnos exchange registers, promoting the one you want
+allocated first does NOT give it its register: prune_preferences unions the
+whole of the lower-priority conflicting allocno's hard_reg_full_preferences
+into `regs_someone_prefers', find_reg pass 0 ORs that into `used', and a
+pass-0 hit never reaches pass 1. Measured on func_s36_8002401C: the promoted
+selector landed in $a1, two registers past both candidates. **Any priority-flip
+plan -- cancelled pairs, loop-depth bumps, live-length moves -- needs this
+checked first.** It cost one park its entire stated open question.
+
+### `adjust_priority's BIRTHING BUMP IS SCHED1-ONLY AND NEEDS A SINGLE-SET DEST
+
+REG_DEAD notes are stripped before scheduling (sched.c:223, and the
+`??? This code has no effect' comment at :2561 confirms it), so
+adjust_priority always reaches `case 0:' and the birthing bump is its only
+effect. `birthing_insn_p' fires for a SET whose dest is a live REG with
+reg_n_sets == 1 -- so a STORE can never be birthing, its dest being a MEM --
+and the bump is to max_priority, read by schedule_insn AFTER schedule_block
+has set LAUNCH_PRIORITY, i.e. **0x7f000001, not 7**.
+
+It is gated on `reload_completed == 0' and birthing_insn_p returns 0 outright
+once reload is complete, so **the bump does not exist at sched2**. On
+func_b55_80170F84 sched1 can be made to emit the ROM's order by giving a
+subtraction its own local (one set), and sched2 then undoes it whichever order
+it is handed -- which is why that park is still held, and why its old "sched1
+cannot do it" header was wrong.
+
+### NO SOURCE SPELLING GIVES A BOOSTED ALU INSN AN INTERMEDIATE POSITION
+
+`insn_unit' for an `arith' insn matches no define_function_unit in mips.md, so
+its potential_hazard is 0, every `sb' beats it, actual_hazard can never block
+it and insn_cost can never queue it (result_ready_cost is 1 for arith, 2 for
+load/xfer, 12/35 for imul/idiv). A boosted insn sits one slot before its first
+consumer and an unboosted one sinks to the chain head, with nothing between.
+Confirmed on func_s30_800241D4 against the real dump. Likewise no pattern
+emitting `addu $rd,$rs,$zero' has a function unit at all (movsi_internal2 and
+movhi_internal2 alt 0 are `type "move"', mips.md:3807), so a register move
+cannot be given a competing potential_hazard by respelling it.
+
+### RETIRED BY MEASUREMENT -- do not spend on these
+
+* Making a pointer DIE into an insn that sets another pointer does NOT
+  transfer its register preference (measured twice, 201/10 both times).
+* `const' is not a lever for a pointer deref. anti_dependence's third escape
+  (sched.c:867, `if (RTX_UNCHANGING_P (mem)) return 0;') would free a load
+  from every later store, but C cannot reach it: expr.c:5359 sets that flag
+  from `TREE_READONLY & TREE_STATIC' on an INDIRECT_REF, which a cast through
+  a pointer does not set.
+* A store is never queued by actual_hazard: blockage(LOAD) is 2 and
+  blockage(STORE) is 1, so the cost is always
+  `clock_of_last_memory_insn + 1 - clock' with the last memory insn at a
+  strictly smaller clock. That shuts schedule_select's one escape.
+
+### TWO METHOD RULES, each of which paid twice today
+
+**SWEEP THE SECOND-BEST BODY.** Twice today all five mechanical sweeps came
+back EMPTY on a park's best body, and refsweep landed it on ROUND 0 when
+re-run with `--body' against a worse body that earlier agents had recorded and
+discarded BECAUSE IT SCORED WORSE. On func_s60_80024D84 that was a 2-row park
+against an 11-row body; on func_s56_80025AD8 a 7-row park against a 10-row
+one. A sweep negative is scoped to the body it was swept on, and a parked body
+can be a local optimum that hides the answer from every sweep.
+
+**A PARK HEADER RECORDS WHAT WAS TRIED, NOT WHAT IS POSSIBLE.** Five of the
+nine landings came from parks whose headers said the axis was closed, two of
+them marked HELD with explicit instructions not to re-measure. The pattern to
+look for is a header that labels its own argument a proof SKETCH, or scopes
+itself ("nothing was proved about changes outside the ten-insn group", "it
+read insn_unit off mips.md, not off a dump of this unit's own values"). That
+sentence names the opening. When a hold rests on a compiler claim, get the
+compiler's own dump -- `sched.py --sched1', `dump.sh' -- rather than
+re-deriving it from the machine description.
+

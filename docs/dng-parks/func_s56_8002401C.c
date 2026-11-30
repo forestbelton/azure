@@ -1,5 +1,251 @@
 /* func_s56_8002401C -- ovl_dng_s56, 219 words.  THE UNIT'S JUMP-TABLE OWNER.
 
+   ==== THE agent-a307 RESULT, 2026-11-30.  **BODY REPLACED: 219 WORDS /
+   4 ALIGNED, 3 HONEST ROWS, down from 5, AND THE D_800814A8 `%hi' / `z'
+   EXCHANGE THIS PARK HAS BEEN ABOUT SINCE h326 IS CLOSED.**  Rows 32, 33, 38
+   and 40 are now the target's own registers.  The change is ONE LINE: the
+   p[0x8] value goes through its own single-set local `u8 b8', so the `lbu'
+   is GENERATED BEFORE the 0xA8 store's `lw %lo(D_800814A8)' instead of after
+   it.  Nothing else in the body moves.  **AND `local-alloc''s decision for
+   this block is now an EXACT, VALIDATED MODEL** (section B): it predicts all
+   14 of block 3's hard registers on three different bodies, so what is left
+   is one inequality with three numeric ways to satisfy it, none of them
+   reachable from any spelling measured here.
+
+   (A) THE RESIDUE, 219/219 words.  `aligndiff' says 4; the honest count --
+   comparing block 3 instruction by instruction INCLUDING the `%hi'/`%lo'
+   SYMBOL, which aligndiff masks -- is **3**, and `ovlverify' agrees at 3:
+
+       blk44  lbu $a0,8($s1)                 vs  lw  $a0, %lo(D_800814A8)($a1)
+       blk45  lw  $v0,%lo(D_800814A8)($a1)   vs  lbu $v0, 0x8($s1)
+       blk47  sb  $a0,168($v0)               vs  sb  $v0, 0xA8($a0)
+
+   -- the 0xA8 store's two independent inputs are TRANSPOSED and their two
+   registers go with the transposition.  Rows 24..43 and 46 are byte-exact
+   including every symbol.
+
+   (B) **THE EXACT MODEL OF `block_alloc' FOR THIS BLOCK.  USE THIS, NOT THE
+   ARITHMETIC IN THE SECTIONS BELOW -- h326's AND h336's INPUTS ARE BOTH
+   WRONG IN AT LEAST TWO PLACES EACH.**  Validated against `.lreg''s
+   `;; Register N in H' lines on THREE bodies (h326's, the P3 cell, and the
+   landed one): **14 of 14 hard registers predicted on each.**
+
+     1. THE INSN CHAIN IS `.lreg''s, NOT `.sched''s.  `block_alloc' walks the
+        insn chain as local-alloc sees it (after sched1 AND after
+        `shorten_lifetimes', toplev.c:3568) and that chain is printed at the
+        top of the `.lreg' dump.  Number the NON-NOTE insns of the block from
+        1, the CODE_LABEL included.  h336's order, taken off `.sched', is a
+        different order and its index 7 / index 13 births do not reproduce.
+     2. `qty_birth = 2 * n' for a SET -- `reg_is_born (reg, 2 * this_insn_number
+        - (GET_CODE (setter) == CLOBBER))', local-alloc.c:2038, and the
+        subtrahend is 1 only for a CLOBBER.  `qty_death = 2 * m + output_p'
+        (:2126), so a last USE gives `2 * m'.  **`death - birth = 2 * (m - n)'**
+        where n is the set's index and m the last reference's.
+     3. **`qty_size' IS IN WORDS, NOT BYTES.**  Every pseudo here is one word,
+        so `qty_size' is 1 for the QI byte values as well as the SI pointers.
+        Pricing a QI quantity at 1 and an SI one at 4 inverts the order and
+        is what made the earlier hand-arithmetic unreproducible.
+     4. `qty_n_refs = reg_n_refs' -- `.lreg''s `used R times'.  Block 3 is not
+        in a loop, so each reference counts 1.
+     5. `QTY_CMP_PRI = floor_log2 (refs) * refs * 1 / (2 * (m - n)) * 10000';
+        `qsort' with `qty_compare_1' puts the HIGHER first, ties by QUANTITY
+        NUMBER (the order `block_alloc' creates them in = birth order), and
+        `find_free_reg' then takes the lowest hard register free over the
+        HALF-OPEN `[birth, death)'.
+     6. **THE FREE CHECK THAT PROVES YOU HAVE THE RIGHT CHAIN:** `.lreg''s
+        printed `across L insns' is the INCLUSIVE insn count of the live
+        range, DOUBLED when the pseudo carries a REG_EQUIV and
+        `reg_n_sets == 1' (`update_equiv_regs', local-alloc.c:1094).  Every
+        `(high SYM)' and every `mem/s' load has such a note; a plain
+        `(mem (reg))' load does not.  All fourteen match exactly on all three
+        bodies.  Check this BEFORE pricing anything.
+     7. **h336's "`combine_regs' merges the second 814A8 load into the `%hi'
+        quantity" IS FALSE.**  `block_alloc''s tie loop only calls
+        `combine_regs' when the candidate operand is a REG or SUBREG
+        (local-alloc.c:1402); on `(set (reg) (mem (lo_sum (reg) (symbol))))'
+        the operand is the MEM, so no tie is even attempted.  The two
+        quantities are separate and the second load's 2 refs are its own.
+
+   (C) WHAT THE OLD 5-ROW RESIDUE WAS, EXACTLY, AND WHAT THE NEW ONE IS.
+   On h326's body (`.lreg' chain `15 78 17 20 22 25 27 30 33 35 38 43 40 45
+   52 55 47 50 57 66 659 71 73 660 75'):
+
+       z     reg84   set idx 9, dies idx 18   len 18  2 refs  PRI 1111
+       %hi   reg110  set idx 15, dies idx 22  len 14  3 refs  PRI 2142
+
+   The `%hi' sorts first; $v0 and $v1 are both blocked across its range
+   (reg107 [34,36) and reg108 [32,40)), so `find_free_reg' gives it $a0, and
+   `z' -- which conflicts with it on [30,36) -- takes $a1.  **The target needs
+   `z' ALLOCATED FIRST**, and then the registers fall out exactly: `z' -> $a0
+   ($v0/$v1 blocked by the same quantities), `%hi' -> $a1 (blocked out of $a0
+   by `z'), p[0x9] -> $v1, the const 1 -> $a2.  So the whole 5-row residue was
+   the single inequality **PRI(z) > PRI(%hi)**.
+
+   In the LANDED body the `lbu' of p[0x8] is generated before the 0xA8 load,
+   so the chain tail becomes `... 660(high 274DC) 69(lbu p8) 74(lw 814A8)
+   661(low) 76(sb)' instead of `... 659 71(lw) 73(lbu) 660 75', and TWO things
+   change at once:
+     * the `%hi' now dies one slot later (idx 23), len 16, PRI 1875;
+     * the p[0x8] value (reg96, [44,50), PRI 3333) is allocated BEFORE the
+       `%hi' (1875) and lands in **$a0**, where it overlaps the `%hi''s
+       [30,46) on [44,46) -- so the `%hi' is blocked out of $a0 and takes
+       $a1, and `z' (allocated last, [18,36), disjoint from reg96) gets $a0.
+   **That is a SECOND, different mechanism for the same result**: not
+   `PRI(z) > PRI(%hi)' but "something else holds $a0 across the `%hi''s tail".
+   It costs the tail: reg116 (the 0xA8 load, [46,50), PRI 5000) is allocated
+   first and takes $v0, reg276 is pushed to $v1, and reg96 to $a0 -- the
+   target's $a0/$v0 the other way round, with the two insns transposed with
+   them.
+
+   (D) **THE TWO MECHANISMS ARE MUTUALLY EXCLUSIVE AND THE TARGET MUST USE THE
+   FIRST ONE.  THIS IS THE WHOLE REMAINING QUESTION, AS ARITHMETIC.**
+   For the target's tail you need the 0xA8 `lw' generated BEFORE the `lbu'
+   (that is what puts `lw' at blk44 with $a0 and `lbu' at blk45 with $v0 --
+   the pre-a307 body already had that half right).  But then the `%hi' dies AT
+   the `lw''s own insn, `[.., 2m)' against the load's `[2m, ..)', which under
+   the half-open test is NOT a conflict, so nothing holds $a0 across the
+   `%hi''s range and mechanism 2 is unavailable **by construction, with only
+   two 814A8 loads in the block.**  Therefore the target is mechanism 1 and
+   the requirement is PRI(z) > PRI(%hi), i.e. ONE of:
+
+       (i)   `z' with **4 references** (one set + three uses):
+             `2*4/18 = 4444' against 2142.  THREE IS NOT ENOUGH (1666).
+       (ii)  `z''s live range **5 insns inclusive or shorter** in the
+             `.lreg' chain (len <= 8 -> 2500).  It is 10 now.
+       (iii) the `%hi''s live range **15 insns inclusive or longer**
+             (len >= 28 -> 1071).  It is 8-9 now, and the block has 25
+             insns with the `%hi' born at index 15, so the greatest
+             reachable is 11 (len 20, PRI 1500).  **(iii) IS CLOSED BY
+             ARITHMETIC** unless the `(high)' is also born by index 11.
+
+   (E) MEASURED THIS PASS.  ~270 cells, all on an `onefunc' standalone that
+   reproduces the unit figure exactly, with a baseline canary every 3-25 cells
+   (none ever broke).  Honest = block 3 compared with symbols; aligned =
+   `aligndiff'.
+
+   | cell                                                   | w   | aln | hon |
+   |--------------------------------------------------------|-----|-----|-----|
+   | h326/h336's park body                                  | 219 |  5  |  5  |
+   | **b8: p[0x8] through its own single-set local**        | 219 |  4  |  3  |
+   | P3: the 2732C store moved ABOVE the 273C0 statement    | 219 |  4  |  8  |
+   | `if (z) {2732C store} else {same}' (duplicated arm)    | 224 | 18  |  -  |
+   | `if (z) {273C0 stmt} else {same}'                      | 220 | 15  |  -  |
+   | do-while round {z load .. 2732C store}                 | 219 | 19  |  -  |
+   | do-while round the z load only / the store only        | 219 | 10  |  -  |
+   | a `u8 *wa = (u8 *)D_800814A8' for the 0xF4+0x102 pair, |     |     |     |
+   |   at EVERY position in case 0's opening                | 219 |  5  |  5  |
+   | the same local for the 0xA8 store instead              | 218 | 16  |  -  |
+   | `wb = (u8 *)D_800814A8' after 0x102 + b8 (either order)| 219 |  5  |  5  |
+   | b8 declared u8 / s32 / u32                             | 219 |  4  |  3  |
+   | b8 at any position OTHER than immediately before the   |     |     |     |
+   |   0xA8 store (9 positions x 3 widths)                  | 219 |4-19 |3-23 |
+   | b8 + a second set / b8 + `b8++; b8--;'                 | 219 |  4  |  3  |
+   | volatile: both p+0 loads / the 2732C store + a p+0     |     |     |     |
+   |   load / the 273C0 + 2732C stores / ALL FIVE stores    | 219 |  4  |  3  |
+
+   **FOUR RESULTS IN THAT TABLE ARE WORTH CARRYING AWAY:**
+
+   * **A `u8 *' LOCAL FOR A `%hi'/`%lo' GLOBAL POINTER IS POSITION-INERT.**
+     `wa = (u8 *)D_800814A8;' assigned at any of the eight positions in case
+     0's opening is 219/5/5 every time -- cse propagates the copy and the
+     `lui'/`lw' pair is regenerated at the USE sites, so the `%hi''s birth
+     index does not move.  This is the general reason (iii) above cannot be
+     reached from statement position: **you cannot move a `%hi''s birth by
+     moving the statement that materialises it, only by moving the statement
+     that USES it**, and moving those moves the emitted stores with them.
+   * **`volatile' IS COMPLETELY INERT ON THIS BLOCK -- BIT-IDENTICAL, in four
+     different placements including both-mems-volatile on a load/store pair
+     and on all five global stores at once.**  The dependence graph is not
+     what orders this block: `adjust_priority' boosts every
+     `(set (reg) (mem))' and every `(set (reg) (high SYM))' with
+     `reg_n_sets == 1' to `max_priority' (sched.c:2551, gated on
+     `reload_completed == 0'), so sched1's order here is BOOSTED INSNS IN
+     LUID ORDER with the stores (halved, because they have deaths) filling in
+     around them.  Removing a dependence edge changes nothing while the
+     priorities are saturated.  **Do not spend the volatile lever here.**
+   * **ALL FIVE SWEEPS RUN TWICE, ON BOTH BODIES, ALL TEN NEGATIVE -- and no
+     sweep had ever been recorded on this park.**
+         refsweep   15/16 names, 1304 / 1414 insertion points   no pair helps
+         devsweep   816 / 884 candidates                        no wrapper
+         stmtsweep  1 movable assignment                        no safe move
+         partsweep  `*(u8 **)p', 2 names, 2 partitions          no partition
+         widthsweep every declared width                        no width
+     stmtsweep calls only ONE assignment in this body movable, so **case 0's
+     ten-statement order is in NO sweep's search space.**  It is now swept by
+     hand and honestly: all 90 single-statement moves and all 45 pair swaps on
+     h326's body, all 95 of both on the landed body, the six permutations of
+     the three D_800814A8 statements, and the three 814A8 statements moved as
+     a group/pair/singleton to each of seven earlier positions.  **NOTHING
+     BEATS THE KEPT ORDER.**  Best rivals: honest 6 (`b = p[0x9]' first) and
+     honest 7 (`move the 0xF4 store two later').
+   * **`aligndiff' AND `ovlverify' BOTH MASK THE `%lo' SYMBOL, SO A ROW COUNT
+     CAN FALL WHILE THE BODY GETS WORSE -- h302's warning, with a fresh
+     instance that cost an hour.**  The P3 cell above reads **4 aligned** and
+     is honestly **8**: its rows 36/37/39/40 are
+     `lui %hi(2732C) / sw %lo(2732C) / lui %hi(273C0) / sw %lo(273C0)' where
+     the target has the two globals the other way round, and with the
+     registers coincidentally equal the swap is INVISIBLE to both tools.
+     **Score any cell on this park with a symbol-aware comparison** -- compile
+     the standalone with `tools/cdkgcc -O2 -G0 -o out.s -S', take the `$L3:'
+     block, normalise `$N' to names, `move'/`li' to `addu'/`addiu' and hex to
+     int, and compare to the listing's `.Ls56_8002407C' block line by line.
+     aligndiff's figure and the honest figure differ on three of the cells in
+     the table above, in both directions.
+
+   (F) WHERE I JUDGE IT, AND WHAT WOULD HAVE TO BE TRUE FOR THAT TO BE WRONG.
+   (D) reduces the park to "give `z' a fourth reference, or a live range of 5
+   insns, without spending a word".  Every word-free device for a reference is
+   now priced and none works: a cancelled `z++; z--;' gives the pseudo a
+   SECOND SET and `local_alloc' (local-alloc.c:472) then drops it out of local
+   allocation altogether, which is why refsweep's 1304-point negative is a
+   real negative and not a gap; a duplicated arm costs 1 to 5 words because
+   the branch is NOT eliminated and the block splits; a `do { } while (0)'
+   weights the references of everything inside it, including the `%hi''s
+   competitors, and loop.c then rebuilds the neighbourhood (10 to 22 rows in
+   five placements); and `combine_regs' cannot tie anything into `z''s
+   quantity because both of `z''s insns have a MEM in the operand position
+   the tie loop requires to be a REG.  `z''s range is sched1's, and 135
+   honest position cells do not shorten it.
+   **For that to be wrong, one of these must be true:** (a) there is a
+   reference-count device I have not found that adds a USE without a set and
+   without an insn; (b) the target's `.lreg' chain differs from ours in the
+   24..47 window in a way that makes `z''s range shorter THERE -- the
+   remaining free parameter, and the one thing no measurement here can see;
+   or (c) the block has a 15th local quantity in the original that I cannot
+   produce.  **The permuter is the right tool for (a)/(b) and it has NOT been
+   run on either of today's bodies** -- the 2026-11-25 run (`base = 60 ->
+   best = 60', 205,805 iterations) was on the pre-COMPONENT_REF 2-row body,
+   which is a different compilation.  Import the LANDED body and search for a
+   permutation that gives `z''s quantity a `.lreg' span of 5 insns or fewer
+   while leaving blk44/45's generation order as it is.
+   **NOT ESTABLISHED:** I did not re-derive which pass between sched1 and
+   local_alloc reorders the lui/load pairs (h326's open question stands), and
+   I did not read `.greg' -- every claim above is from `.lreg''s printed
+   chain, its `;; Register N in H' lines and the local-alloc source.
+
+   DO NOT RE-MEASURE (a307): any `volatile' placement; a `u8 *' local for
+   D_800814A8 at any position; `b8' at any position but immediately before the
+   0xA8 store; `b8' at any width; a second set or cancelled pair on `b8'; any
+   single move or pair swap of case 0's ten/eleven opening statements; any
+   permutation of the three D_800814A8 statements; a duplicated arm or a
+   `do { } while (0)' aimed at `z'; and all five sweeps.
+
+   GATE (agent-a307, 2026-11-30): `cfuncs' reports 22 definitions and 1 stub
+   (func_s56_80025AD8) in this unit, disjoint, and `func_s56_8002401C' is in
+   the definition list BY NAME.  `ovlverify' over all 22 names, given
+   literally on the command line, on a working copy of `csrc/ovl_dng_s56.c'
+   with this body spliced in: 21 of 22 at 0 differing, this one 219 target /
+   219 candidate / **3 differing (masked)**.  `aligndiff' on the same copy:
+   219/219, 4 aligned.  The `onefunc' standalone agrees with the unit copy on
+   both figures.  csrc/, include/ and splat/ UNCHANGED; `clang-format
+   -style=file:.clang-format` leaves the copy untouched.  relocheck and
+   relcand NOT RUN.  The jump table was NOT re-verified -- h326's standalone
+   label-order check stands and this change does not touch the arms.
+
+   NEW DECLARATION THIS BODY NEEDS: `u8 b8;' in the local block (nothing
+   else; no extern, no prototype, no typedef beyond the park's own
+   UnkDng2401CHead).
+
    ==== THE agent-h336 RESULT, 2026-11-27.  BODY UNCHANGED AT 219 / 5.
    **h326'S HONEST LOOSE END IS CLOSED: `rtx_varies_p' HAS AN EXPLICIT `LO_SUM'
    CASE THAT NEVER REACHES THE REGISTER, SO A `%hi'/`%lo' GLOBAL STORE IS A
@@ -1210,6 +1456,7 @@ void func_s56_8002401C(u8 *p)
     u16 c;
     s16 w[4];
     u8 b;
+    u8 b8;
 
     switch (*(s16 *)(p + 0xA))
     {
@@ -1223,7 +1470,8 @@ void func_s56_8002401C(u8 *p)
         D_s56_8002732C = z;
         *(u32 *)(D_800814A8 + 0xF4) = 0;
         *(u8 *)(D_800814A8 + 0x102) = 1;
-        *(u8 *)(D_800814A8 + 0xA8) = p[0x8];
+        b8 = p[0x8];
+        *(u8 *)(D_800814A8 + 0xA8) = b8;
         for (j = 0; j < 7; j++)
         {
             for (i = 6; i >= 0; i--)
