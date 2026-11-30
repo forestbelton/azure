@@ -1248,8 +1248,48 @@ When a residue is a spill slot's displacement (`sw $t0, 0x10($sp)` against
 `0x20($sp)`), it is not a spelling. `mips.h:1827/1833` has no
 `FRAME_GROWS_DOWNWARD` and `STARTING_FRAME_OFFSET = outgoing_args_size`, and
 `reload1.c:759` runs after expand, so **a declared local always gets a lower
-offset than a spill slot**, and `alter_reg` passing `align == -1` gives the
-pseudo an 8-byte, 8-aligned slot. That makes the offset computable:
+offset than a spill slot**.
+
+**CORRECTED 2026-11-30: `alter_reg` passes align 0, not -1, for an ordinary
+4-byte spilled pseudo** (`inherent_size == total_size == 4`), so its slot is
+**4 bytes, 4-aligned**. The `-1` belongs to a declared ARRAY --
+`expand_decl` -> `assign_stack_temp` -> `assign_stack_local (BLKmode, size,
+-1)` (function.c:891). I had the two swapped, so the table below is right only
+from the wrong slot size. The frame itself is `compute_frame_size`
+(mips.c:4844): `MIPS_STACK_ALIGN (get_frame_size ()) + 0x10 + 0x28`, with
+`reload1.c:896` rounding `get_frame_size` up to 8 every pass.
+
+### A `(use (reg))`-ONLY PSEUDO IS A FREE 4-BYTE STACK SLOT, ALLOCATED LAST
+
+The only zero-word way found to add frame bytes **after** a spill slot. It
+landed func_b28_801720EC after that park had sat at 2 rows for four days.
+
+combine deletes the arithmetic of an identically-zero expression but leaves a
+bare `(use (reg N))`. That pseudo emits nothing, and because a `use` has
+`INSN_CODE` -1 regclass gives it no class at all (`.lreg` prints
+`ST_REGS or none`), so it can never be allocated and `alter_reg`
+(reload1.c:2489) hands it a free 4-byte slot **above** any lower-numbered
+pseudo's. Zero words, zero schedule perturbation, 4 bytes each.
+
+A narrowing **signed** cast is an `sll`/`sra` pair and leaves **TWO** ghosts,
+so two casts give the 16 bytes. A `(u8)` mask or a narrow load leaves one.
+
+Two requirements, both measured: the ghost's operand **must already be live**
+where you put it (casting one that is not makes it cross calls and
+global-alloc moves it, 3 rows there), and it **must not be a constant**, or the
+cast folds with it and yields no ghost.
+
+**Prefer a def-less ghost to a phantom pseudo with a real set.** That park had
+priced two phantoms at 164/67 and 165/72; re-measured, one is 160 words and a
+second 161 -- the real objection is that a phantom's surviving `sw`/`sb`
+perturbs sched1 and rotates the register wall, which a def-less ghost does not.
+
+**THIS IS AN AGGRESSIVE DEVICE.** It is plain C and a semantic no-op, but a
+future reader sees dead arithmetic in a call argument. Use it only after the
+declared-local and declaration-order routes, and always with a comment naming
+the alternatives and their scores.
+
+The declared-local arithmetic, for the routes to try first:
 
     slot  = CEIL_ROUND(declared bytes, 8)
     frame = 0x38 + MIPS_STACK_ALIGN(slot + 8)
