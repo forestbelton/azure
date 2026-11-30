@@ -959,6 +959,43 @@ Also: `do { } while (0)' leaves NO CODE_LABEL by the time flow runs, because
 jump1 deletes an unreferenced label before find_basic_blocks, so it cannot buy
 a basic-block split.
 
+### THE ORDER OF STATEMENTS *INSIDE* A `do { } while (0)' IS ITSELF A LEVER
+
+Because the barrier attaches to the next real insn (above), which statement you
+put LAST inside the braces decides which insn the `NOTE_INSN_LOOP_END' lands
+on -- and `rank_for_schedule's last key is `INSN_LUID' in a BACKWARD scheduler,
+so **"chosen first" means "emitted last"**. On func_b28_801720EC:
+
+    do { q1 = ...; kk = k * 2; } while (0);   2 rows
+    do { kk = k * 2; q1 = ...; } while (0);   4 rows   (the `sll' emits first)
+
+Same two statements, same device, same words. So when a do-while helps but not
+enough, permute its contents before concluding the device is spent.
+
+### A DEAD SECOND SET IS NOT A SECOND SET
+
+`t1 = NULL;` placed anywhere, purely to raise `reg_n_sets', is BYTE-IDENTICAL
+to no change: flow deletes a dead store before `reg_n_sets' is read. If you
+want the count raised you need the store to be LIVE -- which is the whole
+reason the two-name cancelled pair `s += e; s -= e;' exists.
+
+### A SPILLED PSEUDO'S FRAME OFFSET IS ARITHMETIC YOU CAN SOLVE
+
+When a residue is a spill slot's displacement (`sw $t0, 0x10($sp)` against
+`0x20($sp)`), it is not a spelling. `mips.h:1827/1833` has no
+`FRAME_GROWS_DOWNWARD` and `STARTING_FRAME_OFFSET = outgoing_args_size`, and
+`reload1.c:759` runs after expand, so **a declared local always gets a lower
+offset than a spill slot**, and `alter_reg` passing `align == -1` gives the
+pseudo an 8-byte, 8-aligned slot. That makes the offset computable:
+
+    slot  = CEIL_ROUND(declared bytes, 8)
+    frame = 0x38 + MIPS_STACK_ALIGN(slot + 8)
+
+measured against six declaration sizes on that body, including the fact that a
+ONE-ELEMENT array gets no slot at all. Solve for the declared size you need
+before sweeping declarations -- and note the two obvious routes were both
+priced and rejected there, so read the park before repeating them.
+
 ### BOTH MEMS VOLATILE IS A DEPENDENCE LEVER; ONE SIDE IS PROVABLY NOTHING
 
 `true_dependence', `anti_dependence', `output_dependence' and
