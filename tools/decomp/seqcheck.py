@@ -34,6 +34,25 @@ resolved immediate by hand and let `make build/town.bin` settle it.
     python3 tools/decomp/seqcheck.py scratch/x1_unit.c func_80095094 func_80094F58
 
 Exit 1 if any check fails.
+
+## TWO BENIGN MISMATCH CLASSES ON THE CARVED UNITS -- DO NOT CHASE EITHER
+
+Both appear as `seq=FAIL' and neither is a defect:
+
+* **`target 'HI16 jtbl_<tag>_<addr>'  candidate 'HI16 .rodata'`.** A jump table
+  the COMPILER emits is an anonymous label in `.rodata', so the candidate
+  relocates against the section; splat gives the ROM's copy a name. Same words
+  after the link. Expected for every table-owning function.
+* **`length target N candidate N+k`.** `target_seq' reads relocations out of the
+  listing and does not synthesise entries for intra-function `j' insns, while
+  `cand_seq' counts them. The counts differ by the number of local `j's.
+
+What this tool is really for is the FIRST class of mismatch it was built to
+catch: a `%lo' pointing at the wrong SYMBOL. aligndiff and ovlverify both mask
+the relocated word, so a row count can fall while the body gets worse -- one
+cell on func_s56_8002401C read 4 aligned differences and was honestly 8, two
+global stores swapped with coincidentally equal registers. Read the first
+mismatch and decide which class it is; ignore the two above.
 """
 
 import glob
@@ -110,7 +129,17 @@ def target_seq(func, unit=None):
         raise SystemExit('%s: %d listings matched asm/nonmatchings/*/%s.s'
                          % (func, len(hits), func))
     path = hits[0]
-    base = int(func.split('_')[1], 16)
+    # THE ADDRESS IS THE LAST UNDERSCORE FIELD, NOT THE SECOND. A carved
+    # DUNGEON.BIN unit names its functions `func_<tag>_<vram>' --
+    # func_s66_8002401C, func_b31f_8016ECE4, func_lo16_8001D4AC -- so
+    # `split('_')[1]' reads the TAG and dies with
+    # `invalid literal for int() with base 16: 's66''. That made this tool
+    # unusable on all 116 carved objects, which is where essentially all
+    # remaining work is, and it is the tool my own landing rules tell agents to
+    # run for the masked-word check: aligndiff and ovlverify both mask the
+    # relocated word, so this ordered symbol comparison is the only automated
+    # thing that sees a swapped `%lo'. One agent had to do that check by hand.
+    base = int(func.split('_')[-1], 16)
     out = []
     for line in open(path):
         m = re.match(r'\s*/\* \w+ ([0-9A-F]{8}) \w{8} \*/\s+(\S+)\s*(.*)', line)
