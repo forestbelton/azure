@@ -1356,7 +1356,112 @@ void func_lo16_80017A9C(void)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_80017BEC);
+s16 func_lo16_80017F88(s16, s16 *, s16 *, s16);
+s16 func_lo16_8001816C_4(s16, s16 *, s16 *, s16) __asm__("func_lo16_8001816C");
+s16 func_lo16_80017EBC(s16 r);
+s32 func_lo16_80018304(s16 x, s16 y, s16 z, s16 d);
+
+s16 func_lo16_80017BEC(s16 r)
+{
+    UnkDngLo16Grid *g;
+    UnkDungeonCell *c;
+    UnkDungeonCell *c1;
+    UnkDungeonCell *c2;
+    UnkDungeonCell *c3;
+    s16 *bd;
+    s16 *be;
+    s16 *p1;
+    s16 *p2;
+    s32 cb;
+    s16 ox;
+    s16 oy;
+    u16 sr;
+    s16 best;
+    s16 h;
+    s16 cnt;
+    s32 found;
+    s32 i;
+    u16 v;
+    s32 tx;
+
+    cb = (s32)D_8008333C[0];
+    g = (UnkDngLo16Grid *)D_8008333C;
+    sr = r;
+    h = func_lo16_80017F88(r, &ox, &oy, 0);
+    if (h >= 0x200)
+    {
+    fail:
+        return 0;
+    }
+    {
+        tx = ox + (oy << g->unk_14);
+        c1 = (UnkDungeonCell *)(tx * 6 + cb);
+        c1->unk_04 |= 0x100;
+        cnt = func_lo16_80017EBC(r);
+        bd = D_8006CCE8;
+        be = D_8006CCD8;
+        for (;;)
+        {
+            best = -1;
+            found = 0;
+            i = 7;
+            p2 = bd + 7;
+            p1 = be + 7;
+            for (; i >= 0; i--)
+            {
+                if ((s16)func_lo16_80018304(ox, oy, h, i) != 0)
+                {
+                    tx = (ox + *p1) + ((oy + *p2) << g->unk_14);
+                    c = (UnkDungeonCell *)(tx * 6 + cb);
+                    v = c->unk_04;
+                    if ((v & 0x100) == 0)
+                    {
+                        c->unk_04 = v | 0x200;
+                        best = i;
+                    }
+                    found++;
+                }
+                p2--;
+                p1--;
+            }
+            if (found == 0)
+            {
+                goto fail;
+            }
+            if (best >= 0)
+            {
+                ox = (u16)ox + (u16)be[best];
+                oy = (u16)oy + (u16)bd[best];
+                tx = ox + (oy << g->unk_14);
+                c2 = (UnkDungeonCell *)(tx * 6 + cb);
+                cnt--;
+                c2->unk_04 |= 0x100;
+                if (cnt <= 0)
+                {
+                    return 1;
+                }
+                h = (s16)func_800BCB04((ox * 64 + 0x20) & 0xFFE0,
+                                       (oy * 64 + 0x20) & 0xFFE0, -0x400);
+            }
+            else
+            {
+                h = func_lo16_8001816C_4((s16)sr, &ox, &oy, 1);
+                if (h >= 0x200)
+                {
+                    goto fail;
+                }
+                tx = ox + (oy << g->unk_14);
+                c3 = (UnkDungeonCell *)(tx * 6 + cb);
+                cnt--;
+                c3->unk_04 |= 0x100;
+                if (cnt <= 0)
+                {
+                    return 1;
+                }
+            }
+        }
+    }
+}
 
 /* 51 words, 0 differing.  THE IN-LOOP ROOM POINTER IS A SECOND `&base[r]'
    WRITTEN INSIDE THE LOOP, and that is the whole fight -- loop.c hoists the
@@ -1414,9 +1519,9 @@ s16 func_lo16_80017EBC(s16 r)
 
 extern u32 D_8008333C[];
 extern UnkDngLo16Grid D_8008333C_g __asm__("D_8008333C");
-s32 func_lo16_80017F88(s16 r, s16 *ox, s16 *oy, s16 f);
+s16 func_lo16_80017F88(s16 r, s16 *ox, s16 *oy, s16 f);
 
-s32 func_lo16_80017F88(s16 r, s16 *ox, s16 *oy, s16 f)
+s16 func_lo16_80017F88(s16 r, s16 *ox, s16 *oy, s16 f)
 {
     UnkDungeonCell *c;
     s32 cb;
@@ -1484,7 +1589,7 @@ s32 func_lo16_80017F88(s16 r, s16 *ox, s16 *oy, s16 f)
    where the first is masked 0xFFE0 in the source.  `y' is `s16' off the u16
    field, which is why its load is `lhu' and the three loop counters' are
    `lh' -- the same split func_lo16_80017EBC has. */
-s32 func_lo16_8001816C(s16 r, s16 *ox, s16 *oy)
+s16 func_lo16_8001816C(s16 r, s16 *ox, s16 *oy)
 {
     UnkDngLo16Grid *g;
     UnkDungeonCell *c;
