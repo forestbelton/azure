@@ -1083,6 +1083,45 @@ to no change: flow deletes a dead store before `reg_n_sets' is read. If you
 want the count raised you need the store to be LIVE -- which is the whole
 reason the two-name cancelled pair `s += e; s -= e;' exists.
 
+### A `volatile' READ REPRODUCES A DEAD LOAD THE COMPILER WOULD OTHERWISE DELETE
+
+`flow.c's `propagate_block' gates deletion on
+`insn_dead_p (...) && ! INSN_VOLATILE (insn)', so
+
+    b = *(UnkVec *volatile *)((u8 *)n + 0x8);
+
+**survives flow with its value unused**, and its destination pseudo dies
+immediately into the argument register -- which is how func_b12_80173FDC
+reproduces the target's otherwise-unexplainable `lw $a1, 0x8($a1)`. Four
+agents had that group down as unexplained.
+
+Use it when the ROM contains a load whose result nothing reads. **It must be
+the READ that is volatile, not the variable** -- making the variable volatile
+instead measured +3 words and +20 rows there.
+
+Note `docs/matching-levers.md:67529` already quotes that `! INSN_VOLATILE`
+clause, but under "a dead reference buys nothing". Turned round, it is a
+constructive device.
+
+### SPILL SLOTS ARE ASSIGNED IN DECLARATION ORDER, SO ENUMERATE THE DECLARATIONS
+
+reload assigns spill slots in **ascending pseudo number**, and a local's pseudo
+number is fixed by its **declaration order**. So when a residue is which
+`$sp` offset a spilled local gets, the permutation is decided in the
+declaration block and nowhere else -- no statement, device or width touches it.
+
+On func_b12_80173FDC a group four agents had written off as "nothing I measured
+moves it" was exactly this, and worth **9 rows**: all 720 permutations of six
+row pointers were enumerated twice, and the five spilled ones have to be
+declared in one specific order (23 rows against the park's 32). A greedy
+single-move search over all nineteen locals then found nothing further.
+
+**The method is the entry: enumerate the declaration order of the SPILLED
+locals specifically** (`.lreg` names them -- they are the pseudos absent from
+`.greg`'s dispositions), rather than sweeping declaration order blindly over
+everything. Pair it with the frame-size arithmetic below, which decides the
+slot *sizes* while this decides their *order*.
+
 ### A SPILLED PSEUDO'S FRAME OFFSET IS ARITHMETIC YOU CAN SOLVE
 
 When a residue is a spill slot's displacement (`sw $t0, 0x10($sp)` against

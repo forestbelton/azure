@@ -459,6 +459,347 @@
 
    ===== END AGENT h324 =====
 
+   ===== AGENT a320, 2026-11-30 =====
+   NOW 364 WORDS / 13 ALIGNED DIFFERENCES, word-exact, frame 0x280, partition
+   3 register-only / 0 immediate / 0 opcode / 10 position. h324's was 364 / 55
+   at 11 / 13 / 5 / 26, so the whole immediate-displacement class and the
+   whole opcode class are gone. The body below is REPLACED. h324's and h149's
+   analysis stands except where marked RETRACTED or RE-PRICED.
+
+   ONE WARNING ABOUT MY OWN NUMBERS FIRST. Early in this run a generator bug
+   inserted the loop-B copies `xw = xr2; zw = zr2;' into the GRID loop and
+   LOOP A as well (the j-loop anchor occurs three times in the body), where
+   they read xr2/zr2 UNINITIALISED. flow deletes them as dead stores so every
+   affected cell re-measured IDENTICALLY on the clean body -- but every table
+   below was re-run clean and nothing here rests on a contaminated cell.
+
+   ELEVEN LEVERS, AND ALL ELEVEN ARE STILL LOAD-BEARING ON THE FINAL BODY.
+   This is a LEAVE-ONE-OUT table, each cell the final body with exactly one
+   lever removed, so it prices each one where it actually sits (the
+   discovery-order chain is further down and is less useful):
+
+   | the final body (below)                                   | 364 | 13 |
+   | - (V) `p++; p--;' before `for (i = 0; i < 8; i++)'       | 363 | 27 |
+   | - (XI) `gr2 = v;' and the call argument `grid'           | 364 | 18 |
+   | - (VI) the `do { } while (0);' before `q = p;'           | 364 | 15 |
+   | - (XIV) `b++; b--;' before `gr2 = v;'                    | 364 | 15 |
+   | - (XV) `p++; p--;' before `fl = (s16 *)0x1F800180;'      | 363 | 15 |
+   | - (X) the duplicated arm round `gr = (u8 *)grid;'        | 363 | 16 |
+   | - (III) the loop-A inits moved back ABOVE the call       | 365 | 16 |
+   | - (IX) the `i * ((8 - e) << 4)' factor order             | 364 | 14 |
+   and (I), (II), (IV), (VII), (VIII) and (XII) are priced in their own
+   sections below because removing them changes the body's shape, not one
+   statement.
+
+   THE DISCOVERY CHAIN, for provenance only:
+   | the park body as h324 committed it                        | 364 | 55 |
+   | + (I) the grid base stops being a hoisted invariant       | 361 | 50 |
+   | + (II) the volatile read, (IV) loop B's access form       | 361 | 44 |
+   | + (III) the loop-A inits above the call                   | 362 | 44 |
+   | + (V) `p++; p--;' before the i loop                       | 364 | 43 |
+   | + (VI) `do { } while (0);' before `q = p;'                | 364 | 41 |
+   | + (VII) loop B's latch as `xr2 -= 8; zr2 -= 8;'           | 364 | 32 |
+   | + (VIII) the DECLARATION ORDER of the six row pointers    | 364 | 23 |
+   | + (IX) `i * ((8 - e) << 4) / 8'                           | 364 | 22 |
+   | + (X) a duplicated arm on `b' round `gr = (u8 *)grid;'    | 364 | 21 |
+   | + (XI) `gr2 = v;' between the two sets of `v'             | 364 | 20 |
+   | + (XIV) `b++; b--;' before that `gr2 = v;'                | 364 | 18 |
+   | + (III) REVERSED -- the inits move back BELOW the call     | 363 | 15 |
+   | + (XV) a SECOND `p++; p--;' at the while top              | 364 | 13 |
+
+   (I) h324's GROUP 1 IS RETRACTED: THE PROLOGUE GROUP WAS NEVER ABOUT `fl'.
+   h324 wrote that the target both materialises 0x1F800180 in the prologue and
+   spills it, and that "THE TWO REQUIREMENTS ARE IN CONFLICT FROM C". They are
+   not. h324's body spilled THE GRID BASE in the prologue (`addu $8, $sp, 56'
+   / `sw $8, 596($sp)'), because `(u8 *)grid' is an invariant of the
+   `while (1)' with lifetime 65 and savings 2, and loop.c's move_movables test
+   `threshold * savings * lifetime >= insn_count' (loop.c:1730; threshold =
+   1 * (1 + n_non_fixed_regs) = 69, insn_count 295) passes easily. The target
+   has no such pseudo: it recomputes `addiu $v0, $sp, 0x38' at the loop top
+   (word 21) and `addiu $s4, $sp, 0x38' inside the j loop (word 44). Stop the
+   hoist and `fl' takes the free prologue slot at 0x240 with NO extra stack
+   slot, which closes the whole 4,5 / 18,19,20 / 21,22,23 group. TWO levers,
+   both needed:
+
+     * `gr = (u8 *)grid;' as a local read ONLY by the two `rec' stores. Its
+       lifetime is then 2 and savings 2, so 69*2*2 = 276 < 295 and
+       move_movables prints "not desirable". Writing `(u8 *)grid' twice in
+       those two stores instead gives cse ONE pseudo shared with the j loop,
+       lifetime 65, and it is hoisted.
+     * in the j loop, `v = (u8 *)grid;' then `v = v + ((j << 3) + (i << 6));'
+       -- TWO CONSECUTIVE SETS of `v' whose second is NOT invariant, so
+       consec_sets_invariant_p returns 0 at its first non-matching insn and
+       scan_loop's `n_times_set == 1 || consec_sets_invariant_p' gate fails.
+       The `addiu' then stays inside the j loop, where the target has it.
+
+   MEASURED AND REJECTED for (I), from h324's body with `fl' at the while top:
+   | ONE `gr' for both the rec stores and the j loop (2 sets)   | 360 | 51 |
+   |   -- loop.c hoists the j-loop set out anyway, because      |     |    |
+   |   n_times_set is counted PER LOOP and the j loop holds      |     |    |
+   |   only one of them (.loop dump: "Insn 94: regno 89 (life    |     |    |
+   |   94), global savings 1 moved to 919"); it lands in the     |     |    |
+   |   i-loop preheader and cse2 deletes it as redundant         |     |    |
+   | `fl' at the while top with the grid base still hoisted      | 364 | 86 |
+   | a separate `gr2' with a second, DEAD `gr2 = (u8 *)grid;'    | 359 | 62 |
+   |   at the bottom of the j body -- blocks the hoist, but two  |     |    |
+   |   sets evict gr2 from local-alloc and it SPILLS (0x288)     |     |    |
+   | ... same with the call argument `gr2'                       | 359 | 60 |
+   | `gr2' also initialised before the i loop                    | 359 | 66 |
+   | the j-loop set moved to the BOTTOM of the j body            | 361 | 52 |
+   |   -- loop_reg_used_before_p (loop.c:3224) DOES block the    |     |    |
+   |   hoist, but the `addiu' is then emitted at word 73         |     |    |
+   | a division temp hoisted so the set sits after the `/8'       | 361 | 69 |
+   |   branch (maybe_never, loop.c:1029)                         |     |    |
+
+   (II) h324's GROUP 7 IS SOLVED AFTER FOUR AGENTS: THE DEAD `lw $a1,
+   0x8($a1)' IS A VOLATILE READ. flow.c's propagate_block never deletes an
+   insn for which `INSN_VOLATILE (insn)' is set, whatever its liveness -- so a
+   read nothing uses survives flow and every later pass, and its destination
+   pseudo dies at once and takes a call-clobbered register ($a1), exactly as
+   the target has it. Worth 2 words and 2 rows where it was found:
+   | `b = *(UnkVec *volatile *)((u8 *)n + 0x8);'   -- the body below         |
+   | `z = *(volatile s32 *)((u8 *)n + 0x8);'       -- BYTE-IDENTICAL to it   |
+   | `b = n->unk_08;'                 -- flow deletes it, as h21 recorded    |
+   | `b++; b--;' at the while top to keep b live, so that the plain          |
+   |   `b = n->unk_08;' survives: byte-identical to NO device, in four       |
+   |   placements -- the pair is on a name that is dead there, so it is      |
+   |   inert (the brief's third cancelled-pair behaviour)                    |
+   | a `UnkVec *volatile bb;' LOCAL instead (the STORE side volatile)        |
+   |                                                   | +3 words | +20 rows |
+   So it is the READ that has to be volatile, not the variable.
+
+   (III) THE LOOP-A ROW-POINTER INITS, AND THIS LEVER CHANGES SIGN TWICE.
+   `xr = dv + 56; zr = sz + 56;' above or below the func_80065770 call:
+   | ABOVE, on the 44-row body                                | 362 | 44 |
+   | BELOW, on the 44-row body (h324's position)              | 361 | 44 |
+   | ABOVE, on the 20-row body                                | 364 | 20 |
+   | BELOW, on the 20-row body                                | 363 | 17 |
+   | ABOVE, on the final body                                 | 365 | 16 |
+   | BELOW, on the final body -- the body below               | 364 | 13 |
+   I spent a whole 64-cell matrix (xr-first/zr-first x xr2-first/zr2-first x
+   loop-A inits above/below x loop-B inits above/below, over four loop-B
+   shapes) deciding this at 44 rows and the decision did not survive two
+   later levers. The rest of that matrix still holds: the loop-B inits must
+   stay where they are (moving them is 7-15 rows), `zr' before `xr' is 60 and
+   `zr2' before `xr2' is 56.
+   ALSO INERT, on the final body: `xr = &dv[56]', `xr = (s32 *)((u8 *)dv +
+   0xE0)', `zr = sz; zr = zr + 56;', `zr = sz; zr += 56;', a third variable
+   `zt = sz; zr = zt + 56;', and routing `zr' through `gr', `ln' or `dm'. The
+   cross-value merges `zw = sz; zr = zw + 56;' (366 / 22) and `xw = dv;
+   xr = xw + 56;' (365 / 27) are worse. So GROUP B below is NOT reachable
+   from the init's spelling.
+
+   (IV) THE LOOP-B ACCESS FORM, AND h149's TABLE INVERTS A SECOND TIME. All
+   25 legal combinations of (zw|zr2) x (zw|zr2) for the [j]/[jj] depth reads
+   and (xw|xr2) x (xw|xr2) for the endpoints, times the order of the two copy
+   statements, with (I) and (II) applied:
+   | [j] off zr2/xr2, [jj] off zw/xw, copies `zw' then `xw'   | 361 | 44 |
+   |   -- THIS IS THE SHAPE IN THE BODY BELOW                 |     |    |
+   | ... copies `xw' then `zw'                                | 363 | 48 |
+   | [j] and [jj] both off zw/xw, copies `xw' then `zw'       | 363 | 48 |
+   | no `zw' copy ([j] and [jj] both off zr2)                 | 358 | 39 |
+   | no `xw' copy                                             | 360 | 43 |
+   | neither copy                                             | 357 | 78 |
+   THE Zj/Zjj CHOICE IS INERT: `zw[j]' and `zr2[j]' are byte-identical in
+   every one of the 25 cells, because cse folds a plain copy. The live axes
+   are whether each copy EXISTS and the ORDER of the two copy statements.
+   RE-MEASURED LATER: on the final lineage the two no-copy cells invert --
+   no `zw' copy is 361 / 38 and no `xw' copy 363 / 38, so once (VII), (VIII)
+   and (XI) are in, BOTH copies are load-bearing. Do not chase the 39.
+
+   (V) AND (XV) TWO CANCELLED PAIRS ON `p', AT TWO POSITIONS, WORTH 14 ROWS
+   AND 2 ROWS. refsweep found the first; I swept the position by hand, then
+   refsweep found the second on a later body.
+   | before `for (i = 0; i < 8; i++)' -- (V), leave-one-out    | 363 | 27 |
+   | before `fl = (s16 *)0x1F800180;' -- (XV), leave-one-out   | 363 | 15 |
+   | before the first j loop (instead of before the i loop)    | 363 | 47 |
+   | before `q = p;', before the call, before the `rec + 0xA'   |     |    |
+   |   store, before `gr = (u8 *)grid;', after `q = p;' --      |     |    |
+   |   five positions, all identical: the pair is DELETED there |     |    |
+   |   and its two words go with it                            | 363 | 53 |
+   | (V) doubled, reversed (`p--; p++;'), `p += 1; p -= 1;' and |     |    |
+   |   `p = &p[1]; p = &p[-1];': ALL BYTE-IDENTICAL to (V)      | 364 | 43 |
+   The two words (V) buys are a `nop' in the `lhu' load-delay slot and a
+   reload of `p' after the call.
+
+   (VI) `do { } while (0);' BEFORE `q = p;' IS THE SCHEDULER BARRIER, NOT THE
+   WEIGHT, and it is worth 2 rows. sched_analyze_insn's `loop_notes' arm pins
+   the NEXT REAL INSN at the head of its basic block, and the next real insn
+   here is the q store -- which moves it out of the jal's delay slot (where
+   dbr had taken it) to word 29, where the target has it. `do { q = p; }
+   while (0);' with the statement INSIDE measures the same bytes; `q = p;'
+   before the empty do-while is 363 / 25; two do-whiles is the same as one.
+   MEASURED AND INERT around this group: `q = p;' at five statement positions
+   in the while-loop head; the call reading `*(s16 *)(q + 0x12)' instead of
+   `(p + 0x12)'; `q = p;' hoisted above the `rec + 0xC' store with that store
+   reading q; `q++; q--;' at three positions; a duplicated arm `if (p)' round
+   `q = p;' (365 / 42). cse unifies p and q in all of them.
+
+   (VII) LOOP B'S LATCH ORDER IS `xr2 -= 8; zr2 -= 8;' AND IT WAS WORTH NINE
+   ROWS. The target decrements the s32 row pointer first (`addiu $t0, $t0,
+   -0x20' before `addiu $t0, $t0, -0x10'); h324's body had `zr2 -= 8;' first
+   and the two spill-reload pairs came out in the opposite order, which
+   misaligned the whole nine-word latch. LOOP A's latch is already right and
+   swapping it is byte-identical, so this is specific to loop B.
+
+   (VIII) THE DECLARATION ORDER OF THE SIX ROW POINTERS WAS WORTH NINE ROWS,
+   AND IT IS THE STACK-SLOT PERMUTATION h324 CALLED UNREACHABLE ("Nothing I
+   measured moves it; it follows GROUPS C and D"). It does not follow
+   anything: reload assigns spill slots in ASCENDING PSEUDO NUMBER, and a
+   local's pseudo number is fixed by the order its declaration is expanded,
+   so the slot permutation is a pure function of the DECLARATION ORDER. I
+   enumerated ALL 720 permutations of {zr, xr, xw, zw, zr2, xr2} twice (on
+   the 32-row body and on the 22-row one):
+   | `zw xw xr2 zr2 zr xr', and five other orders with the      |     |    |
+   |   same relative order of the five SPILLED ones             | 364 | 23 |
+   | h324's `zr xr xw zw zr2 xr2'                               | 364 | 32 |
+   | the best order beginning with `xw'                         | 364 | 27 |
+   | the best order beginning with `xr'                         | 364 | 28 |
+   The five spilled ones must be declared zw, xw, xr2, zr2, xr; `zr' is not
+   spilled (it lives in $fp) so its position is free. A greedy
+   single-declaration-move search over ALL NINETEEN locals then found no
+   further improvement, twice -- so the declaration order below is a verified
+   local optimum, and it is worth re-running that search after any change
+   that adds or removes a local.
+
+   (IX) `i * ((8 - *(s16 *)(q + 0xE)) << 4) / 8' IS ONE ROW BETTER THAN
+   `((8 - ...) << 4) * i / 8', which the author's section (4) recorded as
+   identical ("97 either way; fold normalises the operand order"). It is not
+   identical: it is the `mult $s6, $v0' operand order, and the factor order
+   is worth 1 row on this body (leave-one-out 14 against 13). The author's
+   real point still holds -- the `<< 4' must stay on the (8 - e) side:
+   `(8 - e) * 0x10' is 27 and `(i << 4) * (8 - e)' is 26.
+
+   (X) A DUPLICATED ARM ON `b' AROUND `gr = (u8 *)grid;' IS ONE WORD AND
+   THREE ROWS, AND IT PASSES GATE 2. devsweep found it. `b' is a PARAMETER,
+   so it is definitely assigned on every path reaching the statement (the
+   caller's value on the first iteration, `n->unk_08' after) -- this is NOT
+   the uninitialised-condition class the brief warns about.
+
+   (XI) `gr2 = v;' BETWEEN THE TWO SETS OF `v' GIVES THE CALL ARGUMENT THE
+   TARGET'S REGISTER MOVE, and it is worth five rows:
+       v = (u8 *)grid;
+       b++;
+       b--;
+       gr2 = v;
+       v = v + ((j << 3) + (i << 6));
+   with `func_80065770((SVECTOR *)gr2, ...)'. `v' keeps its two consecutive
+   sets so (I) still holds, and `gr2' carries the grid base in a callee-saved
+   register live to the call, so word 100 is `addu $a0, $s4, $zero' as the
+   target has it instead of `addu $a0, $sp, 0x38'. Equivalent on the 20-row
+   body: `gr2 = (u8 *)grid;' at the top of the j body with a second, dead
+   `gr2 = (u8 *)grid;' at the bottom, and four other placements of that
+   second set. WORSE: the call argument `gr' (23), `gr2' declared but not
+   passed (21).
+
+   (XII) RE-PRICED, STILL LOAD-BEARING, AND ITS STATED MECHANISM IS WRONG:
+   the `i = 0x40' bump. Writing `*(s16 *)(rec + 0x18) = 0x40;' directly is
+   362 / 64 on the 22-row body, so the bump is worth 16 rows and 2 words
+   (h149 measured 21 and 1). BUT IT IS NOT A REFERENCE COUNT ON `i':
+   `i++; i--;' beside a direct `*(s16 *)(rec + 0x18) = 0x40;' is
+   BYTE-IDENTICAL to no device at all, in three placements and in the
+   `i += 1; i -= 1;' spelling. Routing the constant through `i' specifically
+   is doing the work and nobody has identified what. Through `j' it is 45,
+   through `z' 45, through `jj' 58. `*(s16 *)(rec + 0x18) = i = 0x40;',
+   `= (s16)i;', `i = 64;' and an explicit `i = 56; while (i > 0)' loop-A head
+   are all byte-identical to the body below.
+
+   (XIV) `b++; b--;' IMMEDIATELY BEFORE `gr2 = v;' IS TWO ROWS, AND IT IS NOT
+   ABOUT `b'. refsweep found it on the 20-row body. It also closed what I had
+   written up as a separate group -- the grid base's `addiu $s4, $sp, 0x38'
+   moving from the i-loop preheader (word 33) into the j loop (word 44, where
+   the target has it) and the two branch displacements that followed. The
+   controls, same position, same body:
+   | `b++; b--;'   -- the body below                           | 364 | 18 |
+   | `gr++; gr--;'                                             | 364 | 18 |
+   | `n++; n--;'                                               | 364 | 18 |
+   | `v++; v--;'                                               | 364 | 20 |
+   | `fl++; fl--;'                                             | 363 | 48 |
+   | `q++; q--;'                                               | 367 |117 |
+   | `p++; p--;'                                               | 369 | 81 |
+   | the `b' pair AFTER `gr2 = v;' instead of before            | 364 | 20 |
+   | the `b' pair doubled                                      | 364 | 18 |
+   What the pair needs is a name that is DEAD at that point (b, gr and n all
+   are, and all three measure the same bytes), so it is the brief's
+   live-length perturbation on the pseudos AROUND it, not a reference count
+   on the name itself. **USE `b' OR `gr', NEVER `n':** `n' is assigned only
+   at the BOTTOM of the `while (1)', so on the first trip through the j loop
+   a pair on `n' reads an UNINITIALISED LOCAL. It measures identically and it
+   is undefined behaviour. `b' is a parameter and `gr' is assigned at the
+   while top, so both are safe -- same gate the brief sets for duplicated
+   arms, which is where I thought to check it.
+
+   WHAT IS STILL WRONG AT 364 / 13, in target order. Both groups are reload
+   decisions with the right instruction multiset in the wrong order, and
+   NEITHER costs a word:
+
+     * GROUP A, 5 rows. The target's head is
+         29 sw $t0, 0x238      (q = p)
+         30 lw $t0, 0x280      (p RELOADED -- reload could not inherit)
+         31 addiu $a1, 0x40    (filling the load-delay slot of word 30)
+         32 lh $a0, 0x12($t0)
+         33 jal
+       and this body has the SAME SIX INSNS PERMUTED: the q store is at 29
+       (that is (VI)) but `p' is still inherited into the `lh', so the reload
+       of p lands after the jal and `li $a1, 64' goes in the delay slot. The
+       missing piece is reload's INHERITANCE failing between the q store and
+       the `lh' -- and I could not reach it from C. See (VI)'s inert list; it
+       cannot come from statement order, because sched2 places a register
+       move (the birthing bump does not exist at sched2) and dbr then claims
+       it for the slot.
+
+     * GROUP B, 5 rows. The target materialises 0x1F800000 ONCE, into $a1
+       (which is argument 1), and reaches `xr = dv + 56' from it by an
+       inheritance COPY three insns later (`addu $t0, $a1, $zero' then
+       `addiu $t0, $t0, %lo(D_1F8000E0)'); it likewise loads `sz' into $a2
+       (argument 2) and copies THAT to $t0 for `zr = sz + 56'. This body
+       materialises 0x1F800000 twice -- once for xr, once for the argument --
+       and loads `sz' into the temp first, copying it TO $a2. The same
+       fourteen words, four reload decisions apart. Every init spelling in
+       (III) is inert here; dropping `dv' (364 / 23), `sz' (362 / 54) or `fl'
+       (364 / 53) as locals is worse; `sz++; sz--;' after the call is
+       365 / 13 and before it 364 / 19.
+
+     * GROUP D, 3 rows: `li $s6, 64' against `addiu $v0, $zero, 0x40' (the
+       price of (XII)) and the `sh $v0, 0x30($sp)' transposition h324
+       records. Every statement position and barrier I tried on the
+       `rec + 0x18' store is inert or worse.
+
+   THE SWEEP HISTORY, because three of the levers came out of it and the
+   cycling order mattered. All five were run at 41 rows, 23, 21, 20, 17 and
+   13:
+     * 41 rows: refsweep's round-0 best was `p++/--' before the i loop, which
+       is (V); widthsweep's only 364-word find was `s32 -> s16 i' plus
+       `s32 -> s16 *xr2' at 76 rows; the other three nothing usable.
+     * 23 rows: devsweep found (X); refsweep "no cancelled pair helps";
+       stmtsweep, partsweep, widthsweep empty.
+     * 20 rows: refsweep found (XIV), 2 rows.
+     * 17 rows: refsweep found (XV) in round 0 and (XIV) again in round 1,
+       taking that body 17 -> 15 -> 13.
+     * 13 rows (the body below): ALL FIVE COME BACK EMPTY, two rounds each --
+       refsweep "no cancelled pair helps", devsweep "no wrapper helps",
+       stmtsweep "no safe move helps", partsweep "no partition helps",
+       widthsweep "no width change helps".
+   REFSWEEP SAID "no cancelled pair helps" AT 23 ROWS AND THEN FOUND A TWO-ROW
+   PAIR AT 20, on a body two statements away, and a second one at 17. Re-run
+   all five after every single change; a negative really is scoped to the body
+   it was swept on.
+
+   TWO SECOND BODIES, both one statement from the body below, for a permuter:
+   | the body below with the loop-A inits moved ABOVE the call  | 365 | 16 |
+   | the body below with `sz++; sz--;' after the call           | 365 | 13 |
+   Both are ONE WORD LONG rather than short, which is the easier direction
+   for the permuter's object diff than a short body is.
+
+   NOT DONE: I did not run the permuter and did not run make. seqcheck
+   reports seq=FAIL on the two known-benign counts only: `on_function=0', and
+   its three target-only entries are the %hi/%lo(D_1F8000Ex) scratchpad
+   pseudo-symbols the author's section (1) proves are CONST_INT addresses and
+   not relocations, plus the intra-function `j' that cand_seq counts and
+   target_seq does not.
+
+   ===== END AGENT a320 =====
+
    DECLARATIONS
    typedef struct UnkDngB12Name8
    {
@@ -485,15 +826,17 @@ s32 func_b12_80173FDC(u8 *p, UnkVec *b)
     u8 *dm;
     u8 *q;
     u8 *v;
+    u8 *gr;
+    u8 *gr2;
     s32 *dv;
     s16 *sz;
     s16 *fl;
+    s16 *zw;
+    s32 *xw;
+    s32 *xr2;
+    s16 *zr2;
     s16 *zr;
     s32 *xr;
-    s32 *xw;
-    s16 *zw;
-    s16 *zr2;
-    s32 *xr2;
     s32 i;
     s32 j;
     s32 jj;
@@ -503,18 +846,38 @@ s32 func_b12_80173FDC(u8 *p, UnkVec *b)
     sz = (s16 *)0x1F800100;
     while (1)
     {
-        *(u8 **)rec = (u8 *)grid;
-        *(u8 **)(rec + 0x4) = (u8 *)grid;
+        p++;
+        p--;
+        fl = (s16 *)0x1F800180;
+        if (b)
+        {
+            gr = (u8 *)grid;
+        }
+        else
+        {
+            gr = (u8 *)grid;
+        }
+        *(u8 **)rec = gr;
+        *(u8 **)(rec + 0x4) = gr;
         *(s16 *)(rec + 0xA) = 0;
         *(s16 *)(rec + 0xC) = *(u16 *)(p + 0x10) - 0x400;
+        do
+        {
+        } while (0);
         q = p;
         *(s16 *)(rec + 0x8) = func_80065F90(*(s16 *)(p + 0x12), 0x40);
+        p++;
+        p--;
         for (i = 0; i < 8; i++)
         {
             for (j = 7; j >= 0; j--)
             {
-                v = (u8 *)grid + ((j << 3) + (i << 6));
-                *(s16 *)(v + 0x2) = ((8 - *(s16 *)(q + 0xE)) << 4) * i / 8;
+                v = (u8 *)grid;
+                b++;
+                b--;
+                gr2 = v;
+                v = v + ((j << 3) + (i << 6));
+                *(s16 *)(v + 0x2) = i * ((8 - *(s16 *)(q + 0xE)) << 4) / 8;
                 *(s16 *)v = (func_800644B8(j << 9) *
                              func_800644B8((((*(u16 *)(v + 0x2)) << 16) >> 12) + 0x800)) >>
                             18;
@@ -528,8 +891,7 @@ s32 func_b12_80173FDC(u8 *p, UnkVec *b)
         *(UnkDngB12Name8 *)(rec + 0x10) = *(UnkDngB12Name8 *)q;
         *(s16 *)(rec + 0x1A) = 1;
         func_800DBA90(rec);
-        fl = (s16 *)0x1F800180;
-        func_80065770(grid, dv, sz, fl, fl, *(s16 *)(rec + 0x18));
+        func_80065770((SVECTOR *)gr2, dv, sz, fl, fl, *(s16 *)(rec + 0x18));
         xr = dv + 56;
         zr = sz + 56;
         for (i = 56; i > 0; i -= 8)
@@ -561,12 +923,12 @@ s32 func_b12_80173FDC(u8 *p, UnkVec *b)
         zr2 = sz + 48;
         for (i = 48; i > 0; i -= 8)
         {
-            xw = xr2;
             zw = zr2;
+            xw = xr2;
             for (j = 7; j >= 0; j--)
             {
                 jj = (j + 1) & 7;
-                z = (zw[j] + zw[jj]) >> 3;
+                z = (zr2[j] + zw[jj]) >> 3;
                 if ((u32)z < 0x1E0)
                 {
                     ln = *(u8 **)(g->unk_00 + 0x8D0);
@@ -578,14 +940,14 @@ s32 func_b12_80173FDC(u8 *p, UnkVec *b)
                     *(s32 *)(ln + 0xC) = *(s32 *)(q + 0x8);
                     func_800667D0(ln);
                     func_80066640(ln, 1);
-                    *(s32 *)(ln + 0x8) = xw[j];
+                    *(s32 *)(ln + 0x8) = xr2[j];
                     *(s32 *)(ln + 0x10) = xw[jj];
                     addPrim((u32 *)(g->unk_00 + 0xB0) + z, ln);
                     addPrim((u32 *)(g->unk_00 + 0xB0) + z, dm);
                 }
             }
-            zr2 -= 8;
             xr2 -= 8;
+            zr2 -= 8;
         }
         n = *(UnkNode **)(p - 0x8);
         if (n == NULL)
@@ -593,7 +955,7 @@ s32 func_b12_80173FDC(u8 *p, UnkVec *b)
             break;
         }
         p = (u8 *)n + 0x20;
-        b = n->unk_08;
+        b = *(UnkVec *volatile *)((u8 *)n + 0x8);
     }
     return 0;
 }
