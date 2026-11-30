@@ -3608,7 +3608,77 @@ void func_lo16_8001E96C(void)
 
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_8001E994);
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_8001EAA4);
+extern u16 D_8001F6F8[];
+
+s32 func_lo16_8001EAA4(u8 *a, u8 *b)
+{
+    u16 rh;
+    u32 r;
+    u16 acc;
+    u16 v;
+    s32 i;
+    s32 j;
+    s32 k;
+    s32 m;
+    s32 w;
+    Unk80073414 *q;
+    Unk80073414 *qb;
+
+    rh = (u32)func_800A6D30() % D_8001F6F8[0x13];
+    r = rh;
+    for (i = 1; i < 0x13; i++)
+    {
+        if (D_8001F6F8[i] >= r)
+        {
+            break;
+        }
+    }
+    j = 1;
+    acc = D_8001F6F8[i - 1];
+    qb = D_80073414;
+    for (; j < D_80073414[i].unk_02; j++)
+    {
+        v = *(u16 *)(D_80073414[i].unk_0C + j * 0x14);
+        do
+        {
+        } while (0);
+        if ((v & 0x10) == 0)
+        {
+            if ((v & 0x40) == 0 || *(s32 *)0x80012090 == 2)
+            {
+                q = &D_80073414[i];
+                m = *(u16 *)(q->unk_0C + j * 0x14) & 0x3000;
+                k = m / 0x1000 & 3;
+                if (k == 0)
+                {
+                    w = 0x80;
+                }
+                else if (k == 1)
+                {
+                    w = 0x55;
+                }
+                else if (k == 2)
+                {
+                    w = 0x20;
+                }
+                else
+                {
+                    w = 1;
+                }
+                acc += w;
+                if (acc > rh)
+                {
+                    a[0] = i;
+                    b[0] = j;
+                    return (s16)i;
+                }
+            }
+        }
+    }
+    a[0] = 0;
+    b[0] = 0;
+    return 0;
+}
 
 void func_lo16_8001EC54(void)
 {

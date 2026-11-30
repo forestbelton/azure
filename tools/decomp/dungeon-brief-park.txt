@@ -1157,6 +1157,48 @@ Also: `do { } while (0)' leaves NO CODE_LABEL by the time flow runs, because
 jump1 deletes an unreferenced label before find_basic_blocks, so it cannot buy
 a basic-block split.
 
+### AN **EMPTY** `do { } while (0);` AFTER A STATEMENT IS A DIFFERENT LEVER FROM ONE WRAPPING IT
+
+The barrier attaches to the next real insn either way -- but an empty one
+leaves the preceding statement's references **unweighted**, where wrapping the
+statement multiplies them by `loop_depth' (flow.c:2128). Those are two
+different devices and the weighting is often the part you do NOT want.
+
+On func_lo16_8001EAA4 the empty form after the read is **7 rows -> 2**, and
+wrapping the read instead costs 3 rows: that one weighted reference gave a
+hoisted symbol copy 6 refs instead of 5 and moved it ahead of a constant in
+`allocno_compare' order. **So if a do-while helps but not enough, try the empty
+form after the statement before concluding the device is spent.**
+
+### `c-typeck.c` SHORTENS `TRUNC_MOD_EXPR` TO THE OPERANDS' NARROW MODE
+
+`u32 r = u16call % u16array;` carries a **hidden in-place `andi`**: both
+operands narrow to 16 bits (`c-typeck.c:2069-2080`, with the `get_narrower`
+block at `:2352`), so the modulo is computed in HImode and the `u32`
+destination needs an establishing `andi` as well as any later test's.
+
+The cure, when the ROM holds the raw remainder and its low halfword in two
+registers with only ONE `andi`, is **two C variables, the raw one declared
+`u16` so its assignment emits nothing**:
+
+    u16 rh = (u32)f() % tbl[N];   /* HImode pseudo, emits nothing */
+    u32 r  = rh;                  /* the single andi             */
+
+Measured there: one name plain is a word short at 2 rows, one name with a
+`(u16)' cast is a word long, and defeating the shortening with a 32-bit
+operand gives the target's head shape but costs 44 rows -- because the
+destination then loses a `preferences: 4' that came from the narrowing copy off
+a block-local pseudo, and `update_equiv_regs`' `optimize_reg_copy_2'
+(local-alloc.c:1030-1036) deletes the pseudo-pseudo copy that would carry it
+before `global_alloc' ever runs `set_preference'.
+
+### REVERSING A COMPARISON'S OPERANDS CAN DELETE A LOOP-HOISTED ZERO-EXTENSION
+
+`acc > rh' and `rh < acc' are the same comparison, and on
+func_lo16_8001EAA4 the first deletes a loop-hoisted second truncation of `rh'
+-- a word, at zero cost, worth the last **2 rows -> 0**. Cheap to try on any
+residue with a stray `andi'/`sll'+`sra' near a loop test.
+
 ### THE ORDER OF STATEMENTS *INSIDE* A `do { } while (0)' IS ITSELF A LEVER
 
 Because the barrier attaches to the next real insn (above), which statement you
