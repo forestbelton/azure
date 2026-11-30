@@ -4233,7 +4233,206 @@ void func_b31f_8016FA84(u8 *p, UnkVec *b, u8 *c, u8 *d)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b31f", func_b31f_8016FCE4);
+/* 332 words, 0 differing.  The bank's walk step -- a reduction of
+   func_b31f_8016BF74 above (read that comment first for the shared text).
+
+   THE ONE SPELLING FACT: `s += e; s -= e;' after the two arms.  A CANCELLED
+   REGISTER PAIR, and it is the whole landing.  Without it the loop heading
+   lands in $a0 where the target has $v1, three rows (332/3), and that park
+   survived five agents.
+
+   WHY IT WORKS, read off the dumps.  `s' is seeded a hard-$a0 preference by
+   global.c's set_preference off `(set (reg 273) (ashift (reg s) 16))' -- the
+   `sll $a0, $s0, 16' at 8016FFC0, whose temp local-alloc ties to $a0 -- and
+   expand_preferences (global.c:523) then DONATES that preference to `e',
+   because `e' dies in the arm insn that sets `s' and the two do not conflict.
+   prune_preferences strips $a0 from `s' (it crosses the call) and KEEPS it on
+   `e' (which crosses none), and `e' is allocated first, so find_reg honours
+   $a0 over the scan's $v1.
+   The pair makes `e' live past the arms into the join block where `s' is
+   live, so CONFLICTP(e, s) holds and expand_preferences' fourth gate fails:
+   the donation never happens.  `.greg' goes from
+   `;; 86 conflicts: ... 90 98 380 2 29' + `;; 86 preferences: 4' -> `86 in 4'
+   to `;; 86 conflicts: ... 90 92 98 380 2 29' with NO preferences line at all
+   -> `86 in 3'.  With no preference, find_reg's pass-0 scan walks hard
+   registers from 0: $zero/$at fixed, $v0 is a conflict, $v1 is the first fit.
+
+   AND IT IS FREE: flow runs before combine, so flow's liveness sees both
+   insns (`.flow' carries the `(plus:SI (reg/v:SI 92) ...)'), and combine then
+   folds the addu against the subu to a no-op move and deletes both
+   (`.combine' carries neither).  332 words either way.
+
+   WHAT THE PARK HAD RULED OUT, AND WHY IT WAS WRONG.  The park closed this
+   very axis -- "make `e' conflict with `s'" -- on the grounds that `e' live
+   past the arms must cost a real instruction, because the target carries two
+   UNFILLED delay slots there (8016FFA4, 8016FFB8) and so emitted nothing dbr
+   or the scheduler could have used.  That reasoning is sound for a real
+   instruction and does not apply to a device that exists only between flow
+   and combine.  A cancelled pair on ONE name (`e++; e--;') is NOT a
+   substitute: it is a dead store, flow deletes it, and it measures 332/3.
+   The pair has to be the two-name form so the store is live.
+   All four spellings measure 332/0: `s += e; s -= e;', `s -= e; s += e;',
+   `s ^= e; s ^= e;', `s = s + e; s = s - e;'.
+
+   Also measured flat at 332/3 on this body, all five mechanical sweeps, first
+   run on this park: refsweep (20 names x 2264 positions, single-name pairs
+   only), devsweep (1239 wrappers), widthsweep, stmtsweep, partsweep. */
+void func_b31f_8016FCE4(u8 *p, void *b, void *c, u8 *d)
+{
+    s32 cc2;
+    u8 *g2;
+    s32 e;
+    u8 *t;
+    u16 *w;
+    s16 f;
+    s32 i;
+    s16 m;
+    s32 s;
+    s32 v;
+    s32 k;
+    s32 kk;
+    s32 x;
+    s32 y;
+    u8 *tb;
+    s32 e2;
+
+    f = 0;
+    if ((D_80083462 & 0x4000) != 0 || *(s8 *)(d + 0x71) >= 0)
+    {
+        func_800A9A0C(d);
+        return;
+    }
+    if ((D_80083462 & 0x2000) == 0)
+    {
+        return;
+    }
+    func_800A19E4((s32)c, d, 3, 6, p + 0x9C);
+    v = *(s32 *)(d + 0x1C);
+    if ((v & 0x410) != 0)
+    {
+        if ((v & 0x400) != 0)
+        {
+            e2 = (s32)func_800A02AC(d, *(u8 *)(c + 0x24), *(u8 *)(c + 0x25));
+            if (e2 != 0)
+            {
+                t = *(u8 **)(e2 - 0x14);
+                *(s16 *)(d + 0x2A) = func_800A0818(*(u8 *)(c + 0x24), *(u8 *)(c + 0x25), t[0x24], t[0x25], (u16 *)(p + 0x98));
+                d[0x71] &= 0x7F;
+                return;
+            }
+            cc2 = 0x80000000;
+            if (*(s32 *)(d + 0x14) >= 0)
+            {
+                do
+                {
+                    *(s32 *)(d + 0x14) |= cc2;
+                } while (0);
+                *(s16 *)(d + 0x2A) = *(u16 *)(d + 0x2A) + ((func_800A6D30() & 7) << 9);
+            }
+        }
+        else
+        {
+            if (func_800A04F0_r(d, *(u8 *)(c + 0x24), *(u8 *)(c + 0x25), *(s16 *)(d + 0x2A)) != NULL)
+            {
+                d[0x71] &= 0x7F;
+                return;
+            }
+        }
+    }
+    else if ((*(u16 *)(d + 0x46) & 0x8000) == 0)
+    {
+        if ((v & 0x20000) != 0)
+        {
+            k = ((d[0x45] + ((s16)(*(u16 *)(D_800814A8 + 0x2A)) >> 9)) & 7) * 2;
+            x = D_80082E80[0x24] + *(u16 *)(k + (s32)D_8006CCD8);
+            y = D_80082E80[0x25] + *(u16 *)(k + (s32)D_8006CCE8);
+            if (*(u8 *)(c + 0x24) == (u16)x && *(u8 *)(c + 0x25) == (u16)y)
+            {
+                d[0x71] &= 0x7F;
+                return;
+            }
+            w = (u16 *)(p + 0x98);
+            m = func_800A0818(*(u8 *)(c + 0x24), *(u8 *)(c + 0x25), x, y, w);
+            *(s16 *)(d + 0x2A) = m;
+            if ((s16)func_8009A66C(m, (u8 *)c, d, 0x20) <= 0)
+            {
+                *(s16 *)(d + 0x2A) = func_800A0818(*(u8 *)(c + 0x24), *(u8 *)(c + 0x25), D_80082E80[0x24], D_80082E80[0x25], w);
+            }
+            if (func_8009FD7C(*(u8 *)(c + 0x24), *(u8 *)(c + 0x25), D_80082E80[0x24], D_80082E80[0x25]) != 0)
+            {
+                f = 1;
+            }
+        }
+        else
+        {
+            func_800A0E6C((u8 *)c, *(s8 *)(p + 0x9C), d, p + 0x98);
+        }
+    }
+    i = 0;
+    tb = (u8 *)D_8006CCD8;
+    do
+    {
+        e = *(s16 *)(d + 0x2A);
+        if ((*(u16 *)(p + 0x98) & 2) != 0)
+        {
+            s = e - D_8006CD00[i];
+        }
+        else
+        {
+            s = e + D_8006CD00[i];
+        }
+        s += e;
+        s -= e;
+        if ((s16)func_8009A66C((s16)s, (u8 *)c, d, 0x20) > 0)
+        {
+            if (i >= 3 && f != 0)
+            {
+                d[0x71] &= 0x7F;
+                return;
+            }
+            *(s16 *)(d + 0x2A) = s;
+            *(d + (d[0x71] & 0x7F) + 0x74) = *(u8 *)(c + 0x24);
+            *(d + (d[0x71] & 0x7F) + 0x7C) = *(u8 *)(c + 0x25);
+            d[0x71]++;
+            func_8009A3D0(*(u8 *)(c + 0x24), *(u8 *)(c + 0x25), (*(s32 *)(d + 0x1C) & 0x2000) ? 0x300 : 0x3000);
+            kk = (*(u16 *)(d + 0x2A) >> 8) & 0xE;
+            *(u8 *)(c + 0x24) += *(u8 *)(kk + (s32)tb);
+            *(u8 *)(c + 0x25) += *(u8 *)(kk + (s32)D_8006CCE8);
+            func_8009A21C(*(u8 *)(c + 0x24), *(u8 *)(c + 0x25), (*(s32 *)(d + 0x1C) & 0x2000) ? 0x300 : 0x3000);
+            break;
+        }
+        if (i == 0 && D_80082EA4 != *(u16 *)(c + 0x24))
+        {
+            if ((s16)func_8009A180(d, *(u8 **)(D_800814A8 + 0x58) + 0x20) != 0)
+            {
+                return;
+            }
+        }
+        i++;
+    } while (i < 8);
+    if (i >= 8)
+    {
+        d[0x71] &= 0x7F;
+        *(u16 *)(d + 0x46) &= 0x7FFF;
+        func_800A9A0C(d);
+        return;
+    }
+    *(u16 *)(d + 0x46) &= 0x7FFF;
+    p[0x9C] = *(u8 *)(c + 0x26);
+    d[0x6D]--;
+    g2 = (u8 *)&D_80083460;
+    *(u16 *)(g2 + 0x8) += 1;
+    if (*(s8 *)(d + 0x6D) == 0)
+    {
+        d[0x71] &= 0x7F;
+        return;
+    }
+    i = (s16)func_800BCB04((*(u8 *)(c + 0x24) << 6) | 0x20, (*(u8 *)(c + 0x25) << 6) | 0x20, (s16)(*(u16 *)(d + 0x88) - 0x20));
+    if (i < 0x200)
+    {
+        *(s16 *)(d + 0x88) = i;
+    }
+}
 
 /* A stub that always reports "no": two words, `jr $ra' with
    `addu $v0, $zero, $zero' in the delay slot. The forward declaration and
