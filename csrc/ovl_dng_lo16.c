@@ -219,7 +219,7 @@ s16 func_800A71F4(void);
 s16 func_800BCA68(u16, u16);
 u32 func_800A7A38(u8 *);
 void func_lo16_8001E824(u8 *);
-void func_lo16_8001EC54();
+void func_lo16_8001EC54(void);
 extern u8 D_801C9E40[];
 extern u8 D_801DA714_b[] __asm__("D_801DA714");
 extern u8 D_800DDC7C[];
@@ -3610,7 +3610,99 @@ INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_8001E994);
 
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_8001EAA4);
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_8001EC54);
+void func_lo16_8001EC54(void)
+{
+    UnkDungeonSlot *q;
+    u8 bx;
+    u8 by;
+    s32 n;
+    s32 slot;
+    s32 cost;
+    s32 a;
+    u8 b;
+    s32 kind;
+    s32 j;
+
+    if (*(s32 *)0x80012090 == 2)
+    {
+        n = D_8008146C * 200;
+    }
+    else if (D_8008146C < 0xC)
+    {
+        n = 0x4B;
+    }
+    else if (D_8008146C < 0x16)
+    {
+        n = 0xC8;
+    }
+    else
+    {
+        n = 0x2BC;
+    }
+    if ((func_800A6D30() & 1) != 0)
+    {
+        n += func_800A6DA4(0, (u16)(n / 2)) & 0xFFFF;
+    }
+    else
+    {
+        n -= func_800A6DA4(0, (u16)(n / 2)) & 0xFFFF;
+    }
+    while (n >= 0)
+    {
+        slot = (s16)func_800A71F4();
+        if (slot < 0)
+        {
+            return;
+        }
+        if (n >= 0x12D)
+        {
+            cost = func_800A6DA4(0xA0, 0xF0) & 0xFFFF;
+            b = cost / 10;
+            a = 1;
+            kind = 3;
+        }
+        else if (n >= 0x97)
+        {
+            cost = func_800A6DA4(0x50, 0x78) & 0xFFFF;
+            b = cost;
+            a = 0;
+            kind = 2;
+        }
+        else
+        {
+            cost = func_800A6DA4(0x10, 0x18) & 0xFFFF;
+            b = cost;
+            a = 0;
+            kind = 1;
+        }
+        while ((s16)func_800A4E2C(&bx, &by) < 0)
+        {
+        }
+        for (j = 0; j < 0x40; j++)
+        {
+            if (D_800E3548_s[j].unk_01 != 0 && D_800E36C8[j].unk_00 == bx &&
+                D_800E36C8[j].unk_01 == by)
+            {
+                break;
+            }
+        }
+        if (j == 0x40)
+        {
+            q = &D_800E3548_s[slot];
+            q->unk_00 = kind;
+            q->unk_01 = 0xE;
+            q->unk_03 = a;
+            q->unk_02 = b;
+            D_800E36C8[slot].unk_00 = bx;
+            D_800E36C8[slot].unk_01 = by;
+            D_800E36C8[slot].unk_04 = func_800BCA68((bx << 6) | 0x20, (by << 6) | 0x20);
+            D_800E36C8[slot].unk_07 = 0;
+            func_8009A21C(bx, by, 0x800);
+            D_800E36C8[slot].unk_08 = func_800A7A38((u8 *)q);
+        }
+        n -= cost;
+    }
+}
 
 extern u32 D_800835E4[];
 extern u32 D_800835E8[];

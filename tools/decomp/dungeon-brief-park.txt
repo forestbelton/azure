@@ -1160,6 +1160,59 @@ locals specifically** (`.lreg` names them -- they are the pseudos absent from
 everything. Pair it with the frame-size arithmetic below, which decides the
 slot *sizes* while this decides their *order*.
 
+### A BIG "REGISTER" PARTITION PLUS A WRONG `addiu $sp' IS **ONE** FRAME-SIZE FAULT
+
+Read this before you spend a compile on a large register residue. Every `sw'
+and `lw' in the prologue and epilogue re-pairs against a frame of the wrong
+size, so **a single frame-size error presents as a couple of dozen mixed
+register and position rows.** On func_lo16_8001EC54 the partition handed over
+was 15 register-only / 2 immediate / 2 opcode / 10 position, and all 29 rows
+were ONE event; the agent spent no compiles on the register rows at all and
+read the `-da' dumps instead.
+
+**So check `addiu $sp' first.** If the frame size is wrong, the register
+partition is an artefact and the real question is stack layout -- see the two
+entries below and the declaration-order one.
+
+### A BLKmode 2-BYTE ARRAY COSTS 8 FRAME BYTES; TWO QImode LOCALS COST 2
+
+`u8 buf[2]` is **BLKmode**, so `assign_stack_local's `align == 0' arm takes
+`BIGGEST_ALIGNMENT / BITS_PER_UNIT' = **8** -- two bytes consume eight.
+Splitting it into two separate `u8' locals makes each QImode, alignment 1, at
+offsets 0 and 1, freeing up to 6 bytes of frame **at the same `$sp` offsets**.
+
+That one declaration edit was **29 rows -> 0** on func_lo16_8001EC54, and it
+closed two faults the park had separated (the frame AND an `sh' delay-slot
+choice, which came free). Note why no sweep could find it: four different
+destination WIDTHS over the array spelling all measure identically, so a
+width sweep correctly reports the width axis as free -- the axis that mattered
+was the array's MODE.
+
+**When a residue is "the frame is 8 bytes too big and nothing references the
+hole", look for a small local array before hunting the pass that allocated the
+hole.**
+
+### COMBINE LEAVES A BARE `(use (reg))' THAT RELOAD GIVES A STACK SLOT
+
+The companion fact, and the reason that hole exists at all. In a 3->1 combine
+where the deleted operand's setter is **not** `elim_i1', `distribute_notes'
+(combine.c:11155-11246) cannot place the `REG_DEAD' note: its backward scan
+increments past the NOTE it just created, runs off the top of the block and
+lands on the preceding jump, so combine emits a bare `(use (reg:SI N))'.
+
+That leaves **a pseudo with references and no set**. `.lreg' prints
+`Register N used 4 times across 1 insns ... ST_REGS or none' -- a bare USE
+gives regclass nothing to key on -- it appears in `;; regs to allocate' and is
+**absent from `;; Register dispositions'**, so `alter_reg'
+(reload1.c:2466-2509) hands it a stack slot. The `.greg' signature is
+`(use (mem:SI (plus (reg sp) (const_int N))))' with no other reference to that
+offset.
+
+It is **not a spill and not a DImode temp**, and "`.greg' prints N dispositions
+with no negative" does NOT rule it out, because the pseudo is simply missing
+from the list. Often the slot is free -- on that body it fitted in the padding
+the array was wasting, so the cure was the array, not the `(use)'.
+
 ### A SPILLED PSEUDO'S FRAME OFFSET IS ARITHMETIC YOU CAN SOLVE
 
 When a residue is a spill slot's displacement (`sw $t0, 0x10($sp)` against
