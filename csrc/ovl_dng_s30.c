@@ -31,7 +31,7 @@ void func_s30_80024024(u8 *p, u8 k);
        here: `s32 t; s32 u;' is 37 words / 27 differing, so the `s16' WIDTH
        is load-bearing and reproduces the twin's price to one -- but ONE
        variable with `t += (s16)t >> 1;' and no `u' at all is 39 words /
-       0 differing. The two-variable spelling is FREE on this copy. 
+       0 differing. The two-variable spelling is FREE on this copy.
    THIS COPY'S OWN CONSTANT: 0x1 -> 0x4 at 1 of 4 sites, 0x4 -> 0x10.
    The rest of this comment is the family representative's and its other
    numbers are its own.
@@ -152,7 +152,124 @@ void func_s30_800240C0(u8 *p, UnkVec *b, u8 *c)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s30", func_s30_800241D4);
+typedef struct UnkDngS30PolySP
+{
+    u8 pad_00[0x18];
+    u8 *unk_18;
+    u8 pad_1C[0x48];
+    u16 unk_64;
+    u16 unk_66;
+    u16 unk_68;
+    u8 pad_6A[0x2];
+    u16 unk_6C;
+    u16 unk_6E;
+    u16 unk_70;
+    u8 pad_72[0x2];
+    u16 unk_74;
+    u16 unk_76;
+    u16 unk_78;
+    u8 pad_7A[0x2];
+    u16 unk_7C;
+    u16 unk_7E;
+    u16 unk_80;
+    u8 pad_82[0x2];
+    s32 unk_84;
+    s32 unk_88;
+    u8 pad_8C[0x28];
+    s32 unk_B4;
+    u8 pad_B8[0x20];
+    u16 unk_D8;
+    u16 unk_DA;
+    u16 unk_DC;
+    u16 unk_DE;
+    u16 unk_E0;
+    u16 unk_E2;
+    u16 unk_E4;
+    u16 unk_E6;
+} UnkDngS30PolySP;
+
+s32 func_s30_800241D4(u8 *p, UnkVec *b, UnkSlot *s)
+{
+    UnkDngS30PolySP *sp = (UnkDngS30PolySP *)0x1F800000;
+    Unk80083160 *g = &D_80083160;
+    POLY_GT4 *q;
+    DR_MODE *dm;
+    DR_MODE *dm2;
+    RECT tw;
+    s32 ang;
+    s32 d;
+    s32 t;
+    s32 w;
+    long *sxy0;
+
+    ang = g->unk_C8;
+    sp->unk_18 = D_80083160.unk_00 + 0xB0;
+    d = (func_80064584(ang) >> 4) * 36 >> 8;
+    sp->unk_64 = sp->unk_74 = *(u16 *)((u8 *)b + 0x2) - d;
+    sp->unk_6C = sp->unk_7C = *(u16 *)((u8 *)b + 0x2) + d;
+    d = (func_800644B8(ang) >> 4) * 36 >> 8;
+    sp->unk_66 = sp->unk_76 = *(u16 *)((u8 *)b + 0x6) + d;
+    sp->unk_6E = sp->unk_7E = *(u16 *)((u8 *)b + 0x6) - d;
+    sp->unk_68 = sp->unk_70 = *(u16 *)((u8 *)b + 0xA) - 0x80;
+    sp->unk_80 = sp->unk_78 = *(u16 *)((u8 *)b + 0xA);
+    q = *(POLY_GT4 **)(D_80083160.unk_00 + 0x8D0);
+    *(POLY_GT4 **)(D_80083160.unk_00 + 0x8D0) = q + 1;
+    setPolyGT4(q);
+    setSemiTrans(q, 1);
+    q->tpage = GetTPage(0, 1, 0x280, 0x100);
+    q->clut = *(u16 *)(p + 0x8);
+    setRGB0(q, 0, 0, 0);
+    setRGB1(q, 0, 0, 0);
+    setRGB2(q, p[0xA], p[0xA], p[0xA]);
+    setRGB3(q, p[0xA], p[0xA], p[0xA]);
+    t = *(s16 *)(p + 0x4);
+    /* The do-while is a SCHEDULER BARRIER, not a reference weight: the
+       LOOP_END note makes the next insn depend on the whole block
+       (sched.c's `if (loop_notes)' arm), which pins the mod-4-times-8 chain
+       at words 100..103. `sxy0' exists only to make that next insn the
+       `lui $t5, 0x1F8000D8' that belongs at 104 rather than the v0 store.
+       Without the do-while the chain sits at 120..123 (8 rows); without
+       `sxy0' the v0 store sits at 104 (2 rows); with `w = w << 3' instead of
+       the one-set `* 8', `w' leaves local-alloc and the $t wall rotates
+       (33 rows). */
+    do
+    {
+        w = (t % 4) * 8;
+    } while (0);
+    sxy0 = (long *)((u32)sp | 0xD8);
+    setUV4(q, 0, w, 0x3F, w, 0x3F, w + 0x3F, 0, w + 0x3F);
+    sp->unk_B4 = RotAverage4((SVECTOR *)((u32)sp | 0x64), (SVECTOR *)((u32)sp | 0x6C),
+                             (SVECTOR *)((u32)sp | 0x74), (SVECTOR *)((u32)sp | 0x7C),
+                             sxy0, (long *)((u32)sp | 0xDC),
+                             (long *)((u32)sp | 0xE0), (long *)((u32)sp | 0xE4),
+                             (long *)((u32)sp | 0x84), (long *)((u32)sp | 0x88));
+    q->x0 = sp->unk_D8;
+    q->y0 = sp->unk_DA;
+    q->x1 = sp->unk_DC;
+    q->y1 = sp->unk_DE;
+    q->x2 = sp->unk_E0;
+    q->y2 = sp->unk_E2;
+    q->x3 = sp->unk_E4;
+    q->y3 = sp->unk_E6;
+    if ((u32)sp->unk_B4 < 0x1E0)
+    {
+        tw.x = tw.y = 0;
+        tw.w = tw.h = 0xFF;
+        dm = *(DR_MODE **)(D_80083160.unk_00 + 0x8D0);
+        *(DR_MODE **)(D_80083160.unk_00 + 0x8D0) = dm + 1;
+        func_80067F20((u32 *)dm, 0, 0, GetTPage(0, 1, 0x280, 0x100), (s32)&tw);
+        addPrim(sp->unk_18 + sp->unk_B4 * 4, dm);
+        addPrim(sp->unk_18 + sp->unk_B4 * 4, q);
+        tw.x = 0;
+        tw.y = 0x80;
+        tw.w = tw.h = 0x40;
+        dm2 = *(DR_MODE **)(D_80083160.unk_00 + 0x8D0);
+        *(DR_MODE **)(D_80083160.unk_00 + 0x8D0) = dm2 + 1;
+        func_80067F20((u32 *)dm2, 0, 0, GetTPage(0, 1, 0x280, 0x100), (s32)&tw);
+        addPrim(sp->unk_18 + sp->unk_B4 * 4, dm2);
+    }
+    return 0;
+}
 
 /* Spawns the 0x212 node that runs func_s30_800240C0 as its per-frame step and
    func_s30_800241D4 as its renderer, with the caller's record at the payload's
@@ -241,7 +358,7 @@ UnkNode *func_s30_80024640(u8 *p, UnkVec *b)
    measured one, and the only thing this listing actually constrains is that
    the +0x8 drag is emitted last of the three. The drag is a `lui 0xFFF6' plus
    `addu' because 0xFFF60000 is outside `addiu' range; the `-=' and `+= -'
-   forms are the same tree. 
+   forms are the same tree.
    THIS COPY'S OWN CONSTANT: 0x14 -> 0xc at 2 of 3 sites.
    The rest of this comment is the family representative's and its other
    numbers are its own.
