@@ -89,6 +89,16 @@ extern s16 D_8006CCD8[];
 extern s16 D_8006CCE8[];
 extern u8 *D_800E3D18;
 extern u8 D_80082E80[];
+typedef struct UnkDng2401CHead
+{
+    u8 *unk_00;
+} UnkDng2401CHead;
+extern u32 D_s56_80027328;
+s32 func_800A56E0(s32);
+void func_s56_80025C8C(void);
+u8 *func_s56_8002453C(u8 *m, u8 *act);
+void func_s56_80026064(u8 *p, u8 *b);
+void func_s56_8002401C(u8 *p);
 extern u8 *D_800274DC[][8];
 extern u32 D_8008333C[];
 s16 func_800BCA68(u16, u16);
@@ -157,7 +167,119 @@ typedef struct UnkDng24C3CSP
     SVECTOR unk_100;
 } UnkDng24C3CSP;
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s56", func_s56_8002401C);
+void func_s56_8002401C(u8 *p)
+{
+    Unk80083160 *g = &D_80083160;
+    u8 *q;
+    u8 *z;
+    u8 *t;
+    u8 *x;
+    u8 *w8;
+    u8 *g2;
+    s32 i;
+    s32 j;
+    s32 ax;
+    s32 az;
+    s16 n;
+    u16 c;
+    s16 w[4];
+    u8 b;
+
+    switch (*(s16 *)(p + 0xA))
+    {
+    case 0:
+        D_800273BC = 1;
+        b = p[0x9];
+        D_s56_80027328 = 0;
+        z = *(u8 **)p;
+        b += (u32)z;
+        b -= (u32)z;
+        D_800273BE = b;
+        D_800273C0 = (u32)((UnkDng2401CHead *)p)->unk_00;
+        D_s56_8002732C = z;
+        *(u32 *)(D_800814A8 + 0xF4) = 0;
+        *(u8 *)(D_800814A8 + 0x102) = 1;
+        *(u8 *)(D_800814A8 + 0xA8) = p[0x8];
+        for (j = 0; j < 7; j++)
+        {
+            for (i = 6; i >= 0; i--)
+            {
+                D_800274DC[j][i] = NULL;
+            }
+        }
+        D_800273A8 = 0;
+        ax = D_80082E80[0x24] +
+             (*(s16 *)((u8 *)D_8006CCD8 + ((*(u16 *)(D_800E3D7C + 0x2A) >> 8) & 0xE))
+              << 2);
+        az = D_80082E80[0x25] +
+             (*(s16 *)((u8 *)D_8006CCE8 + ((*(u16 *)(D_800E3D7C + 0x2A) >> 8) & 0xE))
+              << 2);
+        func_s56_80025AD8(ax, az);
+        *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+    case 1:
+        if ((**(u16 **)(p + 0x4) & 0x80) != 0)
+        {
+            q = *(u8 **)p;
+            t = func_s56_8002453C(*(u8 **)(q - 0x18), q);
+            *(u32 *)(p + 0xC) = (u32)t;
+            if (t != NULL)
+            {
+                w8 = (u8 *)D_800814A8;
+                *(s16 *)(p + 0x1C) = 0x10;
+                *(u16 *)(w8 + 0xA6) -= 1;
+                *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+            }
+        }
+        break;
+    case 2:
+        n = *(u16 *)(p + 0x1C) - 1;
+        *(s16 *)(p + 0x1C) = n;
+        if (n >= 0)
+        {
+            break;
+        }
+        func_800A56E0(0x300);
+        *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+    case 3:
+        if (D_800273BC == 0)
+        {
+            func_s56_80025C8C();
+            *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+        }
+        break;
+    case 4:
+        if (*(s16 *)&D_80027330 == 0)
+        {
+            g2 = (u8 *)&D_80083460;
+            c = *(u16 *)(g2 + 0xA);
+            *(u32 *)(g2 + 0xC) = 0;
+            *(s16 *)(g2 + 0xA) = c - 1;
+            *(u16 *)(p - 0x2) |= 0x8000;
+            D_800814A0 |= 0x8000;
+        }
+        break;
+    }
+    w[0] = 0x340;
+    w[1] = 0x180;
+    w[2] = 0x70;
+    w[3] = 0x70;
+    func_800B835C(D_80027398, (s32 *)w, 0, 2);
+    for (j = 0; j < 7; j++)
+    {
+        for (i = 0; i < 7; i++)
+        {
+            w[0] = 0x340 + i * 0x10;
+            w[1] = 0x180 + j * 0x10;
+            w[2] = 0x10;
+            w[3] = 0x10;
+            func_s56_80026064((u8 *)w, D_800274DC[j][i]);
+        }
+    }
+    D_80027330 = 0;
+    x = D_80027374;
+    x[0x8] = (g->unk_04 & 0x1F) + 0x80;
+    x[0x9] = g->unk_04 & 0x1F;
+}
 
 /* The 0x202 crawler's step, in three states on *(s16 *)(p + 0x48). State 0
    waits for func_8003DE58 to project the owner node's slot into the payload's

@@ -928,6 +928,44 @@ and it does not depend on any pass's deletion bookkeeping:
 and the effect there was not a tie-break but a READY CYCLE: unboosted, the two
 loads never meet in one ready list, which is what reorders the births.
 
+### A TWO-NAME PAIR IS A REFERENCE DEVICE ON ITS **ADDEND** -- THE ONE WAY TO RAISE `reg_n_refs' AND KEEP THE PSEUDO LOCAL
+
+A FIFTH behaviour, and it landed func_s56_8002401C out of an inequality four
+agents had left open. The two-name entry above describes `s += e; s -= e;' only
+as a way to BUY A CONFLICT by extending `e's range. Its other effect:
+
+    b += (u32)z;   /* z gains TWO USES and NO SET */
+    b -= (u32)z;
+
+flow counts those references (toplev.c:3463) and combine then folds the addu
+against the subu and deletes both (:3488), so **`reg_n_refs' rises at CONSTANT
+live length with `reg_n_deaths' UNTOUCHED.** That is precisely what
+`v++; v--;' cannot do, because a second set evicts the pseudo from local-alloc
+altogether. There: `z' went 2 refs -> 4 refs over an unchanged 10-insn range,
+crossing `floor_log2's step, so QTY_CMP_PRI went 1111 -> 4444, `z' sorted ahead
+of the competing `%hi' and took $a0. Zero words.
+
+**So when a residue reads "this local needs more references but must stay
+local", this is the device** -- and `refsweep' does not generate it, so that
+axis is unsearched on every park whose residue has that shape.
+
+Two requirements, both measured:
+
+* **The accumulator must be LIVE where the pair sits.** One statement later,
+  where it was dead, flow deletes both stores and the body is bit-identical to
+  no device -- the same 5 rows as the baseline.
+* **Pick an accumulator you can afford to perturb.** There `b' kept its own
+  register because cse and combine folded `b + z - z' back to `b', so `b' never
+  gained a set.
+
+The control that proves it is the reference count and nothing else: the same
+pair with a DIFFERENT addend (`b += (u32)p; b -= (u32)p;', same position,
+creating the same extra pseudo in flow's table) measures 5 rows, not 0.
+
+Cast with care: the `(s32)` spelling also measured 0 and was REJECTED, because
+`b - (s32)z' can overflow `int' for a pointer at 0x80000000. Use the unsigned
+form.
+
 ### A cancelled pair defeats loop hoisting only in the NON-CONSECUTIVE placement
 
 scan_loop's second gate (loop.c:803) is
