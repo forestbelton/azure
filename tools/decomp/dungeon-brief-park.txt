@@ -878,14 +878,28 @@ The cheapest guard against the masking hazard, and it just caught a real case.
 total: when they are equal, **every unrelocated word matched byte for byte**,
 so the masked count is honest. When they differ, something is hiding.
 
-func_b29_80172FC0's parked 4-row body read `raw=68' against `relocdump=62' --
-`arith=FAIL' -- so it was worse than 4 rows for four days and nobody looked.
-The landed body reads 62 == 62, `arith=OK'.
+**`arith=OK' IS THE STRONG SIGNAL; `arith=FAIL' ON ITS OWN IS USUALLY
+NOTHING.** I first wrote this entry the other way round and it was wrong -- I
+checked all eight of the closest parks straight afterwards and **every one
+reads `arith=FAIL'**, for ordinary reasons:
 
-**Run `seqcheck' on the park body before you trust its stated residue, and on
-your own before you report one.** `arith` is the half that is mechanical and
-unambiguous; `seq=FAIL' alone is usually one of the two benign classes in the
-tool's docstring.
+* `ovlverify --raw' compares word N against word N, so **a body one word short
+  or long makes nearly every word differ** -- func_b31f_8016ECE4 (117 of 118
+  words) reads `raw=117' against `relocdump=15'.
+* a transposition differs **twice** in a word-by-word comparison, so a body
+  with real rows has `raw' above `relocdump' by roughly twice its row count.
+
+So the usable test is the GAP, not the flag: on a body whose **word count is
+exact**, `raw - relocdump' should be accounted for by the rows `aligndiff'
+already reports. func_b55_80170F84 is 106/106 at 2 rows with `raw=23' against
+`relocdump=21' -- gap 2, fully explained. func_b29_80172FC0's parked body was
+492/492 at 4 rows with a gap of 6, and its landed body closes to 62 == 62 with
+0 rows.
+
+**`arith=OK' proves every unrelocated word matched byte for byte, which is what
+makes a masked 0 honest -- so check it before reporting a landing.** Reading
+`arith=FAIL' as "something is hidden" is only safe once the word count is
+exact and the gap exceeds what your rows explain.
 
 ### A DUPLICATED-ARM `if' AND A `do { } while (0)' ARE NOT INTERCHANGEABLE
 
