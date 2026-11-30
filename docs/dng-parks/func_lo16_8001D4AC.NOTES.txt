@@ -7,6 +7,47 @@
    table, park it and say so rather than fighting it."  No body was written,
    so there is no residue to report.
 
+   *** 2026-11-30, LATER: THE BODY IS WRITTEN AND VERIFIED AT 75/75, 0
+   *** DIFFERING (see func_lo16_8001D4AC.c beside this file). It is NOT in
+   *** csrc/ because it CANNOT LINK YET, and the blocker is now exactly known:
+   *** func_lo16_8001E824 must land first.
+
+   The yaml change itself is right and the generated link order is right --
+   measured, not guessed:
+
+       - [0x2a3000, .rodata, ovl_dng_lo16]      13 words, THIS function's, from C
+       - [0x2a3034, rodata]                     18 words, 8001E824's, from asm
+       - [0x2a307c, c, ovl_dng_lo16]
+
+   gives `RODATA_START` at 0x80016000 with csrc's .rodata (0x34) then
+   asm/data/2A3034.rodata.o (0x48), and `TEXT_START` at 0x8001607C. Exactly the
+   ROM. The standalone compile confirms this body's own table is byte-exact:
+   13 `.word`s, no pad, and the 13 R_MIPS_32 addends resolve to
+   jtbl_lo16_80016000 word for word.
+
+   WHY IT STILL DOES NOT LINK. Asked for a `rodata` subsegment, splat
+   symbolises the second table's entries as `.word .Llo16_8001E944' -- LOCAL
+   labels inside func_lo16_8001E824's listing, which is still an INCLUDE_ASM
+   stub -- and ld rejects every one of them:
+
+       undefined reference to `.Llo16_8001E944'
+
+   The old `[0x2a3000, data]' subsegment emitted raw `.word 0x8001E944'
+   instead, which is why it linked.
+
+   AND HAND-EDITING THE GENERATED FILE IS NOT A FIX: I rewrote all 18 entries
+   as raw words and re-ran `splat split', and splat OVERWROTE them back to the
+   symbolic form. So every `make splat' would undo it.
+
+   A bare `data' subsegment at 0x2a3034 does not work either: once `.rodata' is
+   declared for this segment, splat puts `DATA_START' AFTER `TEXT_START', so
+   the table would land past the code.
+
+   SO THE ORDER IS: land func_lo16_8001E824 (its own park, currently HELD at
+   16 rows) -> both tables then come from the C file -> apply the yaml change
+   with NO second subsegment at all -> land this body. Landing 8001E824 is now
+   worth two functions, not one.
+
    *** 2026-11-30, DISPATCHER: "cc1psx CANNOT PLACE IT" IS THE WRONG CAUSE.
    *** THE YAML IS MISSING A `.rodata' SUBSEGMENT. Read below before writing
    *** a body -- the blocker is one line of splat/dungeon.bin.yaml, not the
