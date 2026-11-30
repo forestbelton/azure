@@ -2,8 +2,11 @@
    words (SEE THE 2026-11-26 UPDATE -- the length is now RIGHT and the whole
    residue is ONE ADJACENT TRANSPOSITION, 2 aligned rows).
 
-   HELD: those two rows are one adjacent store/ALU transposition, and that is a
-   dead end. rank_for_schedule already ranks the ALU insn first; schedule_select
+   HELD: those two rows are one adjacent store/ALU transposition.  READ THE
+   2026-11-30 UPDATE FIRST -- the pass that holds it is sched2, NOT sched1, and
+   sched1 HAS been made to emit the ROM's order.  The rest of this paragraph is
+   the 2026-11-26 reading of sched1 and is superseded there.
+   rank_for_schedule already ranks the ALU insn first; schedule_select
    overrides it, and for this pair the override is unconditional -- a store's
    potential_hazard is nonzero where a unitless insn's is 0; every "memory" unit
    has issue-delay 0, so actual_hazard never queues the store; and the two
@@ -241,6 +244,189 @@
    are a proof sketch, not a proof -- `blockage_range'/`insn_unit' for
    `movhi_internal2' versus `movsi_internal2' were read from mips.md, not
    from a dump of the unit's own `potential_hazard' values.
+
+   ===================================================================
+   UPDATE, agent-a309, 2026-11-30.  THE SKETCH ABOVE IS HALF REFUTED AND THE
+   RESIDUE IS UNCHANGED AT 106/106 WORDS, 2 ALIGNED ROWS (0 register-only,
+   0 immediate, 0 opcode, 2 POSITION).  Still HELD -- but the pass that holds
+   it is NOT the one the header names, and the new diagnosis is measured off
+   the compiler's own dumps rather than off mips.md.
+
+   WHAT IS REFUTED: "sched1 cannot be made to emit the ROM's order."  IT CAN,
+   AND IT DOES.  `tools/decomp/sched.py <body> func_b55_80170F84 --sched1' on
+   the variant below prints
+
+       ;; ready list at T-22: 198 (5) 196 (5) 194 (5) 158 (6) 161 (7f000001),
+                              now 161 158 198 196 194
+       ;; ready list at T-23: 158 (6) 198 (5) 196 (5) 194 (5), now 158 ...
+
+   -- no "greater potential hazard" line at all, insn 161 (the `move')
+   selected at T-22 and insn 158 (the `sh') at T-23.  The scheduler runs
+   BACKWARD, so the larger T is the earlier stream slot: the post-sched1 RTL
+   chain really is `(insn 158 198 161 ...)' then `(insn 161 158 164 ...)',
+   i.e. `sh' THEN `move', WHICH IS THE TARGET.  Confirmed independently with
+   `tools/cdkgcc -O2 -G0 -fno-schedule-insns2', which emits
+
+       lhu $2,%lo(D_8008378A)($2) / move $6,$16 / sh $2,10($17) / move $3,$2
+
+   against the park body's `... move $3,$2 / sh $2,10($17)'.
+
+   THE LEVER THAT DOES IT -- `adjust_priority' + `birthing_insn_p'
+   (sched.c:2513 and :2546), which this park had never considered:
+
+     * REG_DEAD notes are stripped before scheduling (sched.c:223, and the
+       `??? This code has no effect' comment at :2561 says so), so
+       `adjust_priority' always falls into `case 0:' and the ONLY thing it
+       does is the birthing bump.
+     * `birthing_insn_p' is true for a SET whose dest is a REG that is live
+       at that point in the backward walk AND whose `reg_n_sets == 1'.
+     * when it is true, `INSN_PRIORITY (prev)' is raised to `max_priority',
+       and `schedule_insn' (:2621) computes `max_priority' AFTER
+       `schedule_block' has set `INSN_PRIORITY (insn) = LAUNCH_PRIORITY'
+       (:3998) -- so the bump is to **0x7f000001**, not to 7.
+     * a store's SET_DEST is a MEM, so the `sh' can never be birthing.  The
+       `move' can -- but only if `g' IS SET EXACTLY ONCE.
+
+   The park body writes `g -= 0x190;', which is `g''s SECOND set, so
+   `reg_n_sets[g] == 2' and the bump never fires; the pair stays 6 vs 6 and
+   `schedule_select' hands it to the store.  Give the -0x190 its own local and
+   `g' has one set:
+
+       s32 h; s32 g; s32 k;
+       h = D_8008378A;
+       *(s16 *)((u8 *)m + 0xA) = h;
+       g = h;
+       h -= 0x20;              <-- still the second set of `h' that keeps the
+                                   copy alive through can_combine_p, so the
+                                   2026-11-26 finding is NOT disturbed
+       k = g - 0x190;
+       *(s16 *)((u8 *)m + 0x16) = h;
+       *(s16 *)((u8 *)m + 0xA) = k;
+
+   local-alloc still ties `k' into `g''s register (`g' dies at the -400 insn),
+   so the emitted words are unchanged: `addu $v1,$v0,$zero',
+   `addiu $v0,$v0,-0x20', `addiu $v1,$v1,-0x190'.  Measured in the unit:
+   106/106 words, 2 rows, residue BIT-IDENTICAL to the park body's.
+   `*(s16 *)((u8 *)m + 0xA) = g - 0x190;' (the inline form, already in the
+   table above) is the same thing and also wins sched1.
+
+   WHAT ACTUALLY HOLDS THE PARK: **sched2**, and there the override really is
+   unconditional.  `adjust_priority' is gated on `reload_completed == 0'
+   (sched.c:2549) and `birthing_insn_p' returns 0 outright when
+   `reload_completed == 1' (:2515), so after allocation the bump does not
+   exist.  `sched.py' without `--sched1' on the SAME body prints
+
+       ;; ready list at T-22: 198 (5) 196 (5) 194 (5) 158 (6) 161 (6),
+                              now 161 158 198 196 194
+       ;; insn 158 has a greater potential hazard, now 158 161 198 196 194
+
+   and the final asm is `move $3,$2 / sh $2,10($17)' again.  sched2 undoes
+   sched1 for this pair whichever order sched1 hands it.
+
+   AND AT SCHED2 THE TIE IS FORCED BY THE TARGET'S OWN REGISTER ASSIGNMENT,
+   not by any spelling.  After allocation the eight words are a fixed
+   dependence graph:
+
+       153 lui   $v0,%hi          pri 5   (ANTI on the call 151, pri 5)
+       155 lhu   $v0,%lo($v0)     pri 5   (data on 153, cost 1)
+       158 sh    $v0,0xA($s1)     pri 6   (data on 155, cost 2)
+       161 addu  $v1,$v0,$zero    pri 6   (data on 155, cost 2)
+       164 addiu $v0,$v0,-0x20    pri 6   (ANTI on 158 AND on 161)
+       167 addiu $v1,$v1,-0x190   pri 6   (data on 161)
+
+   * priority (sched.c:1456) is the longest path from the block START, and
+     BOTH 158 and 161 take it through the one `lhu' on a data edge of the
+     same cost, so both are exactly `priority(lhu) + 1'.  Neither can be
+     moved: the store's value IS the loaded value, and the move's only data
+     predecessor is the same `lhu'.
+   * an anti/output edge contributes `priority(x)' exactly (mips.h:3187's
+     ADJUST_COST zeroes it and insn_cost floors it at 1), so to beat the
+     store the move would need an earlier insn touching $v1 with priority 7.
+     Everything between the `jal func_800AA36C' and the move has priority 5
+     (the call clobbers $v1, so `reg_last_sets[3]' is the call itself), and
+     priority 7 after the call needs two chained loads -- two words this
+     function does not have.
+   * they cannot be made DEPENDENT on each other either: at sched2 the store
+     reads $v0/$s1 and writes memory while the move writes $v1, so there is
+     no anti edge, no output edge and no data edge in either direction.
+   * and they are always ready in the SAME cycle, because their binding
+     dependent is the same insn 164 (both anti-depend into
+     `addiu $v0,$v0,-0x20').  Readiness is set by an insn's EARLIEST-in-stream
+     dependent, so for the store to become ready one cycle later than the
+     move the move would have to be a dependent of the store -- the case just
+     ruled out.
+
+   SO WHENEVER THE TWO ARE IN ONE PRIORITY GROUP THE STORE TAKES THE SMALLER
+   T, WHICH IS THE LATER STREAM SLOT, AND THE MOVE IS EMITTED FIRST.  That
+   half of the original sketch survives, and the two facts it was missing are
+   now measured off the dump rather than read off mips.md:
+
+     * `blocking insn 137 for 1 cycles' in this function's own sched1 dump
+       prices the memory unit exactly.  137 is a `lhu' that became ready one
+       cycle after the store 134 was issued, so with
+       `unit_tick = clock + max_blockage' (sched.c:1286) and the refinement at
+       :1246, blockage(LOAD) = 2 and blockage(STORE) = 1 -- 170 and 173, two
+       `sh's, issue at adjacent clocks 19 and 18 unblocked.  A store is
+       therefore NEVER queued by `actual_hazard': the cost is
+       `clock_of_last_memory_insn + 1 - clock', and the last memory insn is
+       always at a strictly smaller clock.  That was the one escape
+       `schedule_select' offers (a queued group member makes
+       `j - i - q == 1' and `ready[0]' is taken unmodified) and it is shut.
+     * `potential_hazard' is nonzero for the store and 0 for the move because
+       the move has no function unit, and NO mips.md pattern that emits
+       `addu $rd,$rs,$zero' has one: movsi_internal2 alternative 0 and
+       movhi_internal2 alternative 0 are both `(set_attr "type" "move")'
+       (mips.md:3807), and `addsi3_internal' is "arith".  So the move cannot
+       be given a competing hazard by respelling it.
+
+   WHAT IS LEFT, AND IT IS NOT A SPELLING.  The ROM's order needs the two
+   words in DIFFERENT basic blocks at sched2, or one more $v1-touching insn
+   of priority 7 between the call and the move.  Both cost words this
+   function does not have: `do { } while (0)' leaves no CODE_LABEL by the time
+   flow runs (jump1 deletes an unreferenced label before `find_basic_blocks'),
+   and a label that survives needs a reference, which is a branch.  A
+   deliberate `goto'-split probe DOES decouple the pair -- the `sh' comes out
+   before the copy -- but it re-allocates the whole region ($7/$19 instead of
+   $v0/$s1) and costs the branch.
+
+   MEASURED TODAY, all on the real unit copy unless noted, all 106/106 words
+   and 2 rows with the SAME residue (candidate word 72 = 0x00401821
+   `move v1,v0', target word 72 = 0xA622000A `sh v0,0xA(s1)'; words 73
+   swapped; every other word of the 106 bit-identical):
+
+   | what it varied                                     | held constant      |
+   | `k = g - 0x190' (one set on `g') -- WINS SCHED1    | everything else    |
+   | `g - 0x190' inline (one set on `g')                | everything else    |
+   | copy before vs after the first store, x 24 combos  | widths, volatile   |
+   | `hh = h - 0x20' (one set on `h'; kills the copy)   | -> 105 words       |
+   | `volatile' on the first m+0xA store                | the rest           |
+   | `volatile' on the m+0x16 store                     | the rest           |
+   | `volatile' on the second m+0xA store               | the rest           |
+   | all three stores `volatile' together               | the rest           |
+   | the two subtractions in either order x the above   | the rest           |
+   | copy placed between the two subtractions, x 8      | the rest           |
+
+   THE VOLATILE LEVER IS A CONFIRMED NOTHING HERE, and the reason is in the
+   source: `output_dependence'/`true_dependence' (sched.c:825-905) only
+   short-circuit for TWO MEMS, and insn 161 has no MEM at all.  Making the
+   first and the third m+0xA store mutually output-dependent adds an edge they
+   already have, and making the m+0xA and m+0x16 stores mutually
+   output-dependent adds an edge to an insn (170) that is not either one's
+   binding dependent.  106/2 in every combination above.
+
+   ALL FIVE SWEEPS RE-RUN ON THIS BODY TODAY AND ALL FIVE ARE EMPTY:
+   refsweep 576 insertion points, devsweep 507 candidates per round
+   (do-while and duplicated-arm), stmtsweep 3 movable assignments, widthsweep
+   every width, partsweep "no two locals hold the same expression".  Each
+   printed `final 2 rows, 106/106 words'.
+
+   WHERE A PERMUTER RUN STANDS NOW.  The question it has to answer is no
+   longer "is there a spelling" but "is there a 106-word insn set in which
+   these two words are not in one sched2 priority group".  Anything it finds
+   that keeps the eight words and the $v0/$v1 assignment is, by the dependence
+   graph above, the same 2 rows -- so a find worth having must change the
+   block structure, and the permuter does not search that.
+
 
 DECLARATIONS
 extern u8 D_80083498[];

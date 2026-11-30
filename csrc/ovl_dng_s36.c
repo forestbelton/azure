@@ -9,7 +9,262 @@ typedef struct UnkDngS36Scale
 extern u8 D_s36_80024004[];
 void func_800478B8(u8 *);
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s36", func_s36_8002401C);
+s32 func_800A3820_i(s16) __asm__("func_800A3820");
+extern u8 D_80083498[];
+extern u8 D_80045340[];
+extern u8 D_800DECF8[];
+extern s32 D_8008346C;
+extern u8 D_800E3D68;
+UnkNode *func_8003FD64(s32, void *);
+s32 func_8004491C(UnkNode *, u32);
+u8 *func_8003DE58(u8 *, UnkSlot *, s16 *, s16);
+s32 func_800A05A4(u8 *p, s32 x, s32 y, s16 dir, s32 n);
+s32 func_800BCB04(s32, s32, s16);
+s32 func_800A56E0(s32);
+void func_80044A50(UnkNode *);
+void func_800419EC(u16, u32);
+s32 func_8009D218(u8 *, s32, u8 *);
+s32 func_800C8900(u8 *, s16, s16);
+void func_s36_800249DC(u8 *p, UnkVec *v, UnkSlot *s);
+void func_s36_80024B60(u8 *p, UnkVec *v, UnkSlot *s);
+s32 func_s36_80024798(u8 *p, UnkVec *v);
+s32 func_s36_80024C7C(u8 *p);
+void func_s36_8002506C(u8 *p, s16 i);
+void func_s36_8002401C(u8 *p, UnkVec *v, UnkSlot *s);
+
+void func_s36_8002401C(u8 *p, UnkVec *v, UnkSlot *s)
+{
+    u8 *e;
+    u8 *f;
+    UnkNode *g;
+    UnkNode *np;
+    UnkSlot *r;
+    UnkSlot *r2;
+    u8 *q;
+    u8 *h;
+    s32 n;
+    s32 a;
+    s32 b;
+    s32 c;
+    s32 w;
+    s32 k;
+    s16 loc[3];
+
+    e = *(u8 **)p;
+    f = *(u8 **)(e - 0x14);
+    g = (UnkNode *)(e - 0x20);
+    n = *(u16 *)(p + 0x50) - 1;
+    *(u16 *)(p + 0x50) = n;
+    k = *(s16 *)(p + 0xA);
+    if (k > 0)
+    {
+        switch (k)
+        {
+        case 1:
+            n = 0x14 - (s16)n;
+            break;
+        case 2:
+            n = 8;
+            break;
+        case 0xF0:
+        case 0xF1:
+            n = 8;
+            break;
+        default:
+            n = -1;
+            break;
+        }
+        __asm__ __volatile__("" ::: "$3");
+        for (a = n; a >= 0; a--)
+        {
+            np = func_8003FD64(0x312, D_80083498);
+            if (np != NULL)
+            {
+                func_8004491C(np, (u32)D_80045340);
+                r = (UnkSlot *)np->unk_0C;
+                np->unk_10 = (u32)func_s36_800249DC;
+                q = (u8 *)np + 0x20;
+                *(s16 *)((u8 *)np->unk_08 + 0x2) = *(u16 *)((u8 *)v + 0x2) + (rand() & 0x1FF) - 0x100;
+                *(s16 *)((u8 *)np->unk_08 + 0x6) = *(u16 *)((u8 *)v + 0x6) + (rand() & 0x1FF) - 0x100;
+                *(s16 *)((u8 *)np->unk_08 + 0xA) = *(u16 *)((u8 *)v + 0xA) + (rand() & 0xF) - 0x8;
+                *(s32 *)(q + 0x1C) = v->unk_00;
+                *(s32 *)(q + 0x20) = v->unk_04;
+                *(s32 *)(q + 0x24) = v->unk_08;
+                *(s32 *)(q + 0x34) = v->unk_0C;
+                *(s32 *)(q + 0x38) = v->unk_10;
+                *(s32 *)(q + 0x3C) = v->unk_14;
+                *(u16 *)(q + 0x48) = *(u16 *)(p + 0x50);
+                r->unk_1E = 0x1000;
+                r->unk_1C = 0x1000;
+                r->unk_10 = 0x20;
+                *(u32 *)r->unk_0C = 0x101010;
+                r->unk_00 = (UnkElem *)D_800DECF8;
+                r->unk_14 |= 0xC;
+                r->unk_08 = r->unk_00->unk_04;
+                r->unk_04 = 0;
+                r->unk_05 = 0;
+                *(u32 *)q = (u32)p;
+                *(u16 *)(q + 0x4C) = 0;
+            }
+        }
+    }
+    switch (*(s16 *)(p + 0xA))
+    {
+    case 0:
+        if ((**(u16 **)(p + 0x4) & 0x80) == 0)
+        {
+            break;
+        }
+        r2 = (UnkSlot *)g->unk_0C;
+        if (func_8003DE58((u8 *)r2->unk_08, r2, loc, 0) == NULL)
+        {
+            loc[1] = 0;
+            loc[0] = 0;
+            if ((*(u16 *)(f + 0x14) & 0x8000) != 0)
+            {
+                w = -0x30;
+            }
+            else
+            {
+                w = 0;
+            }
+            loc[2] = w;
+        }
+        h = (u8 *)func_800A05A4(e, *(u8 *)(f + 0x24), *(u8 *)(f + 0x25), *(s16 *)(e + 0x2A),
+                                (s16)func_800A3820_i(0x24));
+        *(u32 *)(e + 0x60) = (u32)h;
+        if (h == NULL)
+        {
+            *(u8 *)(e + 0x72) = *(u8 *)(f + 0x24);
+            *(u8 *)(e + 0x73) = *(u8 *)(f + 0x25);
+        }
+        else
+        {
+            r = (UnkSlot *)*(u8 **)(h - 0x14);
+            if ((*(u16 *)((u8 *)r + 0x14) & 0x8000) != 0 && (s->unk_14 & 0x8000) != 0)
+            {
+                *(u16 *)(p + 0xA) = 0xF0;
+                break;
+            }
+            *(u8 *)(e + 0x72) = *(u8 *)((u8 *)r + 0x24);
+            *(u8 *)(e + 0x73) = *(u8 *)((u8 *)r + 0x25);
+        }
+        v->unk_00 = ((UnkVec *)g->unk_08)->unk_00 + (loc[0] << 16);
+        v->unk_04 = ((UnkVec *)g->unk_08)->unk_04 + (loc[1] << 16);
+        v->unk_08 = ((UnkVec *)g->unk_08)->unk_08 + (loc[2] << 16);
+        func_8004491C((UnkNode *)(p - 0x20), (u32)func_s36_80024798);
+        a = __builtin_abs(*(s8 *)(e + 0x72) - *(u8 *)(f + 0x24));
+        b = __builtin_abs(*(s8 *)(e + 0x73) - *(u8 *)(f + 0x25));
+        if (a < b)
+        {
+            a = b;
+        }
+        if (a < 4)
+        {
+            a = 4;
+        }
+        *(u16 *)(p + 0x50) = a * 4;
+        a = *(s8 *)(e + 0x72) * 0x40 + 0x20;
+        b = *(s8 *)(e + 0x73) * 0x40 + 0x20;
+        c = *(s16 *)((u8 *)v + 0x6);
+        v->unk_0C = ((a - *(s16 *)((u8 *)v + 0x2)) / *(s16 *)(p + 0x50)) << 16;
+        v->unk_10 = ((b - c) / *(s16 *)(p + 0x50)) << 16;
+        a = (s16)func_800BCB04(*(s8 *)(e + 0x72) * 0x40 & 0xFFC0, *(s8 *)(e + 0x73) * 0x40 & 0xFFC0,
+                               *(u16 *)((u8 *)g->unk_08 + 0xA) - 0x30) -
+            0xC0;
+        v->unk_14 = ((a - *(s16 *)((u8 *)v + 0xA)) / *(s16 *)(p + 0x50)) << 16;
+        *(u16 *)(p + 0x52) = 0;
+        func_800A56E0(0x300);
+        *(u16 *)(p + 0xA) += 1;
+        break;
+    case 1:
+        if (*(s16 *)(p + 0x50) >= 0)
+        {
+            v->unk_00 += v->unk_0C;
+            v->unk_04 += v->unk_10;
+            v->unk_08 += v->unk_14;
+        }
+        *(u16 *)(p + 0x52) += 1;
+        if (*(s16 *)(p + 0x52) >= 8)
+        {
+            *(u16 *)(p + 0x52) = 4;
+        }
+        if (*(s16 *)(p + 0x50) <= 0 && *(s16 *)(p + 0x52) == 7)
+        {
+            *(u16 *)(p + 0x50) = 8;
+            *(u16 *)(p + 0xA) += 1;
+        }
+        break;
+    case 2:
+        *(u16 *)(p + 0x52) += 1;
+        if (*(s16 *)(p + 0x50) == 2 && *(u32 *)(e + 0x60) != 0)
+        {
+            np = func_8003FD64(0x302, D_80083498);
+            if (np != NULL)
+            {
+                func_8004491C(np, (u32)func_s36_80024C7C);
+                np->unk_10 = (u32)func_s36_80024B60;
+                q = (u8 *)np + 0x20;
+                *(u16 *)(q + 0xC) = *(s8 *)(e + 0x72) * 0x40;
+                *(u16 *)(q + 0xE) = *(s8 *)(e + 0x73) * 0x40;
+                *(u16 *)(q + 0x10) = *(u16 *)((u8 *)v + 0xA);
+                *(u32 *)q = (u32)p;
+                *(u16 *)(q + 0x4C) = 0;
+            }
+        }
+        if (*(s16 *)(p + 0x50) <= 0)
+        {
+            if (*(u32 *)(e + 0x60) != 0)
+            {
+                *(u16 *)(p + 0xA) = 0xF0;
+            }
+            else
+            {
+                func_80044A50((UnkNode *)(p - 0x20));
+                *(u16 *)(p + 0xA) = 0xFF;
+            }
+        }
+        break;
+    case 0xF0:
+        func_80044A50((UnkNode *)(p - 0x20));
+        *(u16 *)(p + 0x50) = 0xA;
+        func_800419EC(8, 0x10);
+        *(u16 *)(p + 0xA) += 1;
+        break;
+    case 0xF1:
+        func_s36_8002506C(*(u8 **)(e + 0x60), *(s16 *)(p + 0x50));
+        if (*(s16 *)(p + 0x50) == 6 && func_8009D218(*(u8 **)(e + 0x60), 4, e) == 0 &&
+            *(u8 **)(e + 0x60) != NULL)
+        {
+            func_800C8900(*(u8 **)(e + 0x60), D_800E3D68 == 0xFF ? 0xFF : 0x10, 4);
+        }
+        if (*(s16 *)(p + 0x50) <= 0)
+        {
+            func_80044A50((UnkNode *)(p - 0x20));
+            *(u16 *)(p + 0xA) = 0xFF;
+        }
+        break;
+    case 0xFF:
+        if ((*(u32 *)(p + 0x10) & 0x8000) != 0)
+        {
+            *(u32 *)(p + 0x10) &= ~0x8000;
+        }
+        else
+        {
+            *(u16 *)(p + 0x50) = 0xA;
+            *(u16 *)(p + 0xA) += 1;
+        }
+        break;
+    case 0x100:
+        if (*(s16 *)(p + 0x50) < 0)
+        {
+            D_8008346C = 0;
+            *(u16 *)(p - 0x2) |= 0x8000;
+            D_800814A0 |= 0x8000;
+        }
+        break;
+    }
+}
 
 /* One semi-transparent POLY_FT4 beam per node of the tag chain, this bank's
    variant: project the caller's UnkVec high halfwords as an SVECTOR twice
