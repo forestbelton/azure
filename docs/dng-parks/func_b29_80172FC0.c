@@ -1,7 +1,354 @@
-/* PARKED at 492 target / 492 candidate words / 4 ALIGNED DIFFERENCES,
-   ALL FOUR POSITION-ONLY, 0 register, 0 opcode, 0 immediate.  agent-h363,
-   then agent-h310 (2026-11-26), then agent-h327, then agent-h332
-   (2026-11-27).
+/* PARKED at 492 target / 492 candidate words / 4 ALIGNED DIFFERENCES --
+   2 REGISTER-ONLY + 2 POSITION, and the two pairs are ONE fault.
+   agent-h363, then agent-h310 (2026-11-26), then agent-h327, then
+   agent-h332 (2026-11-27), then agent-a306 (2026-11-30).
+
+   Measured in the real unit (`ovlverify': target 492, candidate 492,
+   7 differing -- positional inflation; `aligndiff': 4) and on a
+   one-function probe, which agree.  `declcheck b29 --src': 0 warnings.
+
+   ========================================================================
+   agent-a306: THE BODY HAS BEEN REPLACED.  SAME 4 ROWS, DIFFERENT SHAPE,
+   AND THE OLD SHAPE IS NOW PROVED DEAD WHILE THIS ONE IS NOT.
+   ========================================================================
+
+   THE OLD 4-ROW BODY CAN NEVER REACH 0 AND THAT IS NOW A PROOF, not a
+   diagnosis.  Its case-6 block was
+
+       n = *(UnkNode **)(p + 0xA0);
+       v = n->unk_1E;
+       ((s16 *)p)[0x56] = 0;  ((s32 *)p)[0x29] = 0;  ((s32 *)p)[0x24] = 0;
+       D_800814A0 |= 0x8000;
+       n->unk_1E = v | 0x8000;
+       do { *(s32 *)(p + 0xA0) = 0; } while (0);
+
+   -- 492 / 4, 0 register + 4 position.  With the n read ABOVE the clears the
+   three clears carry a REG_DEP_ANTI on the `lhu' (agent-h332's Fault B proof:
+   `true_dependence' has no escape for that pair).  An anti-dependence fixes
+   the pair's order in EVERY later schedule, so the `lhu' is emitted before
+   the clears in post-sched1 AND in sched2, and the target emits it AFTER
+   them.  **No spelling of that shape can be byte-exact**, so its 4 rows are
+   a floor, not a residue.  The body below is in the clears-first family,
+   where no such proof exists.
+
+   THE NEW BODY, AND WHAT EACH OF ITS THREE PIECES BUYS.
+
+       dl = D_800814A0;                      <-- (1)
+       n = *(UnkNode **)(p + 0xA0);
+       ((s16 *)p)[0x56] = 0;
+       ((s32 *)p)[0x29] = 0;
+       ((s32 *)p)[0x24] = 0;
+       v = n->unk_1E;                        <-- (2) clears ABOVE the read
+       D_800814A0 = dl | 0x8000;
+       w = v | 0x8000;                       <-- (3)
+       w++;
+       w--;
+       n->unk_1E = w;
+       do { *(s32 *)(p + 0xA0) = 0; } while (0);
+
+   (1) THE D READ AS ITS OWN STATEMENT ABOVE `n = ...' (agent-h363's `w'
+       local, un-retired).  It gives the `(set r (high SYM))' insn a LUID
+       below the node-pointer copy's, so sched1 emits the `high' first and
+       `fill_slots_from_thread' puts the `lui' in the `beqz' delay slot.
+       That is Fault A, cured.  The whole `D_800814A0 |= 0x8000;' moved to
+       the front instead is vC2, 494 words / 143 rows -- it must be the READ
+       alone.
+   (2) THE CLEARS ABOVE THE n READ.  Fault B, cured, at the cost of the
+       birth order -- which is what (3) pays for.
+   (3) THE n READ-MODIFY-WRITE THROUGH **TWO** PSEUDOS WITH DIFFERENT SET
+       COUNTS, which is the new mechanism and the only reason this body
+       exists.  `v' is set once (the `lhu' keeps adjust_priority's
+       `birthing_insn_p' boost); `w' is set three times (the `ior' LOSES it).
+       `w++; w--;' compiles to nothing -- combine cancels the two addiu --
+       and leaves one `(use (reg w))' insn, which emits no word either.
+
+   WHY (3) IS WORTH SIX ROWS -- READ OFF THE TWO TRACES, AND IT IS NOT A
+   TIE-BREAK, IT IS A READY CYCLE.  A load's ready cycle is the cycle of its
+   consumer plus 2, and sched1 runs BACKWARD, so the load with the LATER
+   ready cycle gets the larger cycle and is emitted FIRST.
+
+     * ior BOOSTED (`w = v | 0x8000;' alone, no pair): sched1's tail is
+       `iorD'(T-5) `swD'(T-4) `iorN'(T-3) `shN'(T-2), because the boosted
+       `iorN' beats `swD' at T-3 outright on priority.  So ready(lhu) = 5
+       and ready(lw) = 7; the `lhu' takes T-6 (it is blocked at T-5 by the
+       store at T-4) and the `lw' takes T-7, so the **`lw' is emitted
+       FIRST**, births are (high, D, n), and local-alloc's three-quantity
+       sort can never turn that into (D value, n value, high).  492 / 10,
+       all ten rows register.
+     * ior UNBOOSTED: at T-3 the unboosted `iorN' (priority 2) loses to
+       `swD' on `potential_hazard' -- a store is on the `memory' unit and an
+       ALU insn is on none -- so the tail becomes `iorN'(T-5) `iorD'(T-4)
+       `swD'(T-3) `shN'(T-2).  The two iors have SWAPPED, so ready(lhu) = 7
+       and ready(lw) = 6: the `lw' takes T-6, the `lhu' takes T-7, and
+       **they never meet in one ready list at all**.  Births become
+       (high, n, D), s1 and s2 both hold, and the emitted registers are
+       `lui $a0' / `lw $v0' / `lhu $v1' -- THE TARGET'S THREE.
+
+   (Written down once as "the two compete and the `lw' wins on LUID".  It is
+   not: the trace has the `lw' scheduled at T-6 before the `lhu' is ready at
+   all.  The whole lever is the ready cycle, which is why the ior's boost --
+   two cycles away in the tail -- decides a load order.)
+
+   MEASURED (one-function probe and the real unit agree):
+
+   | case-6 block                                        | words | rows   |
+   |-----------------------------------------------------|-------|--------|
+   | THE BODY BELOW                                      |  492  |  4     |
+   |   2 register + 2 position.  high $a0, D $v0, n $v1 -- ALL THREE RIGHT
+   | the same with no `w++; w--;'  (ior boosted)          |  492  | 10     |
+   |   10 register, 0 POSITION -- structurally complete, allocation only
+   | the same with `n->unk_1E = v | 0x8000;' (no `w')     |  492  | 10     |
+   |   byte-identical to the row above
+   | the same with `dl |= 0x8000; D_800814A0 = dl;'       |  492  |  8     |
+   | the same with a second local `dm' for the D ior      |  492  |  4     |
+   |   BYTE-IDENTICAL to the body below -- combine folds `dm' away, so the
+   |   D ior CANNOT be unboosted this way (three spellings tried)
+   | `u32 v' + `v |= 0x8000;' (ONE pseudo, both unboosted)|  492  |  6     |
+   |   3 register + 1 opcode + 2 position; births (n, high, D)
+
+   ========================================================================
+   THE FLOOR, AS AN INEQUALITY.  BLOCK 52 MUST CONTAIN ONE MORE INSN THAT
+   EMITS NO WORD, AND I CAN SAY EXACTLY WHICH CYCLE IT HAS TO BE READY AT.
+   ========================================================================
+
+   The two position rows and the two register rows ARE ONE FAULT.  The whole
+   emitted block is the target's except that post-sched1 comes out
+
+       (use w)  c c c  high  copy  lhu  lw  iorN  iorD  swD  shN  A0st
+
+   with `iorN' BEFORE `iorD'.  That one transposition costs both pairs: it
+   makes sched2 emit `iorN' first (the two register rows at 404/405, which
+   are the two `ori's with each other's register), and it makes `iorD' ready
+   one cycle too early, so the `lw' is ready one cycle too early, takes a
+   free cycle instead of competing with the three clears, and lands after
+   them instead of above them (the two position rows at 399/403).
+
+   Write cycle(x) for the cycle sched1 gives x.  sched1 runs BACKWARD, so a
+   LARGER cycle is emitted EARLIER, and an insn takes the SMALLEST cycle
+   >= its ready cycle at which it is neither blocked nor outranked.  Three
+   requirements, each proved elsewhere in this header:
+
+     R1  the clears precede the `lhu' in the source (Fault B), so they are
+         above it in post-sched1 and sched2 keeps them there;
+     R2  sched2 must emit `iorD' before `iorN'.  The two ALWAYS meet in one
+         sched2 ready list: ready(iorN) = cycle(shN)+1,
+         ready(iorD) = cycle(swD)+1, and the target emits swD before shN, so
+         iorD arrives one cycle after iorN while iorN is still waiting.
+         They tie on priority (2 and 2) and on class (an ALU insn's
+         `insn_cost' is 1, so both are class 3 against `swD'), and INSN_LUID
+         decides: the HIGHER LUID is picked, the picked insn takes the
+         SMALLER cycle and is emitted LAST.  So sched2 emits iorD first IFF
+         LUID(iorD) < LUID(iorN) IFF **post-sched1 emits iorD first** IFF
+         cycle(iorD) > cycle(iorN);
+     R3  births must be (high, n, D) -- the only birth order the
+         three-quantity sort turns into (D, n, high), and the `high' is
+         always born before the `lw' that uses it -- so cycle(lhu) >
+         cycle(lw).
+
+   A load's `result_ready_cost' on r3000 is 2 (config/mips/mips.md), so
+
+       ready(lw) = cycle(iorD) + 2        ready(lhu) = cycle(iorN) + 2
+
+   and R2 makes ready(lw) > ready(lhu): the `lhu' becomes ready FIRST and
+   must still end at a LARGER cycle than the `lw'.  It has to LOSE every
+   cycle in [ ready(lhu), cycle(iorD)+1 ].  Two things can make an insn lose,
+   and both are ruled out at the LAST cycle of that range:
+
+     * BLOCKED.  `schedule_select' queues an insn with an `actual_hazard' on
+         its unit, and a memory insn at cycle k blocks the memory unit at
+         k+1 -- visible in the trace: with the tail `iorD swD iorN shN' the
+         `lhu' is blocked for exactly one cycle, immediately after `swD'.
+         To lose cycle(iorD)+1 there would have to be a memory insn at
+         cycle(iorD), and that cycle holds `iorD', an ALU insn.  **Blocking
+         can never close the range, for ANY tail order.**
+     * OUTRANKED.  At cycle(iorD)+1 the unscheduled insns are `high',
+         `copy', the three clears, the `lw' and the `lhu', and the first six
+         are all UNREADY: the `lw' only at cycle(iorD)+2, the `high' only at
+         cycle(lw)+1, and the clears and the copy are the `lhu''s own
+         predecessors, so they become ready only after IT is scheduled.  The
+         ready list is `{lhu}'.
+
+   SO ONE MORE WORD-FREE INSN HAS TO BE READY AT cycle(iorD)+1 AND OUTRANK
+   THE `lhu'.  What can outrank it:
+
+     * the `lhu' is boosted to 0x7f000001 (`birthing_insn_p': its dest is set
+       once) and `schedule_select' walks the ready list in PRIORITY GROUPS,
+       so no priority-1 or priority-2 insn beats it.  Only another BOOSTED
+       insn can, and then `potential_hazard' decides -- the `lhu' is on the
+       `memory' unit and beats everything that is not.  The only boosted
+       memory insns are LOADS, and a third load costs a word.
+     * an UNBOOSTED `lhu' (priority 1) loses to any priority-2 insn, and a
+       word-free insn CAN be priority 2: `priority' counts the loads
+       strictly upstream, so the `(use dl)' left behind by a cancelled
+       `dl++; dl--;' placed AFTER `dl = D_800814A0;' is priority 2.
+       **THAT COMBINATION IS THE ONE THING STILL OPEN**, and it needs `v' to
+       carry two sets that SURVIVE COMBINE.  A cancelled pair does not give
+       them: **combine DECREMENTS reg_n_sets when it deletes an insn**
+       (combine.c:2368-2392), so `v++; v--;' leaves reg_n_sets[v] == 1 and
+       all five placements measured BYTE-IDENTICAL to the body below.  This
+       CORRECTS the brief's `reg_n_sets == 1' family, which says a second set
+       that combine later deletes is free -- it is free for REG_BASIC_BLOCK,
+       because `flow_analysis' runs once, but NOT for reg_n_sets.
+       `u32 v' with `v |= 0x8000;' does give two surviving sets, but then one
+       pseudo carries the load and the ior, so it unboosts BOTH -- that is
+       the 6-row row in the table above.  A spelling that unboosts ONLY the
+       load is what this park now needs.
+
+   AND THE CLOSED FORM OF THAT, WHICH IS THE ONE SENTENCE TO CARRY AWAY.
+   To outrank a BOOSTED `lhu' an insn must (i) be boosted itself, so its
+   pattern is a SET of a REG set exactly once, and (ii) beat it on
+   `potential_hazard', so it must be on the `memory' unit.  A SET of a REG
+   on the memory unit is a LOAD, and a load costs a word -- and this body
+   already has the target's 492.  **So either `v' is unboosted in the
+   author's source, or the author's case-6 statement set is not this one.**
+   Everything I measured says it is not the ORDER (all 840 of those are
+   swept) and not any width, cast, local count or cancelled pair I could
+   reach, so the next thing to doubt is the SET: whether the three clears
+   are really three separate stores off `p', and whether the
+   `do { } while (0)' round the A0 store stands in for a real construct.
+   agent-h327 priced its REMOVAL on the OLD body at 4 -> 109 rows -- far
+   more than a free-reference wrapper usually buys, which is itself evidence
+   it stands in for something -- and I did NOT re-price its removal on the
+   body below, only its re-placement (devsweep, above).
+
+   AND THE SECOND-SET-IN-ANOTHER-BLOCK ROUTE IS MEASURED AND SHUT.  A second
+   set of `v' that combine has no reason to delete can be had for free by
+   routing an EXISTING load/store pair in another arm through it -- four
+   sites tried, each already compiling to `lhu' + `sh':
+
+   | `v' also used for ...                               | words | rows   |
+   |-----------------------------------------------------|-------|--------|
+   | case 4's `*(s16 *)(p + 0xBA) = *(u16 *)(c + 0x10);'  |  492  | 10     |
+   | case 4's `*(s16 *)(p + 0xB8) = *(u16 *)(c + 0x12);'  |  492  | 10     |
+   | case 6's `*(s16 *)(c + 0x12) = *(u16 *)(p + 0xB8);'  |  492  | 10     |
+   | case 6's `*(s16 *)(c + 0x10) = *(u16 *)(p + 0xBA);'  |  492  | 10     |
+   |   all four: 7 register + 1 opcode + 2 position, free in WORDS but
+   |   `v' is then referenced in two blocks, so flow.c:2561 makes it GLOBAL,
+   |   block 52 drops to TWO local quantities, the three-way quirk sort no
+   |   longer applies and global_alloc does not give the n value $v1
+
+   THE DEVICE DOOR IS NOW MEASURED AND SHUT TOO.  `do { } while (0)' round a
+   DIFFERENT statement is a FULL scheduling barrier -- sched.c:2088, the insn
+   carrying the loop notes gets a dependence on every pending use and every
+   pending set -- so it can force an order sched1 would never choose, and it
+   was the one dimension none of the sweeps above varied.  `devsweep.py' on
+   THIS body (149 statements, 21 names, 3278 candidates: a do-while round
+   every statement and a duplicated-arm `if' on every local at every
+   statement) reports **"final 4 rows, 492/492 words -- no wrapper helps"**.
+   Hand-checking agrees with it and says why: round the n read, round the D
+   store and round the n ior each put the `lw' ready at the same cycle as the
+   `lhu' or earlier, which R3 forbids.
+
+   ALL FIVE TOOL SWEEPS WERE RE-RUN ON THE BODY BELOW AND ALL FIVE ARE
+   NEGATIVE, so the brief's "a sweep's negative is scoped to the body it was
+   swept on" is discharged for this body:
+
+       widthsweep.py   final 4 rows -- "no width change helps"
+       stmtsweep.py    final 4 rows -- "no safe move helps" (16 movable)
+       partsweep.py    final 4 rows -- "no partition helps"
+       devsweep.py     final 4 rows -- "no wrapper helps" (3278 candidates)
+       refsweep.py     final 4 rows -- "no cancelled pair helps"
+                       (21 names x 4740 insertion points)
+
+   WHAT agent-a306's SWEEPS HELD CONSTANT, and what they covered:
+     * ALL 840 LEGAL ORDERS of the old statement set (n, c1, c2, c3, v, D|=,
+       nst with n < v < nst) were measured on a one-function probe.  4 rows
+       is the floor for THAT SET -- four orders tie at 4, twenty-one at 5.
+       The statement-ORDER space of the old park is now CLOSED.
+     * refsweep.py over all 20 names x 4424 insertion points on the OLD
+       body: "no cancelled pair helps".  (It cannot find the pair in the
+       body below, because that pair is on `w', which the old body never
+       assigns.)
+     * 7680 bodies over the statement SET, on the probe: v declared
+       u16/u32/s32/s16, the n ior through v / through w / fused into the
+       store / through a copy, with one and with two cancelled pairs, the D
+       read-modify-write plain / through `dl' / through `dl' and `dm' /
+       `dl |= 0x8000', the D store before and after the n ior, and a
+       cancelled pair on each of dl, dm, w, v, n at every statement
+       position of every one of those bodies.  **4 rows is the best of all
+       7680, and the body below is it.**  Two other spellings tie: `wior'
+       with the pair at w's store instead (byte-identical), and a second
+       local `dm' for the D ior (byte-identical -- combine folds it away).
+     * plus the four "`v' also set in another arm" bodies in their own table
+       above, which are the only candidates here that touch a statement
+       OUTSIDE the A0 block.
+     * and the clears and the device, RE-PRICED ON THIS BODY (agent-h327's
+       figures were for the old one, and all four of its kept facts hold
+       here too, two of them harder):
+
+   | the body below, with ONE thing changed                  | words | rows |
+   |---------------------------------------------------------|-------|------|
+   | the three clears as CASTS instead of array refs          |  493  | 14   |
+   |   4 register + 7 immediate + 3 position AND ONE WORD LONG
+   | the clears as 0xAC, 0x90, 0xA4                           |  492  |  6   |
+   | the clears as 0xA4, 0xAC, 0x90                           |  492  |  6   |
+   | the clears as 0xA4, 0x90, 0xAC                           |  492  |  6   |
+   | the clears as 0x90, 0xAC, 0xA4                           |  492  |  5   |
+   | the clears as 0x90, 0xA4, 0xAC                           |  492  |  8   |
+   |   so the clears' order 0xAC, 0xA4, 0x90 is a STRICT optimum here, not
+   |   just the best of a tie
+   | the `do { } while (0)' REMOVED                           |  492  | 109  |
+   |   105 register + 2 immediate + 2 position -- the same 4 -> 109 price
+   |   agent-h327 measured on the old body, so the device is exactly as
+   |   load-bearing in the clears-first family
+   | the device MOVED to round `v = n->unk_1E;'               |  492  | 115  |
+   | the device MOVED to round `D_800814A0 = dl | 0x8000;'    |  492  | 115  |
+   | the device MOVED to round `n->unk_1E = w;'               |  492  | 109  |
+   |   it has to be on the A0 store; moving it is strictly worse than
+   |   having none, which is what a full scheduling barrier in the wrong
+   |   place costs
+
+     * and the MIRROR OF agent-h363's ARRAY-REF LEVER, applied to
+       D_800814A0 instead of to `p'.  Its point was that an array ref is
+       `INDIRECT_REF (PLUS_EXPR ...)' and so MEM_IN_STRUCT_P, which is one
+       half of `true_dependence's escape; the D symbol is the OTHER half
+       (not in a struct, and a `lo_sum(symbol)' address does not vary), and
+       that is why the `lw' may float above the clears.  Making the D access
+       MEM_IN_STRUCT_P too -- `extern u32 D_800814A0_a[] __asm__("D_800814A0");'
+       and `D_800814A0_a[0]' -- destroys the escape, and it is worse on every
+       shape:
+
+   | D_800814A0 as an ARRAY REF, on ...                      | words | rows |
+   |---------------------------------------------------------|-------|------|
+   | the body below                                           |  493  | 14   |
+   | the body below with no `w++; w--;'                       |  492  |  8   |
+   | the body below with the n RMW fused                      |  492  |  8   |
+   | vB4 (`n, c, c, c, v, D|=, nst')                          |  492  |  8   |
+   | the OLD park body                                        |  493  | 15   |
+   |   so the D read-modify-write must stay the plain `D_800814A0 |= ' /
+   |   `dl = D_800814A0' form.  Two of the five are also a WORD long
+
+     * and the A0 TEST itself, which is part of the statement set and had
+       never been varied:
+
+   | the A0 test written as ...                              | words | rows |
+   |---------------------------------------------------------|-------|------|
+   | `if (*(s32 *)(p + 0xA0) != 0)'          -- the body below|  492  |  4   |
+   | `if (*(UnkNode **)(p + 0xA0) != NULL)'                   |  492  |  4   |
+   |   BYTE-IDENTICAL                                                        |
+   | `if (*(s32 *)(p + 0xA0))'                                |  492  |  4   |
+   |   BYTE-IDENTICAL -- the test's spelling is NOT a lever                   |
+   | `n = *(..)(p + 0xA0); if (n != NULL) { dl = ...; ...}'   |  491  | 13   |
+   |   ONE WORD SHORT: hoisting the node-pointer read out of the `if' lets
+   |   combine_regs tie the test load to `n' and DELETES the
+   |   `addu $a1,$v0,$zero' copy, the same way agent-h310's vSPLIT did.  The
+   |   copy the target has exists ONLY because the pointer is loaded TWICE,
+   |   once for the test and once inside -- so the double load is forced
+   | the same with `dl = D_800814A0;' above the `if'           |  489  | 21   |
+   |   TWO words short
+
+     * NOT varied, and these are the holes left: the `n->unk_1E'
+       struct-field spelling (agent-h363 priced the cast form at +2 words on
+       its own body); the function-scope `n' (agent-h310 proved a
+       block-local one loses the copy and a word); and the number of
+       statements in the D chain beyond read / ior / store.
+
+   ========================================================================
+   EVERYTHING BELOW IS agent-h332's, agent-h327's, agent-h310's and
+   agent-h363's.  It is all still valid as measurement; where it reasons
+   about "the park's own 4-row body" it means the OLD body quoted at the top
+   of this header, not the one below.
+   ========================================================================
 
    ========================================================================
    agent-h332: THE ONE UNTRIED DOOR IS NOW READ AND IT IS SHUT.  FAULT A IS
@@ -686,6 +1033,7 @@ void func_b29_80172FC0(u8 *p, UnkVec *b, u8 *c, u8 *d)
     s32 x;
     s32 y;
     u32 w;
+    u32 dl;
     u16 v;
     s16 out[4];
 
@@ -887,13 +1235,17 @@ void func_b29_80172FC0(u8 *p, UnkVec *b, u8 *c, u8 *d)
         }
         if (*(s32 *)(p + 0xA0) != 0)
         {
+            dl = D_800814A0;
             n = *(UnkNode **)(p + 0xA0);
-            v = n->unk_1E;
             ((s16 *)p)[0x56] = 0;
             ((s32 *)p)[0x29] = 0;
             ((s32 *)p)[0x24] = 0;
-            D_800814A0 |= 0x8000;
-            n->unk_1E = v | 0x8000;
+            v = n->unk_1E;
+            D_800814A0 = dl | 0x8000;
+            w = v | 0x8000;
+            w++;
+            w--;
+            n->unk_1E = w;
             do
             {
                 *(s32 *)(p + 0xA0) = 0;

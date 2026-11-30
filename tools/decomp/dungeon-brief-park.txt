@@ -797,8 +797,43 @@ expression's TEXT anyway (the two candidates there differed by a cast).
   arm was bit-identical to no device, and the same pair in the else arm, where
   `e' holds a call result, was worth 6 rows.
 
-Note cse can also delete a pair before flow ever sees it, leaving reg_n_sets
-at 1 (measured on func_s30_800241D4, where four positions all read 8 rows).
+### DO NOT PREDICT WHAT A CANCELLED PAIR DOES TO `reg_n_sets' -- MEASURE IT
+
+Three agents got three different answers on three bodies on 2026-11-30, each
+with the dump to back it up, so **treat the set count as an empirical axis of
+your own body and never as a derivation.** I had this section asserting one
+side of it, which was wrong of me.
+
+* On **func_s17_800259D8** `k2++; k2--;' DID buy `reg_n_sets == 2' and that is
+  what landed the function: the count is built by flow (toplev.c:3463) and
+  sched1 runs later (:3548), so the pair was still counted when
+  `birthing_insn_p' asked, and the load stayed unboosted at zero words.
+* On **func_b29_80172FC0** it bought NOTHING -- five placements byte-identical
+  -- because **combine DECREMENTS `reg_n_sets' when it deletes an insn**
+  (combine.c:2368-2392). That decrement is real and it is the part my earlier
+  wording missed.
+* On **func_s30_800241D4** cse deleted the pair BEFORE flow ever saw it, so
+  the count never rose at all; four positions read 8 rows.
+
+The three are consistent once you see that the question is *which pass deletes
+your pair*, and that depends on the body. Note also that
+`REG_BASIC_BLOCK' is not affected the same way, because flow runs once --
+"block-local" and "multi-set" are separate properties with separate fates.
+
+**THE RELIABLE WAY TO UNBOOST A LOAD IS TWO PSEUDOS WITH DIFFERENT SET
+COUNTS, NOT A PAIR.** For a read-modify-write, route it through two locals:
+one set ONCE, which keeps `adjust_priority's `birthing_insn_p' boost, and one
+set SEVERAL times, which loses it. On func_b29_80172FC0 that is worth 6 rows
+and it does not depend on any pass's deletion bookkeeping:
+
+    v = n->unk_1E;          /* set once  -- lhu KEEPS the boost  */
+    w = v | 0x8000;         /* set three times -- ior LOSES it   */
+    w++;
+    w--;
+    n->unk_1E = w;
+
+and the effect there was not a tie-break but a READY CYCLE: unboosted, the two
+loads never meet in one ready list, which is what reorders the births.
 
 ### A cancelled pair defeats loop hoisting only in the NON-CONSECUTIVE placement
 
