@@ -790,6 +790,42 @@ NO device in the final body.
   `reg_qty[ureg] < 0' (local-alloc.c:1831) -- which on that body was what
   unlocked the head's whole register rotation.
 
+### A CANCELLED PAIR IS ALSO AN ALLOCATION-ORDER LEVER, VIA floor_log2
+
+A fourth behaviour, and it is the one that landed func_s66_8002401C out of a
+HELD park. The three above are about `reg_n_sets', `reg_n_deaths' and
+perturbing OTHER pseudos' lengths. But a pair also adds **four references to
+its own name**, and `allocno_compare's priority is
+`floor_log2(n_refs) * n_refs / live_length' -- so crossing a power of two
+doubles the multiplier at constant length. There: 3 refs -> 7 refs took
+floor_log2 from 1 to 2 and the priority from 0.250 to 1.167, and the allocno
+went from last to first. The two exchanging allocnos had IDENTICAL conflict
+sets, so whichever is allocated first takes the lower register, and
+`find_reg's pass-1 scan reaches it with no preference involved.
+
+**So when two conflicting allocnos exchange registers, count their references
+and check where floor_log2's next step is.** Zero words.
+
+### THE DISCRIMINATOR FOR THE `regs_someone_prefers' RULE: READ THE `preferences:' LINES
+
+The rule below says promoting an allocno does NOT give it its register. That is
+true only when the conflicting allocno HAS preferences to protect. `.greg'
+prints a `preferences:' line per allocno, and on func_s66_8002401C it printed
+one for the selector ONLY -- both exchanging allocnos had empty sets, so
+promoting one really did hand it the register. **Check the `preferences:' lines
+before applying either rule**; they are the discriminator between
+"promotion works" and "promotion is defeated".
+
+### SHARING A REGISTER IS NOT SHARING A NAME -- CHECK CONFLICTS BEFORE MERGING
+
+The cross-value merge is powerful, but ROM evidence that two values sit in the
+same hard register is NOT evidence that they are one variable. Non-conflicting
+allocnos already share a register as TWO allocnos. Merging them makes one
+longer, higher-priority allocno that grabs a LOWER-numbered register, which is
+usually wrong: on func_s66_8002401C the merge the ROM's shared $a1 suggested
+measured 176/29 against 174/0 for leaving them apart -- two words worse. So
+read the CONFLICT SETS, not the register assignments, before merging.
+
 ### $v1 CAN NEVER BE SKIPPED BY `regs_someone_prefers' -- A PROOF OF IMPOSSIBILITY
 
 Every `hard_reg_preference' in a function comes from an argument or a return
