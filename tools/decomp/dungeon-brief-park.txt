@@ -1,3 +1,25 @@
+*** READ THIS FIRST -- THE PROSE BELOW IS WRITTEN FOR THE WRONG BLOCK. ***
+
+This brief grew up on the RESIDENT overlay `csrc/ovl_dungeon.c' and its park
+directory `docs/dungeon-parks/'. Almost all remaining work is on DUNGEON.BIN's
+CARVED objects instead, and for those:
+
+  * the unit is `csrc/ovl_dng_<tag>.c' -- ovl_dng_s17, ovl_dng_b31f, ovl_dng_lo16
+    and so on, 116 of them, NOT one of the six `ovl_dungeon*' units;
+  * the park directory is `docs/dng-parks/', NOT `docs/dungeon-parks/';
+  * the listing directory and the INCLUDE_ASM path are named after YOUR unit,
+    so `asm/nonmatchings/ovl_dng_s17/FUNC.s' and not `.../ovl_dungeon/FUNC.s';
+  * your copy's BASENAME must equal your unit's, because ovlverify picks the
+    container ELF from it. Where the text below says to name your copy
+    `ovl_dungeon.c', name it after your own unit.
+
+**So resolve every path, never hand-write one.** `pr.unit_of(FUNC)` returns
+your unit's path and name and is correct for both blocks; the examples below
+that spell `ovl_dungeon.c' literally are not. An agent that followed the
+resolve-don't-assume instruction landed a function today; the prose it ignored
+would have sent it to a file that does not carry its stub. Everything else
+here -- the measurement recipes, the levers, the gate -- applies to both.
+
 You are decompiling PSX game code in /home/case/projects/azure. Work ONLY in that
 repo. Your job: land the functions listed at the bottom of this brief, byte-exact,
 in your OWN PRIVATE COPY of the unit.
@@ -5,7 +27,7 @@ in your OWN PRIVATE COPY of the unit.
 ## RUN EVERY TOOL UNDER `uv run' -- PLAIN `python3' SILENTLY MEASURES NOTHING
 
     uv run python3 tools/decomp/aligndiff.py ...     # YES
-    python3 tools/decomp/aligndiff.py ...            # NO
+    uv run python3 tools/decomp/aligndiff.py ...            # NO
 
 `tools/decomp/cfuncs.py' imports `tree_sitter', which is in the project venv
 (`.venv/') and NOT in the system python. Every tool that COMPILES a candidate
@@ -176,7 +198,7 @@ yourself. The verifier compiles your file itself; you do not need a build.
 
 ## The verifier is the only thing that counts
 
-    python3 tools/decomp/ovlverify.py /tmp/claude-1000/agent-@ID@/<your unit>.c func_XXXXXXXX
+    uv run python3 tools/decomp/ovlverify.py /tmp/claude-1000/agent-@ID@/<your unit>.c func_XXXXXXXX
 
 It prints `target N words, candidate M words, K differing`. **A function is
 landed only at `0 differing` with candidate words == target words.** It takes
@@ -197,7 +219,7 @@ gives the byte length; /4 is the word count.
 TRANSPOSED pair misses twice and inflates the number: on one function this
 session it reported 169 where the honest figure was 85.
 
-    python3 tools/decomp/aligndiff.py <your copy> FUNC
+    uv run python3 tools/decomp/aligndiff.py <your copy> FUNC
 
 aligns the two streams first. The difference decides whether you keep going or
 park, so get it right before you spend context on either.
@@ -212,9 +234,9 @@ The landed bodies in `csrc/ovl_dungeon.c` each carry a comment giving the one
 spelling fact that made them land, and for a function in the same family those
 comments are line-for-line templates. Two things to run before anything else:
 
-    python3 tools/decomp/leverindex.py --grep func_XXXXXXXX     <-- FIRST
+    uv run python3 tools/decomp/leverindex.py --grep func_XXXXXXXX     <-- FIRST
     grep -n 'THE D_80083160 BASE IS A LOCAL OF ITS OWN' csrc/ovl_dungeon.c
-    python3 tools/decomp/leverindex.py --grep <the opcode or idiom you see>
+    uv run python3 tools/decomp/leverindex.py --grep <the opcode or idiom you see>
 
 **GREP FOR YOUR FUNCTION'S OWN NAME BEFORE ANYTHING ELSE.** Many catalogue
 entries are written against the specific function that produced them, so an
@@ -264,7 +286,7 @@ halves what the listing costs you to read:
 * `docs/dungeon-sweep.md` -- this block specifically.
 * `docs/matching-levers.md` -- a catalogue of ~820 measured compiler behaviours,
   with a generated index at the top. **Search the index before sweeping
-  spellings by hand.** `python3 tools/decomp/leverindex.py --grep <word>` finds
+  spellings by hand.** `uv run python3 tools/decomp/leverindex.py --grep <word>` finds
   entries. Most of what you will hit is already in there.
 * `docs/landing-a-function.md` -- the contract for one function.
 * `docs/overlays.md` -- the `-G0` facts.
@@ -424,7 +446,7 @@ point is trustworthy.
 
 **SPLICE WITH THE TOOL, NOT WITH A REGEX.**
 
-    python3 tools/decomp/parksplice.py FUNC /tmp/claude-1000/agent-@ID@/ovl_dungeon.c
+    uv run python3 tools/decomp/parksplice.py FUNC /tmp/claude-1000/agent-@ID@/ovl_dungeon.c
 
 That writes the current unit with the park's live body and its declarations
 already placed -- byte for byte the splice `parkresidue.py` ranks, so you
@@ -444,8 +466,8 @@ anchor on the parameter list and assert the match length.
 
 ## BUILD A STANDALONE ONE-FUNCTION FILE FIRST. IT IS 300x FASTER.
 
-    python3 tools/decomp/onefunc.py FUNC --src @SRC@ --out /tmp/claude-1000/agent-@ID@/one
-    python3 tools/decomp/aligndiff.py /tmp/claude-1000/agent-@ID@/one/ovl_dungeon.c FUNC
+    uv run python3 tools/decomp/onefunc.py FUNC --src @SRC@ --out /tmp/claude-1000/agent-@ID@/one
+    uv run python3 tools/decomp/aligndiff.py /tmp/claude-1000/agent-@ID@/one/ovl_dungeon.c FUNC
 
 That writes the unit's own top declaration block plus the ONE function, and
 nothing else. A candidate then measures in **0.09 s instead of ~25 s**. On
@@ -576,10 +598,10 @@ confirming it reproduces the unit's residue), sweep there at 0.09 s a
 candidate, keep the best single change and repeat. All four take `--body PATH`
 to sweep a candidate that is not the park:
 
-    python3 tools/decomp/widthsweep.py FUNC    # every declared width, every local
-    python3 tools/decomp/refsweep.py   FUNC    # `v++; v--;` per name per position
-    python3 tools/decomp/devsweep.py   FUNC    # do-while(0) and duplicated-arm if
-    python3 tools/decomp/stmtsweep.py  FUNC    # each simple assignment moved in its block
+    uv run python3 tools/decomp/widthsweep.py FUNC    # every declared width, every local
+    uv run python3 tools/decomp/refsweep.py   FUNC    # `v++; v--;` per name per position
+    uv run python3 tools/decomp/devsweep.py   FUNC    # do-while(0) and duplicated-arm if
+    uv run python3 tools/decomp/stmtsweep.py  FUNC    # each simple assignment moved in its block
 
 On 2026-11-21 those four moved seventeen parks and landed one, against the
 permuter's four finds, and they cost minutes where a permuter run costs 45.
@@ -654,7 +676,7 @@ with its split table, which is what that park now does.
 
 ## partsweep.py -- THE PARTITION SPACE, WHICH NO OTHER SWEEP VARIES
 
-    python3 tools/decomp/partsweep.py FUNC [--body PATH] [--max N]
+    uv run python3 tools/decomp/partsweep.py FUNC [--body PATH] [--max N]
 
 Added 2026-11-22, because two of that day's three biggest single changes were
 PARTITION moves -- a decision about WHICH LOCALS SHARE ONE NAME -- and the
@@ -671,9 +693,9 @@ from -- stay with the permuter and its gate 2.
 
 ## IF YOU RUN THE PERMUTER, THREE GATES BEFORE YOU BELIEVE A FIND
 
-    python3 tools/decomp/permimport.py FUNC      # snapshots the park NOW
-    python3 tools/decomp/permrun.py FUNC --minutes 40 --jobs 5
-    python3 tools/decomp/measure_finds.py FUNC 6
+    uv run python3 tools/decomp/permimport.py FUNC      # snapshots the park NOW
+    uv run python3 tools/decomp/permrun.py FUNC --minutes 40 --jobs 5
+    uv run python3 tools/decomp/measure_finds.py FUNC 6
 
 1. **MEASURE IT.** `best=NNN` in the permuter's log is its own object diff, not
    a row count, and the two disagree most where it matters. Below ~10 rows they
@@ -703,8 +725,8 @@ re-import, then permute.
 
 Two tools that matter here specifically:
 
-  python3 tools/decomp/parkcheck.py         # run after ANY header edit
-  python3 tools/decomp/sched.py <file> FUNC [--sched1] [--insn N]
+  uv run python3 tools/decomp/parkcheck.py         # run after ANY header edit
+  uv run python3 tools/decomp/sched.py <file> FUNC [--sched1] [--insn N]
 
 `sched.py` was worth more than `.lreg`/`.greg` on three of four residues in
 the last batch, because scheduler ties and allocation ties look identical in
