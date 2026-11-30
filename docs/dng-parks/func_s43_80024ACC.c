@@ -1,12 +1,204 @@
 /* PARK: func_s43_80024ACC, csrc/ovl_dng_s43.c, agents h184 + h392, 2026-11-26.
 
-   TARGET 496 words. BODY BELOW IS 500 words / 23 ALIGNED DIFFERENCES --
-   UNCHANGED, DELIBERATELY (see "WHY THE BODY IS UNCHANGED" below).
-   THE BEST SPELLING MEASURED IS 497 WORDS / 19 ROWS and it is three lines
-   away; it is written out verbatim below as `hsecond'.
+   TARGET 496 words. BODY BELOW IS 499 words / 16 ALIGNED DIFFERENCES
+   (a318, 2026-11-30 -- see the a318 section; it supersedes h392's 500/23
+   body and h392's `hsecond').
    Price this body with aligndiff only -- ovlverify reports 477 differing,
    which is the four-word shift wake.
    1 member, 496 words, no replication value.
+
+   ===== a318, 2026-11-30: THE EIGHTH MOVABLE IS FREE AS A REGISTER COPY =====
+
+   BODY BELOW IS 499 words / 16 ALIGNED DIFFERENCES (was 500 / 23).
+   The ONLY remaining word fault is cx/cy (+3).  499 - 3 = 496.
+
+   h392's arithmetic was right and its search space was one shape too
+   narrow.  It needed an eighth movable costing ZERO words and looked only
+   for a 16-bit or lui-only CONSTANT.  A REGISTER-TO-REGISTER COPY of an
+   invariant is also free, and it does not collapse the symbol into its
+   MEMs because the hoisted insn's equivalence is a REG, not the SYMBOL_REF:
+
+       `h = g;'  as the FIRST statement inside the `for',
+       with ALL FOUR `g->unk_00' regions rewritten `h->unk_00'.
+
+   `.loop' then reads (the target's pattern exactly)
+       Insn  47: regno  88 (life 225), savings 1          moved   <- h = g
+       Insn 144/149  the 8 and 0x3A constants             moved
+       Insn 233..238 the e/f sign-extends and the slt     moved
+       Insn 344: regno 214 (life 186), savings 1          moved   <- sp+0x64
+       Insn 346: regno 215 (life 186), savings 1   not desirable  <- sp+0x6C
+   -- eight decrements before the argument block, threshold 5 at 0x64 and
+   2 at 0x6C, 2*186 = 372 < 386.
+
+   ALL FOUR SITES ARE LOAD-BEARING: the copy must SURVIVE cse, and cse
+   deletes it when `h' has too few uses.  Measured on the 500/23 base:
+   | h = g, 4 regions use h                          | 499 | 16 |
+   | h = g, 1 region uses h                          | 500 | 23 |  (copy gone)
+   | h = g, no region uses h                         | 500 | 23 |
+   | h = &D_80083160, no region uses h               | 500 | 23 |
+   | h = &D_80083160, 1 region  (`hq1'/`hq2')        | 498 | 16 |
+   | h = &D_80083160, 2 regions (h392's `hsecond')   | 497 | 19 |
+   | h = &D_80083160, 4 regions (= `gloop')          | 495 | 29 |
+   so the symbol form costs -1 PER REGION IT COVERS and the copy form 0.
+
+   AND THE PARK'S COST DECOMPOSITION IS NOW EXACT, read off the 16 rows:
+     +2  cx: `lw t0,40(sp)' + a `nop' where the target's `subu' reads the
+             reload register ($s0) the value is still in
+     +1  cy: `lw t0,44(sp)' (the target's slot there is a `nop', so this
+             one is free of a nop)
+      0  the cx spill store itself: mine `sw v1,40(sp)' in the jal's delay
+         slot, the target's `sw $s0,0x28($sp)' eight rows later
+      0  rows 3/5, `lui %hi(D_80083160)' two slots late
+   So +3, and ANY ONE of {cx fixed} or {cy fixed + one -1 elsewhere}
+   reaches 496 words -- do not take a 496 on trust, read the rows.
+
+   CORRECTED, two compiler facts h392 stated wrongly (both now read off
+   the source, `scratch/gcc-src/cdk-gcc-b18/loop.c'):
+     * insns 230/232 carry `savings 2' from `force_movables' (loop.c:1322,
+       `m1->savings += m1->savings' DOUBLES it when a later movable's insn
+       is the last use of this one's reg), NOT from `combine_movables'.
+       So "make one sign-extend pair fail to merge" -- h392's one
+       unexamined axis -- DOES NOT EXIST: there is nothing merged there.
+     * the gate has a THIRD disjunct and a multiplier h392 did not quote:
+           already_moved[regno]
+           || (threshold * savings * m->lifetime) >= insn_count
+           || (m->forces && m->forces->done
+               && n_times_used[m->forces->regno] == 1)
+       and `if (moved_once[regno]) insn_count *= 2;' right above it, which
+       PERSISTS for every later movable.  Solving the window for
+       insn_count = 385*2^c gives (k moves, c doublings) = (8,0), (8,1) or
+       (6,2) -- so k=8 is not the only road, but 385, 770 and 1540 are the
+       only reachable insn_counts and k=7 needs one in (930, 1488].
+
+   MEASURED AND REJECTED this session, from the 500/23 base unless said:
+   | spelling                                                  | words | rows |
+   | `sp' assigned ONLY inside the loop, pre-loop store through |  500  | 183  |
+   |   a literal -- sp becomes a free 8th movable AND the four  |       |      |
+   |   SVECTOR addresses turn into full constants.  DO NOT.     |       |      |
+   | an address local at the loop top for p+0xA / p+0xE /       |  500  |  23  |
+   |   p+0x10 / (u8 *)b+0xA / `b' itself -- cse folds every one |       |      |
+   |   back into the MEM, so NO movable appears                 |       |      |
+   | the same for p+0x40 (the twelve colour bytes)              |  504  | 111  |
+   | from 499/16: `cy' declared before `cx'                     |  499  |  18  |
+   | from 499/16: `i' declared before cx/cy                     |  499  |  16  |
+   | from 499/16: the giv `(i*2+1)*0x199' in its own `s32 t'     |  499  |  16  |
+   | from 499/16: that giv value carried in `cx' (and in `cy')   |  502  |  90  |
+   |   -- the cross-value merge with the register the giv chain  |       |      |
+   |   vacates, which is where the target's cx lives.  It makes  |       |      |
+   |   the `+ *(s16 *)(p + 0xA)' sum shared; the target adds it   |       |      |
+   |   TWICE (`addu $a0,$s0,$a0' at 0x80024B6C and 0x80024B84).  |       |      |
+
+   MORE MEASURED AND REJECTED, all from the 499/16 base with aligndiff on
+   the onefunc standalone (which reproduces the unit's 499/16 exactly):
+   | spelling                                                  | words | rows |
+   | `h = g' placed after the cx/cy statements instead of first |  499  |  16  |
+   | `sp->unk_18 = g->unk_00 + 0xB0' for the direct symbol      |  499  |  16  |
+   | SIX declaration-order permutations (cx/cy first, last,     |  499  |  16  |
+   |   after `g', `i' first, cx/cy declared INSIDE the loop)     |      |      |
+   |   -- declaration order is NOT a lever here, re-confirmed    |      |      |
+   |   on the new base, so h392's note stands for this body too  |      |      |
+   | `cx = (...) + b->unk_00' (cx only)                         |  499  |  16  |
+   | `cy = (...) + b->unk_04' (cy only)                         |  499  |  18  |
+   | `if (f > e)' for both gates                                |  499  |  22  |
+   | `if (1) { cx = ...; }' round the cx statement               |  499  |  16  |
+   | `cx++; cx--;' AFTER the cx statement                       |  499  |  55  |
+   | `cy++; cy--;' after the cy statement                       |  502  |  79  |
+   | `do { cx = ...; } while (0)'                               |  500  |  18  |
+   | `do { cy = ...; } while (0)'                               |  509  |  77  |
+   | one `r' shared by both halves (r2 deleted)                 |  500  |  28  |
+   | `cx = b->unk_00; cx += (...)' (and cy)                     |  502  |  99  |
+   | `cx = b->unk_00; cx = cx + (...)' (and cy)                 |  502  |  99  |
+   | `cx = (...); cx = cx + b->unk_00;' (and cy)                |  499  |  84  |
+   | both b-> loads into their own locals at the top            |  506  | 211  |
+   | `bx = b->unk_00;' as its own statement before cx only      |  501  |  22  |
+   | ... + `by = b->unk_04;' before cy                          |  503  |  38  |
+   | the cy statement BEFORE the cx statement                   |  500  |  39  |
+   | `t = rsin-scaled; u = b->unk_00; cy = ...; cx = u + t;'    |  501  | 250  |
+   | `t = rsin-scaled; cx = b->unk_00; cy = ...; cx = cx + t;'  |  498  |  57  |
+   | `u = rsin-scaled; cy = ...; cx = b->unk_00 + u;'           |  496  | 111  |
+
+   THREE 496-WORD BODIES THAT ARE NOT THE ANSWER, so that nobody reads a
+   496 as a landing: refsweep's `g++/--' before the loop's `}' plus
+   `p++/--' before the pre-loop store (91 rows), devsweep's `if (g)'
+   duplicated arm round the pre-loop store (116 rows), and the `u =
+   rsin-scaled' split above (111 rows).  All three reach 496 by giving `g'
+   extra sets or references so it wins a hard register and the four
+   `lui'+`addiu'+`lw' sites collapse -- the target HAS those sites in the
+   three-word form (0x80024B9C/0x80024BA0, 0x80024E38/0x80024E40,
+   0x80024F0C/0x80024F10, 0x80025178/0x80025180), so a 496 that moves them
+   is worse, not better.  ALSO NOT THE ANSWER: widthsweep's `u16 cx'
+   (497/12) and `s16 cx' (497/14) -- cx is a 16.16 world coordinate and
+   `cx - *(s32 *)(r + 0x18)' truncates under either.
+
+   ALL FIVE SWEEPS RUN TWICE, once on h392's 500/23 body and again on this
+   499/16 body (refsweep, devsweep, stmtsweep, partsweep, widthsweep):
+   stmtsweep "no safe move helps" and partsweep "no partition helps" both
+   times; the other three only found the 496s above.  A CLOBBER DOES NOT
+   REACH THIS RESIDUE EITHER: `__asm__ __volatile__("" ::: "$3")' before
+   the cx statement is 499/17, and so are `"$2","$3"' and a fourteen-
+   register clobber of every call-used register except $a0/$t0 -- the
+   `lw v1,0(t0)' does not move, because the pseudo is BORN AFTER the
+   clobber insn and local-alloc only records a conflict for quantities
+   LIVE AT it.  (This is a real scope limit on the brief's clobber lever:
+   it poisons a register for later births in GLOBAL alloc, not in local.)
+
+   ABOUT cx/cy, SHARPENED -- IT IS NOT AN ALLOCATION FAULT.  h392 wrote
+   "cx's allocno fails global.c's pass 0 ... and succeeds in pass 1 with
+   $v1".  `.greg' says otherwise: reg 92 (cx) and reg 93 (cy) are NOT in
+   the `Register dispositions' list at all, so they get NO hard register
+   in MY build -- and they get none in the target either, which spills
+   them to the SAME two slots, 0x28 and 0x2C($sp), and reloads both in the
+   second half (0x80024FFC and 0x80025064).  Both builds emit the same
+   instructions; what differs is WHICH RELOAD REGISTER insn 85
+   (`(set (reg/v:SI 92) (plus (reg 122) (reg 121)))') gets:
+       target  $s0 -- callee-saved, dead there (the giv chain has just
+               vacated it), so the `addu' goes in the jal's DELAY SLOT,
+               the spill store waits eight rows, and the `subu' INHERITS
+               $s0 with no reload at all
+       mine    $v1 -- so the `addu' must precede the jal, the spill store
+               takes the delay slot, and the `subu' reloads (+lw +nop)
+   So the lever is reload1.c's reload-register choice, which
+   `order_regs_for_reload' derives from `hard_reg_n_uses' (the sum of
+   reg_n_refs of the pseudos allocated to each hard reg): zero-use
+   call-used regs first, then zero-use call-saved, then used ones by
+   increasing count.  In my build the giv chain (pseudos 105/106/108/109/
+   110) owns $s0, which is what keeps it off the front of that list.
+   AND ONE STEP FURTHER, which is where this park now sits: the register
+   is not cx's and not a spill-order choice -- it is the register that
+   LOCAL-ALLOC gives the pseudo holding `b->unk_00' (base-numbering reg
+   122, `(set (reg:SI 122) (mem/s:SI (reg/v:SI 81)))' with a REG_EQUIV),
+   and reload's `find_dummy_reload' then reuses that register for insn
+   85's output reload because reg 122 DIES in insn 85.  `.greg' says
+   122 -> 3 ($v1) in my build; the target's is $s0.
+   local-alloc.c:294 sets `qty_n_calls_crossed[qty] = reg_n_calls_crossed
+   [regno]', and `find_free_reg' excludes EVERY call-used register when
+   that is non-zero, so $s0 -- the lowest callee-saved register not held
+   by q/sp/p/0xFFFFFF/i/f/e -- is what a call-crossing quantity gets.
+   With zero calls crossed it scans numerically and takes $v0 then $v1.
+   SO THE WHOLE RESIDUE IS: `b->unk_00' MUST CROSS A CALL, AND MUST NOT
+   OVERLAP THE GIV CHAIN (which holds $s0 until the rcos argument).  In
+   the target's schedule it does exactly that -- born at 0x80024B88, one
+   insn after the giv's last use at 0x80024B84, and live across the
+   `jal func_80064584' at 0x80024B94 because its `addu' sits in that
+   call's DELAY SLOT.
+   TWO THINGS THAT MAKE THIS REACHABLE AND WERE NOT KNOWN HERE BEFORE:
+     * sched.c:5102 WRITES `reg_n_calls_crossed' BACK from
+       `sched_reg_n_calls_crossed' after sched1, so the count local-alloc
+       reads is the POST-SCHEDULE one, not flow's.
+     * but sched.c:1765 gives a pseudo with `reg_n_calls_crossed == 0' a
+       dependence on the last CALL_INSN, so sched1 may only move a pseudo
+       across a call if FLOW already had it crossing one.  The two
+       together mean the source has to put `b->unk_00's load before the
+       rcos call and its use after, AT EXPAND TIME.  `preexpand_calls'
+       (expand_expr's PLUS_EXPR arm) expands the call in `cx's right-hand
+       side first and then loads `b->unk_00', which is why every one-
+       statement spelling gives zero calls crossed.
+   The three splits that DO put the load before the rcos call are in the
+   table above (501/250, 498/57, 496/111): each one wins the callee-saved
+   register and loses more than three words elsewhere.  NOT YET TRIED:
+   a split that keeps the rsin result in a register the scheduler can
+   sink past the rcos call, so that only the `addu' moves and the `lw'
+   stays where it is.
 
    ===== h392, 2026-11-26: THE HOIST IS SOLVED, WITH ARITHMETIC =====
 
@@ -316,6 +508,7 @@ void func_s43_80024ACC(u8 *p, UnkVec *b, s16 e, s16 f)
 {
     UnkDng2429CSP *sp = (UnkDng2429CSP *)0x1F800000;
     Unk80083160 *g;
+    Unk80083160 *h;
     u8 *q;
     u8 *m;
     u8 *r;
@@ -328,14 +521,15 @@ void func_s43_80024ACC(u8 *p, UnkVec *b, s16 e, s16 f)
     sp->unk_18 = D_80083160.unk_00 + 0xB0;
     for (i = 0; i < 5; i++)
     {
+        h = g;
         cx = b->unk_00 +
              ((func_800644B8((i * 2 + 1) * 0x199 + *(s16 *)(p + 0xA)) >> 4) * *(s16 *)(p + 0xE)
               << 8);
         cy = b->unk_04 +
              ((func_80064584((i * 2 + 1) * 0x199 + *(s16 *)(p + 0xA)) >> 4) * *(s16 *)(p + 0xE)
               << 8);
-        q = *(u8 **)(g->unk_00 + 0x8D0);
-        *(u32 *)(g->unk_00 + 0x8D0) = (u32)(q + 0x24);
+        q = *(u8 **)(h->unk_00 + 0x8D0);
+        *(u32 *)(h->unk_00 + 0x8D0) = (u32)(q + 0x24);
         q[0x3] = 8;
         q[0x7] = 0x3A;
         q[0x4] = p[0x40];
@@ -382,13 +576,13 @@ void func_s43_80024ACC(u8 *p, UnkVec *b, s16 e, s16 f)
         if ((u32)sp->unk_B4 < 0x1E0)
         {
             addPrim(sp->unk_18 + sp->unk_B4 * 4, q);
-            m = *(u8 **)(g->unk_00 + 0x8D0);
-            *(u32 *)(g->unk_00 + 0x8D0) = (u32)(m + 0xC);
+            m = *(u8 **)(h->unk_00 + 0x8D0);
+            *(u32 *)(h->unk_00 + 0x8D0) = (u32)(m + 0xC);
             func_80067F20((u32 *)m, 0, 0, GetTPage(0, *(s16 *)(p + 0x12), 0, 0) & 0xFFFF, 0);
             addPrim(sp->unk_18 + sp->unk_B4 * 4, m);
         }
-        q = *(u8 **)(g->unk_00 + 0x8D0);
-        *(u32 *)(g->unk_00 + 0x8D0) = (u32)(q + 0x24);
+        q = *(u8 **)(h->unk_00 + 0x8D0);
+        *(u32 *)(h->unk_00 + 0x8D0) = (u32)(q + 0x24);
         q[0x3] = 8;
         q[0x7] = 0x3A;
         q[0x4] = p[0x40];
@@ -433,8 +627,8 @@ void func_s43_80024ACC(u8 *p, UnkVec *b, s16 e, s16 f)
         if ((u32)sp->unk_B4 < 0x1E0)
         {
             addPrim(sp->unk_18 + sp->unk_B4 * 4, q);
-            m = *(u8 **)(g->unk_00 + 0x8D0);
-            *(u32 *)(g->unk_00 + 0x8D0) = (u32)(m + 0xC);
+            m = *(u8 **)(h->unk_00 + 0x8D0);
+            *(u32 *)(h->unk_00 + 0x8D0) = (u32)(m + 0xC);
             func_80067F20((u32 *)m, 0, 0, GetTPage(0, *(s16 *)(p + 0x12), 0, 0) & 0xFFFF, 0);
             addPrim(sp->unk_18 + sp->unk_B4 * 4, m);
         }

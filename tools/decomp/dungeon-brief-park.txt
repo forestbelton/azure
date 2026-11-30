@@ -1017,6 +1017,18 @@ distinguishes a real mechanism from "any asm helps". And placement is part of
 it: a CLOBBER has no death note, so it poisons the register for everything
 born later in its block.
 
+**AND IT HAS A SCOPE LIMIT I STATED TOO BROADLY: that "poisons everything born
+later" holds for GLOBAL alloc, not for local-alloc.** local-alloc records a
+conflict only for quantities live AT the clobber insn, so a pseudo BORN AFTER
+it is untouched. Measured on func_s43_80024ACC, whose residue is a
+local-alloc quantity: the clobber before the statement is 499/17 against
+499/16 without, and so are `"$2","$3"` and a fourteen-register clobber of
+every call-used register but two -- the `lw` simply does not move. **So check
+which allocator owns your residue before reaching for this.** If `.greg` shows
+the pseudo getting no hard register at all, or `.lreg` shows it as a
+block-local quantity born after the point you would clobber, this lever cannot
+reach it.
+
 ### `regs_someone_prefers' DEFEATS THE ALLOCNO-ORDER ARGUMENT
 
 When two conflicting allocnos exchange registers, promoting the one you want
