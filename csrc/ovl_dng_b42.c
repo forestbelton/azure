@@ -27,6 +27,149 @@ extern s16 D_8006CCD8[];
 extern s16 D_8006CCE8[];
 extern s16 D_8006CD00[];
 extern u8 D_80082E80[];
+extern u8 D_800DE870[];
+/* ============================================================
+   LANDED by agent-a319 on 2026-11-30: 529 / 529 words, 0 ALIGNED DIFFERENCES,
+   `ovlverify' 0 differing on the real unit copy.  THIS PARK IS CLOSED -- the
+   body below is the landed one and the file can be deleted at merge time.
+   The comment block to carry into csrc/ is the one immediately above the
+   definition.  h337's header is kept above for the record; the measurements
+   in it stand, two of its conclusions do not and are retracted below.
+   THE WHOLE RESIDUE WAS ONE PARTITION DECISION, AND IT WAS 25 ROWS IN FOUR
+   COLUMNS AT ONCE.  Case 1's two jitter locals ARE case 2's `xx' and `yy':
+       xx = (rand() & 0x1F) - 0x10;      <- was `yy'
+       yy = (rand() & 0x1F) - 0x10;      <- was `dy'
+   i.e. SHIFT the existing jitter1->`yy' merge one name to the left and delete
+   `dy' entirely.  Nothing else changed, no device, no width, no statement
+   move: 25 -> 0 in one edit, and the `volatile' h337 added to the first
+   q-store is NOT needed any more (plain store also measures 529 / 0).
+   | park as it stood (volatile first q-store)              | 529 | 25 |
+   | jitter1->xx, jitter2->yy, `dy' deleted, volatile kept  | 529 |  0 |
+   | the same, volatile DROPPED                             | 529 |  0 |  <- landed
+   | the same, BOTH q-stores volatile                       | 529 |  0 |
+   | `dy' declaration left in place (unused)                | 529 |  0 |
+   | jitter1->xx only, jitter2 still `dy'                   | 529 | 40 |
+   | jitter1 still `yy', jitter2->xx                        | 529 |  7 |
+   | jitter2->`hh' instead                                  | 529 | 20 |
+   HOW THE PARTNER WAS READ OFF THE TARGET, NOT SWEPT.  docs/matching-levers.md
+   already carried the recipe for this function ("read the merge partner off
+   the TARGET's registers, do not sweep it") and used it to merge jitter1 with
+   `yy'.  That merge is one name wrong, and the target says so in two words:
+   case 1's jitter1 is `$s1' (word 114) and case 2's yy-sum is `$a1' (word
+   255).  ONE C LOCAL IS ONE PSEUDO IS ONE HARD REGISTER, so two ranges in
+   different hard registers CANNOT be the same C variable -- which retires the
+   jitter1/`yy' pairing outright.  Pair by register instead:
+       $s1  <- case 1 jitter1   and  case 2's xx-sum      =>  one local, `xx'
+       $a1  <- case 1 jitter2   and  case 2's yy-sum      =>  one local, `yy'
+   Legality: the two values live in different arms of one `switch', so no path
+   reaches both; both are `s32'.  `partsweep.py' documents that it does not
+   search cross-value merges, and it keys on the assigned expression's text,
+   which differs here -- so no sweep generates this and no sweep's negative
+   bears on it.
+   WHY IT PAYS 25 ROWS.  `dy' as its own local was referenced only in block 10
+   and crossed no call, so `reg_basic_block' made it block-local, local-alloc
+   took it (local-alloc.c:471), and with no REG_ALLOC_ORDER on MIPS
+   `find_free_reg' handed it `$v0' -- the first allocatable register.  That
+   left `$v1' as the block's ONLY free temp, so the two m-coordinate
+   read-modify-writes had to serialise (lhu/addu/sh, lhu/addu/sh) where the
+   target hoists both `lhu's together into `$v0'/`$v1' and runs the two chains
+   in parallel; the two `sll's then had to be adjacent instead of interleaved
+   with the q-stores, and the `lui'/`%lo' pair lost its hole.  Merging the
+   value into a local that is live in another switch arm makes the pseudo
+   GLOBAL, local-alloc skips it, and global-alloc gives the whole pseudo the
+   `$a1' the other range had already decided.  That is the brief's
+   cross-value-merge lever used twice over in one edit, and the same
+   `$v0'-thief mechanism docs/matching-levers.md:67643 records for jitter1.
+   RETRACTED, with the measurements left standing:
+   * h337's "A REGISTER FAULT THAT h333's BODY HID ... THE HYPOTHESIS": the
+     hypothesis was RIGHT (`dy' in `$v0' is what serialises fault 4) and it is
+     a local-alloc question, exactly as written.  What was not seen is that
+     fault 4 and fault 5 are ONE fault: the same wrong partition costs the
+     register in case 1 and the chain ORDER in case 2.  Reading the `.lreg'
+     quantity order -- h337's "next thing to do" -- was not needed.
+   * h337's "case 2's `xx' and `yy' statements swapped -- BIT-IDENTICAL" and
+     the rest of that four-row table: all true of that body, all scoped to it.
+     On the 19-row intermediate below the swap is live (25 rows, a different
+     partition).
+   * h337's `volatile' on the first q-store: retired.  It bought the word and
+     one row while the partition was wrong; with the partition right it buys
+     nothing, and it is not in the landed body.
+   * The 2026-11-30 brief's "A PARK HEADER RECORDS WHAT WAS TRIED, NOT WHAT IS
+     POSSIBLE" is what this landing is: three agents had closed the axis.
+   THE INTERMEDIATE, WORTH KEEPING BECAUSE IT IS A DIFFERENT LEVER.  Before
+   the partition was found, `refsweep.py' round 0 took the park 25 -> 19 with
+   `xx++; xx--;' BETWEEN case 2's `xx' and `yy' statements (and nowhere else:
+   before the xx statement, after the yy statement, and doubled, all 25 or
+   bit-identical).  It fixes fault 5's chain ORDER alone, by the
+   `allocno_compare' ratio this function already supplies to the catalogue
+   (docs/matching-levers.md:67689): xx 3 refs / 50 insns = 0.060 against yy
+   3 / 46 = 0.065, and four more references take xx over the `floor_log2'
+   boundary.  `u16 xx' (with `s32 yy') buys the same order for 21 rows but
+   turns both xx-chain loads into `lhu' where the target has `lh', which is
+   the brief's "a row count that improves on a shape the target excludes".
+   Other cells from the 25-row body, all 529 words: `s16 xx' 21 (bit-identical
+   to `u16 xx'), `u16 xx' with a `(u16)(s32)' cast 21, `(u16)' truncation
+   written on the `s32 xx' expression 25, on both 40, `u16 xx' AND `u16 yy'
+   547/226, `u16 yy' only 547/217, `s16' both 530/37, `tbl + off' hoisted to
+   one local 32, both b-loads hoisted to locals 47, explicit `(u16)' casts at
+   the call site 25 (bit-identical).
+   NO PROTOTYPE, ARITY, ALIAS, `const', WIDTH OR SHARED STRUCT FIELD WAS
+   CHANGED.  The only declaration difference from the parked body is that
+   `s32 dy;' is GONE.  h337's DECLARATIONS block below still applies and all
+   three lines are already in csrc/ovl_dng_b42.c.
+   ============================================================ */
+/* ------------------------------------------------------------
+   THE COMMENT BLOCK TO CARRY INTO csrc/ WITH THE BODY, verbatim except that
+   it is reproduced here without its own delimiters so it nests legally in a
+   park header.  Re-wrap it in a comment when you lift it.
+   ------------------------------------------------------------
+   Case 1 spawns two 0x212 nodes a frame, jitters each one's m-vector and
+   velocity by +/-0x10 and adds the D_8017610C facing step; case 2 runs the
+   +0x96 countdown, tests the stepped-to cell with func_800A45D8,
+   func_8009A350 and func_b42_80174A00, clamps to func_800BCB04's floor and
+   hands off to func_b42_80175494; cases 3..9 and 16 are the settle.  529
+   words, 0 differing.  Owns jtbl_b42_80170890 (17 entries, MINVAL 0, cases
+   10..15 all the range check's own target).
+   CASE 1'S TWO JITTER LOCALS ARE CASE 2'S `xx' AND `yy', AND THAT ONE
+   PARTITION DECISION WAS THE WHOLE RESIDUE -- 25 aligned rows across all
+   four columns (11 register, 2 immediate, 2 opcode, 10 position), closed to
+   0 by renaming them and deleting the third local.  Three earlier readings
+   of this body had it as two independent SCHEDULING faults.
+   Why one decision costs rows in two switch arms at once: as its own local,
+   case 1's second jitter was referenced only in that basic block and crossed
+   no call, so local-alloc took it (local-alloc.c:471) and, MIPS defining no
+   REG_ALLOC_ORDER, `find_free_reg' gave it $v0 -- the first allocatable
+   register.  That left $v1 as the block's only free temp, so the two
+   m-coordinate read-modify-writes SERIALISED (lhu/addu/sh, lhu/addu/sh)
+   where the target hoists both `lhu's into $v0/$v1 and runs the chains in
+   parallel; the two `sll's then had to be adjacent instead of interleaved
+   with the q-stores, and the `lui'/`%lo' pair lost its hole.  Spelling the
+   value as a local that is also live in case 2 makes the pseudo GLOBAL,
+   local-alloc skips it, and global-alloc hands the whole pseudo the $a1 that
+   case 2's range had already decided.  In case 2 the same merge fixes which
+   of the two coordinate chains is computed first.
+   READ THE MERGE PARTNER OFF THE TARGET'S REGISTERS, AND PAIR BY REGISTER:
+   case 1's first jitter is $s1 (word 114) and case 2's yy-sum is $a1 (word
+   255), so they cannot be one C local -- one local is one pseudo is one hard
+   register.  $s1 holds jitter1 AND case 2's xx-sum; $a1 holds jitter2 AND
+   case 2's yy-sum.  Legal because the two values live in different arms of
+   one `switch', so no path reaches both.  An earlier reading merged jitter1
+   with `yy' instead (56 rows -> 33) and that is the pairing being corrected
+   here.  No sweep generates this: partsweep.py documents that it does not
+   search cross-value merges and keys on the assigned expression's text.
+   WHAT THE WRONG SPELLINGS COST, all at 529 words: jitter1->xx with the
+   second jitter left as its own local, 40 rows; jitter1 left as `yy' with
+   jitter2->xx, 7; jitter2 merged into `hh' instead, 20.  The `volatile' a
+   previous round needed on the first q-store to buy the 529th word is
+   retired -- with the partition right the plain store is 529 / 0, and so is
+   the volatile one.  `u16 xx' fixes case 2's chain order for 21 rows but
+   turns both of that chain's loads into `lhu' where the target has `lh';
+   `xx++; xx--;' between case 2's two coordinate statements fixes the same
+   order honestly for 19 rows (the `allocno_compare' ratio: xx 3 refs / 50
+   insns against yy 3 / 46), and both are unnecessary once the partition is
+   right.
+   ------------------------------------------------------------ */
+void func_b42_801757E0(u8 *p, UnkVec *b, u8 *c, u8 *d);
 extern u16 D_80082EA4;
 typedef struct UnkDngRoom2970
 {
@@ -3710,7 +3853,269 @@ void func_b42_801756E0(u8 *p, UnkVec *b, u8 *c, u8 *d)
     d[0x6D] -= 1;
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b42", func_b42_801757E0);
+void func_b42_801757E0(u8 *p, UnkVec *b, u8 *c, u8 *d)
+{
+    SVECTOR out;
+    u16 sp18;
+    UnkNode *n;
+    UnkVec *m;
+    u8 *q;
+    u8 *r;
+    u8 *r0;
+    u8 *tbl;
+    s32 xx;
+    s32 yy;
+    s32 hh;
+    s32 k;
+    s32 i;
+
+    switch (p[0x9B])
+    {
+    case 0:
+        if ((*(u16 *)(c + 0x14) & 0x8000) != 0)
+        {
+            p[0x9B] = 2;
+            *(u16 *)(c + 0x14) |= 0x6000;
+            break;
+        }
+        b->unk_14 = 0;
+        b->unk_10 = 0;
+        b->unk_0C = 0;
+        *(s16 *)(p + 0x96) = 0xE;
+        p[0xAC] = 0;
+        p[0xAD] = 0;
+        p[0x9B] += 1;
+        func_800A56E0(0x80A);
+        break;
+    case 1:
+        i = 0;
+        do
+        {
+            n = func_8003FC64(0x212);
+            if (n != NULL)
+            {
+                q = (u8 *)n + 0x20;
+                *(s16 *)(q + 0x1E) = 0x28;
+                n->unk_10 = (u32)func_b42_80170B48;
+                func_8004491C(n, (u32)D_80045340);
+                r = (u8 *)n->unk_0C;
+                *(u16 *)(r + 0x14) |= 0xC;
+                *(s16 *)(r + 0x10) = 0x60;
+                *(u16 *)(r + 0x14) |= 0x2;
+                r0 = *(u8 **)(p - 0x14);
+                m = n->unk_08;
+                if (func_8003DE58(*(u8 **)(r0 + 0x8), r0, &out, 1) != NULL)
+                {
+                    *(s16 *)((u8 *)m + 0x2) = *(u16 *)((u8 *)b + 0x2);
+                    *(s16 *)((u8 *)m + 0x6) = *(u16 *)((u8 *)b + 0x6);
+                    *(s16 *)((u8 *)m + 0xA) = *(u16 *)((u8 *)b + 0xA);
+                    *(s16 *)((u8 *)m + 0x2) = *(u16 *)((u8 *)m + 0x2) + (u16)out.vx;
+                    *(s16 *)((u8 *)m + 0x6) = *(u16 *)((u8 *)m + 0x6) + (u16)out.vy;
+                    *(s16 *)((u8 *)m + 0xA) = *(u16 *)((u8 *)m + 0xA) + (u16)out.vz;
+                }
+                xx = (rand() & 0x1F) - 0x10;
+                yy = (rand() & 0x1F) - 0x10;
+                *(s16 *)((u8 *)m + 0x2) = *(u16 *)((u8 *)m + 0x2) + xx;
+                *(s16 *)((u8 *)m + 0x6) = *(u16 *)((u8 *)m + 0x6) + yy;
+                *(s32 *)(q + 0x50) = xx << 12;
+                *(s32 *)(q + 0x54) = yy << 12;
+                *(s32 *)(q + 0x50) +=
+                    ((UnkDngB09A28 *)((u8 *)D_8017610C + ((*(u16 *)(d + 0x2A) >> 7) & 0x1C)))
+                        ->unk_00
+                    << 16;
+                *(s32 *)(q + 0x54) +=
+                    ((UnkDngB09A28 *)((u8 *)D_8017610C + ((*(u16 *)(d + 0x2A) >> 7) & 0x1C)))
+                        ->unk_02
+                    << 16;
+                *(s32 *)(q + 0x58) = -(rand() + 0x50000);
+                *(s32 *)(q + 0x64) = 0x6000;
+                r = (u8 *)n->unk_0C;
+                *(s16 *)(r + 0x1C) = 0x800;
+                *(s16 *)(r + 0x1E) = 0x800;
+                r[0xE] = 0x80;
+                r[0xD] = 0x80;
+                r[0xC] = 0x80;
+                *(s16 *)(r + 0x12) = 0x7DCF;
+                *(u16 *)(r + 0x14) |= 0x100;
+                func_8003DB94(r, D_800DE870, 0);
+            }
+            i++;
+        } while (i < 2);
+        if ((s16)(--*(u16 *)(p + 0x96)) <= 0 || (*(u16 *)(c + 0x14) & 0x8000) != 0)
+        {
+            *(s16 *)(p + 0x96) = 0x78;
+            p[0x9B] += 1;
+        }
+        break;
+    case 2:
+        if ((*(s8 *)(c + 0x4) == 2 && (*(u16 *)(c + 0x14) & 0x1000) != 0) ||
+            (*(u16 *)(c + 0x14) & 0x8000) != 0)
+        {
+            *(u16 *)(c + 0x14) |= 0x800;
+            *(s16 *)(p + 0x96) = 0x23;
+        }
+        if ((s16)(--*(u16 *)(p + 0x96)) <= 0 || (*(u16 *)(c + 0x14) & 0x8000) != 0)
+        {
+            *(s16 *)(p + 0x96) = 0;
+            *(u16 *)(c + 0x14) &= 0xF7FF;
+        }
+        if (*(s16 *)(p + 0x96) == 0xA || (*(u16 *)(c + 0x14) & 0x8000) != 0)
+        {
+            tbl = (u8 *)D_8017610C;
+            p[0xAD] = 0;
+            xx = *(s16 *)((u8 *)b + 0x2) +
+                 (((UnkDngB09A28 *)(tbl + ((*(u16 *)(d + 0x2A) >> 7) & 0x1C)))->unk_00 << 6);
+            yy = *(s16 *)((u8 *)b + 0x6) +
+                 (((UnkDngB09A28 *)(tbl + ((*(u16 *)(d + 0x2A) >> 7) & 0x1C)))->unk_02 << 6);
+            if ((s16)func_800A45D8(xx, yy, *(s16 *)((u8 *)b + 0xA)) != 0)
+            {
+                p[0xAD] = 1;
+            }
+            if (*(s8 *)(p + 0xAD) == 0)
+            {
+                func_8009A350(c[0x24], c[0x25], (*(u16 *)(d + 0x2A) >> 9) & 7, &sp18);
+                if ((sp18 & 0x8400) != 0)
+                {
+                    p[0xAD] = 1;
+                }
+            }
+            if (*(s8 *)(p + 0xAD) == 0)
+            {
+                if (func_b42_80174A00(
+                        d, c[0x24] + *(u16 *)(tbl + ((*(u16 *)(d + 0x2A) >> 7) & 0x1C)),
+                        c[0x25] + *(u16 *)(tbl + ((*(u16 *)(d + 0x2A) >> 7) & 0x1C) + 2),
+                        *(s16 *)((u8 *)b + 0xA)) != NULL)
+                {
+                    p[0xAD] = 1;
+                }
+            }
+            if (*(s8 *)(p + 0xAD) == 0)
+            {
+                hh = func_800BCB04u(xx, yy, *(u16 *)((u8 *)b + 0xA) - 0x20);
+                if (hh >= 0x200 || hh > *(s16 *)((u8 *)b + 0xA) + 0x20 ||
+                    hh < *(s16 *)((u8 *)b + 0xA) - 0x20)
+                {
+                    p[0xAD] = 1;
+                }
+            }
+            if (*(s8 *)(p + 0xAD) == 0)
+            {
+                func_b42_80175494(p, b, c);
+            }
+        }
+        if ((*(u16 *)(c + 0x14) & 0xE000) != 0)
+        {
+            b->unk_14 = 0;
+            b->unk_10 = 0;
+            b->unk_0C = 0;
+            func_800A2B04(b, c[0x24], c[0x25]);
+            if (*(u8 **)(c + 0x2C) != D_b42_8017609C)
+            {
+                *(u8 **)(c + 0x2C) = D_b42_8017609C;
+                *(u16 *)(c + 0x14) &= 0xF7FF;
+                func_80047784(c,
+                              (*(u8 **)(c + 0x2C))[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) &
+                                                   7],
+                              0);
+            }
+            *(s16 *)(p + 0x96) = 0;
+            if (*(s8 *)(p + 0xAD) == 0)
+            {
+                p[0x9B] += 1;
+            }
+            else
+            {
+                p[0x9B] = 0x10;
+            }
+        }
+        break;
+    case 3:
+        *(s16 *)(p + 0x96) = *(u16 *)(p + 0x96) + 1;
+        if ((*(u16 *)(p + 0x96) & 3) == 0)
+        {
+            k = *(s16 *)(d + 0x2A);
+            k += 0x200;
+            if (k >= 0x1000)
+            {
+                k -= 0x1000;
+            }
+            *(s16 *)(d + 0x2A) = k;
+        }
+        if (*(s16 *)(p + 0x96) == 0x13)
+        {
+            *(s16 *)(p + 0x96) = 0;
+            p[0x9B] += 1;
+        }
+        break;
+    case 4:
+        *(s16 *)(p + 0x96) = *(u16 *)(p + 0x96) + 1;
+        if (*(s16 *)(p + 0x96) >= 0xA || (*(u16 *)(c + 0x14) & 0x8000) != 0)
+        {
+            *(s16 *)(p + 0x96) = 0;
+            p[0x9B] += 1;
+            *(u8 **)(c + 0x2C) = D_801760A4;
+            func_80047784(c, D_801760A4[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7],
+                          0);
+        }
+        break;
+    case 5:
+        if ((*(u16 *)(c + 0x14) & 0xE000) != 0)
+        {
+            *(u8 **)(c + 0x2C) = D_b42_8017609C;
+            func_80047784(
+                c, D_b42_8017609C[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
+            *(s16 *)(p + 0x96) = 0;
+            p[0x9B] += 1;
+        }
+        break;
+    case 6:
+        *(s16 *)(p + 0x96) = *(u16 *)(p + 0x96) + 1;
+        if (*(s16 *)(p + 0x96) >= 0x14 || (*(u16 *)(c + 0x14) & 0x8000) != 0)
+        {
+            *(s16 *)(p + 0x96) = 0;
+            p[0x9B] += 1;
+        }
+        break;
+    case 7:
+        *(s16 *)(p + 0x96) = *(u16 *)(p + 0x96) + 1;
+        if ((*(u16 *)(p + 0x96) & 3) == 0)
+        {
+            k = *(s16 *)(d + 0x2A);
+            k += 0x200;
+            if (k >= 0x1000)
+            {
+                k -= 0x1000;
+            }
+            *(s16 *)(d + 0x2A) = k;
+        }
+        if (*(s16 *)(p + 0x96) == 0x13)
+        {
+            *(s16 *)(p + 0x96) = 0;
+            p[0x9B] += 1;
+        }
+        break;
+    case 8:
+        if (*(s8 *)(p + 0xAC) == 0x4D)
+        {
+            *(s16 *)(p + 0x96) = 0;
+            p[0x9B] += 1;
+        }
+        break;
+    case 9:
+        func_800AD594(d, 0x800);
+        *(s32 *)(p + 0x8C) = (s32)func_b42_801714B8;
+        D_8008346C = 0;
+        *(u16 *)(d + 0x46) &= 0x7FFF;
+    case 16:
+        *(s16 *)(p + 0x96) = *(u16 *)(p + 0x96) + 1;
+        if (*(s16 *)(p + 0x96) >= 0x1E)
+        {
+            p[0x9B] = 9;
+            *(s16 *)(p + 0x96) = 0;
+        }
+        break;
+    }
+}
 
 /* 14 words, 0 differing. */
 void func_b42_80176024(u8 *p)
