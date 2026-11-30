@@ -856,6 +856,34 @@ usually wrong: on func_s66_8002401C the merge the ROM's shared $a1 suggested
 measured 176/29 against 174/0 for leaving them apart -- two words worse. So
 read the CONFLICT SETS, not the register assignments, before merging.
 
+### IS IT A *RANK* PROBLEM OR A *CONFLICT* PROBLEM? READ THE CONFLICT SETS FIRST
+
+`find_reg's scan is ascending over NON-CONFLICTING registers, so "promote the
+allocno" is only half a plan -- **the conflict has to exist in the first
+place.** On func_s72_800251F4's 5-row body the dividend allocno did not
+conflict with the three competitors, so it took `$v1' at ANY rank and no
+priority change could move it; on the 17-row body it conflicts with two of
+them, and rank becomes the whole question.
+
+So before spending a compile on priority, read `;; N conflicts:' and decide
+which problem you have. This is the positive-direction companion to the
+`$v1'-impossibility entry below.
+
+### A PARK WHOSE DEVICE CHANGES A LIVE LENGTH HAS TWO BODIES' ARITHMETIC IN ONE HEADER
+
+The sharpest version of "ask what a negative held constant", and it wasted
+three sweep families on one park. That header derived `L(dividend) = 7` on one
+stream, then parked a DIFFERENT body whose own device moved the same length to
+5 -- where the score ties a competitor and the target register is unreachable
+by any priority, because the device had also deleted the conflicts the register
+needed. 441 + 48 + 26 cells were then swept on a base that could not win, and
+all came back short.
+
+**So when a park states an inequality, re-derive its denominator on the body
+actually parked, not on the body the arithmetic was written against.** Landing
+it meant DROPPING the park's own 11-row device to get back to the base where
+the conflicts exist, then applying the new one there.
+
 ### $v1 CAN NEVER BE SKIPPED BY `regs_someone_prefers' -- A PROOF OF IMPOSSIBILITY
 
 Every `hard_reg_preference' in a function comes from an argument or a return
@@ -969,7 +997,17 @@ as a way to BUY A CONFLICT by extending `e's range. Its other effect:
 
 flow counts those references (toplev.c:3463) and combine then folds the addu
 against the subu and deletes both (:3488), so **`reg_n_refs' rises at CONSTANT
-live length with `reg_n_deaths' UNTOUCHED.** That is precisely what
+live length with `reg_n_deaths' UNTOUCHED.**
+
+**AND THE LENGTH REALLY IS FROZEN -- MEASURE IT, DO NOT DERIVE IT.** I first
+wrote "constant live length" from a body where the pair sat at a range
+BOUNDARY, which invited the assumption that a pair inside the range would
+lengthen it. It does not: on func_s72_800251F4 THREE pairs -- six insns -- sit
+strictly inside both target ranges and `.lreg' prints the same L before and
+after (6 and 10). The lengths that move are the ACCUMULATOR's (16 -> 22) and
+two bystanders' (+1 each). That makes this a pure numerator lever, and it is
+what makes an inequality solvable at all: every model in which L grows with
+the pairs fails it. Treat L like `reg_n_sets' -- read it off the dump. That is precisely what
 `v++; v--;' cannot do, because a second set evicts the pseudo from local-alloc
 altogether. There: `z' went 2 refs -> 4 refs over an unchanged 10-insn range,
 crossing `floor_log2's step, so QTY_CMP_PRI went 1111 -> 4444, `z' sorted ahead

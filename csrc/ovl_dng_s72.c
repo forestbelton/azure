@@ -949,7 +949,187 @@ void func_s72_80025088(u8 *p, UnkVec *b, u8 *r)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s72", func_s72_800251F4);
+void func_s72_800251F4(u8 *p, s16 x, s16 y, s16 z)
+{
+    UnkNode *n;
+    u8 *q;
+    u8 *r;
+    u8 *e;
+    s16 i;
+    s32 lo;
+    s32 hi;
+    s32 hi2;
+    s32 lo2;
+    s32 k;
+    s32 k2;
+    s32 w;
+    s32 b;
+    s32 j;
+    s32 w2;
+    s32 jp;
+    s32 d;
+    s32 d2;
+
+    for (i = 0; i < 4; i++)
+    {
+        n = func_8003FC64(0x212);
+        if (n != NULL)
+        {
+            q = (u8 *)n + 0x20;
+            *(s16 *)(q + 0x28) = 0x78;
+            *(s16 *)(q + 0x2C) = rand() & 0x1;
+            n->unk_10 = (u32)func_s72_80025088;
+            func_8004491C(n, (u32)func_s72_80025034);
+            r = (u8 *)n->unk_0C;
+            *(s16 *)(r + 0x10) = 0x20;
+            *(u16 *)(r + 0x14) |= 0xC;
+            *(s16 *)((u8 *)n->unk_08 + 0x2) = (s16)(x - 0x20) + (rand() & 0x3F);
+            *(s16 *)((u8 *)n->unk_08 + 0x6) = (s16)(y - 0x20) + (rand() & 0x3F);
+            *(s16 *)((u8 *)n->unk_08 + 0xA) = z;
+            e = func_s72_80024064((u16)x, (u16)y, z);
+            *(UnkDngS72Poly *)((u8 *)n + 0x52) = *(UnkDngS72Poly *)e;
+            /* DEVICE: the two `volatile' reads keep cse1 from recording the
+               gate's bytes, so both arms reload them the way the target does.
+               Worth 2 words -- without it the body is 275 / 26.  The legal
+               spellings ruled out are listed in the header. */
+            if (*(volatile u8 *)(q + 0x3A) > *(volatile u8 *)(q + 0x44))
+            {
+                lo = q[0x44];
+                hi = q[0x3A] + 1;
+            }
+            else
+            {
+                lo = q[0x3A];
+                hi = q[0x44] + 1;
+            }
+            if (*(volatile u8 *)(q + 0x3B) > *(volatile u8 *)(q + 0x3F))
+            {
+                lo2 = q[0x3F];
+                hi2 = q[0x3B] + 1;
+            }
+            else
+            {
+                lo2 = q[0x3B];
+                hi2 = q[0x3F] + 1;
+            }
+            k = rand() & 0x3;
+            k2 = rand() & 0x3;
+            /* THE DIVISION IS WRITTEN OUT BY HAND, and that is what makes the
+               rest of this block free.  `d / 4' for signed `d' goes through
+               `expand_divmod' (expmed.c:3021), which emits an unconditional
+               `t1 = copy_to_mode_reg (d)' -- so every named-dividend spelling
+               costs that surviving `move' (278/279 words; the table is in the
+               header), and the dividend's setter is RE-SITED back down to the
+               division, which is why h312 measured the axis-2 hoist as inert.
+               Spelled out, there is no copy and nothing to re-site: this emits
+               the ROM's `subu / bgez / addiu ,3 / sra ,2' exactly, at 277
+               words, and the `d2 = hi2 - lo2;' hoist below then works. */
+            d = hi - lo;
+            if (d < 0)
+            {
+                d += 3;
+            }
+            /* HOISTED: the axis-2 subtraction written HERE, above
+               `w = d >> 2;', lowers its INSN_LUID below `b = lo's, so
+               `rank_for_schedule' picks `b = lo' at T-9 and emits it last --
+               the ROM's order.  Worth 2 rows; stmtsweep found it. */
+            d2 = hi2 - lo2;
+            w = d >> 2;
+            j = k;
+            b = lo;
+            jp = j + 1;
+            q[0x3E] = b + jp * w - 1;
+            q[0x3A] = b + jp * w - 1;
+            b = b + j * w;
+            q[0x46] = b;
+            q[0x44] = b;
+            if (d2 < 0)
+            {
+                d2 += 3;
+            }
+            w2 = d2 >> 2;
+            j = k2;
+            b = lo2;
+            jp = j + 1;
+            /* DEVICE: three TWO-NAME cancelled pairs whose ADDEND is the
+               pseudo being fed.  `b' is live here, so flow keeps the stores
+               and counts the references (toplev.c:3463); combine then folds
+               each addu against its subu and deletes both (:3488), so this
+               emits nothing and `b' never gains a set -- cse folds
+               `b + jp - jp' back to `b'.  Measured on `.lreg': `jp' goes
+               R = 8 -> 16 and `j' R = 12 -> 16, BOTH AT UNCHANGED LIVE
+               LENGTH (L(jp) = 6, L(j) = 10).  `allocno_compare's
+               `floor_log2(R)*R/L' therefore goes jp 4.000 -> 10.67 and
+               j 3.600 -> 6.400, crossing the axis-1 dividend's 3*10/7 =
+               4.286, and `;; regs to allocate' reorders 99 103 102 100 ->
+               99 102 100 103 -- which is the whole residue, because
+               `find_reg's ascending scan then hands `jp' $v1, `j' $a0, both
+               dividends $a1 and `k2' $a2.  Worth 17 rows at zero words.
+               A single-name `jp++; jp--;' cannot do this: a second set evicts
+               the pseudo from local-alloc (local-alloc.c:471) and ties the
+               `j = k' copies away, two words short.  CONTROLS: the same three
+               pairs with a different addend at the same positions measure 17
+               (`w2'), 18 (`k2'), 47 (`lo2') and 81 (`i') rows, so the win is
+               the reference count and nothing else; two pairs on `jp' alone
+               are 16 rows and one on `j' alone 18; one pair on `jp' instead
+               of two is 8 rows (R(jp) = 12, 3*12/6 = 6.0, which loses to
+               `j's 6.4).  THE POSITION IS LOAD-BEARING TWICE: the pairs must
+               be in the AXIS-2 block, because in axis 1 they fall inside
+               `lo2's live range and lengthen it 34 -> 38, which drops `lo2'
+               below `hi' and swaps $s5/$s6 (7 rows); and they must sit
+               between `jp = j + 1' and `q[0x47]', where `b' is live. */
+            b += (u32)jp;
+            b -= (u32)jp;
+            b += (u32)jp;
+            b -= (u32)jp;
+            q[0x47] = b + jp * w2 - 1;
+            q[0x3F] = b + jp * w2 - 1;
+            b += (u32)j;
+            b -= (u32)j;
+            b = b + j * w2;
+            q[0x45] = b;
+            q[0x3B] = b;
+            r = (u8 *)n->unk_0C;
+            *(s16 *)(r + 0x1E) = 0x1000;
+            *(s16 *)(r + 0x1C) = 0x1000;
+            *(s16 *)(q + 0x4A) = (rand() & 0x3) - 5;
+            *(s16 *)(q + 0x4C) = (rand() & 0x3) - 2;
+            *(s16 *)(q + 0x4E) = (rand() & 0x3) - 5;
+            *(s16 *)(q + 0x50) = (rand() & 0x3) + 1;
+            *(s16 *)(q + 0x52) = (rand() & 0x3) - 2;
+            *(s16 *)(q + 0x54) = (rand() & 0x3) - 5;
+            *(s16 *)(q + 0x56) = (rand() & 0x3) - 5;
+            *(s16 *)(q + 0x58) = (rand() & 0x3) - 2;
+            *(s16 *)(q + 0x5A) = (rand() & 0x3) + 1;
+            *(s16 *)(q + 0x5C) = (rand() & 0x3) + 1;
+            *(s16 *)(q + 0x5E) = (rand() & 0x3) - 2;
+            *(s16 *)(q + 0x60) = (rand() & 0x3) + 1;
+            q[0xE] = 0x80;
+            q[0xD] = 0x80;
+            q[0xC] = 0x80;
+            q[0x12] = 0x80;
+            q[0x11] = 0x80;
+            q[0x10] = 0x80;
+            q[0x16] = 0x80;
+            q[0x15] = 0x80;
+            q[0x14] = 0x80;
+            q[0x1A] = 0x80;
+            q[0x19] = 0x80;
+            q[0x18] = 0x80;
+            *(s16 *)(r + 0x16) = rand() & 0xFFF;
+            *(s16 *)(r + 0x18) = rand() & 0xFFF;
+            *(s16 *)(r + 0x1A) = rand() & 0xFFF;
+            *(s32 *)(q + 0x7C) = ((rand() & 0x7FFF) - 0x4000) * 32;
+            *(s32 *)(q + 0x80) = ((rand() & 0x7FFF) - 0x4000) * 32;
+            *(s32 *)(q + 0x84) = ((rand() & 0x7FFF) - 0x6000) * 64 - 0x20000;
+            *(s32 *)(q + 0x90) = 0x10000;
+            r[0xE] = 0x80;
+            r[0xD] = 0x80;
+            r[0xC] = 0x80;
+            func_8003DB94(r, D_800DE870, 0);
+        }
+    }
+}
 
 /* The thrown object's landing test: unless it is already above 0x200, cast
    the ground height under (x, y) from the caller's floor with func_800BCB04
