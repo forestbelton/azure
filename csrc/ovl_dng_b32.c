@@ -37,6 +37,12 @@ extern s16 D_8006CCD8[];
 extern s16 D_8006CCE8[];
 extern s16 D_8006CD00[];
 extern u8 D_80082E80[];
+extern u8 D_80174FC4[];
+extern u8 D_80174FD4[];
+extern u32 D_80081468[2];
+s32 func_800A4E2C(u8 *, u8 *);
+void func_800AA53C(u8 *);
+void func_b32_80174428(u8 *p, UnkVec *b, u8 *c, u8 *d);
 extern u16 D_80082EA4;
 typedef struct UnkDngRoom2970
 {
@@ -3106,7 +3112,160 @@ const u8 D_b32_801708BC[] = {
     0x00,
 };
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b32", func_b32_80174428);
+void func_b32_80174428(u8 *p, UnkVec *b, u8 *c, u8 *d)
+{
+    s32 kk;
+    u32 fw;
+    s32 dx;
+    s32 dy;
+    s16 ox;
+    s16 oy;
+    s32 n;
+    u8 *g;
+    u8 *q;
+    u8 *t;
+
+    fw = *(u16 *)(d + 0x2A);
+    kk = fw >> 8;
+    kk &= 0xE;
+    dx = *(s16 *)((s32)D_8006CCD8 + kk);
+    kk += (s32)D_8006CCE8;
+    dy = *(s16 *)kk;
+    switch (p[0x9B])
+    {
+    case 0:
+        func_8009A3D0(c[0x24], c[0x25], (*(s32 *)(d + 0x1C) & 0x2000) ? 0x300 : 0x3000);
+        *(u8 **)(c + 0x2C) = D_b32_80174EF8;
+        func_80047784(c, D_b32_80174EF8[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
+        b->unk_0C = (dx << 19) + (dx << 18);
+        b->unk_10 = (dy << 19) + (dy << 18);
+        *(s16 *)(p + 0x96) = 4;
+        func_800A56E0(0x80E);
+        p[0x9B] += 1;
+        /* fall through */
+    case 1:
+        if ((*(u16 *)(c + 0x14) & 0x8000) == 0)
+        {
+            *(s16 *)(p + 0x96) -= 1;
+            if (*(s16 *)(p + 0x96) > 0)
+            {
+                return;
+            }
+        }
+        b->unk_10 = 0;
+        b->unk_0C = 0;
+        *(u8 **)(c + 0x2C) = D_80174F58;
+        func_80047784(c, D_80174F58[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
+        *(s16 *)(p + 0x96) = 0;
+        b->unk_0C = -dx * 0x40000;
+        b->unk_10 = -dy * 0x40000;
+        p[0x9B] += 1;
+        break;
+    case 2:
+        if ((*(u16 *)(c + 0x14) & 0xE000) == 0)
+        {
+            return;
+        }
+        b->unk_10 = 0;
+        b->unk_0C = 0;
+        *(u8 **)(c + 0x2C) = D_80174F00;
+        func_80047784(c, D_80174F00[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
+        if ((*(s32 *)(d + 0x1C) & 0x2000) != 0)
+        {
+            *(s16 *)(p + 0x96) = 7;
+            p[0x9B] = 5;
+            return;
+        }
+        *(u16 *)(d + 0x2A) &= 0xFFF;
+        p[0x9B] += 1;
+        break;
+    case 3:
+        if (*(s16 *)(d + 0x2A) == 0x400 || (*(u16 *)(c + 0x14) & 0x8000) != 0)
+        {
+            func_80047784(c, 0x37, 0);
+            p[0x9B] += 1;
+        }
+        else if (*(u16 *)(d + 0x2A) >= 0x401 && *(u16 *)(d + 0x2A) <= 0xC00)
+        {
+            *(u16 *)(d + 0x2A) -= 0x80;
+        }
+        else
+        {
+            *(u16 *)(d + 0x2A) = (*(u16 *)(d + 0x2A) + 0x80) & 0xFFF;
+        }
+        break;
+    case 4:
+        if ((*(u16 *)(c + 0x14) & 0xE000) == 0)
+        {
+            return;
+        }
+        func_80047784(c, 0x38, 0);
+        n = 0x40;
+        q = D_80082E80;
+        t = (u8 *)D_80081468;
+        *(s16 *)(p + 0x96) = 0;
+        ox = c[0x24];
+        oy = c[0x25];
+        while (1)
+        {
+            n--;
+            if (n <= 0)
+            {
+                c[0x24] = ox;
+                c[0x25] = oy;
+                break;
+            }
+            kk = (s16)func_800A4E2C(c + 0x24, c + 0x25);
+            if (kk < 0)
+            {
+                continue;
+            }
+            if (kk == *(s8 *)(q + 0x26) && *(s16 *)(t + 0x6) >= 2)
+            {
+                continue;
+            }
+            kk = func_800BCB04h((c[0x24] << 6) | 0x20, (c[0x25] << 6) | 0x20, *(u16 *)((u8 *)b + 0xA) - 0x80);
+            if (kk >= 0x201)
+            {
+                continue;
+            }
+            break;
+        }
+        p[0x9B] += 1;
+        break;
+    case 5:
+        *(s16 *)(c + 0x1C) = *(u16 *)(*(s16 *)(p + 0x96) * 2 + (s32)D_80174FC4);
+        *(s16 *)(c + 0x1E) = *(u16 *)(*(s16 *)(p + 0x96) * 2 + (s32)D_80174FD4);
+        if (*(s16 *)(p + 0x96) == 4)
+        {
+            func_800A56E0(0x705);
+        }
+        if ((*(u16 *)(c + 0x14) & 0x8000) == 0)
+        {
+            *(s16 *)(p + 0x96) += 1;
+            if (*(s16 *)(p + 0x96) < 8)
+            {
+                return;
+            }
+        }
+        g = (u8 *)&D_80083460;
+        *(u16 *)(g + 0xA) -= 1;
+        func_800AA53C(d);
+        *(s16 *)(d + 0x88) = func_800BCB04h((c[0x24] << 6) | 0x20, (c[0x25] << 6) | 0x20, *(u16 *)((u8 *)b + 0xA) - 0x80);
+        *(u8 **)(c + 0x2C) = D_80174F00;
+        func_800AD594(d, 0x200);
+        func_80047784(c, (*(u8 **)(c + 0x2C))[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
+        func_8009A21C(c[0x24], c[0x25], (*(s32 *)(d + 0x1C) & 0x2000) ? 0x300 : 0x3000);
+        func_800A2B04(b, c[0x24], c[0x25]);
+        *(s16 *)(c + 0x1E) = 0x1000;
+        *(s16 *)(c + 0x1C) = 0x1000;
+        *(s32 *)(p + 0x8C) = (s32)func_b32_801710F4;
+        func_800A4ACC(d);
+        d[0x6D] = 0;
+        *(u16 *)(d + 0x46) &= 0x7FFF;
+        break;
+    }
+}
 
 /* The 0x12 marker node's +0x10 step: the banked relink of the resident
    func_800B80D8 (csrc/ovl_dungeon_800B6AC4.c:821, 84 words, xsibs 0.781) --
