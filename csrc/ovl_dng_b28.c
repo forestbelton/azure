@@ -78,6 +78,10 @@ extern s16 D_8006CCD8[];
 extern s16 D_8006CCE8[];
 extern s16 D_8006CD00[];
 extern u8 D_80082E80[];
+s32 func_800A44E0(u16, u16, s16, u32);
+u8 *func_8009B4B0(u8 *, u16, u16);
+s32 func_800A5690(void);
+s32 func_800C77D0(void *, u8 *, s16, s32);
 extern u16 D_80082EA4;
 extern UnkDngRoom2970 D_800E2970_s[] __asm__("D_800E2970");
 
@@ -1364,7 +1368,94 @@ void func_b28_80171FD4(u8 *p, UnkVec *b, u8 *c, u8 *d)
     func_8009C93C(d, c, *(s16 *)(d + 0x2A), 1, 0);
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b28", func_b28_801720EC);
+s32 func_b28_801720EC(u8 *p, UnkVec *b, u8 *c, u8 *d)
+{
+    u8 *t;
+    s16 *t2;
+    s16 *q1;
+    s16 *t1;
+    s16 x;
+    s16 y;
+    u8 x2;
+    u8 y2;
+    s32 k;
+    s32 h;
+    s32 rz;
+    s32 kk;
+
+    rz = c[0x24] >> 8;
+    d[0x71] &= 0x7F;
+    if ((D_80083462 & 0x2000) != 0)
+    {
+        goto fail;
+    }
+    if ((*(u16 *)(d + 0x46) & 0x8000) == 0 && (D_80083462 & 8) != 0)
+    {
+        goto fail;
+    }
+    if ((s16)func_800A2B5C(d) != 0)
+    {
+        goto fail;
+    }
+    t = d - 0x20;
+    func_800C7930(t, (u8 *)b, 8, 0x300);
+    if ((s16)func_800A2B5C(d) != 0)
+    {
+    fail:
+        return -1;
+    }
+    x = c[0x24];
+    y = c[0x25];
+    x2 = x;
+    y2 = y;
+    k = (*(u16 *)(d + 0x2A) >> 9) & 7;
+    if ((s16)func_800A44E0(x2 << 6, y2 << 6, *(s16 *)(d + 0x88), k << 9) != 0)
+    {
+        return 0;
+    }
+    do
+    {
+        q1 = D_8006CCD8;
+        kk = k * 2;
+    } while (0);
+    t1 = (s16 *)((u8 *)q1 + kk);
+    t2 = (s16 *)((u8 *)D_8006CCE8 + kk);
+    if (func_8009B4B0(d, x + *t1, y + *t2) != NULL)
+    {
+        return 0;
+    }
+    if ((s16)func_800A5690() == 0)
+    {
+        return 0;
+    }
+    h = func_800BCB04((((x2 + *t1) << 6) + 0x20) & 0xFFE0, (((y2 + *t2) << 6) + 0x20) & 0xFFE0,
+                      *(u16 *)(d + 0x88) - 0x20);
+    if ((s16)h >= 0x201)
+    {
+        return 0;
+    }
+    if ((s16)(h - *(u16 *)(d + 0x88)) < -0x3F)
+    {
+        return 0;
+    }
+    p[0x9B] = 0;
+    *(s32 *)(p + 0x8C) = 0;
+    p[0x9A] = 0x17;
+    *(u8 **)(c + 0x2C) = D_80174558;
+    func_80047784(c, D_80174558[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
+    if (c)
+    {
+        func_800A4ACC(d);
+    }
+    else
+    {
+        func_800A4ACC(d);
+    }
+    d[0x6D] -= 1;
+    func_800C77D0(t, (u8 *)b, 8,
+                  0x300 + ((rz - (rz + rz)) + rz) + (((s16)(u32)d - ((s16)(u32)d + (s16)(u32)d)) + (s16)(u32)d) + (((s8)(u32)d - ((s8)(u32)d + (s8)(u32)d)) + (s8)(u32)d));
+    return 1;
+}
 
 /* State 0x17, built out of the banked room scripts' shared idioms rather
    than from one twin: the D_80083462 gate, then func_800A2B5C either
