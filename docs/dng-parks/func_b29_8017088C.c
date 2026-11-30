@@ -66,7 +66,7 @@
 
        nonmatching func_b29_80170890, 0x258
        glabel func_b29_80170890
-           /* E2D090 80170890 C0FFBD27 */  addiu  $sp, $sp, -0x40
+           [E2D090 80170890 C0FFBD27]  addiu  $sp, $sp, -0x40
        150 words
 
    WHY IT MUST WAIT FOR A GAP: `splat split' rewrites every func_*.s listing

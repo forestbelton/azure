@@ -40,6 +40,16 @@ extern s16 D_8006CCD8[];
 extern s16 D_8006CCE8[];
 extern s16 D_8006CD00[];
 extern u8 D_80082E80[];
+extern u8 D_800DEC50[];
+void *func_800990FC(void);
+void *func_80099194(u8 *, u8 *);
+u8 *func_80099290(u8 *);
+void *func_80099734(u8 *, u8 *);
+s32 func_800A5720(void *);
+s32 func_800C8CD8(u8 *, s16, s16);
+void func_800B8FC8(u8 *, s32 *, s32 *, s32, s32);
+s32 rand(void);
+void func_b39_80174B20(u8 *p, UnkVec *b, u8 *c, u8 *d);
 s32 func_80042900(s8 *, s8);
 void func_80042B68(s8 *, s8);
 s16 func_8009FD40(u8 *, u8 *);
@@ -2712,7 +2722,6 @@ void func_b39_8017382C(u8 *p, UnkVec *b, u8 *c, u8 *d)
     }
 }
 
-
 /* The banked twin of the resident overlay's func_800DA398
    (csrc/ovl_dungeon_800D50FC.c): the three-state tail of the handler
    installed at p + 0x8C, switching on the state index at p + 0x9B. State 0
@@ -3011,7 +3020,170 @@ void func_b39_80174424(u8 *p, UnkVec *b, u8 *c, u8 *d)
     DrawSync(0);
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b39", func_b39_80174668);
+/* 302 words, 0 differing.  The three-state handler installed at p + 0x8C:
+   state 0 aims the renderable from this bank's facing table, starts the
+   0x60A print chain and spawns the 0x201 node; state 1 spins the +0x2A
+   facing and spawns a 0x312 spark node per tick until the +0x96 counter
+   runs out; state 2 tears down.
+
+   ONE C VARIABLE HOLDS BOTH `s' (state 0) AND `r' (state 1), AND THAT IS
+   THE WHOLE REGISTER ASSIGNMENT.  The two values are in different switch
+   arms, so their ranges are disjoint and the merge is legal; what it buys
+   is a CONFLICT.  Separate, `r' (the UnkSlot at n->unk_0C, live across
+   calls) does not conflict with `c', so global alloc hands both $s2 and
+   the function uses only s0..s6 -- a -0x48 frame against the ROM's -0x50.
+   Merged, `r' inherits `s's conflict with `c' (state 0 reads c[0x24] and
+   c[0x25] after `s' is born), `c' is evicted to $s5, and the eighth
+   callee-saved register appears: s6=p, s7=b, s5=c, s3=d, s4=q,
+   s1=&rect/n, s2=s/r, s0=1/mm/func_800BCB04 result.  A separate
+   `UnkSlot *r' costs 66 aligned rows at the same 302 words.
+
+   TWO STATEMENT ORDERS, both counter-intuitive, close the rest:
+     * state 0's +0xA6 store -- the one carrying `lhu 0xA(b)' -- is written
+       ABOVE the +0xAC store even though the ROM EMITS +0xAC, +0x96, +0xA6
+       in that order.  sched1 then hoists the `lhu' AND the `li 0x3C' over
+       all three stores, which kills a nop in the lhu's load-delay slot and
+       moves the 0x808080 constant from $v1 to the ROM's $a0.  Writing it
+       in emitted order is 304 words / 29 rows; all 24 permutations of the
+       four stores were measured and this is the only 15-row cell.
+     * state 1's +0x8 store (the `*(u32 *)(D_800DEC50 + 0x4)' load) is
+       written immediately after the `|= 0xC' read-modify-write and BEFORE
+       the two zero bytes and the 0x208020 store, again against emitted
+       order.  That leaves the 0x208020 `ori' low half in the load's delay
+       slot instead of hoisting it next to its `lui' 26 words earlier.
+       Emitted order is 303 words / 15 rows; of the 120 permutations of
+       those five stores this is the only 0.
+
+   `*(s8 *)(d + 0x72) * 0x40' NOT `<< 6': the shift spelling costs a word
+   at each of the two sites (`lbu' + `sll 24' + `sra 18' against `lb' +
+   `sll 6'), 304 words / 72 rows.  func_8004491C's second argument in
+   state 0 is `(u32)func_b39_80174B98', not the usual `(u32)D_80045340'
+   that state 1 uses.  `rect = *(RECT *)D_b39_8017086C' over the `const u8
+   []' array is what makes the copy alignment-1 and emits the lwl/lwr +
+   swl/swr pair.  func_800BCB04 comes through the s16 alias. */
+void func_b39_80174668(u8 *p, UnkVec *b, u8 *c, u8 *d)
+{
+    RECT rect;
+    DVECTOR w;
+    UnkNode *n;
+    u8 *e;
+    u8 *g;
+    u8 *q;
+    u8 *s;
+    void *mm;
+    void *h;
+
+    rect = *(RECT *)D_b39_8017086C;
+    switch (p[0x9B])
+    {
+    case 0:
+        *(s32 *)(d + 0x60) = func_800A05A4(d, c[0x24], c[0x25], *(s16 *)(d + 0x2A), 0x10);
+        e = D_80175258;
+        *(u8 **)(c + 0x2C) = e;
+        func_80047784(c, e[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
+        if ((*(u16 *)(c + 0x14) & 0x8000) != 0)
+        {
+            p[0x9B] = 2;
+            return;
+        }
+        p[0x9B] = 1;
+        b->unk_14 = 0;
+        b->unk_10 = 0;
+        b->unk_0C = 0;
+        if (*(u8 **)(d + 0x60) == NULL)
+        {
+            return;
+        }
+        h = func_800990FC();
+        mm = h;
+        h = func_80099734(d, h);
+        h = func_80099194((u8 *)D_b39_80170874, h);
+        func_80099290(h);
+        func_800A5720(mm);
+        func_800A56E0(0x60A);
+        s = *(u8 **)(*(u8 **)(d + 0x60) - 0x14);
+        d[0x72] = s[0x24];
+        d[0x73] = s[0x25];
+        w.vx = rect.x + (rect.w >> 1);
+        w.vy = rect.y + (rect.h >> 1);
+        func_800B8FC8(p, (s32 *)&rect, (s32 *)&w, 1, 0);
+        n = func_8003FD64(0x201, D_80083498);
+        if (n == NULL)
+        {
+            return;
+        }
+        func_8004491C(n, (u32)func_b39_80174B98);
+        q = (u8 *)n + 0x20;
+        n->unk_10 = (u32)func_b39_80174B20;
+        *(s16 *)(q + 0xA2) = (c[0x24] << 6) + 0x20;
+        *(s16 *)(q + 0xA4) = (c[0x25] << 6) + 0x20;
+        *(s16 *)(q + 0xA6) = *(u16 *)((u8 *)b + 0xA);
+        *(u32 *)(q + 0xAC) = 0x808080;
+        *(s16 *)(q + 0x96) = 0x3C;
+        *(s16 *)(p + 0x96) = 0x3C;
+        return;
+    case 1:
+        g = *(u8 **)(d + 0x60);
+        if (g != NULL && *(s16 *)(p + 0x96) < 0x34)
+        {
+            *(s16 *)(g + 0x2A) = (*(u16 *)(g + 0x2A) + 0x200) & 0x3FFF;
+            n = func_8003FD64(0x312, D_80083498);
+            if (n != NULL)
+            {
+                func_8004491C(n, (u32)D_80045340);
+                q = (u8 *)n + 0x20;
+                s = (u8 *)n->unk_0C;
+                n->unk_10 = (u32)func_b39_80175174;
+                *(s16 *)((u8 *)n->unk_08 + 0x2) = (*(s8 *)(d + 0x72) * 0x40) + rand() % 0x40;
+                *(s16 *)((u8 *)n->unk_08 + 0x6) = (*(s8 *)(d + 0x73) * 0x40) + rand() % 0x40;
+                *(s16 *)((u8 *)n->unk_08 + 0xA) =
+                    func_800BCB04h(*(u16 *)((u8 *)n->unk_08 + 0x2),
+                                   *(u16 *)((u8 *)n->unk_08 + 0x6), -0x400) -
+                    rand() % 95 - 0x20;
+                *(s16 *)(s + 0x1E) = 0xC04;
+                *(s16 *)(s + 0x1C) = 0xC04;
+                *(s16 *)(s + 0x10) = 0x60;
+                *(u8 **)s = D_800DEC50;
+                *(u16 *)(s + 0x14) |= 0xC;
+                *(u32 *)(s + 0x8) = *(u32 *)(D_800DEC50 + 0x4);
+                *(s + 0x4) = 0;
+                *(s + 0x5) = 0;
+                *(u32 *)(s + 0xC) = 0x208020;
+                q[0x9A] = 0;
+            }
+        }
+        *(s16 *)(p + 0x96) = *(u16 *)(p + 0x96) - 1;
+        if (*(s16 *)(p + 0x96) <= 0)
+        {
+            p[0x9B] += 1;
+        }
+        return;
+    case 2:
+        if ((*(u16 *)(c + 0x14) & 0xE000) == 0)
+        {
+            return;
+        }
+        d[0x73] = 0;
+        d[0x72] = 0;
+        func_800AD594(d, 0x800);
+        *(s32 *)(p + 0x8C) = (s32)func_b39_80170F6C;
+        D_8008346C = 0;
+        func_800A4ACC(d);
+        if (*(s8 *)(d + 0x6D) == 0)
+        {
+            *(u16 *)(d + 0x46) &= 0x7FFF;
+        }
+        else
+        {
+            D_800E3DE8 = d - 0x20;
+        }
+        if (*(u8 **)(d + 0x60) != NULL)
+        {
+            func_800C8CD8(*(u8 **)(d + 0x60), 0x28, 0x10);
+        }
+        return;
+    }
+}
 
 /* The 0x201 node's own step function, spawned by the parked
    func_b39_80174668: ease the renderable's three colour bytes up from the
@@ -3241,7 +3413,6 @@ s32 func_b39_80174B98(u8 *p, UnkVec *b, u8 *c)
     }
     return 0;
 }
-
 
 /* 27 words, 0 differing. */
 /* The 0x312 spark's own step function: hand the renderable to func_800478B8,

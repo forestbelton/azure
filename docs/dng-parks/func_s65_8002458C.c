@@ -885,6 +885,313 @@
    captured output contains no refusal, no stub message and no traceback (grep
    count 0).  relocheck NOT RUN (needs a build).
 
+   ================  SIXTH AGENT, agent-a315, 2026-11-30.  873 / 16.  ================
+
+   FIGURE UNCHANGED: 873 built words against 873 target, 16 aligned differences
+   (ovlverify: 18 differing masked), partition 2 register-only / 0
+   immediate/displacement / 6 opcode / 8 position.  THE BODY BELOW IS UNCHANGED
+   and I moved no rows.  Reproduced twice -- `parksplice.py' into the real unit
+   and a `tools/decomp/onefunc.py' standalone -- 873/16 both ways, and the
+   standalone's partition is bit-identical to the unit's.
+
+   WHAT THIS SESSION ADDS, in order of worth:
+
+     1. THE SYMBOL's `%hi' CAN BE PUT IN THE GATE's DELAY SLOT AT ZERO WORD
+        COST.  Item 32's corollary and docs/matching-levers.md:65569's closing
+        paragraph both say it cannot.  **THEY ARE REFUTED BY MEASUREMENT** --
+        see item 33.
+     2. AND THAT BASIN IS NEVERTHELESS CAPPED, FOR A REASON THAT IS STRUCTURAL
+        AND NOT A SPELLING.  Item 34 is the proof; it is the first argument in
+        this park that rules the group out on the TARGET's register map rather
+        than on a sweep coming back empty.
+     3. ALL FIVE MECHANICAL SWEEPS RUN ON THE 16-ROW BODY FOR THE FIRST TIME
+        (item 35).  Five agents have worked this park and none of them is
+        recorded as having run them from HERE.  All five are empty.
+     4. 45 new cells in five families this park has never varied (item 36).
+
+   33. `dp = &D_800814A8;' IN THE ARMS' DOMINATOR PUTS `lui %hi(D_800814A8)' IN
+       THE INNER GATE's DELAY SLOT AT 873 WORDS -- TARGET WORD 134 MATCHES.
+       The park's own rejected row reads "A `u32 *dp = &D_800814A8' local is NOT
+       it: that is lui/addiu plus lw 0($dp), a different encoding from the
+       target's `lw %lo(D)(reg)', and costs a word."  **That is true of a `dp'
+       inside the ARM and false of a `dp' in the DOMINATOR**, and the park never
+       tried the second.  The cell, both colour blocks, with `u32 *dp;' added to
+       the local block:
+
+           if (*(s16 *)(p + 0x20) < 9)
+           {
+               dp = &D_800814A8;
+               if (*(s16 *)(p + 0x20) >= 5)
+               {
+                   c = *(u8 **)(*dp - 0x14);
+                   *(volatile u16 *)(*dp + 0x98);
+                   cv = ((*(volatile u16 *)(p + 0x20) & 1) != 0) ? 0x709070 : 0x80E080;
+               }
+               else
+               {
+                   c = *(u8 **)(*dp - 0x14);
+                   *(volatile u16 *)(*dp + 0x98);
+                   cv = 0x80E080;
+               }
+               *(u32 *)(c + 0xC) = cv;
+           }
+
+           the body below, as parked          873 / 16   2 reg /0/ 6 op / 8 pos
+           `dp' in both colour dominators     873 / 28  16 reg /0/ 4 op / 8 pos
+           `dp' inside the ARMS instead       873 / 16   BIT-IDENTICAL to parked
+                                              (cse propagates `dp' away before
+                                              life_analysis, so nothing of it
+                                              survives into flow)
+           seven declared types for `dp'      873 / 28  all BIT-IDENTICAL to
+             (u8*, s32*, u16*, void*, u8**,             each other; the cast
+              s16*, u32*)                               folds, the type is inert
+
+       **WHY IT IS FREE.**  `&D_800814A8' expands (read off `.rtl') to TWO
+       pseudos, not one in place:
+           (insn 136 (set (reg:SI 136) (high:SI (symbol_ref "D_800814A8"))))
+           (insn 137 (set (reg:SI 135) (lo_sum:SI (reg:SI 136) (symbol_ref ...))))
+       `dp''s only uses are the two arms' MEMs, so combine folds the `lo_sum'
+       into each MEM and **insn 137 -- the `addiu' -- is deleted**; the emitted
+       dominator block holds the `lui' alone, `fill_simple_delay_slots' takes it
+       as the insn immediately before the `bnez', and each arm reads
+       `lw %lo(D_800814A8)($dp)'.  That is target words 134 and 136 instruction
+       for instruction.  The two OPCODE rows item 32 attributes to the displaced
+       `high' are GONE in this cell (4 opcode rows against the parked 6).
+       **So "no spelling can reach it" was wrong: the lever is the DOMINATOR,
+       which neither agent varied, and it is worth two opcode rows for free.**
+
+   34. BUT THE CROSS-ARM `high' CAN NEVER GET `$v0', AND THAT IS WHY ITEM 33 IS
+       A DEAD BASIN RATHER THAN THE LANDING.  All 16 of its register rows are
+       ONE allocation decision: this cell emits `lui $a1, %hi(D)' where the
+       target has `lui $v0, %hi(D)', and every later row in the block is
+       downstream of that ($v1-for-$v0 on the loaded value, and so on).  The
+       reason is readable off the target:
+
+           0x80024798  beqz $v0, .Ls65_800247F0
+           0x8002479C  slti $v0, $v1, 0x5     <- the GATE value, in $v0
+           0x800247A0  bnez $v0, .Ls65_800247D8
+           0x800247A4  lui  $v0, %hi(D_800814A8)   <- REUSES $v0, in the slot
+
+       The gate's `slti' result is live from 0x8002479C into the `bnez'.  A
+       pseudo set BEFORE the `bnez' and read in both arms therefore CONFLICTS
+       with it, and greg must give it something other than `$v0' -- `$a1' here.
+       The target's `lui' is in `$v0' only because it was allocated INSIDE an
+       arm, where `$v0' is free, and `dbr' moved it into the slot afterwards
+       (dbr runs after greg).  **So the target's `high' is a PER-ARM pseudo, and
+       any source that makes it live across the arms gets the shape right and
+       the register wrong.**  That is not a priority question and no wrapper,
+       pair, width or partition reaches it: `devsweep' on the item-33 body found
+       one 3-row wrapper (`do { } while (0)' around `*(volatile u16 *)(*dp +
+       0x98);', 28 -> 25) and nothing closer, so the basin's floor is well above
+       16.
+
+       **AND THE OTHER SIDE OF THE TIE IS NOW CLOSED BY READING THE EXPANSION,
+       NOT BY A SWEEP.**  To keep the `high' per-arm AND first in the arm it must
+       lose `adjust_priority''s boost, i.e. `reg_n_sets' of its dest must exceed
+       1.  Item 32 asserts a compiler-generated `(high)' pseudo has one set "by
+       construction"; the `.rtl' quoted in item 33 is the evidence for the one
+       case that looked like an exception -- the ADDRESS form `&D_800814A8' also
+       gives the `high' a dest of its own (`reg 136'), with the `lo_sum' writing
+       a DIFFERENT pseudo (`reg 135').  So even the address spelling cannot hand
+       the `high' a second set, and the "dead second set is free because
+       life_analysis runs before combine" lever has no handle here.
+       And the CONSTANT's side needs `reg_n_sets[cv] == 1', which the ternary
+       makes impossible: the target itself writes `$a0' three times per block
+       (0x800247A8 `lui 0x80', 0x800247CC `lui 0x70', 0x800247DC `lui 0x80'), so
+       the target's `cv' is multi-set too and the boost asymmetry is NOT a
+       source difference in how many times the colour variable is assigned.
+
+   35. ALL FIVE MECHANICAL SWEEPS, RUN ON THE 873/16 BODY, ARE EMPTY.  Each one
+       re-measured the parked body as its own baseline and read 16 rows /
+       873 words, so these are scoped to THIS body and not inherited:
+           devsweep    284 statements, 15 names, 4544 candidates/round
+                                                        no wrapper helps
+           refsweep    15 names, 5682 insertion points  no cancelled pair helps
+           stmtsweep   3 movable assignments            no safe move helps
+           partsweep   partitions of the same-expression locals
+                                                        no partition helps
+           widthsweep  every declared width, every local
+                                                        no width change helps
+       devsweep's round-0 negative is the mechanical form of item 36's do-while
+       table and supersedes the park's older "neither `if (1)' nor
+       `do { } while (0)' moves it", which was measured on the 875/85 body.
+
+   36. 45 CELLS IN FIVE FAMILIES THIS PARK HAS NEVER VARIED.  Every one was
+       measured on the one-function probe with a BASELINE CANARY every four to
+       six cells; all eleven canaries read 873 / 16, so no number here is a
+       parallelism artefact.  All negative.
+
+       (a) VOLATILE ON THE OTHER MEMS.  The park only ever put `volatile' on the
+           `+0x98' read and the ternary condition.  `true_dependence' and
+           friends short-circuit when BOTH mems are volatile, so the subsets are
+           a real axis:
+               `c = *(u8 *volatile *)(D - 0x14);'  all 4 arms   874 / 36
+               `c = *(u8 **)(*(volatile u32 *)&D_800814A8 - 0x14);'
+                                                   all 4 arms   876 / 56
+               the join store `*(volatile u32 *)(c + 0xC) = cv;' 873 / 16 INERT
+               both of the first and third together              874 / 36
+           And the two park facts RE-PRICED from this body, both confirmed:
+               `+0x98' read made NON-volatile                    870 / 38
+               ternary condition read made NON-volatile          871 / 45
+           (so park item 12's volatile condition read is still carrying its
+           weight on the CURRENT body, not only on the 875/85 one).
+
+       (b) STATEMENT ORDER RESTRICTED TO ONE ARM KIND.  Every order cell in this
+           park moved all four arms together, which hides a sign difference
+           between the ternary arm and the flat arm:
+               `+0x98' read after `cv', THEN arms only           875 / 51
+               `+0x98' read after `cv', FLAT arms only           873 / 16 INERT
+               `+0x98' read after `cv', all four                 875 / 51
+               `+0x98' read before `c', THEN arms only           873 / 16 INERT
+               `+0x98' read before `c', FLAT arms only           875 / 29
+               `cv' first, THEN arms only                        871 / 49
+           Two of those six are BIT-INERT, which is the useful part: the
+           then-arm does not care whether `c' or the `+0x98' read comes first,
+           so that axis is settled and no further cell on it is worth a compile.
+
+       (c) do-while AT FOUR GRANULARITIES, and ONE OF THEM TELLS YOU WHY THE
+           BARRIER READING IS WRONG HERE:
+               `do { c = ...; } while (0);'      then 876/47  flat 876/22
+                                                 both 877/45
+               `do { <all three statements> } while (0);'
+                                                 then 873/16  flat 873/16
+                                                 both 873/16  ALL BIT-INERT
+               `do { } while (0);' EMPTY, before `c = ...'
+                                                 then/flat/both 873/16 INERT
+               `do { *(volatile u16 *)(D + 0x98); } while (0);'  all 4  875/35
+               `do { cv = ...; } while (0);'      then 874/35  flat 876/22
+           **The `sched_analyze_insn' loop-note BARRIER is NOT operative in this
+           function.**  If it were, wrapping the whole arm body would pin the
+           arm's first insn at the block head and change the schedule; it is
+           bit-identical instead, and the EMPTY wrapper is bit-identical at
+           every placement.  What the one-statement wrapper buys is
+           `flow.c:2128''s loop_depth weighting of the references INSIDE it,
+           which is why only the cells that wrap a PROPER SUBSET of the arm move
+           at all -- and all of those cost words.
+
+       (d) A BARE `__asm__("")' FULL SCHEDULING BARRIER (docs/matching-levers.md
+           :34707), measured as a DIAGNOSTIC and rejected on words:
+               head of the THEN arms                             875 / 27
+               head of the FLAT arms                             875 / 29
+               head of both                                      877 / 39
+               after `c = ...', both                             877 / 39
+               after the `+0x98' read, both                      877 / 45
+           Two words every time, and the entry's own explanation covers it: the
+           barrier is an insn `reorg' cannot put in a delay slot, so
+           `fill_eager_delay_slots' duplicates the thread's first insn instead.
+           **A barrier at the head of an arm whose gate's delay slot is the
+           thing you are trying to win costs the word it was meant to buy.**
+
+       (e) THE LOADED VALUE AS A NAMED MULTI-SET LOCAL, aimed at unboosting the
+           `lw %lo' insn (325) rather than the `high' -- the derivation says
+           that would make the `high' the last pick and therefore the arm's
+           first emitted insn:
+               fresh `o2 = (u8 *)D_800814A8;'  THEN arms only    873 / 16 INERT
+               fresh `o2'                      FLAT arms only    873 / 16 INERT
+               fresh `o2'                      all four          873 / 20
+               fresh `o2' for the `-0x14' deref only             873 / 20
+               fresh `o2' for the `+0x98' read only              873 / 20
+               reusing state 1's `o'           then 873/36  flat 873/26
+                                               all four 873/40
+           The derivation is therefore WRONG somewhere -- `o2' in all four arms
+           is genuinely multi-set and the delay slot still holds the constant's
+           high (checked on the row dump: `- 134 lui $v0, %hi' survives).  I did
+           NOT establish which of its steps fails; the honest statement is that
+           unboosting 325 is measured not to move the delay slot, and the
+           reason is not established.
+
+       (f) GATE AND TERNARY SHAPE:
+               INNER gate inverted, arm bodies exchanged          875 / 45
+               ternary arms swapped, `(... == 0) ? A : B'         875 / 42
+               `cv = 0x80E080;' in the arms' dominator,
+                 flat arm's assignment DROPPED                    875 / 23
+               same, flat arm's assignment KEPT                   875 / 23
+           The first of those settles by MEASUREMENT what the fifth agent ruled
+           out by reading for the OUTER gate: the inner gate's sense is right.
+
+   WHAT THE 16 ROWS ARE -- UNCHANGED, and the fifth agent's grouping stands.
+   Per colour block: one `lui' insert/delete PAIR (2 position), `ori' against
+   `nop' at 137/143 (2 opcode), `ori' against `lui 0x80' at 149/148 (1 opcode),
+   and the `+0x98' read's destination, $v0 ours against $v1 target (1 register).
+   Times two blocks, 2 / 0 / 6 / 8.
+
+   NEW NAMED NEXT STEP, AND IT IS A DIFFERENT QUESTION FROM THE LAST FIVE.
+   Items 33 and 34 together turn the group into a single arithmetic statement:
+   the target's delay-slot `lui' is a PER-ARM pseudo in `$v0' that `dbr' lifted,
+   and sched1 emits a per-arm `high' first only if it is the arm's UNBOOSTED
+   insn.  Both halves are now measured shut from C -- the `high' pseudo cannot
+   be given a second set (item 34's `.rtl' reading) and `cv' cannot be made
+   single-set (the target's own three writes to `$a0' prove it is not).  So the
+   next step is NOT another spelling of the colour statement, and it is NOT the
+   declaration axis the fourth agent named (the fifth agent already showed
+   `D_800814A8' is used as a VALUE).  What is left, and is NOT measured:
+     1. THE ITEM-33 BASIN's OWN FLOOR, which I did NOT reach.  Composing items
+        33 and (e) -- `dp' in both dominators AND the two arms' `-0x14' /
+        `+0x98' references routed through a fresh multi-set `o2 = (u8 *)*dp;' --
+        is the best cell in that basin and the ONLY one whose then-arm `lw %lo'
+        matches the target on its DESTINATION register:
+            `dp' in both colour dominators                 873 / 28
+                                                           16 reg /0/ 4 op /8 pos
+            + `o2' in all four arms                        873 / 20   <-- best
+                                                           8 reg /0/ 4 op /8 pos
+            + `o2' for the `-0x14' deref only              873 / 20  same
+            + reusing state 1's `o' instead of `o2'        873 / 40
+            arms referencing `D_800814A8' DIRECTLY instead
+              of `*dp' (dp still in the dominator)         873 / 28  BIT-IDENTICAL
+              -- so cse shares the dominator's `high' into the arms whichever
+              way the arm is spelled, and the `*dp' spelling is inert
+            `dp' assigned in the dominator AND in the arms 873 / 28  BIT-IDENTICAL
+        At 873 / 20 the whole residue is 8 register rows (all of them item 34's
+        `$a1'-for-`$v0' on the shared `high'), the 4 `ori'/`nop' opcode rows and
+        the flat arm's 8-row `lw %lo'/`ori' transposition.  Item 34 says the 8
+        register rows cannot move, so 20 is close to that basin's floor and the
+        floor is ABOVE the parked 16 -- which is why the body below is kept.
+        **But 20 rows with the delay slot CORRECT is a different residue from 16
+        rows with it wrong, and it is the one a permuter has never seen.**
+     2. The item-33 body's rows against `refsweep'/`partsweep', which I launched
+        and which had not finished when I handed back -- `devsweep' on it reached
+        25 (see item 34), so that body is NOT exhausted.
+
+   WHAT THIS SWEEP HELD CONSTANT.  Facts 1-32 and items 23-32 are untouched in
+   every cell.  `c', `e', `k2', state 3's `+0x60' block, state 4's tail, state
+   1's C-A-B order and the three `0xFF' store positions are byte-identical in
+   all 45 cells; I varied ONLY (a) which mems are volatile, (b) statement order
+   WITHIN a colour arm, (c)-(d) wrappers and barriers inside a colour arm,
+   (e) whether the loaded `D_800814A8' value is a named local, (f) the two gate
+   and ternary senses, and (33) where the symbol's address is materialised.
+   I changed NO prototype, NO arity, NO alias, NO declared width and NO shared
+   struct field; `func_s65_800243E4_3', `D_80083780p' and `func_8003DF74''s
+   signature are carried unchanged.
+
+   ASSUMPTIONS AND WHAT I HAVE NOT ESTABLISHED.  Facts 1-32 are taken on trust.
+   What I have ESTABLISHED: the two-pseudo expansion of `&SYM' (read off
+   `.rtl'); that combine deletes the `lo_sum' when `dp''s only uses are MEMs
+   (read off the word count, 873, and the emitted `lw %lo'); the sched1 pick
+   order and boost flags for the first colour block's then-arm and flat-arm
+   blocks (read off `.sched': 322/325/337/339 boosted at 7f000001, 327/334 at
+   priority 2, 2249/2250 at priority 1, and the pick sequence
+   T-9:2249 T-8:322 T-7:325 T-6:2250 T-5:334 T-4:337 T-3:327 T-2:339 T-1:341);
+   and that `(set reg93 (const_int 8446080))' is split into 2249 + 2250 by
+   sched1's OWN `try_split' call at `sched.c:4999', which is the gap both the
+   fourth and fifth agents report -- so the split is sched1's, and `reg_n_sets'
+   was computed on the UNSPLIT insn, which is why both halves inherit `cv''s
+   six-set count.  NOT ESTABLISHED: why (e)'s multi-set loaded value does not
+   move the delay slot, and whether the `ori'-against-`nop' slot fill at 137 is
+   gcc's or gas's (still open from the fifth agent).
+
+   OWNS jtbl_s65_80024048 -- unchanged by this run.  I added, removed, reordered
+   and re-gated no arm, and the body is byte-identical to h406's/h340's, so
+   h321's and h406's standalone-compile reading of the table stands and was NOT
+   re-run.  It MUST be re-run before this body is ever landed.
+
+   GATE (agent-a315, 2026-11-30).  `parksplice.py' into
+   scratch/azure-dng/agent-a315/ovl_dng_s65.c reported "873 words, 16 aligned
+   differences" on the splice itself; `aligndiff.py' on that copy: 873/873,
+   16 rows, partition 2/0/6/8; `ovlverify.py' on that copy:
+   "func_s65_8002458C: target 873 words, candidate 873 words, 18 differing
+   (masked)".  The `onefunc.py' standalone reproduces both numbers and the
+   partition exactly.  csrc/ is unmodified.  NOT a landing.
+
 DECLARATIONS
 typedef struct UnkDngS65Pt
 {
