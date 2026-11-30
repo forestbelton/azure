@@ -517,7 +517,114 @@ void func_s72_800246B0(u8 *p, UnkVec *b, u8 *r)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s72", func_s72_800247C0);
+extern u8 *D_800E3D7C;
+s16 func_800A48F0(s8 *, s8, s8);
+
+void func_s72_800247C0(u8 *p, UnkVec *v, u8 *c)
+{
+    UnkNode *n;
+    UnkVec *m;
+    u8 *g;
+    u8 *s;
+    u8 *q;
+    u8 *w;
+    u16 dx;
+    u16 dy;
+    u16 dz;
+    s16 i;
+    s16 k;
+
+    D_8002992E = 1;
+    dx = (rand() & 0x3F) - 0x20;
+    dy = (rand() & 0x3F) - 0x20;
+    dz = (rand() & 0x3F) - 0x20;
+    n = *(UnkNode **)(p + 0x20);
+    m = n->unk_08;
+    s = (u8 *)n->unk_0C;
+    g = (u8 *)n + 0x20;
+    v->unk_00 = m->unk_00;
+    v->unk_04 = m->unk_04;
+    v->unk_08 = m->unk_08;
+    if (*(u16 *)(s + 0x1C) > 0x800)
+    {
+        *(s16 *)(s + 0x1C) -= 0x50;
+        if (*(u16 *)(s + 0x1C) < 0x800)
+        {
+            *(s16 *)(s + 0x1C) = 0x800;
+        }
+    }
+    if (*(u16 *)(s + 0x1E) > 0x800)
+    {
+        *(s16 *)(s + 0x1E) -= 0x50;
+        if (*(u16 *)(s + 0x1E) < 0x800)
+        {
+            *(s16 *)(s + 0x1E) = 0x800;
+        }
+    }
+    if (*(s16 *)(p + 0x28) >= 0xB)
+    {
+        for (i = 0; i < 4; i++)
+        {
+            n = func_8003FC64(0x212);
+            if (n != NULL)
+            {
+                q = (u8 *)n + 0x20;
+                *(s16 *)(q + 0x28) = 0x14;
+                n->unk_10 = (u32)func_s72_800246B0;
+                func_8004491C(n, (u32)D_80045340);
+                s = (u8 *)n->unk_0C;
+                *(s16 *)(s + 0x10) = 0x20;
+                *(u16 *)(s + 0x14) |= 0xC;
+                m = n->unk_08;
+                *(s16 *)((u8 *)m + 0x2) = *(u16 *)((u8 *)v + 0x2) + dx;
+                *(s16 *)((u8 *)n->unk_08 + 0x6) = *(u16 *)((u8 *)v + 0x6) + dy;
+                *(s16 *)((u8 *)n->unk_08 + 0xA) = *(u16 *)((u8 *)v + 0xA) + dz - 0x10;
+                *(s32 *)(q + 0x88) = -((s16)dx * 0x200);
+                *(s32 *)(q + 0x8C) = -((s16)dy * 0x200);
+                *(s32 *)(q + 0x90) = -((s16)dz * 0x200);
+                s = (u8 *)n->unk_0C;
+                *(s16 *)(s + 0x1E) = 0x1000;
+                *(s16 *)(s + 0x1C) = 0x1000;
+                k = func_s72_8002458C(3);
+                *(s8 *)(s + 0xE) = 0;
+                *(s8 *)(s + 0xD) = 0;
+                *(s8 *)(s + 0xC) = 0;
+                if (k == 0)
+                {
+                    *(s8 *)(s + 0xC) = 0x10;
+                }
+                if (k == 1)
+                {
+                    *(s8 *)(s + 0xD) = 0x10;
+                }
+                if (k == 2)
+                {
+                    *(s8 *)(s + 0xE) = 0x10;
+                }
+                *(s16 *)(s + 0x12) = 0x7DCF;
+                *(u16 *)(s + 0x14) |= 0x100;
+                func_8003DB94(s, D_800DE870, 0);
+            }
+        }
+    }
+    *(s16 *)(p + 0x28) = *(u16 *)(p + 0x28) - 1;
+    if (*(s16 *)(p + 0x28) <= 0)
+    {
+        *(s16 *)(p + 0x28) = *(u16 *)(p + 0x28) + 1;
+        w = (u8 *)&D_80083460;
+        if (*(u32 *)(w + 0x10) == 0)
+        {
+            *(u32 *)(w + 0x10) = *(u32 *)(p + 0x20);
+        }
+        n = *(UnkNode **)(p + 0x20);
+        func_800A48F0((s8 *)((u8 *)n + 0x20), 0x18, 0x14);
+        g[0x28] = 0;
+        ((s16 *)g)[0x32] = -1;
+        *(u32 *)(g + 0x60) = (u32)D_800E3D7C;
+        *(u16 *)(p - 0x2) |= 0x8000;
+        D_800814A0 |= 0x8000;
+    }
+}
 
 /* Spawn a 0x212 node driven by func_s72_800247C0: seed its payload's +0x28
    and +0x2A with 0x1E, park the SOURCE node at the payload's +0x20 (which is
