@@ -478,7 +478,97 @@ s32 func_s60_80024A30(s32 a, s32 b, s32 c, s32 d)
     return 0;
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s60", func_s60_80024D84);
+s32 func_s60_80024D84(u8 *p, UnkVec *b, u8 *s)
+{
+    UnkDngS60PolySP *sp = (UnkDngS60PolySP *)0x1F800000;
+    s32 i;
+    s32 c1;
+    s32 c2;
+    s32 c3;
+    s32 t1;
+    s32 r;
+
+    r = 0;
+    switch (*(s16 *)(p + 0x4))
+    {
+    case 0:
+        r = *(s16 *)(p + 0x6) * 0x140000;
+        break;
+    case 1:
+        r = 0xA00000;
+        break;
+    case 2:
+        r = 0xA00000;
+        break;
+    case 3:
+        r = (0xA0 - *(s16 *)(p + 0x6) * 20) << 16;
+        break;
+    default:
+        r = r & 0xFFFF;
+        break;
+    }
+    r = r / 29;
+    sp->unk_30 =
+        (func_800644B8(*(s16 *)(p + 0x50) + *(s16 *)(p + 0x8)) >> 4) * *(s16 *)(p + 0x14) << 8;
+    r++;
+    r--;
+    sp->unk_40 =
+        (func_800644B8(*(s16 *)(p + 0x52) + *(s16 *)(p + 0x8)) >> 4) * *(s16 *)(p + 0x16) << 8;
+    sp->unk_50 =
+        (func_800644B8(*(s16 *)(p + 0x46) + *(s16 *)(p + 0x8)) >> 4) * *(s16 *)(p + 0xA) << 8;
+    sp->unk_34 =
+        (func_80064584(*(s16 *)(p + 0x50) + *(s16 *)(p + 0x8)) >> 4) * *(s16 *)(p + 0x14) << 8;
+    sp->unk_44 =
+        (func_80064584(*(s16 *)(p + 0x52) + *(s16 *)(p + 0x8)) >> 4) * *(s16 *)(p + 0x16) << 8;
+    sp->unk_54 =
+        (func_80064584(*(s16 *)(p + 0x46) + *(s16 *)(p + 0x8)) >> 4) * *(s16 *)(p + 0xA) << 8;
+    c1 = (r * 23 >> 16 & 0xFF) * 0x10101;
+    c3 = (r * 29 >> 16 & 0xFF) * 0x10101;
+    sp->unk_38 = *(s16 *)(p + 0x8C) << 16;
+    sp->unk_48 = *(s16 *)(p + 0x8E) << 16;
+    sp->unk_58 = *(s16 *)(p + 0x82) << 16;
+    func_s60_80024770((r * 24 >> 16 & 0xFF) * 0x10101, c1, c3);
+    c2 = c3;
+    sp->unk_60 = sp->unk_50;
+    sp->unk_64 = sp->unk_54;
+    sp->unk_68 = sp->unk_58;
+    for (i = 0; i < 0x17; i++)
+    {
+        sp->unk_30 = sp->unk_40;
+        sp->unk_40 = (func_800644B8(*(s16 *)(p + i * 2 + 0x54) + *(s16 *)(p + 0x8)) >> 4) *
+                         *(s16 *)(p + i * 2 + 0x18)
+                     << 8;
+        sp->unk_50 = sp->unk_60;
+        sp->unk_60 = (func_800644B8(*(s16 *)(p + i * 2 + 0x48) + *(s16 *)(p + 0x8)) >> 4) *
+                         *(s16 *)(p + i * 2 + 0xC)
+                     << 8;
+        sp->unk_34 = sp->unk_44;
+        sp->unk_44 = (func_80064584(*(s16 *)(p + i * 2 + 0x54) + *(s16 *)(p + 0x8)) >> 4) *
+                         *(s16 *)(p + i * 2 + 0x18)
+                     << 8;
+        sp->unk_54 = sp->unk_64;
+        sp->unk_64 = (func_80064584(*(s16 *)(p + i * 2 + 0x48) + *(s16 *)(p + 0x8)) >> 4) *
+                         *(s16 *)(p + i * 2 + 0xC)
+                     << 8;
+        sp->unk_38 = sp->unk_48;
+        sp->unk_48 = *(s16 *)(p + i * 2 + 0x90) << 16;
+        sp->unk_58 = sp->unk_68;
+        sp->unk_68 = *(s16 *)(p + i * 2 + 0x84) << 16;
+        c3 = c2;
+        t1 = c1;
+        c1 = ((0x16 - i) * r >> 16 & 0xFF) * 0x10101;
+        c2 = ((0x1C - i) * r >> 16 & 0xFF) * 0x10101;
+        func_s60_80024A30(t1, c1, c3, c2);
+    }
+    sp->unk_30 = sp->unk_40;
+    sp->unk_40 = sp->unk_60;
+    sp->unk_34 = sp->unk_44;
+    sp->unk_44 = sp->unk_64;
+    sp->unk_38 = sp->unk_48;
+    sp->unk_48 = sp->unk_68;
+    func_s60_80024770(c1, c2, c3);
+    return 0;
+}
 
 /* The step of the node func_s60_80025340 spawns: bump the owning node's +0x1A
    counter and this instance's +0x6 frame, dispatch `*(s16 *)(p + 0x4)' through
