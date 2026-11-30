@@ -2,6 +2,23 @@ You are decompiling PSX game code in /home/case/projects/azure. Work ONLY in
 that repo. Your job: land @NFAM@ FUNCTIONS, byte-exact, in ONE OWN PRIVATE COPY
 of ONE unit. You are one of five agents running right now.
 
+## RUN EVERY TOOL UNDER `uv run' -- PLAIN `python3' SILENTLY MEASURES NOTHING
+
+    uv run python3 tools/decomp/aligndiff.py ...     # YES
+    python3 tools/decomp/aligndiff.py ...            # NO
+
+`tools/decomp/cfuncs.py' imports `tree_sitter', which is in the project venv
+(`.venv/') and NOT in the system python. Every tool that COMPILES a candidate
+goes through cfuncs, so under plain `python3' they all fail the same way:
+
+    cfuncs: No module named 'tree_sitter' -- run this under `uv run'
+
+and the failure arrives as `NO placement compiles' / `did not compile' /
+`SKIP', which reads as a BROKEN PARK rather than a broken invocation. On
+2026-11-30 a bare `parkresidue.py' reported all 52 parks unmeasurable --
+"52 skipped" -- and the same command under `uv run' measured all 52 at 0
+skipped. Prefix EVERY tools/decomp invocation with `uv run'.
+
 ## Your functions -- all in csrc/@UNIT@.c, in this order
 
 @TASKS@
