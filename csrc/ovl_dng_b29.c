@@ -124,7 +124,7 @@ extern u8 D_800E1F93[];
 extern u8 D_800E1FB9[];
 extern u8 D_800E1FD2[];
 extern u8 D_800E1FEA[];
-extern u8 D_8017088C_str[] __asm__("func_b29_8017088C");
+extern u8 D_8017088C_str[] __asm__("D_b29_8017088C");
 extern u8 D_80045340[];
 UnkNode *func_8003FC64(s32);
 void func_b29_801751C4(u8 *e, UnkVec *b, u8 *r);
@@ -187,10 +187,10 @@ s32 func_800A9E70(u8 *, void *, u8 *, u8 *);
 void func_80047738(u8 *, s16, s16);
 void func_800A020C(s32, u8 *);
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b29", func_b29_8017088C);
+INCLUDE_ASM("asm/nonmatchings/ovl_dng_b29", func_b29_80170890);
 
 /* The UnkNode +0x10 PER-FRAME DRIVER for this bank's thrown/placed actor --
-   the body func_b29_8017088C arms the node with.  Past the engine's 0x2000
+   the body func_b29_80170890 arms the node with.  Past the engine's 0x2000
    gate (where it runs the +0x8C continuation only when that continuation is
    this object's own func_b29_80171094) it runs func_800A9E70, re-dresses the
    slot from its facing index, runs the record's +0x8C step and the +0x9A entry
@@ -3929,12 +3929,12 @@ void func_b29_801762A4(s16 f, u8 *p)
    func_b21_80175DA4 idiom.
 
    READ THIS BEFORE MOVING THIS UNIT'S FIRST .rodata BOUNDARY.  The false
-   arm's third func_80099194 argument is spelled `%hi/%lo(func_b29_8017088C)'
+   arm's third func_80099194 argument is spelled `%hi/%lo(func_b29_80170890)'
    in the listing, and 0x8017088C is NOT code: it is the word immediately
    after jtbl_b29_80170870's last entry (0x80170888; seven cases, odd count,
    so no pad), and its contents 0x2E004981 are the bytes 81 49 00 2E -- a
    Shift-JIS "!" followed by NUL.  splat has mislabelled that rodata word as
-   the first instruction of func_b29_8017088C, which is why that function's
+   the first instruction of func_b29_80170890, which is why that function's
    listing opens with a phantom `sltiu $zero, $s0, 0x4981'.  The reference
    is aliased at the top of this file as D_8017088C_str so the call site
    reads as the string reference it is; when the subsegment boundary is

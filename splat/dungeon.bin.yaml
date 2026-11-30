@@ -685,7 +685,8 @@ segments:
     subsegments:
       - [0xe2d000, data]
       - [0xe2d008, .rodata, ovl_dng_b29]
-      - [0xe2d08c, c, ovl_dng_b29]
+      - [0xe2d08c, rodata]
+      - [0xe2d090, c, ovl_dng_b29]
       - [0xe32c58, data]
   - [0xe32c60, bin]
   - name: ovl_dng_b30

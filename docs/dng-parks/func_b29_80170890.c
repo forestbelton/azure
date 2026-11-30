@@ -1,6 +1,22 @@
-/* PARK: func_b29_8017088C  --  csrc/ovl_dng_b29.c  (DUNGEON.BIN carved bank 29)
+/* PARK: func_b29_80170890 -- csrc/ovl_dng_b29.c (DUNGEON.BIN carved bank 29)
 
-   THIS FUNCTION CANNOT VERIFY AT 0 UNTIL THE UNIT'S FIRST .rodata BOUNDARY
+   *** 2026-11-30: THE BOUNDARY FIX IS APPLIED AND THE GATE IS NOW MEETABLE.
+   *** This function was called func_b29_80170890 and had a 151-word target;
+   *** it is func_b29_80170890 with a 150-word target, and all four containers
+   *** build byte-identical with the fix in place. The phantom first
+   *** instruction is gone -- the Shift-JIS word at 0x8017088C is its own
+   *** rodata object D_b29_8017088C now, supplied from asm/data, and
+   *** func_b29_80176330's alias points at THAT instead of at a function
+   *** symbol. Everything below about the phantom word is history.
+
+   *** WHAT IS LEFT is the FOUR-ROW register residue the old header described
+   *** under "the other FOUR are a single register choice", which was always
+   *** the real problem. Re-measure before trusting any number here: the
+   *** target changed under it.
+
+
+   [HISTORY, FIXED 2026-11-30] This function could not verify at 0 until the
+   unit's first .rodata boundary
    MOVES, AND THAT IS THE HEADLINE.  splat labels the word at 0x8017088C as
    this function's first instruction, which is why the listing opens with the
    phantom `sltiu $zero, $s0, 0x4981'.  That word is 0x2E004981 = the bytes
@@ -8,7 +24,7 @@
    as rodata by this unit's own landed func_b29_80176330, which references it
    through the file-scope alias `D_8017088C_str'.  So:
 
-       splat's target for func_b29_8017088C  151 words
+       splat's target for func_b29_80170890  151 words
        the real function                     150 words
        the body below                        150 words
 
@@ -49,9 +65,9 @@
 
    csrc/ovl_dng_b29.c, three edits --
 
-     - extern u8 D_8017088C_str[] __asm__("func_b29_8017088C");
+     - extern u8 D_8017088C_str[] __asm__("func_b29_80170890");
      + extern u8 D_8017088C_str[] __asm__("D_b29_8017088C");
-     - INCLUDE_ASM("asm/nonmatchings/ovl_dng_b29", func_b29_8017088C);
+     - INCLUDE_ASM("asm/nonmatchings/ovl_dng_b29", func_b29_80170890);
      + INCLUDE_ASM("asm/nonmatchings/ovl_dng_b29", func_b29_80170890);
 
    plus the three prose references to the old name. The alias stops pointing
@@ -205,7 +221,7 @@ s16 func_800A48F0(s8 *p, s8 kind, s8 c);
 void func_b29_80170AE8(u8 *p, UnkVec *v, u8 *c, u8 *t);
 void func_b29_80171094();
 END DECLARATIONS */
-u8 *func_b29_8017088C(s16 a, u16 b, u16 c, s16 d)
+u8 *func_b29_80170890(s16 a, u16 b, u16 c, s16 d)
 {
     UnkNode *n;
     UnkVec *m;
