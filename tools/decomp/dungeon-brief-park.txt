@@ -1040,6 +1040,42 @@ so **"chosen first" means "emitted last"**. On func_b28_801720EC:
 Same two statements, same device, same words. So when a do-while helps but not
 enough, permute its contents before concluding the device is spent.
 
+### A DEAD *REFERENCE* IS NOT A DEAD *SET* -- `reg_scan' RUNS BEFORE cse, SO IT STILL COUNTS
+
+Read this together with the entry just below, because the two look identical
+and are opposite. A dead STORE does not raise `reg_n_sets' (flow deletes it
+first). But a dead store still contains a **READ** of whatever it stores, and
+`reg_scan' runs before cse, so **that read is counted at cse time even though
+the store emits nothing.** Zero words.
+
+What it buys: `make_regs_eqv' (cse.c:838) promotes the NEW register of a
+reg-reg copy to the quantity's canonical register only when
+`uid_cuid[regno_last_uid[new]] > uid_cuid[regno_last_uid[firstr]]' --
+**STRICTLY** later. So a late dead reference to the OTHER name equalises the
+last uses, the `>' fails, canonicality stays put, and **cse renames the whole
+copy quantity the other way.** On func_lo16_8001C06C that is 31 rows -> 0:
+the `.cse' dump shows insn 30's load and insn 33's copy swapping which pseudo
+they write, after which the canonical pseudo collects both gate references and
+takes a hard register while the one-reference pseudo is spilled.
+
+    dir2[0] = dir;     /* dead store, reads `dir' */   350w /  0
+    dir2[0] = 0;       /* dead store, no read      */   350w / 31
+    dir2[0] = dir2[0]; /* reads only the other name */  350w / 31
+    n = n + 0 * dir;   /* fold deletes it pre-RTL   */  350w / 31
+    tx[0] = dir; / ty[0] = dir; / dir++; dir--;        350w /  0
+
+**So the controls are the whole mechanism:** it is a reference to a SPECIFIC
+name, not "any dead statement", and it must survive `fold' to reach RTL.
+Position matters too -- it has to sit at or after the competing read (before
+the first loop 24 rows, between 35, at or after the gate 0).
+
+Use it when a residue reads "the wrong one of two copy-related locals got the
+hard register" and no naming, position or device on the reads changes anything
+-- that invariance is the SIGNATURE of cse renaming rather than of a scheduler
+or allocator fault. And note the live form is NOT free here: a cancelled pair
+on the same name where it is LIVE costs 2-4 words at eight positions, because
+the `s16' truncation survives combine. Only the dead placement is free.
+
 ### A DEAD SECOND SET IS NOT A SECOND SET
 
 `t1 = NULL;` placed anywhere, purely to raise `reg_n_sets', is BYTE-IDENTICAL

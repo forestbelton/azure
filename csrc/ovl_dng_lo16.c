@@ -2541,7 +2541,144 @@ s32 func_lo16_8001ABC8(s16 x, s16 y)
 
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_8001AC4C);
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_8001C06C);
+s16 func_800A07D0(s16, s16, s16, s16);
+s16 func_lo16_8001C06C(s16 *p, s16 *q, s16 f, s16 *ox, s16 *oy);
+
+s16 func_lo16_8001C06C(s16 *p, s16 *q, s16 f, s16 *ox, s16 *oy)
+{
+    u8 *b;
+    UnkDngLo16Grid *g;
+    s16 y;
+    s16 x;
+    s16 dir;
+    s16 tx[1];
+    s16 ty[1];
+    s16 dir2[1];
+    s16 rx;
+    s16 ry;
+    s16 sx;
+    s16 sy;
+    s16 n;
+    s32 t;
+    s32 d;
+
+    n = 0;
+    y = (u16)p[1];
+    x = p[0];
+    dir = (u16)p[3];
+    dir2[0] = dir;
+    rx = abs(q[0] - x) - 4;
+    b = (u8 *)&D_80083160;
+    g = (UnkDngLo16Grid *)(b + 0x1DC);
+    ty[0] = (u16)q[1];
+    tx[0] = (u16)q[0];
+    if (rx <= 0)
+    {
+        rx = 1;
+    }
+    sx = rx;
+    if (sx > 4)
+    {
+        sx = 4;
+    }
+    rx = rx - sx;
+    if (rx <= 0)
+    {
+        rx = 1;
+    }
+    ry = abs(ty[0] - y) - 4;
+    if (ry <= 0)
+    {
+        ry = 1;
+    }
+    sy = ry;
+    if (sy > 4)
+    {
+        sy = 4;
+    }
+    ry = ry - sy;
+    if (ry <= 0)
+    {
+        ry = 1;
+    }
+    if (f != 0)
+    {
+        t = func_800A6D30() % rx;
+        *ox = t;
+        sx = x + t * (u16)D_8006CCD8[dir2[0]] + (u16)D_8006CCD8[dir2[0]] * (u16)sx;
+        t = func_800A6D30() % ry;
+        *oy = t;
+        sy = y + t * (u16)D_8006CCE8[dir2[0]] + (u16)D_8006CCE8[dir2[0]] * (u16)sy;
+    }
+    else
+    {
+        sx = x + (u16)*ox * (u16)D_8006CCD8[dir2[0]] + (u16)D_8006CCD8[dir2[0]] * (u16)sx;
+        sy = y + (u16)*oy * (u16)D_8006CCE8[dir2[0]] + (u16)D_8006CCE8[dir2[0]] * (u16)sy;
+    }
+    do
+    {
+        D_800EA000_s[(y << g->unk_14) + x].unk_00 = 0x68;
+        D_800EA000_s[(y << g->unk_14) + x].unk_04 = 1;
+        if (x != sx || y != sy)
+        {
+            n++;
+            x += (u16)D_8006CCD8[dir];
+            y += (u16)D_8006CCE8[dir];
+        }
+        else
+        {
+            break;
+        }
+    } while (1);
+    if (sx != tx[0] || sy != ty[0])
+    {
+        if (D_8006CCD8[dir2[0]] != 0)
+        {
+            sy = ty[0];
+        }
+        else
+        {
+            sx = tx[0];
+        }
+        d = func_800A07D0(x, y, sx, sy);
+        do
+        {
+            D_800EA000_s[(y << g->unk_14) + x].unk_00 = 0x68;
+            D_800EA000_s[(y << g->unk_14) + x].unk_04 = 1;
+            if (x != sx || y != sy)
+            {
+                n++;
+                x += (u16)D_8006CCD8[(d >> 9) & 6];
+                y += (u16)D_8006CCE8[(d >> 9) & 6];
+            }
+            else
+            {
+                break;
+            }
+        } while (1);
+    }
+    if (sx != tx[0] || sy != ty[0])
+    {
+        d = func_800A07D0(x, y, tx[0], ty[0]);
+        do
+        {
+            D_800EA000_s[(y << g->unk_14) + x].unk_00 = 0x68;
+            D_800EA000_s[(y << g->unk_14) + x].unk_04 = 1;
+            if (x != tx[0] || y != ty[0])
+            {
+                n++;
+                x += (u16)D_8006CCD8[(d >> 9) & 6];
+                y += (u16)D_8006CCE8[(d >> 9) & 6];
+            }
+            else
+            {
+                break;
+            }
+        } while (1);
+    }
+    dir2[0] = dir;
+    return n;
+}
 
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_8001C5E4);
 
