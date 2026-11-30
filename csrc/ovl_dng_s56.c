@@ -89,19 +89,24 @@ extern s16 D_8006CCD8[];
 extern s16 D_8006CCE8[];
 extern u8 *D_800E3D18;
 extern u8 D_80082E80[];
+extern u8 *D_800274DC[][8];
+extern u32 D_8008333C[];
+s16 func_800BCA68(u16, u16);
+u8 *func_s56_80025D30(s32 x, s32 z, s16 c);
+void func_s56_80025AD8(s16 x, s16 y);
 typedef struct UnkDng2616CSP
 {
-u8 pad_00[0x20];
-u8 *unk_20;
-u8 pad_24[0x4];
-SVECTOR unk_28;
-u8 pad_30[0x34];
-s32 unk_64;
-s32 unk_68;
-s32 unk_6C;
-SVECTOR unk_70[4];
-s32 unk_90;
-s32 unk_94;
+    u8 pad_00[0x20];
+    u8 *unk_20;
+    u8 pad_24[0x4];
+    SVECTOR unk_28;
+    u8 pad_30[0x34];
+    s32 unk_64;
+    s32 unk_68;
+    s32 unk_6C;
+    SVECTOR unk_70[4];
+    s32 unk_90;
+    s32 unk_94;
 } UnkDng2616CSP;
 extern u8 D_80027374[];
 extern u32 D_800273A8;
@@ -1048,7 +1053,53 @@ void func_s56_8002592C(s16 x, s16 y, s16 z, s16 i, s16 j)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s56", func_s56_80025AD8);
+void func_s56_80025AD8(s16 x, s16 y)
+{
+    u8 *m = (u8 *)D_8008333C;
+    u8 *tbl;
+    u8 *cell;
+    u8 *e;
+    u8 *o;
+    u16 *row;
+    s16 ix;
+    s16 z;
+    u32 i;
+    u32 j;
+
+    D_8002744C = x;
+    D_8002744D = y;
+    z = y - 3;
+    for (j = 0, row = D_800273CC; j < 7; j++)
+    {
+        ix = x - 3;
+        for (i = 0; i < 7; i++, ix++)
+        {
+            row[i] = -func_800BCA68((u16)(ix * 0x40), (u16)(z * 0x40));
+            o = func_8009B4B0(D_800E3D7C, (u16)ix, (u16)z);
+            if (o != NULL && o != D_s56_8002732C)
+            {
+                *(u32 *)(o + 0x14) |= 0x100000;
+            }
+            if (ix < 0 || ix >= (1 << *(s16 *)(m + 0x14)) || z < 0 ||
+                z >= (1 << *(s16 *)(m + 0x16)))
+            {
+                e = NULL;
+            }
+            else
+            {
+                e = func_s56_80025D30((u16)(ix * 0x40 + 0x20),
+                                      (u16)(z * 0x40 + 0x20), -0x400);
+            }
+            tbl = (u8 *)D_800274DC;
+            cell = tbl + j * 0x20;
+            *(u8 **)(cell + i * 4) = e;
+            tbl++;
+            tbl--;
+        }
+        row += 8;
+        z++;
+    }
+}
 
 /* Stamps the 7x7 halfword patch at D_800273CC into the dungeon's cell grid,
    centred on (D_8002744C, D_8002744D): the destination index is
