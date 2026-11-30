@@ -1452,6 +1452,53 @@ ONE-ELEMENT array gets no slot at all. Solve for the declared size you need
 before sweeping declarations -- and note the two obvious routes were both
 priced and rejected there, so read the park before repeating them.
 
+### A `volatile' MEM BLOCKS `reorg's DELAY-SLOT SCAN FOR EVERYTHING AFTER IT -- the volatile lever's hidden cost
+
+Read this with the volatile entry below before using it. `resource_conflicts_p'
+opens with `... || res1->volatil || res2->volatil) return 1;', so **once
+`reorg's backward scan has skipped a volatile MEM, every later candidate
+"conflicts"** and the scan is dead. An insn four insns and two volatile reads
+before a branch can never reach that branch's delay slot, where the same insn
+sitting immediately before it is taken on the second trial.
+
+So the volatile device can win a dependence and lose a delay slot in the same
+body. If a residue has both a dependence fault and a slot fault, price them
+together. (Secondary, independent: mips.md's `define_delay' for
+`type "branch"' needs `dslot == no', and `dslot' is yes for
+`load,xfer,hilo,fcmp', so intervening loads are ineligible anyway.)
+
+### `schedule_select's POTENTIAL-HAZARD RULE OVERRIDES THE `INSN_LUID' TIE-BREAK
+
+`SCHED_SORT' is **not** the last word. After sorting, `schedule_select' walks
+the top priority group and moves the insn with the largest `potential_hazard'
+to `ready[0]'. A load's is non-zero and a `lui'/`ori's is zero, so **at equal
+`INSN_PRIORITY' a load always beats a non-load whatever the LUIDs say.**
+
+That is why every "unboost the load so the constant sorts first" cell on
+func_s65_8002458C was inert: the dump shows the unboosting WORKING
+(`priority = 1', the constant's half sorted first) and the very next line is
+`;; insn 1366 has a greater potential hazard, now 1366 2253'. If you unboost
+something and the order does not change, read the line after the sort.
+
+Also: **`priority()` is a FORWARD depth from the block head** (sched.c:1455),
+so "give the insn more consumers" is not a lever -- only a PREDECESSOR chain
+raises it.
+
+### ONLY ONE ARM FILLS A GATE'S DELAY SLOT, AND THE BRANCH OPCODE DECIDES WHICH
+
+`fill_eager_delay_slots' asks `mostly_true_jump', which ends
+`case EQ: return 0; case NE: return 1;'. With `prediction > 0' `dbr' fills from
+the **target** thread, otherwise from the **fall-through**. So:
+
+    bnez  -> NE -> 1 -> fills from the TARGET thread
+    beqz  -> EQ -> 0 -> fills from the FALL-THROUGH
+
+On func_s65_8002458C the same change is worth 5 rows in the `bnez' state and
+costs a word in the `beqz' state, purely for that reason -- and the target
+emits `beqz' there too, so the gate's sense is not a lever. **Before
+duplicating a statement into both arms to win a delay slot, work out which arm
+the opcode will actually fill.**
+
 ### BOTH MEMS VOLATILE IS A DEPENDENCE LEVER; ONE SIDE IS PROVABLY NOTHING
 
 `true_dependence', `anti_dependence', `output_dependence' and

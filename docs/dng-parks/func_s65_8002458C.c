@@ -1,9 +1,23 @@
 /* func_s65_8002458C -- PARK.  WHAT IS KEPT, AND WHAT THE BODY BELOW MEASURES:
-   873 built words against 873 target, 16 ALIGNED DIFFERENCES
-   (tools/decomp/aligndiff.py; ovlverify: 18 differing masked), batch 35,
-   agent h406.  ONE fault remains and it is the colour blocks -- read the
-   FOURTH AGENT section at the end, which supersedes the third agent's items
-   24 and 26.
+   873 built words against 873 target, 11 ALIGNED DIFFERENCES
+   (tools/decomp/aligndiff.py; ovlverify: 12 differing masked), agent a334,
+   2026-11-30.  Partition 2 register-only / 0 immediate / 5 opcode /
+   4 position.  STATE 2's COLOUR BLOCK IS NOW AT 3 ROWS and its delay slot,
+   its flat arm and its whole instruction order are the target's; state 3's
+   block is unchanged at 8 rows.  Read the SEVENTH AGENT section at the end
+   FIRST -- it is the only section with a working model of this residue, and it
+   supersedes items 32 and 34's "no spelling can reach it" and the fifth and
+   sixth agents' conclusions about which arm decides the delay slot.
+
+   THE ONE-LINE CHANGE THAT DID IT: move the colour store *(u32 *)(c + 0xC) =
+   cv; OUT of the join and INTO BOTH ARMS of STATE 2's block (item 37).  The
+   SAME change in state 3 costs a word (874/22 alone, 874/17 together), because
+   state 3's inner gate is a `beqz' and state 2's is a `bnez' and dbr predicts
+   them opposite ways (item 38).
+
+   PREVIOUS FIGURE, for the record: 873 / 16, batch 35/38, agents h406 / h340 /
+   a315.  The FOURTH AGENT section is still the record of how the body got
+   there, and supersedes the third agent's items 24 and 26.
 
    PREVIOUS FIGURE, for the record: 873 / 32 with three faults, batch 35,
    agent h321 -- see the THIRD AGENT section, which is still the record of
@@ -1192,6 +1206,393 @@
    (masked)".  The `onefunc.py' standalone reproduces both numbers and the
    partition exactly.  csrc/ is unmodified.  NOT a landing.
 
+   ================  SEVENTH AGENT, agent-a334, 2026-11-30.  873 / 11.  ================
+
+   NEW FIGURE: 873 built words against 873 target, 11 aligned differences
+   (ovlverify: 12 differing masked), partition 2 register-only / 0 immediate /
+   5 opcode / 4 position, 11 independent and 0 branch displacements.  The park
+   arrived at 873 / 16.  **STATE 2's COLOUR BLOCK IS CLOSED DOWN TO 3 ROWS**
+   and target word 134 -- `lui $v0, %hi(D_800814A8)' in the inner gate's delay
+   slot -- MATCHES, as do the whole of state 2's flat arm and every other word
+   of that block.  State 3's block is byte-identical to the park's and is the
+   remaining 8 rows.
+
+   THE BODY BELOW differs from h406/h340/a315's in ONE place: state 2's colour
+   store is in BOTH ARMS instead of at the join.  Nothing else moved.
+
+   37. THE COLOUR STORE BELONGS IN THE ARMS, NOT AT THE JOIN -- AND IN STATE 2
+       IT IS FREE, BECAUSE jump2 CROSS-JOINS THE TWO COPIES.
+
+           if (*(s16 *)(p + 0x20) >= 5)
+           {
+               c = *(u8 **)(D_800814A8 - 0x14);
+               *(volatile u16 *)(D_800814A8 + 0x98);
+               cv = ((*(volatile u16 *)(p + 0x20) & 1) != 0) ? 0x709070 : 0x80E080;
+               *(u32 *)(c + 0xC) = cv;          <-- moved in here
+           }
+           else
+           {
+               c = *(u8 **)(D_800814A8 - 0x14);
+               *(volatile u16 *)(D_800814A8 + 0x98);
+               cv = 0x80E080;
+               *(u32 *)(c + 0xC) = cv;          <-- and here
+           }
+                                                <-- join store DELETED
+
+           the park's body (store at the join)            873 / 16   2/0/6/8
+           store in both arms, STATE 2 only               873 / 11   2/0/5/4  <-- KEPT
+           store in both arms, STATE 3 only               874 / 22
+           store in both arms, BOTH states                874 / 17   (10 indep)
+           both states, store of the LITERAL (no `cv')    876 / 32
+           state 3 only, flat arm stores the literal      875 / 23
+           state 3 only, then arm stores the ternary      874 / 17
+           state 3 only, both arms store the literal      875 / 23
+           state 3 only, ternary replaced by if/else
+             with a direct store in each inner arm        876 / 26
+           state 3 only, own `cv3' variable, join store   873 / 11  BIT-IDENTICAL
+             (so the colour variable's SET COUNT is not the lever -- see 39)
+
+       **WHY IT IS FREE.**  Three stores exist in the source (two in state 2's
+       arms, one in state 3's join).  `jump_optimize's cross-jumping merges
+       state 2's two `sw $a0, 0xC($a2)' copies back into ONE at the join label,
+       because both arms route the value through the SAME local `cv' and
+       therefore agree on `$a0'.  THE PARK'S OWN REJECTED ROW IS WRONG ABOUT
+       THIS: item 15 and h406's table price "store duplicated into both arms"
+       at +6 words (879/41), but those cells duplicated it inside the TERNARY's
+       two arms with no `cv', so the two copies used different registers and
+       cross-jumping could not fire.  The fifth agent's named next step --
+       "the cell to run is the store duplicated in BOTH arms with the two arms'
+       value and pointer pseudos forced into the same registers" -- is exactly
+       right, and routing both through `cv' is how you force it.  The control is
+       in the table: the same duplication WITHOUT `cv' is 876/32 and reads
+       `sw v1,12(a2)' against `sw a0,12(a2)'.
+
+       **WHY IT MOVES THE DELAY SLOT.**  The store in the arm is the block's
+       deepest insn (`priority()' is a FORWARD depth, so the store's priority is
+       3 against the loads' 2 and the constant halves' 1); it is picked first,
+       and the memory anti-dependences it carries against the arm's three loads
+       take them out of the initial ready list.  `actual_hazard' then blocks one
+       load for a cycle, the `ori' is picked while it is blocked, and the whole
+       flat arm comes out as
+           lui %hi / lw %lo / lui 0x80 / lw -0x14 / lhu 0x98 / ori / sw
+       which is the TARGET's flat arm instruction for instruction.  `dbr' then
+       takes its first insn -- the symbol's `%hi' -- into the gate's delay slot
+       and `redundant_insn' deletes the then-arm's copy.  Read off `.sched' for
+       the state-2 flat arm: insn[1390] (the sw) priority 3, 1377/1384 (the two
+       loads) 2, 2265/2266 (lui/ori) 1, and the trace
+       `blocking insn 1384 for 1 cycles, now 2266'.
+
+   38. WHY THE SAME CHANGE COSTS A WORD IN STATE 3, AND IT IS **dbr's BRANCH
+       PREDICTION**, NOT A DIFFERENCE IN THE BLOCKS.  This is the mechanism
+       behind the fifth agent's "identical in SOURCE and not equivalent in
+       CONTEXT", which nobody had named.
+
+       `fill_eager_delay_slots' (reorg.c) asks `mostly_true_jump'; with
+       `prediction > 0' it fills from the TARGET thread and otherwise from the
+       FALL-THROUGH thread.  `mostly_true_jump' ends in
+           case EQ: return 0;    case NE: return 1;
+       ("EQ tests are usually false and NE tests are usually true").
+
+         * STATE 2's inner gate is `bnez $v0, .Ls65_800247D8' -- NE -> 1 ->
+           dbr fills from the TARGET thread, which is the FLAT arm, whose first
+           insn item 37 has just made the symbol's `%hi'.  MATCHES.
+         * STATE 3's inner gate is `beqz $v0, .Ls65_80024DE4' -- EQ -> 0 ->
+           dbr fills from the FALL-THROUGH thread, which is the TERNARY arm,
+           whose first insn is still `lui $a0, 0x80'.  The flat arm then keeps
+           its own `lui %hi' and that is the +1 word.
+
+       So **only ONE arm decides the delay slot, and which arm it is is decided
+       by the branch opcode.**  For state 2 it is the flat arm (fixed); for
+       state 3 it is the ternary arm (not fixed).  The target emits `beqz'
+       there too, so the gate's sense is NOT the lever -- inverting it is also
+       excluded by the fifth agent's reading and by the sixth agent's 875/45.
+
+       Both `rare_destination' escapes in `mostly_true_jump' are shut here
+       (both threads reach a CODE_LABEL within a few insns, so
+       `rare_fallthrough - rare_dest == 0'), and `own_thread_p' returns 1 for
+       the fall-through because no referenced CODE_LABEL sits at its head.
+       NOTE FOR THE RECORD, NOT A RECOMMENDATION: this compiler DOES have
+       `__builtin_expect' (c-decl.c:3304, expr.c:8570, rtl.def:761's EXPECT,
+       `condjump_expect_p' at jump.c:3230), and it is read FIRST in
+       `mostly_true_jump', so it would flip state 3's prediction.  It is a
+       device with no business in this source and it also sets
+       `current_function_uses_expect', which changes jump.c:188's cross-jumping
+       for the WHOLE function -- i.e. it would break item 37.  I did not
+       measure it.
+
+   39. THE STATE-3 THEN-ARM's ORDER IS A PROVEN IMPOSSIBILITY FOR ANY SPELLING
+       OF THE COLOUR CONSTANT.  This is the hard result of this session and it
+       replaces item 32's "the source-level search space is closed" (asserted)
+       and item 34's `.rtl' argument (true but about the wrong half).
+
+       sched1 is a BACKWARD list scheduler, so EMITTED FIRST = PICKED LAST.
+       `priority()' (sched.c:1455) is the longest path from the BLOCK HEAD --
+       `priority(insn) = max over LOG_LINKS of priority(pred) + insn_cost(pred)
+       - 1' -- so giving an insn more CONSUMERS does nothing and only a
+       PREDECESSOR chain raises it.  `adjust_priority' then raises a birthing
+       insn to LAUNCH_PRIORITY = 0x7f000001 (sched.c:189).
+
+       In the then arm, `cv = 0x80E080' is hoisted above the comparison
+       (jump.c:927) as ONE `(set reg93 (const_int 8446080))' and sched1's own
+       `try_split' (sched.c:4999) splits it into HI = `(set reg93 (const_int
+       8388608))' and LO = `(set reg93 (ior reg93 57472))'.  Then:
+
+         * LO's ONLY dependence predecessor can be HI.  `sched_analyze_insn'
+           gives a SET of reg93 that READS reg93 a dependence on
+           `reg_last_sets[93]' (= HI) and on `reg_last_uses[93]', which HI's own
+           set has just cleared.  Nothing else in the arm touches reg93.
+         * `insn_cost(HI) = 1' -- `movsi_internal2' alternative 0 is
+           `type "move"', which matches no `define_function_unit' in mips.md.
+           So **priority(LO) = priority(HI) + 1 - 1 = priority(HI), EXACTLY**.
+           Confirmed in every `.sched' I read: `insn[2249]: priority = 1' and
+           `insn[2250]: priority = 1', and the same for 2253/2254, 2255/2256,
+           2265/2266.
+         * `birthing_insn_p' returns the SAME verdict for both halves: same
+           `SET_DEST' pseudo, so the same `reg_n_sets', and reg93 is live at
+           both `adjust_priority' calls (LO itself reads reg93, so LO's
+           `sched_note_set' leaves it live when `schedule_insn(LO)' hands HI to
+           `adjust_priority').  So the pair is boosted together or not at all.
+         * Therefore the two halves differ only in `INSN_LUID', and LO's is
+           exactly one greater.  HI becomes ready the instant LO is scheduled
+           and wins the very next comparison it enters.  **THE PAIR IS ALWAYS
+           PICKED CONSECUTIVELY** unless an insn of strictly greater rank is
+           ready in between -- and in these blocks everything of greater rank
+           (the boosted insns and the priority-2 loads) is ready from the first
+           pick and is picked before LO anyway.
+
+       The target's then arm needs HI at position 2 and LO at position 8 -- six
+       picks apart.  So **no spelling of the colour statement reaches it**, and
+       the two obvious escapes are shut as well:
+         * making `cv' single-set boosts BOTH halves, which puts them at picks
+           1-2 (the fifth agent's 876/32 and item 37's 876/32 cells);
+         * giving LO a second predecessor needs an insn between HI and LO that
+           READS `cv' and sits at depth >= 2.  Enumerated and all shut: a dead
+           store reading `cv' is deleted by flow before sched1; a two-name
+           cancelled pair (`s += cv; s -= cv;') is folded away by combine
+           (:3488, before sched1 at :3548) and is in any case inert because
+           `cv' is dead there; a single-name pair survives as a no-op
+           `(set cv cv)' but its only predecessor is `cv's previous setter and
+           `insn_cost' of a move is 1, so its depth is 1 and LO stays at 1.
+           Depth only grows through a LOAD (cost 2) or imul/idiv, and a load
+           writing `cv' destroys the colour while a load reading `cv' as an
+           address is a real memory reference and a word.
+
+   40. **`schedule_select's POTENTIAL-HAZARD RULE, WHICH CLOSES THE SIXTH
+       AGENT's OPEN THREAD.**  Item 36(e) measured "the loaded value as a named
+       multi-set local" as BIT-INERT and said "the derivation is therefore WRONG
+       somewhere ... I did NOT establish which of its steps fails".  Here is the
+       step, read straight off the dump.
+
+       Unboosting the `lw %lo' DOES work: with `o2 = D_800814A8;' in the two
+       flat arms, `.sched' prints `insn[1366]: priority = 1' where the parked
+       body has it boosted, and the `rank_for_schedule' sort then puts the
+       constant's HI ahead of it on the `INSN_LUID' tie-break:
+           ;; ready list at T-4: 2253 (1) 1366 (1), now 2253 1366
+       and the very next line is
+           ;; insn 1366 has a greater potential hazard, now 1366 2253
+       `SCHED_SORT' is not the last word: `schedule_select' (sched.c, called
+       from schedule_block when MAX_BLOCKAGE > 1) walks the TOP PRIORITY GROUP
+       and moves the insn with the largest `potential_hazard' to `ready[0]'.
+       A load has a non-zero potential hazard and a `lui'/`ori' has zero, so
+       **AT EQUAL `INSN_PRIORITY' A LOAD ALWAYS BEATS A NON-LOAD, whatever the
+       LUIDs say.**  That is why every "unboost the load" cell in item 36(e)
+       measured inert, and it is a general correction to this project's model of
+       sched1: the LUID tie-break only decides between insns of the same
+       hazard class.
+
+   41. ITEM 34 CONFIRMED FROM THE DUMP, NOT FROM THE LISTING -- the item-33
+       dominator basin really is a CONFLICT problem and no priority lever
+       reaches it.  I rebuilt the 873/20 body (`dp = &D_800814A8;' in both
+       colour dominators + `o2 = (u8 *)*dp;' in all four arms; reproduced
+       exactly, 873/20, 8/0/4/8) and read `.greg':
+           ;; 172 conflicts: 80 93 169 172 2 29
+       with NO `preferences:' line for 172.  Pseudo 172 is state 2's
+       `(high (symbol_ref "D_800814A8"))'.  The conflict with HARD REGISTER 2
+       is the gate's `slti' quantity, exactly as item 34 argued; 169 holds $v1,
+       93 (`cv') holds $a0, 80 holds $s2, so `find_reg's ascending scan reaches
+       5 = $a1.  And $v0 can never be freed there: MIPS defines no
+       `REG_ALLOC_ORDER', so local-alloc's `find_free_reg' scans ascending and
+       SOME block-local quantity of the dominator always holds $v0 while a
+       cross-arm pseudo is live across the branch.  **Item 34 stands, with
+       evidence.**
+
+       For the record, the item-33 basin composed with item 37 on state 3
+       (`dp' in state 3's dominator AND the store in state 3's two arms, with
+       state 2 as kept) measures **873 / 14, partition 10 register / 0 / 4
+       opcode / 0 POSITION** -- word-exact and structurally complete, with the
+       whole residue in registers and the two `ori'/`nop' pairs.  It is three
+       rows worse than the body below so it is NOT parked, but it is a residue
+       of a kind this park has never produced and it is the one I would hand a
+       permuter after the body below.  The cell:
+           state 3: `dp = &D_800814A8;' between `if (p20 >= 7) {' and
+           `if (p20 < 0xD)', arms read `*dp', store in both arms through `cv'.
+           `dp' in state 3's dominator WITHOUT the per-arm store   873 / 17
+                                                                  9/0/4/4
+
+   42. WHY THE LAST TWO ROWS OF STATE 2 ARE A **reorg** FAULT, NOT A SPELLING.
+       State 2's residue is now exactly three rows:
+           X 137  ori a0,a0,0xe080      against  nop
+           X 143  nop                   against  ori $a0, $a0, 0xE080
+           R 150  lhu v0,152(v0)        against  lhu $v1, 0x98($v0)
+       The target has the `ori' in the inner `beqz's delay slot and a gas
+       load-delay `nop' after the `lw %lo'; we have the `ori' filling the
+       load-delay slot and a gas `nop' in the branch slot.  Same words, same
+       count, two rows.
+
+       The target can do it because its `ori' is the insn IMMEDIATELY BEFORE the
+       `beqz', so `fill_simple_delay_slots's backward scan takes it on its
+       second trial.  Ours is four insns earlier, and **the two VOLATILE reads
+       in between poison the scan**: `resource_conflicts_p' (reorg.c) begins
+           if ((res1->cc && res2->cc) || (res1->memory && res2->memory)
+               || ... || res1->volatil || res2->volatil) return 1;
+       so once `mark_referenced_resources' has set `needed.volatil' for the
+       `+0x98' read or the ternary's condition read, EVERY later candidate
+       conflicts and the scan finds nothing.  (The intervening loads are
+       rejected for a second, independent reason: mips.md's `define_delay' for
+       `type "branch"' requires `dslot == no', and `dslot' is yes for
+       `load,xfer,hilo,fcmp'.)
+       Getting the `ori' adjacent to the branch is a sched1 question, and item
+       39 is the proof that it is shut.  Row 150 is downstream of the same
+       order.
+
+   43. CELLS I MEASURED ON THE NEW 873/11 BODY (each restored to byte-identical
+       before the next, parked body as a canary every four to six cells).
+
+       | spelling                                               | words | rows |
+       |--------------------------------------------------------|-------|------|
+       | the body below, as parked                              |  873  |  11  |
+       | state 3 only, own `cv3' variable for the colour         |  873  |  11  |
+       |   -- BIT-IDENTICAL, so the colour variable's set count   |       |      |
+       |      is not the state-3 lever (see item 39)              |       |      |
+       | `+0x98' read before `c', THEN arm of state 2 only       |  873  |  11  |
+       |   -- BIT-IDENTICAL (re-confirms 36(b) on this body)      |       |      |
+       | `+0x98' read before `c', BOTH state-2 arms              |  873  |  12  |
+       | `+0x98' read AFTER the store, both state-2 arms         |  875  |  25  |
+       | state 2's `+0x98' read made NON-volatile                |  871  |  19  |
+       | state 2's ternary condition read made NON-volatile      |  872  |  21  |
+       | both of those                                           |  870  |  21  |
+       |   -- park fact 12 and the `+0x98' volatile are still     |       |      |
+       |      carrying their weight on THIS body, measured        |       |      |
+       | `o2 = D_800814A8;' in the two flat arms (36(e) again)    |  873  |  16  |
+       |   -- BIT-IDENTICAL to the OLD body; item 40 is why       |       |      |
+       | `cv = *(volatile u16 *)(D + 0x98);' (the discarded read  |  873  |  16  |
+       |   assigned to `cv', aimed at an output dependence that   |       |      |
+       |   would lift the `lui's priority to 2), all four arms    |       |      |
+       |   -- BIT-IDENTICAL to the old body, and `.sched' shows   |       |      |
+       |      the destination detached: 2257/2258 still priority 1 |     |      |
+       | cross-value merge of the LOADED WORD into `cv'           |  877  |  45  |
+       |   (`cv = (s32)D_800814A8; c = *(u8 **)((u32)cv - 0x14);  |       |      |
+       |    *(volatile u16 *)((u32)cv + 0x98); cv = <colour>;')   |       |      |
+       |   -- the two loads then ANTI-depend on the colour's      |       |      |
+       |      `lui', leave the initial ready list, and the whole  |       |      |
+       |      block re-orders.  16r/11i/2o/16p                    |       |      |
+       | `dp' in both colour dominators + `o2' in all four arms   |  873  |  20  |
+       |   -- a315's item-33 basin, reproduced exactly, 8/0/4/8   |       |      |
+
+   44. MECHANICAL SWEEPS, RUN TWICE: on the NEW 873/11 body below, and on the
+       873/20 item-33 body (the sixth agent's unfinished item 2).  Each tool had
+       its own `AZURE_SCRATCH', and every run re-measured its own baseline and
+       printed the right one, so none of these is contaminated.
+
+       ON THE 873/11 BODY BELOW -- ALL FIVE EMPTY, scoped to THIS body:
+           refsweep    15 names, 5697 insertion points   no cancelled pair helps
+           devsweep    285 statements, 15 names,
+                       4560 candidates/round             no wrapper helps
+           stmtsweep   3 movable assignments             no safe move helps
+           partsweep   partitions of same-expression
+                       locals                            no partition helps
+           widthsweep  every declared width, every
+                       local                             no width change helps
+       All five reported `base 11 rows, 873/873 words' and `final 11 rows'.
+
+       ON THE 873/20 ITEM-33 BODY: devsweep is NOT empty -- it takes it
+       20 -> 19 -> 18 with TWO `if (p)' duplicated arms around
+       `o2 = (u8 *)*dp;' (one in each colour block).  `p' is the function's
+       FIRST PARAMETER, so this is NOT the uninitialised-condition hazard the
+       brief warns about; the devices are legal.  But 18 is still seven rows
+       worse than the body below, so the basin stays closed and the finds are
+       recorded rather than parked.  (That answers the sixth agent's open
+       item 2 for devsweep; its refsweep on the same body was still running when
+       I handed back and had printed nothing.)
+
+   WHAT THE 11 ROWS ARE, priced from the 873-word body.
+     * STATE 2 (target words 134..152): 3 rows -- items 42 and 39.  Everything
+       else in that block, including the delay slot, is the target's.
+     * STATE 3 (target words 521..539): 8 rows -- the park's old fault,
+       unchanged, and item 38 is why item 37 does not reach it.
+     * Nothing else.  State 3's scale, state 3's `+0x60' block and state 4's
+       tail are still at ZERO rows.
+
+   NEW NAMED NEXT STEP, in the order I would take it.
+     1. **GIVE THE PERMUTER THIS BODY.**  It has never seen a body where state
+        2's colour block is word-for-word the target's; the residue is now 3
+        rows in one block and 8 in a block that is source-identical to it.  Also
+        import the 873/14 cell in item 41 -- 0 position rows, 10 register rows.
+     2. The one axis items 38-39 leave open: a source change that makes STATE
+        3's TERNARY ARM, not its flat arm, start with the symbol's `%hi'.  By
+        item 39 that cannot come from the colour statement.  It would have to
+        come from the arm's OTHER insns -- i.e. from making the `lw %lo' or the
+        `-0x14' load the arm's last pick, which item 40 says the
+        potential-hazard rule defends.  I believe this is shut too but I have
+        not proved it.
+     3. Not worth a compile: anything that re-prices the colour statement
+        (items 32, 36 and 39 have now exhausted it three independent ways), the
+        gate senses (sixth agent's (f)), the volatile subsets (36(a)), the
+        do-while granularities (36(c)) or a bare `__asm__("")' (36(d)).
+
+   WHAT THIS SWEEP HELD CONSTANT.  Facts 1-32 and items 23-36 are untouched in
+   every cell.  `c', `e', `k2', `o', `h', state 3's `+0x60' block, state 4's
+   tail, state 1's C-A-B order, the three `0xFF' store positions, both volatile
+   reads and the ternary's shape are byte-identical in all of them.  I varied
+   ONLY (37) where the colour STORE lives, (38/41) where the symbol's address
+   is materialised in state 3, and (40) whether the loaded value is a named
+   local.  I changed NO prototype, NO arity, NO alias, NO declared width and NO
+   shared struct field; `func_s65_800243E4_3', `D_80083780p' and
+   `func_8003DF74''s signature are carried unchanged.  I added no typedef.
+
+   ASSUMPTIONS AND WHAT I HAVE NOT ESTABLISHED.  Facts 1-32 and items 23-36 are
+   taken on trust except where named above.  What I have ESTABLISHED from the
+   compiler's own source and dumps: `priority()' is a forward depth from the
+   block head (sched.c:1455); `insn_cost' of `movsi_internal2' alt 0 is 1;
+   LO's and HI's priorities are equal and their boost verdicts identical;
+   `schedule_select's potential-hazard override (item 40, with the dump line);
+   `mostly_true_jump's EQ/NE rule and that it is what separates state 2 from
+   state 3 (item 38); `resource_conflicts_p's `volatil' short-circuit and
+   mips.md's `dslot' attribute (item 42); and pseudo 172's hard-$v0 conflict
+   with no preferences line (item 41).  NOT ESTABLISHED: how the TARGET's state-3
+   ternary arm comes to emit the symbol's `%hi' first -- item 39 says it cannot
+   be the colour statement, so something else in that arm must be the last pick
+   in the original build, and I did not find it.  Also still open from the fifth
+   and sixth agents: whether the `ori'-against-`nop' fill at 137 is gcc's or
+   gas's (item 42 answers it: at 137 it is GAS filling a load-delay slot, and at
+   143 in the target it is gcc's `reorg').
+
+   OWNS jtbl_s65_80024048 -- **RE-VERIFIED BY COMPILING, because I changed
+   statements inside two arms of a table owner's switch.**  A standalone
+   `tools/cdkgcc -O2 -G0 -Iinclude -Ipsyq/include -Icsrc -S' of the spliced unit
+   copy emits `.rdata' / `.align 3' / `.word $L28 / $L29 / $L33 / $L54 / $L72',
+   and those five labels occur in the emitted text at lines 526, 565, 666, 1175
+   and 1516 -- STRICTLY ASCENDING emitted-address order, which is what the
+   listing's table is (0x800245F0 < 0x80024674 < 0x8002478C < 0x80024D98 <
+   0x8002512C).  Five words, five distinct targets, no disagreement; identical
+   to h321's and h406's readings.  I added, removed, reordered and re-gated no
+   arm.
+
+   GATE (agent-a334, 2026-11-30).  `parksplice.py' into
+   scratch/azure-dng/agent-a334/ovl_dng_s65.c reported "873 words, 11 aligned
+   differences" on the splice itself; `aligndiff.py --breakdown' on that copy:
+   873/873, 11 rows, partition 2/0/5/4, 11 independent / 0 branch displacement,
+   and NO `SYMBOL MISMATCH' line (checked because this residue is on `%hi'/`%lo'
+   lines, which `aligndiff' masks).  `ovlverify.py' over all FIVE definitions in
+   that copy, named literally: func_s65_8002405C 42/0, func_s65_80024104 184/0,
+   func_s65_800243E4 67/0, func_s65_800244F0 39/0 and func_s65_8002458C
+   873 words / 12 differing (masked).  `declcheck.py s65 --src <copy>': 1 unit,
+   0 warnings, 0 that failed to compile standalone.  The `onefunc.py' standalone
+   reproduces 873/11 and the partition exactly.  Every cell in this section was
+   measured on that standalone with the parked body interleaved as a CANARY --
+   all canaries read 873/16 before item 37 and 873/11 after, so no number here
+   is a parallelism artefact.  csrc/ is unmodified.  NOT a landing.
+
 DECLARATIONS
 typedef struct UnkDngS65Pt
 {
@@ -1296,14 +1697,15 @@ void func_s65_8002458C(u8 *p, UnkVec *v, UnkSlot *s)
                 c = *(u8 **)(D_800814A8 - 0x14);
                 *(volatile u16 *)(D_800814A8 + 0x98);
                 cv = ((*(volatile u16 *)(p + 0x20) & 1) != 0) ? 0x709070 : 0x80E080;
+                *(u32 *)(c + 0xC) = cv;
             }
             else
             {
                 c = *(u8 **)(D_800814A8 - 0x14);
                 *(volatile u16 *)(D_800814A8 + 0x98);
                 cv = 0x80E080;
+                *(u32 *)(c + 0xC) = cv;
             }
-            *(u32 *)(c + 0xC) = cv;
         }
         *(s16 *)(p + 0x20) = *(u16 *)(p + 0x20) - 1;
         if (*(s16 *)(p + 0x20) <= 0)
