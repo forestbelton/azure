@@ -60,7 +60,12 @@ done
 # isolated, so `splat split' rewriting asm/ in it cannot take a listing out
 # from under a live agent, which is the only reason that command is forbidden
 # elsewhere.
-STAMP="$W/build/.linkcheck-yaml-sha"
+# The stamp lives OUTSIDE $W. Inside it, `rsync --delete' removes it on the
+# next run -- the source tree has no such file, so it counts as extra -- and
+# the script then regenerates the linker scripts every single time while
+# appearing to work. Found by noticing the "content changed" line on a run
+# where no yaml had changed.
+STAMP="$W.yaml-sha"
 NOW=$(cat "$SRC"/splat/*.yaml | sha256sum | cut -d' ' -f1)
 if [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$NOW" ]; then
     touch "$W"/build/*.ld

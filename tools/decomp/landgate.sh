@@ -29,8 +29,15 @@
 #                       object splat already emitted from another file.
 #   4. clang-format     0 violations, and the body still measures 0 after.
 #
-# A PASS here is still not the container gate -- run tools/decomp/linkcheck.sh
-# after a wave for that.
+# A PASS HERE IS A FAST FILTER, NOT THE DECISION. Run
+# tools/decomp/linkcheck.sh after a wave for that, and note WHY it is not
+# redundant: aligndiff and ovlverify both MASK the relocated word, so they
+# cannot see which SYMBOL a `%lo' refers to. A row count can therefore fall
+# while the body gets worse -- measured on func_s56_8002401C, where one cell
+# reads 4 aligned differences and is honestly 8, because two global stores are
+# swapped and their registers happen to be equal. The link resolves
+# relocations, so a swapped `%lo' changes the container's bytes and
+# `make containers' catches exactly this class.
 set -e
 
 FUNC="$1"
