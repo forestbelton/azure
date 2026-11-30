@@ -72,6 +72,12 @@ extern s16 D_8006CCD8[];
 extern s16 D_8006CCE8[];
 extern s16 D_8006CD00[];
 extern u8 D_80082E80[];
+s32 func_8003F270(void);
+s32 func_800A05A4(u8 *, s32, s32, s16, s32);
+s32 func_800A94A0(u8 *, u8 *, s32, u8 *);
+void func_800BB044(u8 *);
+UnkNode *func_b29_80175858(u8 *p, UnkVec *b, u8 *c);
+void func_b29_80172FC0(u8 *p, UnkVec *b, u8 *c, u8 *d);
 s32 func_800A44E0(u16, u16, s16, u32);
 u8 *func_8009B4B0(u8 *, u16, u16);
 extern u16 D_80082EA4;
@@ -1358,7 +1364,6 @@ s32 func_b29_80172438(u8 *p, UnkVec *b, u8 *c, u8 *d)
     return 1;
 }
 
-
 /* State 0x17: the relinked twin of the landed func_b42_801756E0 in
    csrc/ovl_dng_b42.c (0.970), which is 64 words to this body's 68.  Two
    deltas, both read off the listing: the facing table is this bank's
@@ -1716,7 +1721,274 @@ void func_b29_80172C98(u8 *p, UnkVec *b, u8 *c, u8 *d)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b29", func_b29_80172FC0);
+void func_b29_80172FC0(u8 *p, UnkVec *b, u8 *c, u8 *d)
+{
+    Unk8006DE24 *tbl;
+    Unk80083160 *h;
+    u8 *g;
+    u8 *e;
+    u8 *m;
+    UnkNode *n;
+    u8 *q;
+    u8 *f;
+    u8 *g2;
+    s16 k;
+    s16 z;
+    s32 i;
+    s32 x;
+    s32 y;
+    u32 dl;
+    u16 v;
+    s16 out[4];
+
+    k = 0;
+    switch (p[0x9B])
+    {
+    case 0:
+        if ((*(u32 *)(d + 0x1C) & 0x2000) != 0)
+        {
+            switch (*(u16 *)(d + 0x46) & 0x3FFF)
+            {
+            case 7:
+                k = 1;
+            case 3:
+                g = d + 0xE;
+                break;
+            case 6:
+                k = 1;
+            case 2:
+                g = d + 0xB;
+                break;
+            case 5:
+                k = 1;
+            case 1:
+                g = d + 0x8;
+                break;
+            default:
+                g = NULL;
+                break;
+            }
+        }
+        else
+        {
+            switch (*(u16 *)(d + 0x46) & 0x3FFF)
+            {
+            case 3:
+                g = d + 0xE;
+                break;
+            case 2:
+                g = d + 0xB;
+                break;
+            case 1:
+                g = d + 0x8;
+                break;
+            default:
+                g = NULL;
+                break;
+            }
+        }
+        if (g[0] != 0)
+        {
+            *(u16 *)(p + 0x98) &= 0xFF7F;
+            if (k != 0)
+            {
+                m = (u8 *)D_800814A8;
+                *(s32 *)(d + 0x60) = (s32)m;
+                q = *(u8 **)(m - 0x14);
+                d[0x72] = q[0x24];
+                d[0x73] = q[0x25];
+            }
+            else
+            {
+                tbl = D_8006DE24;
+                i = g[0];
+                e = (u8 *)&tbl[i];
+                if (e[0x12] == 2)
+                {
+                    m = *(u8 **)(d + 0x60);
+                    if (m != NULL)
+                    {
+                        q = *(u8 **)(m - 0x14);
+                        d[0x72] = q[0x24];
+                        d[0x73] = q[0x25];
+                    }
+                }
+                else
+                {
+                    *(s32 *)(d + 0x60) =
+                        func_800A05A4(d, c[0x24], c[0x25], *(s16 *)(d + 0x2A), 0x10);
+                    x = *(s8 *)(d + 0x72);
+                    y = *(s8 *)(d + 0x73);
+                    d[0x72] = __builtin_abs(x);
+                    d[0x73] = __builtin_abs(y);
+                }
+            }
+            if (func_800A94A0(d, g, k, p + 0x98) != 0)
+            {
+                func_800BB044(d);
+                p[0x9B] += 1;
+            }
+        }
+        else
+        {
+            *(s32 *)((u8 *)b + 0x14) = 0;
+            *(s32 *)((u8 *)b + 0x10) = 0;
+            *(s32 *)((u8 *)b + 0xC) = 0;
+            func_800A2B04(b, c[0x24], c[0x25]);
+            D_8008346C = 0;
+            *(u16 *)(D_800814A8 + 0xA6) -= 1;
+            func_800A4ACC(d);
+            d[0x6D] -= 1;
+            *(void **)(p + 0x8C) = func_b29_80171094;
+            d[0x73] = 0;
+            d[0x72] = 0;
+            *(u16 *)(d + 0x46) &= 0x7FFF;
+        }
+        break;
+    case 1:
+        if (func_8003F270() != 0)
+        {
+            *(u16 *)(c + 0x14) |= 0x800;
+            break;
+        }
+        *(u16 *)(c + 0x14) &= 0xF7FF;
+        *(s16 *)(p + 0xAE) = 8;
+        p[0x9B] += 1;
+    case 2:
+        *(s16 *)(p + 0xAE) -= 1;
+        if (*(s16 *)(p + 0xAE) > 0)
+        {
+            *(u16 *)(c + 0x1E) -= 0x100;
+            *(u16 *)(c + 0x1C) = *(u16 *)(c + 0x1E);
+            break;
+        }
+        n = (UnkNode *)func_b29_80175858(p, b, c);
+        *(UnkNode **)(p + 0xA0) = n;
+        h = &D_80083160;
+        e = ((u8 **)*(u8 **)*(u8 **)*(u8 **)(c + 0x28))
+            [D_80176498[((h->unk_C8 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7]];
+        *(u8 **)(c + 0x0) = e;
+        *(u8 **)(c + 0x8) = *(u8 **)(e + 0x4);
+        out[2] = 0;
+        out[1] = 0;
+        out[0] = 0;
+        if (func_8003DE58(*(u8 **)(c + 0x8), c, out, 0) != NULL)
+        {
+            *(s16 *)((u8 *)b + 0x2) = *(u16 *)((u8 *)b + 0x2) + out[0];
+            *(s16 *)((u8 *)b + 0x6) = *(u16 *)((u8 *)b + 0x6) + out[1];
+            z = out[2];
+            *(s16 *)(p + 0xB2) = z;
+            *(s16 *)(p + 0x92) = (*(u16 *)((u8 *)b + 0xA) - *(u16 *)(d + 0x88)) + z / 2;
+        }
+        *(u16 *)(p + 0x98) |= 8;
+        *(s32 *)(d + 0x1C) &= ~0x40000000;
+        *(u8 **)(c + 0x2C) = D_80176490;
+        func_80047784(c, D_80176490[((h->unk_C8 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
+        *(u16 *)(c + 0x1E) = 0x800;
+        *(u16 *)(c + 0x1C) = 0x800;
+        *(s16 *)(p + 0xAE) = 8;
+        p[0x9B] += 1;
+        break;
+    case 3:
+        *(s16 *)(p + 0xAE) -= 1;
+        if (*(s16 *)(p + 0xAE) >= 0)
+        {
+            *(u16 *)(c + 0x1E) += 0x100;
+            *(u16 *)(c + 0x1C) = *(u16 *)(c + 0x1E);
+            *(s16 *)(p + 0x92) += (s16) * (u16 *)(p + 0xB2) >> 4;
+            break;
+        }
+        *(s16 *)(p + 0xAE) = 4;
+        *(u16 *)(p + 0x98) |= 0x80;
+        p[0x9B] += 1;
+        break;
+    case 4:
+        *(s16 *)(p + 0xAE) -= 1;
+        if (*(s16 *)(p + 0xAE) < 0)
+        {
+            *(s32 *)(p + 0xB4) = *(s32 *)(c + 0xC);
+            *(s16 *)(p + 0xBA) = *(u16 *)(c + 0x10);
+            *(s16 *)(p + 0xB8) = *(u16 *)(c + 0x12);
+            *(u16 *)(c + 0x12) -= 0x80;
+            *(s16 *)(p + 0xAE) = 9;
+            p[0x9B] += 1;
+        }
+        break;
+    case 5:
+        *(s16 *)(p + 0xAE) -= 1;
+        if (*(s16 *)(p + 0xAE) > 0)
+        {
+            *(s32 *)(d + 0x1C) |= 0x10000000;
+            *(u16 *)(c + 0x14) |= 0xC;
+            *(u16 *)(c + 0x10) |= 0x20;
+            c[0xC] -= c[0xC] / *(s16 *)(p + 0xAE);
+            c[0xD] -= c[0xD] / *(s16 *)(p + 0xAE);
+            c[0xE] -= c[0xE] / *(s16 *)(p + 0xAE);
+            if (*(s16 *)(p + 0xAE) == 1)
+            {
+                *(s16 *)(p + 0xAE) = 8;
+                p[0x9B] += 1;
+            }
+        }
+        break;
+    case 6:
+        *(s16 *)(p + 0xAE) -= 1;
+        if (*(s16 *)(p + 0xAE) > 0 && (*(u16 *)(c + 0x14) & 0x8000) == 0)
+        {
+            break;
+        }
+        if (*(s32 *)(p + 0xA0) != 0)
+        {
+            dl = D_800814A0;
+            n = *(UnkNode **)(p + 0xA0);
+            ((s16 *)p)[0x56] = 0;
+            ((s32 *)p)[0x29] = 0;
+            ((s32 *)p)[0x24] = 0;
+            v = n->unk_1E;
+            D_800814A0 = dl | 0x8000;
+            n->unk_1E = v | 0x8000;
+            if (k)
+            {
+                *(s32 *)(p + 0xA0) = 0;
+            }
+            else
+            {
+                *(s32 *)(p + 0xA0) = 0;
+            }
+        }
+        *(s32 *)(d + 0x1C) &= ~0x10000000;
+        *(s16 *)(c + 0x12) = *(u16 *)(p + 0xB8);
+        *(s32 *)(c + 0xC) = *(s32 *)(p + 0xB4);
+        *(s16 *)(c + 0x10) = *(u16 *)(p + 0xBA);
+        *(s32 *)((u8 *)b + 0x14) = 0;
+        *(s32 *)((u8 *)b + 0x10) = 0;
+        *(s32 *)((u8 *)b + 0xC) = 0;
+        func_800A2B04(b, c[0x24], c[0x25]);
+        *(u16 *)(p + 0x98) &= 0xFFF7;
+        *(s32 *)(d + 0x1C) |= 0x40000000;
+        f = D_80176460;
+        if (*(u8 **)(c + 0x2C) != f)
+        {
+            *(u8 **)(c + 0x2C) = f;
+            func_80047784(c, f[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
+        }
+        g2 = (u8 *)&D_80083460;
+        if (*(u32 *)(g2 + 0xC) == 0)
+        {
+            *(u16 *)(g2 + 0xA) -= 1;
+            *(void **)(p + 0x8C) = func_b29_80171094;
+            *(u16 *)(c + 0x1E) = 0x1000;
+            *(u16 *)(c + 0x1C) = 0x1000;
+            func_800A4ACC(d);
+            d[0x73] = 0;
+            d[0x72] = 0;
+            d[0x6D] -= 1;
+            *(u16 *)(d + 0x46) &= 0x7FFF;
+            func_800A56E0(0xB4);
+        }
+        break;
+    }
+}
 
 /* The banked room script's three-state glide, switching on p + 0x9B: the
    relinked twin of the landed func_b55_80172B4C in csrc/ovl_dng_b55.c
@@ -3009,7 +3281,7 @@ void func_b29_80175480(u8 *e, UnkVec *b, u8 *r)
    `*(s16 *)(e + 0x4) = t >> 9;' -- because the target's `sll 16 / sra 25'
    pair is a sign extension of the 16-bit value, and
    `(*(s16 *)(p + 0x2A) % 0x1000) >> 9' as one int expression is a bare
-   `sra 9'. 
+   `sra 9'.
    THIS COPY'S OWN CONSTANT: 0x30 -> 0x31, -0x1 -> 0x1.
    The rest of this comment is the family representative's and its other
    numbers are its own.

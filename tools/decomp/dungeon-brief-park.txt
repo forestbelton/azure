@@ -871,6 +871,55 @@ retires that whole family in one reading. It also explains the existing
 catalogue note that `combine_regs' is not called when the operand is a MEM
 (local-alloc.c:1402): this is why.
 
+### `seqcheck's `arith=FAIL' MEANS YOUR MASKED ROW COUNT IS DISHONEST -- CHECK IT ON EVERY PARK
+
+The cheapest guard against the masking hazard, and it just caught a real case.
+`arith' compares `ovlverify --raw's differing count against `relocdump's own
+total: when they are equal, **every unrelocated word matched byte for byte**,
+so the masked count is honest. When they differ, something is hiding.
+
+func_b29_80172FC0's parked 4-row body read `raw=68' against `relocdump=62' --
+`arith=FAIL' -- so it was worse than 4 rows for four days and nobody looked.
+The landed body reads 62 == 62, `arith=OK'.
+
+**Run `seqcheck' on the park body before you trust its stated residue, and on
+your own before you report one.** `arith` is the half that is mechanical and
+unambiguous; `seq=FAIL' alone is usually one of the two benign classes in the
+tool's docstring.
+
+### A DUPLICATED-ARM `if' AND A `do { } while (0)' ARE NOT INTERCHANGEABLE
+
+They look like the same "wrap a statement" device and they are different
+mechanisms. On the SAME statement of func_b29_80172FC0: the duplicated arm is
+**10 rows -> 0**, the do-while is **10 -> 10**. The arm buys a free reference on
+the **condition's name**, and jump2 cross-joins the identical arms back into one
+insn; the do-while buys `sched_analyze_insn's loop-note barrier. If you need a
+reference, the barrier will not do, and vice versa.
+
+**AND THE CONDITION IS THE MECHANISM, NOT THE WRAPPER.** The same duplicated arm
+with a different condition, every name definitely assigned:
+
+    if (k)   0 rows      if (v)   7      if (b)  10      if (d)  114
+    if (k != 0)  0       if (dl)  8      if (c)  10      if (p)  119
+    (no device at all)  114 rows
+
+The name that paid is a **function-scope local that is live-but-constant across
+the whole switch** (`k = 0;` as the first statement, above the switch), which
+also makes gate 2 trivially safe -- definitely assigned, both arms identical,
+no UB. **So when a duplicated arm is worth nothing, try a different condition
+before abandoning the device.**
+
+### A CANCELLED PAIR IS ALSO A QUANTITY-**BIRTH** LEVER (the sixth behaviour)
+
+Two deaths evict the pseudo from local-alloc (`local-alloc.c:471`), and
+`combine_regs`' first gate `reg_qty[usedreg] < 0` (:1834) then **refuses to
+merge the consuming insn's destination into it** -- so the quantity is born at
+the CONSUMER instead of at the load. That reorders two quantities' births
+**without touching the schedule**, which is the only word-free way found to do
+so. On func_b29_80172FC0 a pair on one local moved the births into the order
+the allocation needed and reached 492/4 with all three of the block's registers
+correct.
+
 ### A ROW COUNT THAT IMPROVES **ONLY** ON THE `lui' LINES IS PROBABLY A SWAP
 
 The masking hazard in its most concrete form, and it has now caught two agents.
