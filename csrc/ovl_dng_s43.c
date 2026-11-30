@@ -360,7 +360,146 @@ void func_s43_800246C0(u8 *p, UnkVec *b, s16 e, s16 f)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s43", func_s43_80024ACC);
+s32 func_800644B8(s32);
+s32 func_80064584(s32);
+void func_80067F20(u32 *, s32, s32, s32, s32);
+
+void func_s43_80024ACC(u8 *p, UnkVec *b, s16 e, s16 f)
+{
+    UnkDng2429CSP *sp = (UnkDng2429CSP *)0x1F800000;
+    Unk80083160 *g;
+    Unk80083160 *h;
+    Unk80083160 *h2;
+    u8 *q;
+    u8 *m;
+    u8 *r;
+    u8 *r2;
+    s32 u;
+    s32 v;
+    s32 cx;
+    s32 cy;
+    s32 i;
+
+    g = &D_80083160;
+    h2 = g;
+    sp->unk_18 = h2->unk_00 + 0xB0;
+    for (i = 0; i < 5; i++)
+    {
+        h = g;
+        u = b->unk_00 +
+            ((func_800644B8((i * 2 + 1) * 0x199 + *(s16 *)(p + 0xA)) >> 4) * *(s16 *)(p + 0xE)
+             << 8);
+        cx = u;
+        v = b->unk_04 +
+            ((func_80064584((i * 2 + 1) * 0x199 + *(s16 *)(p + 0xA)) >> 4) * *(s16 *)(p + 0xE)
+             << 8);
+        cy = v;
+        q = *(u8 **)(h2->unk_00 + 0x8D0);
+        *(u32 *)(h2->unk_00 + 0x8D0) = (u32)(q + 0x24);
+        q[0x3] = 8;
+        q[0x7] = 0x3A;
+        q[0x4] = p[0x40];
+        q[0x5] = p[0x41];
+        q[0x6] = p[0x42];
+        q[0xC] = p[0x40];
+        q[0xD] = p[0x41];
+        q[0xE] = p[0x42];
+        q[0x14] = p[0x40];
+        q[0x15] = p[0x41];
+        q[0x16] = p[0x42];
+        q[0x1C] = p[0x40];
+        q[0x1D] = p[0x41];
+        q[0x1E] = p[0x42];
+        r = p + i * 4;
+        sp->unk_64 = sp->unk_74 = *(u16 *)(r + 0x1A);
+        sp->unk_108.w = u - *(s32 *)(r + 0x18);
+        if (e < f)
+        {
+            sp->unk_108.w = sp->unk_108.w / f * e;
+        }
+        sp->unk_6C = sp->unk_7C = *(u16 *)(r + 0x1A) + sp->unk_108.h[1];
+        sp->unk_66 = sp->unk_76 = *(u16 *)(r + 0x2E);
+        sp->unk_10C.w = v - *(s32 *)(r + 0x2C);
+        if (e < f)
+        {
+            sp->unk_10C.w = sp->unk_10C.w / f * e;
+        }
+        sp->unk_6E = sp->unk_7E = *(u16 *)(r + 0x2E) + sp->unk_10C.h[1];
+        sp->unk_68 = sp->unk_70 = *(u16 *)((u8 *)b + 0xA) - *(u16 *)(p + 0x10);
+        sp->unk_80 = sp->unk_78 = *(u16 *)((u8 *)b + 0xA);
+        sp->unk_B4 = RotAverage4((SVECTOR *)&sp->unk_64, (SVECTOR *)&sp->unk_6C,
+                                 (SVECTOR *)&sp->unk_74, (SVECTOR *)&sp->unk_7C,
+                                 (long *)&sp->unk_D8, (long *)&sp->unk_DC, (long *)&sp->unk_E0,
+                                 (long *)&sp->unk_E4, (long *)&sp->unk_84, (long *)&sp->unk_88);
+        *(s16 *)(q + 0x8) = sp->unk_D8;
+        *(s16 *)(q + 0xA) = sp->unk_DA;
+        *(s16 *)(q + 0x10) = sp->unk_DC;
+        *(s16 *)(q + 0x12) = sp->unk_DE;
+        *(s16 *)(q + 0x18) = sp->unk_E0;
+        *(s16 *)(q + 0x1A) = sp->unk_E2;
+        *(s16 *)(q + 0x20) = sp->unk_E4;
+        *(s16 *)(q + 0x22) = sp->unk_E6;
+        if ((u32)sp->unk_B4 < 0x1E0)
+        {
+            addPrim(sp->unk_18 + sp->unk_B4 * 4, q);
+            m = *(u8 **)(h->unk_00 + 0x8D0);
+            *(u32 *)(h->unk_00 + 0x8D0) = (u32)(m + 0xC);
+            func_80067F20((u32 *)m, 0, 0, GetTPage(0, *(s16 *)(p + 0x12), 0, 0) & 0xFFFF, 0);
+            addPrim(sp->unk_18 + sp->unk_B4 * 4, m);
+        }
+        q = *(u8 **)(h->unk_00 + 0x8D0);
+        *(u32 *)(h->unk_00 + 0x8D0) = (u32)(q + 0x24);
+        q[0x3] = 8;
+        q[0x7] = 0x3A;
+        q[0x4] = p[0x40];
+        q[0x5] = p[0x41];
+        q[0x6] = p[0x42];
+        q[0xC] = p[0x40];
+        q[0xD] = p[0x41];
+        q[0xE] = p[0x42];
+        q[0x14] = p[0x40];
+        q[0x15] = p[0x41];
+        q[0x16] = p[0x42];
+        q[0x1C] = p[0x40];
+        q[0x1D] = p[0x41];
+        q[0x1E] = p[0x42];
+        r2 = p + (i + 1) % 5 * 4;
+        sp->unk_64 = sp->unk_74 = *(u16 *)(r2 + 0x1A);
+        sp->unk_108.w = cx - *(s32 *)(r2 + 0x18);
+        if (e < f)
+        {
+            sp->unk_108.w = sp->unk_108.w / f * e;
+        }
+        sp->unk_6C = sp->unk_7C = *(u16 *)(r2 + 0x1A) + sp->unk_108.h[1];
+        sp->unk_66 = sp->unk_76 = *(u16 *)(r2 + 0x2E);
+        sp->unk_10C.w = cy - *(s32 *)(r2 + 0x2C);
+        if (e < f)
+        {
+            sp->unk_10C.w = sp->unk_10C.w / f * e;
+        }
+        sp->unk_6E = sp->unk_7E = *(u16 *)(r2 + 0x2E) + sp->unk_10C.h[1];
+        sp->unk_B4 = RotAverage4((SVECTOR *)&sp->unk_64, (SVECTOR *)&sp->unk_6C,
+                                 (SVECTOR *)&sp->unk_74, (SVECTOR *)&sp->unk_7C,
+                                 (long *)&sp->unk_D8, (long *)&sp->unk_DC, (long *)&sp->unk_E0,
+                                 (long *)&sp->unk_E4, (long *)&sp->unk_84, (long *)&sp->unk_88);
+        *(s16 *)(q + 0x8) = sp->unk_D8;
+        *(s16 *)(q + 0xA) = sp->unk_DA;
+        *(s16 *)(q + 0x10) = sp->unk_DC;
+        *(s16 *)(q + 0x12) = sp->unk_DE;
+        *(s16 *)(q + 0x18) = sp->unk_E0;
+        *(s16 *)(q + 0x1A) = sp->unk_E2;
+        *(s16 *)(q + 0x20) = sp->unk_E4;
+        *(s16 *)(q + 0x22) = sp->unk_E6;
+        if ((u32)sp->unk_B4 < 0x1E0)
+        {
+            addPrim(sp->unk_18 + sp->unk_B4 * 4, q);
+            m = *(u8 **)(h->unk_00 + 0x8D0);
+            *(u32 *)(h->unk_00 + 0x8D0) = (u32)(m + 0xC);
+            func_80067F20((u32 *)m, 0, 0, GetTPage(0, *(s16 *)(p + 0x12), 0, 0) & 0xFFFF, 0);
+            addPrim(sp->unk_18 + sp->unk_B4 * 4, m);
+        }
+    }
+}
 
 /* The damage-number step func_s43_8002539C installs: bump the +0x14 counter on
    the node at the actor's +0x0, take a 0x10-byte TILE off D_80083160.unk_00's

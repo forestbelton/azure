@@ -1485,6 +1485,56 @@ selector landed in $a1, two registers past both candidates. **Any priority-flip
 plan -- cancelled pairs, loop-depth bumps, live-length moves -- needs this
 checked first.** It cost one park its entire stated open question.
 
+### THE BIRTHING BUMP IS **UNCONDITIONALLY** `LAUNCH_PRIORITY', SO ONLY THE INITIAL READY LIST ESCAPES IT
+
+A sharper statement of the entry below, and it closed the last two rows of
+func_s43_80024ACC. `schedule_block' (sched.c:3998) sets
+`INSN_PRIORITY = LAUNCH_PRIORITY' on the insn it has **just scheduled**, before
+calling `schedule_insn', which then takes
+`max_priority = MAX (ready[0], that insn)'. So the bump is never a small
+number, and **the only insns that escape it are those already in the INITIAL
+ready list** (ref_count 0).
+
+Two consequences worth carrying:
+
+* **A `(set reg 0)` loop-counter init can never be bumped**, because cse folds
+  every would-be consumer (`sp->field = i' compiles to `sw $zero'). So it has
+  the lowest unbumped LUID, is always sched1's last choice, and is **always
+  emitted first**. An insn can precede it only by having its own readiness
+  gated to the very end.
+* **A HOISTED LOOP MOVABLE THAT COPIES A BLOCK-0 PSEUDO IS A BLOCK-0 CONSUMER
+  WITH A LUID ABOVE THE `for' INIT**, because loop.c inserts hoists
+  immediately before `NOTE_INSN_LOOP_BEG'. That is how an otherwise-free
+  in-loop device silently costs two prologue rows: it pushes the `lui %hi'
+  past the counter init.
+
+**The cure is a SECOND, PRE-LOOP copy of the same pointer**, read by one
+region. It gates that `lo_sum' with a lower LUID, costs nothing (same symbol
+`REG_EQUIV', reload rematerialises both), and adds no movable. Using the
+original expression instead of a second NAME does not work -- the second name
+is the lever -- and three levels of pointer were needed there, because the
+pointer the *hoisted* copy reads is the one whose `lo_sum' must be gated late.
+
+Related: only a copy carrying a **symbol** `REG_EQUIV' is free as a movable.
+Copies of parameters or of a scratchpad base cost 2-5 words there.
+
+### A FIRST-HALF-ONLY DUPLICATE BUYS A CALLEE-SAVED REGISTER FOR THE PSEUDO THAT FEEDS IT
+
+When a long-lived local is spilled and crosses several calls, its own register
+is not a lever -- but **the READER's position decides
+`reg_n_calls_crossed', not the load's.** A duplicate read only in the first
+half is born after one call and read after the next, so `.lreg' says
+`crosses 1 call' while it stays block-local; `find_free_reg'
+(local-alloc.c:2170) then masks with `call_used_reg_set' rather than
+`fixed_reg_set' and hands it a callee-saved register. `combine_regs' (:1404)
+carries the crossing to the operand pseudo, and the copy back to the original
+becomes the target's visibly-late spill store.
+
+Worth 3 words and 14 rows on func_s43_80024ACC, where four agents had assumed
+the LOAD had to move and every split that moved it lost more than three words.
+The copy must sit **immediately after its own statement** -- moving both copies
+below both statements is bit-identical to not splitting at all.
+
 ### `adjust_priority's BIRTHING BUMP IS SCHED1-ONLY AND NEEDS A SINGLE-SET DEST
 
 REG_DEAD notes are stripped before scheduling (sched.c:223, and the
