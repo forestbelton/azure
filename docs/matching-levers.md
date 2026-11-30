@@ -65615,11 +65615,32 @@ UNBOOSTED insn -- the one whose destination has more than one set.** To change
 which value is shared you have to change which insn is unboosted, not anything
 about cse.
 
-**And the corollary that closed this line of attack.** A compiler-generated
+**And the corollary that closed this line of attack -- RETRACTED 2026-11-30,
+read the correction before you act on it.** A compiler-generated
 `(high (symbol_ref))` pseudo has exactly one set by construction, so **C cannot
 deny it the boost**; the only way to give it a second set is to make it live in
 the arms' dominator, and hoisting anything that loads the symbol's VALUE there
 makes cse delete both arms' `lw %lo` (measured: 869 words, four short).
+
+> **CORRECTION, 2026-11-30: THE DOMINATOR IS NOT CLOSED, AND IT IS FREE.**
+> Taking the symbol's ADDRESS rather than its value does it:
+> `dp = &D_800814A8;` placed in the arms' dominator puts `lui %hi` in the inner
+> gate's delay slot at **zero word cost** -- 873 words, target word 134 matches,
+> two of the six opcode rows gone. `&SYM` expands to `(set rN (high))` plus
+> `(set rM (lo_sum rN ...))` and combine deletes the `lo_sum` when the local's
+> only uses are the two arms' MEMs, so nothing loads the VALUE and cse has
+> nothing to fold. The same local *inside* an arm really is bit-inert, because
+> cse propagates it away before `life_analysis` -- which is the measurement the
+> paragraph above generalised one step too far.
+>
+> That basin is still capped, but for a readable reason rather than an empty
+> sweep: it reaches 20 rows with the delay slot correct, and all 8 remaining
+> register rows are one decision. The target's `high` is a **per-arm** pseudo,
+> allocated inside an arm where `$v0` is free, with `dbr` moving it into the
+> slot afterwards -- and `dbr` runs after greg. A pseudo set before the branch
+> and read in both arms conflicts with the gate's `slti $v0` result, which is
+> live into the branch, so greg can never hand it `$v0`. **Any source that makes
+> the `high` cross-arm gets the shape right and the register wrong.**
 Eighteen spellings of the colour statement -- per-block locals, `if`/`else`,
 value and expression-statement ternaries, condition locals, per-site constant
 temps, swapped arms, duplicated stores -- were measured across two agents and
@@ -67680,11 +67701,28 @@ local is 70 rows, 47 of them register:
 
 **So read the merge partner off the TARGET's registers, do not sweep it.** The
 two values that share one hard register across disjoint ranges in the target
-are the two that are one C variable; here the target's `$s1` holds the jitter
-in one case and `yy` in another, and `$s0` holds the mover in one and `xx` in
-the other, and only the `$s1` pair is a legal merge (the `$s0` pair is a
-pointer and an `s32`). The other three candidates were excluded without a
-compile: wrong register in the target.
+are the two that are one C variable. The other candidates are excluded without
+a compile: wrong register in the target.
+
+> **CORRECTION, 2026-11-30 -- THE PAIRING ABOVE WAS ONE NAME WRONG, AND THE
+> FUNCTION LANDED ON THE RIGHT ONE: 529/529, 0 differing, 25 rows to 0 in one
+> edit.** This entry used to say the target's `$s1` holds the jitter in one case
+> and `yy` in another. It does not: case 1's first jitter is `$s1` at word 114
+> and case 2's `yy`-sum is `$a1` at word 255. The correct pairing is
+> `$s1` <- jitter1 and case 2's **xx**-sum, `$a1` <- jitter2 and case 2's
+> `yy`-sum, i.e. case 1's two jitter locals ARE case 2's `xx` and `yy`.
+>
+> **The rule that catches this, and it is the generalisation worth keeping: ONE
+> C LOCAL IS ONE PSEUDO IS ONE HARD REGISTER, SO TWO RANGES THE TARGET HOLDS IN
+> DIFFERENT HARD REGISTERS CANNOT BE THE SAME C VARIABLE.** A register
+> disagreement retires a proposed merge without a compile, in the same way a
+> register agreement proposes one -- but check it in both directions, which is
+> what this entry failed to do.
+>
+> Also retired there: the `volatile` on the first q-store bought a word and a
+> row only while the partition was wrong, and this entry's companion result
+> "case 2's `xx` and `yy` statements swapped is BIT-IDENTICAL" is scoped to that
+> body -- on the 19-row body the swap is live and worth 6 rows.
 
 ## `allocno_compare`'s FORMULA REPRODUCES A 19-ALLOCNO ORDER EXACTLY, AND THE LOSING MARGIN CAN BE ONE PART IN TWELVE
 
