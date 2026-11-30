@@ -816,6 +816,36 @@ promoting one really did hand it the register. **Check the `preferences:' lines
 before applying either rule**; they are the discriminator between
 "promotion works" and "promotion is defeated".
 
+### THE MERGE'S POSITIVE DISCRIMINATOR: A SHORT-LIVED VALUE IN A **CALLEE-SAVED** REGISTER
+
+The entry below warns that shared-register evidence is not evidence of a shared
+variable. This is its other half -- the evidence that IS reliable.
+
+**When the ROM holds a value whose only reader is the NEXT insn in a
+callee-saved register, that value cannot have earned it from either
+allocator** -- no block-local quantity gets `$s2' for a one-insn lifetime. So
+look for the LATER variable that shares that register, and merge them. On
+func_b38_80172494 the target has `srl $s2, $v0, 8' / `andi $a0, $s2, 0xE' at
+the head and `addiu $s2, $zero, 0x9' in a loop 900 words later: the facing
+index and the loop counter are one `i', and that single merge took 92 rows to
+14 with no device. This is stronger than bare register-sharing because it also
+explains WHY the register is callee-saved.
+
+**AND THE MERGE ONLY WORKS IF THE C VARIABLE HOLDS EXACTLY THE VALUE THE
+REGISTER HOLDS -- so a partial win means RE-SPELL, not move on.** Measured
+there:
+
+    i = (v >> 9) & 7;  x = tbl[i];        14 rows   <- the mask INSIDE i
+    i = v >> 9;        x = tbl[i & 7];    27 rows
+    i = v;             x = tbl[(i >> 9) & 7];  23 rows
+    two inline expressions (the park's)   92 rows
+
+In the 27 and 23 cells combine folds the index chain into a fresh pseudo and
+**deletes `i's first set**, so the register WALL still falls -- flow ran before
+combine, so `i' is still global and still wins the `$s' registers -- but the
+head rows survive because `$s2' carries nothing at the top. Three of four
+spellings won 65-78 of the 92 rows and only one won all of them.
+
 ### SHARING A REGISTER IS NOT SHARING A NAME -- CHECK CONFLICTS BEFORE MERGING
 
 The cross-value merge is powerful, but ROM evidence that two values sit in the

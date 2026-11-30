@@ -26,19 +26,25 @@ extern s16 D_8006CCD8[];
 extern s16 D_8006CCE8[];
 extern s16 D_8006CD00[];
 extern u8 D_80082E80[];
+extern u8 D_80174AE4[];
+extern u8 D_800DEC28[];
+extern u8 *D_800E3DE8;
+u8 *func_8009C12C(u8 *, u8 *, s16, s16);
+void func_b38_80173F0C(u8 *p, u8 *b, u8 *c);
+void func_b38_80172494(u8 *p, UnkVec *b, u8 *c, u8 *d);
 typedef union UnkDngB38XY
 {
-s32 w;
-struct
-{
-s32 vx : 16;
-s32 vy : 16;
-} h;
-struct
-{
-u16 vx;
-u16 vy;
-} u;
+    s32 w;
+    struct
+    {
+        s32 vx : 16;
+        s32 vy : 16;
+    } h;
+    struct
+    {
+        u16 vx;
+        u16 vy;
+    } u;
 } UnkDngB38XY;
 extern u16 D_80082EA4;
 typedef struct UnkDngRoom2970
@@ -220,7 +226,6 @@ u8 *func_b38_80170880(s16 a, u16 b, u16 c, s16 d)
     }
     return p;
 }
-
 
 /* The banked room script's per-frame actor driver -- this object's second
    handler word at D_b38_80170800 -- and the largest member of the
@@ -1380,7 +1385,164 @@ void func_b38_80172430(u8 *p, void *b, void *c, void *d)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b38", func_b38_80172494);
+void func_b38_80172494(u8 *p, UnkVec *b, u8 *c, u8 *d)
+{
+    UnkNode *n;
+    u8 *w;
+    u8 *m;
+    s32 x;
+    s32 y;
+    s32 i;
+    s32 u;
+    s32 t;
+    s32 t2;
+    s32 u2;
+
+    i = (*(u16 *)(d + 0x2A) >> 9) & 7;
+    x = D_8006CCD8[i];
+    y = D_8006CCE8[i];
+    *(u16 *)(p + 0x96) -= 1;
+    switch (p[0x9B])
+    {
+    case 0:
+        if (*(u16 *)(c + 0x14) & 0x8000)
+        {
+            p[0x9B] = 0xFF;
+            *(u16 *)(c + 0x14) |= 0x6000;
+            func_8009C12C(d, c, *(s16 *)(d + 0x2A), 1);
+            return;
+        }
+        b->unk_0C = -x << 18;
+        b->unk_10 = -y << 18;
+        *(u16 *)(p + 0x98) |= 8;
+        *(s32 *)(d + 0x1C) &= ~0x8000000;
+        *(s32 *)(d + 0x1C) &= ~0x40000;
+        *(s16 *)(p + 0x96) = 4;
+        b->unk_14 = 0xFFFD0000;
+        p[0x9B] += 1;
+        return;
+    case 1:
+        b->unk_14 += b->unk_14 >> 2;
+        if (*(s16 *)(p + 0x96) > 0)
+        {
+            return;
+        }
+        *(s16 *)(p + 0x96) = 8;
+        p[0x9B] += 1;
+        return;
+    case 2:
+        b->unk_0C -= b->unk_0C >> 3;
+        b->unk_10 -= b->unk_10 >> 3;
+        b->unk_14 -= b->unk_14 >> 3;
+        if (*(s16 *)(p + 0x96) == 4 || (*(u16 *)(c + 0x14) & 0x8000) != 0)
+        {
+            b->unk_0C = 0;
+            b->unk_10 = 0;
+            b->unk_14 = 0;
+            *(u8 **)(c + 0x2C) = D_80174AE4;
+            func_80047784(c, D_80174AE4[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
+        }
+        if (*(s16 *)(p + 0x96) > 0)
+        {
+            return;
+        }
+        if ((*(u16 *)(c + 0x14) & 0xE000) == 0)
+        {
+            return;
+        }
+        *(s16 *)(p + 0x96) = 4;
+        b->unk_0C = (x << 18) + (x << 17);
+        b->unk_10 = (y << 18) + (y << 17);
+        func_800A56E0(0x80E);
+        p[0x9B] += 1;
+        return;
+    case 3:
+        *(s32 *)(p + 0x90) += 0x80000;
+        b->unk_0C += x << 18;
+        b->unk_10 += y << 18;
+        if (*(s16 *)(p + 0x96) > 0)
+        {
+            return;
+        }
+        func_800A56E0(0x808);
+        func_8009C12C(d, c, *(s16 *)(d + 0x2A), 1);
+        p[0x9B] += 1;
+        return;
+    case 4:
+        *(s32 *)(p + 0x90) += 0x80000;
+        if ((*(u16 *)(c + 0x14) & 0xE000) == 0)
+        {
+            return;
+        }
+        b->unk_14 = 0;
+        *(u16 *)(p + 0x98) &= 0xFFF7;
+        *(s32 *)(d + 0x1C) |= 0x40000;
+        *(s32 *)(d + 0x1C) |= 0x8000000;
+        *(s16 *)(p + 0x96) = 4;
+        p[0x9B] = 0xFF;
+        return;
+    case 0xFF:
+        t = c[0x24] << 6;
+        u = *(s16 *)((u8 *)b + 0x2) - 0x20;
+        b->unk_0C = ((t - u) << 15) >> 1;
+        t2 = c[0x25] << 6;
+        u2 = *(s16 *)((u8 *)b + 0x6) - 0x20;
+        b->unk_10 = ((t2 - u2) << 15) >> 1;
+        if ((*(u16 *)(c + 0x14) & 0x8000) == 0 && *(s16 *)(p + 0x96) != 0)
+        {
+            for (i = 9; i >= 0; i--)
+            {
+                n = func_8003FD64(0x312, D_80083498);
+                if (n != NULL)
+                {
+                    func_8004491C(n, (u32)D_80045340);
+                    n->unk_10 = (u32)func_b38_80173F0C;
+                    w = (u8 *)n + 0x20;
+                    m = (u8 *)n->unk_0C;
+                    *(s16 *)(w + 0xC) = *(u16 *)((u8 *)b + 0x2) - x * 40;
+                    *(s16 *)(w + 0xE) = *(u16 *)((u8 *)b + 0x6) - y * 40;
+                    *(s16 *)(w + 0x10) = *(u16 *)((u8 *)b + 0xA);
+                    *(s16 *)(w + 0x4) = rand() & 0xF;
+                    *(s16 *)(w + 0x6) = 0;
+                    *(s16 *)(w + 0x8) = (rand() & 0xF) + 8;
+                    *(s16 *)(w + 0x14) = rand();
+                    *(s16 *)(w + 0x18) = *(u16 *)(d + 0x2A);
+                    *(s16 *)(w + 0x48) = 5;
+                    *(s16 *)(m + 0x1C) = *(s16 *)(m + 0x1E) = 0x1000;
+                    *(s16 *)(m + 0x10) = 0x60;
+                    *(s32 *)m = (s32)D_800DEC28;
+                    *(u16 *)(m + 0x14) |= 0xC;
+                    *(s32 *)(m + 0x8) = *(s32 *)(D_800DEC28 + 0x4);
+                    m[0x4] = 0;
+                    m[0x5] = 0;
+                    *(s32 *)(m + 0xC) = 0xC0C0C0;
+                }
+            }
+        }
+        if ((*(u16 *)(c + 0x14) & 0xE000) == 0)
+        {
+            return;
+        }
+        b->unk_10 = 0;
+        b->unk_0C = 0;
+        func_800A2B04(b, c[0x24], c[0x25]);
+        func_800AD594(d, 0x100);
+        *(s32 *)(p + 0x8C) = (s32)func_b38_80171138;
+        D_8008346C = 0;
+        *(u8 **)(c + 0x2C) = D_80174AD4;
+        func_80047784(c, D_80174AD4[((D_80083228 + *(s16 *)(d + 0x2A) + 0x100) >> 9) & 7], 0);
+        func_800A4ACC(d);
+        if (*(s8 *)(d + 0x6D) == 0)
+        {
+            *(u16 *)(d + 0x46) &= 0x7FFF;
+        }
+        else
+        {
+            D_800E3DE8 = d - 0x20;
+        }
+        return;
+    }
+}
 
 /* The actor's +0x9B state machine for the three-slot carry: state 0 picks the
    slot triple out of (d + 0x46) & 0x3FFF, hands it to func_800A94A0 and arms
@@ -2849,7 +3011,6 @@ s32 func_b38_80174688(u8 *p)
     }
     return 0;
 }
-
 
 /* 14 words, 0 differing. */
 void func_b38_80174A5C(u8 *p)
