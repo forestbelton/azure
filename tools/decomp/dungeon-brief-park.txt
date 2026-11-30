@@ -810,6 +810,22 @@ needed, and it was worth 16 rows. **`next_qty > 3' is the lever, in either
 direction** -- so when a block has three, ask whether you want birth order or
 the qsort, and move it the way you need.
 
+### NEVER RUN TWO SWEEPS OF THE SAME TOOL AND FUNCTION AT ONCE -- THEY SHARE A DIRECTORY
+
+`refsweep' and `devsweep' key their scratch on **tool + function only**, at
+`$AZURE_SCRATCH/<tool>/<FUNC>/', with one working copy and one `dst' file
+inside. They do NOT key on `--body'. So two concurrent runs on the same
+function with different bodies clobber each other, and the symptom is
+plausible rather than loud: on 2026-11-30 an agent ran two refsweeps and two
+devsweeps that way and **both reported "base 7 rows" for bodies that measure 7
+and 15 separately.** It discarded all four results and re-ran them serially,
+which was the right call.
+
+So: run them **serially**, or give each a separately scoped `AZURE_SCRATCH'.
+If a sweep's reported base does not equal the body's own measured base, the
+run is contaminated -- check that before you believe any find, and interleave
+the parked body as a canary between batches, which is what caught it.
+
 ### NEVER PATTERN-KILL A SWEEP PROCESS -- THEY ARE SHARED
 
 Up to ten agents run in this repo at once and the sweeps all have the same
