@@ -61,7 +61,7 @@ typedef struct UnkDng25540SP
     SVECTOR unk_100;
 } UnkDng25540SP;
 void func_s56_80024C3C(u8 *p, UnkVec *v, u8 *c, s16 i, s16 j);
-void func_s56_8002616C(s32, u8 *, u8 *, u8 *);
+void func_s56_8002616C(s16, u8 *, u8 *, u8 *);
 void func_s56_800248BC(u8 *p, UnkVec *v, UnkSlot *s);
 s32 func_s56_800269CC(u8 *, UnkVec *, u8 *);
 extern u8 D_800273BE;
@@ -89,6 +89,22 @@ extern s16 D_8006CCD8[];
 extern s16 D_8006CCE8[];
 extern u8 *D_800E3D18;
 extern u8 D_80082E80[];
+typedef struct UnkDng2616CSP
+{
+u8 pad_00[0x20];
+u8 *unk_20;
+u8 pad_24[0x4];
+SVECTOR unk_28;
+u8 pad_30[0x34];
+s32 unk_64;
+s32 unk_68;
+s32 unk_6C;
+SVECTOR unk_70[4];
+s32 unk_90;
+s32 unk_94;
+} UnkDng2616CSP;
+extern u8 D_80027374[];
+extern u32 D_800273A8;
 typedef struct UnkDng24EF4SP
 {
     u8 pad_00[0x18];
@@ -1244,7 +1260,118 @@ void func_s56_80026064(u8 *p, u8 *b)
     AddPrim(r, q);
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s56", func_s56_8002616C);
+void func_s56_8002616C(s16 yoff, u8 *w, u8 *b, u8 *ot)
+{
+    UnkDng2616CSP *sp = (UnkDng2616CSP *)0x1F800000;
+    Unk80083160 *g = &D_80083160;
+    u8 *t;
+    u8 *d;
+    u8 *e;
+    u32 verts;
+
+    t = *(u8 **)(D_80083160.unk_00 + 0x8D0);
+    *(u32 *)0x1F800020 = (u32)ot;
+    verts = *(u32 *)((u8 *)g + 0x1E4);
+    PushMatrix();
+    sp->unk_6C = 0;
+    sp->unk_68 = 0;
+    sp->unk_64 = 0;
+    sp->unk_28.vz = 0;
+    sp->unk_28.vy = 0;
+    sp->unk_28.vx = 0;
+    RotMatrix(&sp->unk_28, (MATRIX *)0x1F800050);
+    SetTransMatrix((MATRIX *)0x1F800050);
+    SetRotMatrix((MATRIX *)0x1F800050);
+    sp->unk_70[3].vz = 0x800;
+    sp->unk_70[2].vz = 0x800;
+    sp->unk_70[1].vz = 0x800;
+    sp->unk_70[0].vz = 0x800;
+    if (b != NULL)
+    {
+        *(u32 *)&sp->unk_70[0] = *(u32 *)(*(u16 *)(b + 0x0) * 8 + verts);
+        *(u32 *)&sp->unk_70[1] = *(u32 *)(*(u16 *)(b + 0x2) * 8 + verts);
+        *(u32 *)&sp->unk_70[2] = *(u32 *)(*(u16 *)(b + 0x4) * 8 + verts);
+        *(u32 *)&sp->unk_70[3] = *(u32 *)(*(u16 *)(b + 0x6) * 8 + verts);
+        *(u32 *)(t + 0xC) = *(u32 *)(b + 0x8);
+        *(u32 *)(t + 0x14) = *(u32 *)(b + 0xC);
+        *(s16 *)(t + 0x1C) = *(u16 *)(b + 0x12);
+        *(s16 *)(t + 0x24) = *(u16 *)(b + 0x14);
+        *(u32 *)(t + 0x4) = 0x808080;
+        d = t;
+    }
+    else
+    {
+        *(volatile u32 *)&sp->unk_70[1] = 0x40;
+        *(volatile u32 *)&sp->unk_70[0] = 0;
+        *(volatile u32 *)&sp->unk_70[2] = 0x400000;
+        *(volatile u32 *)&sp->unk_70[3] = 0x400040;
+        e = D_80027374;
+        *(s16 *)(t + 0x16) = *(volatile u16 *)(e + 0x4);
+        *(s16 *)(t + 0xE) = *(u16 *)(e + 0x6);
+        t[0xC] = t[0x1C] = e[0x8];
+        t[0x14] = t[0x24] = e[0x8] + e[0xA];
+        t[0xD] = t[0x15] = e[0x9];
+        t[0x1D] = t[0x25] = e[0x9] + e[0xB];
+        t[0x5] = t[0x6] = t[0x4] = *(u8 *)&D_800273A8 * 0x80 / 0xF0;
+        d = t;
+    }
+    SetPolyFT4(d);
+    RotTransPers4(&sp->unk_70[0], &sp->unk_70[1], &sp->unk_70[2], &sp->unk_70[3],
+                  (s32 *)(t + 0x8), (s32 *)(t + 0x10), (s32 *)(t + 0x18),
+                  (s32 *)(t + 0x20), &sp->unk_90, &sp->unk_94);
+    {
+        s32 k;
+
+        k = *(u16 *)(t + 0x8) - 0xA0;
+        *(s16 *)(t + 0x8) = *(u16 *)w + k;
+    }
+    {
+        s32 k;
+
+        k = *(u16 *)(t + 0x18) - 0xA0;
+        *(s16 *)(t + 0x18) = *(u16 *)w + k;
+    }
+    {
+        s32 k;
+
+        k = *(u16 *)(t + 0x10) - 0xA0;
+        *(s16 *)(t + 0x10) = *(u16 *)w + k;
+    }
+    {
+        s32 k;
+
+        k = *(u16 *)(t + 0x20) - 0xA0;
+        *(s16 *)(t + 0x20) = *(u16 *)w + k;
+    }
+    {
+        s32 k;
+
+        k = *(u16 *)(t + 0xA) - 0x78;
+        *(s16 *)(t + 0xA) = k + (*(u16 *)(w + 0x2) + yoff);
+    }
+    {
+        s32 k;
+
+        k = *(u16 *)(t + 0x12) - 0x78;
+        *(s16 *)(t + 0x12) = k + (*(u16 *)(w + 0x2) + yoff);
+    }
+    {
+        s32 k;
+
+        k = *(u16 *)(t + 0x1A) - 0x78;
+        *(s16 *)(t + 0x1A) = k + (*(u16 *)(w + 0x2) + yoff);
+    }
+    {
+        s32 k;
+
+        k = *(u16 *)(t + 0x22) - 0x78;
+        *(s16 *)(t + 0x22) = k + (*(u16 *)(w + 0x2) + yoff);
+    }
+    AddPrim(sp->unk_20, t);
+    PopMatrix();
+    t = t + 0x28;
+    *(u32 *)(g->unk_00 + 0x8D0) = (u32)t;
+}
 
 /* The 0x202 debris node's step: rebase the four 8-byte corner records at the
    payload's +0x10..+0x2F on the mover's own origin into the scratchpad quad
@@ -1424,7 +1551,6 @@ s32 func_s56_800269CC(u8 *p, UnkVec *v, u8 *s)
     *(u32 *)(g->unk_00 + 0x8D0) = (u32)t;
     return 0;
 }
-
 
 /* The debris spawner func_s56_800248BC calls per cell on the second pass: a
    0x202 node with func_s56_800264D4 as its step and func_s56_800269CC as its

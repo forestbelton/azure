@@ -7,6 +7,65 @@
    table, park it and say so rather than fighting it."  No body was written,
    so there is no residue to report.
 
+   *** 2026-11-30, DISPATCHER: "cc1psx CANNOT PLACE IT" IS THE WRONG CAUSE.
+   *** THE YAML IS MISSING A `.rodata' SUBSEGMENT. Read below before writing
+   *** a body -- the blocker is one line of splat/dungeon.bin.yaml, not the
+   *** compiler, but it is NOT a one-line fix either.
+
+   ovl_dng_lo16 declares only
+
+       - [0x2a3000, data]
+       - [0x2a307c, c, ovl_dng_lo16]
+       - [0x2ac584, data]
+
+   with NO `.rodata, ovl_dng_lo16' subsegment. splat therefore emits the C
+   file's .rodata at the TAIL of the segment, after the text and both data
+   objects -- read it off build/dungeon.bin.ld:
+
+       ovl_dng_lo16_DATA_START    asm/data/2A3000.data.o(.data)
+       ovl_dng_lo16_TEXT_START    csrc/ovl_dng_lo16.o(.text)
+                                  csrc/ovl_dng_lo16.o(.data)
+                                  asm/data/2AC584.data.o(.data)
+       ovl_dng_lo16_RODATA_START  csrc/ovl_dng_lo16.o(.rodata)   <<< THE TAIL
+
+   A table the compiler emits lands at RODATA_START, which is 0x8001F584, so
+   it can never be 0x80016000 -- and that, not any limit of cc1psx, is why a
+   table-owning function in this unit cannot be written. CONFIRMED BY CONTROL:
+   every unit that DOES declare the subsegment (ovl_dng_b57, ovl_dng_b55,
+   ovl_dng_b31f) gets RODATA_START placed BEFORE TEXT_START; the two that do
+   not (ovl_dng_lo16, ovl_dng_lo20) both get it at the tail. The leading
+   0x7C region is EXACTLY the two tables and nothing else -- 13 words at
+   0x80016000 plus 18 words at 0x80016034 is 0x34 + 0x48 = 0x7C -- so there
+   is no non-table data in the way.
+
+   WHY IT IS STILL NOT ONE LINE, AND THIS IS THE CARVE PROBLEM AGAIN.
+   The two tables cannot share one translation unit's .rodata: cc1psx writes
+   `.align 3' before every table it compiles, jtbl_lo16_80016000 is 13 words
+   (0x34 bytes) so the second table wants offset 0x34, and 0x34 is 4-mod-8 --
+   the align pads it to 0x38 and the segment comes out four bytes long. That
+   is the same fault the main dungeon block was CARVED into six translation
+   units to avoid.
+
+   SO THE SHAPE OF THE FIX is two translation units sharing the segment, each
+   owning one table at offset 0 of its own .rodata:
+
+       - [0x2a3000, .rodata, ovl_dng_lo16]              # 13 words, 8001D4AC's
+       - [0x2a3034, .rodata, ovl_dng_lo16_8001E824]     # 18 words, 8001E824's
+       - [0x2a307c, c, ovl_dng_lo16]                    # text 8001607C..8001E824
+       - [0x2ab???, c, ovl_dng_lo16_8001E824]           # text 8001E824..8001F584
+       - [0x2ac584, data]
+
+   The text split point is forced: func_lo16_8001E824 must be the FIRST
+   function of the second unit, and everything above it the first unit. The
+   order works out -- unit1.rodata, unit2.rodata, unit1.text, unit2.text.
+
+   COST, AND WHY THIS IS A DISPATCHER JOB AND NOT AN AGENT ONE: it needs
+   `make splat', which RENAMES asm/nonmatchings/ for every function that
+   moves into the second unit, and ovl_dng_lo16 currently holds 12 PARKS.
+   Each one's INCLUDE_ASM path and listing directory move with it, so the
+   carve must be done between batches, not while lo16 parks are being
+   measured, and every lo16 park must be re-measured afterwards.
+
    THE TABLE IS jtbl_lo16_80016000, and it does NOT sit after the function:
    0x80016000 is BELOW this object's text start (0x8001607C), so the table
    lives in a rodata subsegment AHEAD of the code, which is why cc1psx cannot
