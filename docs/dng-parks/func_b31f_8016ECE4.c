@@ -4,7 +4,13 @@
    agent a304 2026-11-30 (still 3 rows -- BUT THE PARK'S TWO IMPOSSIBILITY
    PROOFS ARE BOTH WRONG AND ARE RETRACTED HERE, THE SINGLE-BLOCK SCHEDULE IS
    DERIVED IN FULL AND CONFIRMED BY A COMPILED WITNESS, AND THE REAL
-   OBSTRUCTION IS A local-alloc QTY_CMP_PRI TIE, NOT A SCHEDULER ONE).
+   OBSTRUCTION IS A local-alloc QTY_CMP_PRI TIE, NOT A SCHEDULER ONE),
+   agent a326 2026-11-30 (still 3 rows -- a304's model CONFIRMED against the
+   dumps of three bodies, the (B)/(C) switch identified as sched1's BIRTHING
+   BUMP and not LUID alone, a304's stated exit SHOWN TO BE CONDITIONAL, the
+   "insn between the two luis" door OPENED AND MEASURED TO FLIP BOTH %hi
+   REGISTERS, and then closed by a four-part proof that the insn it needs
+   cannot exist.  READ THE a326 SECTION BEFORE THE a304 ONE.)
    One-member family.  OWNS NO JUMP TABLE.
 
    WHAT IT DOES: func_b31f_8016EB14's 0x12 helper node again (read THAT
@@ -28,7 +34,258 @@
    the PARKED body matches.
 
    ================================================================
-   ==== a304, 2026-11-30.  READ THIS SECTION FIRST; IT REPLACES THE
+   ==== a326, 2026-11-30.  READ THIS SECTION FIRST.  IT CONFIRMS a304's
+   ==== MODEL, CORRECTS IT IN THREE PLACES, AND CLOSES ITS FIRST DOOR.
+   ================================================================
+
+   BASELINES REPRODUCED BEFORE ANY SWEEP: fresh parksplice = 117 words / 3
+   aligned; onefunc standalone = 117/3; the `src, q, t' (B) body = 117/6 on
+   both.  Canaries interleaved through every batch below; all read 3 and 6.
+
+   A1. THE SWITCH BETWEEN THE TWO BASINS IS `adjust_priority's BIRTHING BUMP
+       AT SCHED1, AND a304's "LUID decides" IS ONLY HALF OF IT.  Off the
+       sched1 dump of the (B) body: EVERY insn in block 0 is bumped to
+       `7f000001', so the ready list is sorted on INSN_LUID alone and
+       LUID(ANDI=27) > LUID(Q=20) makes sched1 pick the ANDI first.  Add
+       `t++; t--;' and the dump prints the ANDI as `33 (2)' -- UNBUMPED,
+       because `birthing_insn_p' needs `reg_n_sets == 1' and the pair gave
+       `t' three -- so Q wins and the body REVERTS TO THE PARKED ORDER, 6
+       rows -> 3 rows with the parked residue exactly.  So the (B)/(C) switch
+       has TWO handles, not one: the statement order (LUID) and the ANDI's
+       set count (the bump).  Anything that adds a set to `t' flips the body
+       to the parked basin; anything that adds a set to `q' flips it the
+       other way.  That single fact explains most of the 3-vs-6 pattern in
+       every table below, including a304's own.
+
+   A2. THE LOAD READY-DELAY IS 2, AND THAT IS WHY THE TARGET'S SCHEDULE IS
+       POSSIBLE AND BODY A MISSES IT BY ONE CLOCK.  mips.md's second `memory'
+       function unit (ready-delay 2) is the one in force, not the default-3
+       one; confirmed on both bodies' dumps (the ANDI picked at T-k launches
+       the LBU at T-(k+2) every time).  Full sched2 pick order of the PARKED
+       body, straight off the dump:
+
+         T-1 BNE  T-2 LWS  T-3 Q  T-4 ANDI  T-5..T-10 the six saves
+         T-11 LI  T-12 LWA  T-13 LBU  T-14 LUIG  T-15 LUIT  T-16 subu
+
+       The ANDI at T-4 launches the LBU at T-6 -- ONE CLOCK AFTER THE FIRST
+       SAVE -- and from there the dump prints `blocking insn 18 for 1 cycles'
+       at every one of T-6..T-11, the gap rule, until the saves run out.  The
+       target needs the ANDI at T-3 so the LBU launches at T-5 and beats a
+       store on `potential_hazard' (load 2 > store 1).  THAT, not the
+       emission order of the ANDI against Q, is what (B) buys.
+
+   A3. SO a304's (B) IS RIGHT IN EFFECT AND WRONG IN FORM.  Both sched2
+       emissions -- `... LBU / Q / ANDI / LWS / BNE' and
+       `... LBU / ANDI / Q / LWS / BNE' -- give the target once `dbr' lifts Q
+       into the slot and maspsx puts the nop between the LBU and the ANDI, so
+       the park should not ask for a particular ANDI/Q order.  It should ask
+       for the ANDI AT T-3.  (Which, since both are priority 2, both
+       `potential_hazard' 0 and both `rank_for_schedule' class 3 against
+       last_scheduled_insn = LWS, still reduces to LUID(ANDI) > LUID(Q) --
+       so the requirement is unchanged, only its statement is.)
+
+   A4. a304's LOCAL-ALLOC ARITHMETIC IS CORRECT AND IS NOW VALIDATED AGAINST
+       `.lreg' ON THREE BODIES.  The quantities of block 0, with
+       birth/death = 2*index in sched1's OUTPUT (local-alloc.c:2038/:2126 --
+       and note `insn_number' counts every non-NOTE insn in the block, so a
+       deleted insn that became a NOTE does not shift it):
+
+       (B) body, output LUIT(0) LUIG(1) LWA(2) LBU(3) Q(4) ANDI(5) LI(6)
+       LWS(7) BNE(8):
+         table %hi [0,4)  2 refs  5000   qty #0
+         gate  %hi [2,6)  2 refs  5000   qty #1
+         table ptr [4,14) 3 refs  3000
+         gate byte+t [6,16) 4 refs 8000   (the ANDI's dest tied in)
+         LI        [12,16) 2 refs 5000
+       8000 first takes $v0 over [6,16); the table %hi's [0,4) is DISJOINT
+       from that, so it takes $v0 too, and the gate %hi is pushed to $v1.
+       `.lreg' prints `Register 89 in 2 / Register 94 in 3' -- the exchange.
+       The parked body differs ONLY in that its LBU precedes its LWA, which
+       makes the gate byte BORN AT INDEX 2 so the table %hi's [0,6) OVERLAPS
+       it and cannot have $v0.  Every hard register in both bodies, and in
+       every new body below, comes out of this by hand.
+
+       THE GENERAL CONDITION, with both %hi pseudos at 2 refs:
+           (C) holds  <=>  i(LBU) - i(LUIG) < i(LWA) - i(LUIT)
+       and (B) forces i(LWA) < i(LBU) and i(LUIT) < i(LUIG), so
+           i(LUIG) - i(LUIT) >= 2 + (i(LBU) - i(LWA) - 1) >= 2,
+       i.e. AT LEAST ONE INSN STRICTLY BETWEEN THE TWO LUIS -- a304's door
+       (i), and the only door the arithmetic leaves at 2 refs.
+
+   A5. THAT DOOR IS OPEN, AND IT IS MEASURED TO WORK.  Hoist the comparison
+       constant into a local placed between `src' and `q':
+
+           src = *(UnkVec **)(D_b31f_80174704 + 0x8);
+           one = 1;
+           q = D_b31f_80174704 + 0x20;
+           t = D_80013611 & 3;
+           if (t == one && (rand() & 1) == 0)
+
+       sched1 emits LUIT(0) ONE(1) LUIG(2) LWA(3) LBU(4) Q(5) ANDI(6)
+       LWS(7) BNE(8) -- the insn IS between the two luis -- and `.lreg'
+       prints the table %hi in $v1 and the gate %hi in $v0: **(C) HOLDS AND
+       THE EXCHANGE IS GONE.**  117 words / 8 rows.  What is left wrong is
+       only that the hoisted `one' is a LONG block-local quantity ([2,16),
+       priority 1428), so it is allocated last and takes $a0 while the table
+       pointer takes $v1 -- the two registers the target has the other way
+       round.  (`li a0,1' / `lw v1,0(v1)' in the diff.)
+
+       AND THE ARITHMETIC SAYS WHAT FIXES THAT: keep the LITERAL `1' in the
+       comparison, so the LI is born at index 7 with length 4 and priority
+       5000 and blocks $v1 across the table pointer's range, and put some
+       OTHER insn at index 1.  Predicted allocation, by hand, for output
+       LUIT(0) X(1) LUIG(2) LWA(3) LBU(4) Q(5) ANDI(6) LI(7) LWS(8) BNE(9):
+         gate byte [8,18) 8000 -> $v0;  gate %hi [4,8) 5000 -> $v0;
+         LI [14,18) 5000 -> $v1;  table %hi [0,6) 3333 -> $v1;
+         table ptr [6,16) 3000 -> $a0
+       = THE TARGET'S FIVE REGISTERS EXACTLY.  So the whole park is now one
+       insn.
+
+   A6. AND HERE IS WHY THAT INSN CANNOT EXIST.  Four requirements, each read
+       off the sched1 dump rather than guessed:
+
+       (a) IT MUST CARRY THE BIRTHING BUMP.  `schedule_select' only ever
+           looks at the TOP priority group (sched.c, the `for (i = 0; i < n_ready;
+           i = j)' loop breaks as soon as one group has an unqueued member), and
+           both luis are bumped to `7f000001'.  An insn at any lower priority is
+           therefore never considered while a lui is ready, is picked LAST, and
+           is emitted at INDEX 0 where it changes nothing.  So X must be a
+           `(set p ...)' with `reg_n_sets[p] == 1' and p live.
+       (b) ITS LUID MUST LIE STRICTLY BETWEEN LUIT's AND Q's, i.e. its RTL
+           must sit between `src = ...' and `q = ...'.  Lower than LUIT's and
+           it loses the T-9 pick; higher than Q's and it WINS at T-5 and is
+           emitted between Q and the ANDI instead.
+       (c) IT CAN HAVE NO BLOCK-0 INPUT.  It is emitted at index 1, so
+           everything it depends on must be emitted at index 0 -- and index 0
+           is LUIT, whose output is a `%hi' pseudo no C expression can read.
+           This function takes NO PARAMETERS, so the only values available at
+           block entry are constants and `$sp'.
+       (d) IT MUST EMIT ZERO WORDS.
+
+       (a) and (d) are incompatible.  The only zero-word SETs this compiler
+       has are `(set r r)', which `final' skips but whose destination
+       necessarily has two sets and so is never birthing, and an empty `asm'
+       with an "=r" output, whose value is then uninitialised so every use of
+       it is UB.  And (c) and (d) are incompatible too: a constant
+       materialisation is a word.  Measured, as controls:
+         * `z = 0;' between `src' and `q', with the four zero stores reading
+           `z' -- BYTE-IDENTICAL to the baseline, because a zero constant
+           needs no insn on MIPS, so it is not an index-1 insn at all;
+         * `__asm__("" : "=r"(z));' there, z read in the `if' body -- 119/29
+           and 119/15 for one store, because z then lives across both calls
+           and buys a callee-saved register.  (UB; witness only.)
+
+   A7. `combine_regs' CAN NEVER REACH A REGISTER INSIDE A MEM ON MIPS, AND
+       THIS IS NOW A PROOF RATHER THAN A READING.  block_alloc walks into an
+       operand looking for a REG only `while (GET_CODE (r1) == PLUS || MULT)'
+       and only when `insn_operand_constraint[code][i][0] == 'p''.
+       **config/mips/mips.md CONTAINS NO 'p' CONSTRAINT AT ALL** (grep).  So
+       no MIPS insn can ever tie a quantity to a register that appears only
+       inside a MEM address: the gate %hi can never join the gate byte's
+       quantity, and the table %hi can never join the table pointer's.  Both
+       of those would otherwise land this function outright.
+
+   A8. a304's STATED EXIT IS CONDITIONAL, AND THE CONDITION IS THE ONE THAT
+       BITES.  "n_refs(gate %hi) = 3 scores 7500 against 5000" is only true
+       AT THE (B) OUTPUT ORDER.  Witness, measured here: read the gate
+       through `gp = &D_80013611' and access `gp[1]' as well, so the `lo_sum'
+       survives combine and `combine_regs' ties it -- `.lreg' duly prints
+       `Register 94 used 3 times' -- and THE REGISTERS COME OUT EXCHANGED
+       ANYWAY, 123 words / 22 rows, because the surviving `addiu' reorders
+       sched1's output to LUIT / LWA / Q / LUIG / LBU / addiu / ... which
+       collapses the TABLE %hi's length to 2 (priority 10000) and it wins
+       outright.  Any device large enough to buy the reference is large
+       enough to move the order that made the reference worth buying.  State
+       the exit as "three references on the gate %hi AT THE
+       LUIT/LUIG/LWA/LBU OUTPUT ORDER", or it is not an exit.
+
+       And the reference itself is unbuyable for free, for a reason worth
+       writing down: `reg_n_refs' is built by flow (flow.c:2122/:2566 -- the
+       other two increment sites are under `#ifdef AUTO_INC_DEC', which MIPS
+       does not define), flow runs ONCE and BEFORE combine, and it counts
+       only LIVE insns.  The gate %hi's only possible references are
+       `lo_sum's.  A `lo_sum' whose destination is dead is deleted BY FLOW
+       and never counted; a `lo_sum' whose destination has exactly one MEM
+       use is deleted by COMBINE and would be free -- but that MEM use is a
+       SECOND LOAD, which is the word we do not have.  There is no third
+       state.
+
+   A9. FIVE SWEEPS RE-RUN ON A PLATFORM NO SWEEP HAD SEEN.  The table
+       pointer hoisted into a named local,
+
+           base = D_b31f_80174704;
+           src = *(UnkVec **)(base + 0x8);
+           q = base + 0x20;            -- or `t' here, for the parked order
+
+       is BYTE-IDENTICAL to both bodies (117/3 and 117/6) and gives
+       refsweep/widthsweep/partsweep/stmtsweep/devsweep a name they never
+       had.  Nothing: refsweep 118/11 and 118/9 (both the wrong 118),
+       widthsweep and partsweep empty, stmtsweep walks back to the parked
+       body (117/3, a clean consistency check).  **devsweep's find is UB and
+       must not be taken:** `if (t)' as a duplicated arm around
+       `src = *(UnkVec **)(base + 0x8)' scores 118/10, and in the `src, q, t'
+       order `t' IS NOT ASSIGNED YET at that point.
+
+   A10. TWO-NAME CANCELLED PAIRS (`s += e; s -= e;'), WHICH refsweep DOES NOT
+        GENERATE, SWEPT BY HAND ON BOTH BODIES.  They only ever move the body
+        between the two known basins, exactly as A1 predicts:
+
+        | pair, placed after the three head statements | A order | B order |
+        |----------------------------------------------|---------|---------|
+        | `q += t; q -= t;'                            | 117/17  | 117/17  |
+        | `t += (s32)q; t -= (s32)q;'                  | 117/14  | 117/14  |
+        | `src += t; src -= t;'  (through `u8 *')      | 117/6   | 118/11  |
+        | `t += (s32)src; t -= (s32)src;'              | 117/3   | 117/3   |
+        | `q += (s32)src; q -= (s32)src;'              | 117/17  | 117/17  |
+        | `src += (s32)q; src -= (s32)q;'              | 118/16  | 118/11  |
+
+        Note rows 3 and 4: the `src' pair flips the PARKED body into the
+        exchanged-register basin (6 rows) and the `t' pair flips the (B) body
+        into the parked one (3 rows).  Neither reaches both at once, and A1
+        says why.
+
+   A11. OTHER NEW CELLS, all aligndiff on the standalone with canaries:
+
+        | spelling                                              | words | aligned |
+        |-------------------------------------------------------|-------|---------|
+        | the parked body re-spelt as three early `return's      |  117  |    3    |
+        |   (byte-identical -- a clean control, not a lever)     |       |         |
+        | the (B) body re-spelt the same way                     |  117  |    6    |
+        | `base' named local, parked order                       |  117  |    3    |
+        | `base' named local, (B) order                          |  117  |    6    |
+        | `one = 1' hoisted, 3 positions, parked order           |  117  | 8,8,10  |
+        | `one = 1' hoisted, 3 positions, (B) order              |  117  | 8,8,7   |
+        | `gp = &D_80013611' FIRST, then direct read, (B) order  |  117  |    4    |
+        |   -- NOT PROGRESS: aligndiff masks the relocation, and |       |         |
+        |   the two luis are SYMBOL-SWAPPED here (the `lw' reads |       |         |
+        |   $v0, so the TABLE %hi is the SECOND lui).  Check     |       |         |
+        |   `--breakdown' before believing a row count that      |       |         |
+        |   improves only on the lui lines.                      |       |         |
+        | `gp = &D_80013611' then `t = *gp & 3', 2 positions     |  117  |    6    |
+        | `t0 = gate; t = t0;' (plain copy), both orders         |  117  |  3 / 6  |
+        | `t0 = gate; asm("":"=r"(t):"0"(t0));', parked order    |  118  |   13    |
+        |   -- the asm's matching constraint did NOT tie: reload |       |         |
+        |   emitted a real `move a0,v0'.  Same on the (B) body,  |       |         |
+        |   119/12.  So this device cannot be used to lengthen   |       |         |
+        |   a dependence chain at zero words here.               |       |         |
+        | `v++; v--;' on `t'/`src'/`q' x 4 positions, parked     |  117/118 | 3,3,3,3 / 3,16,16,16 / 3,3,3,3 |
+
+   A12. WHAT I WOULD TRY NEXT, IN ORDER.  (1) The permuter, from BOTH bodies
+        and from the `one = 1' body at 117/8 -- that third one is a NEW BASIN
+        with the two %hi registers CORRECT and only the table pointer and the
+        constant exchanged, which is a different residue from either parked
+        cell and no permuter has ever been imported from it.  (2) Nothing
+        else by hand.  a304's door (ii) is THE SAME CELL as the park's
+        "`D_b31f_80174704 + 0x20' re-spelled inside the `if'" at 119/19: a
+        `%hi' pseudo can only be made to cross a block at flow time by a
+        second reference that survives cse, cse runs BEFORE flow, and the
+        only thing that survives it is a second LOAD placed after a call --
+        which is the word we do not have.  A6, A7 and A8 close every free
+        route I could construct, and A5 says the park is one zero-word
+        birthing insn away and that no such insn exists in this compiler.
+
+   ================================================================
+   ==== a304, 2026-11-30.  READ THIS SECTION SECOND; IT REPLACES THE
    ==== h319 AND h334 SECTIONS BELOW WHEREVER THEY DISAGREE.
    ================================================================
 

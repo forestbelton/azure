@@ -856,6 +856,35 @@ usually wrong: on func_s66_8002401C the merge the ROM's shared $a1 suggested
 measured 176/29 against 174/0 for leaving them apart -- two words worse. So
 read the CONFLICT SETS, not the register assignments, before merging.
 
+### `combine_regs' CAN NEVER REACH A REGISTER INSIDE A MEM ON MIPS -- A MECHANICAL PROOF
+
+Stop looking for a way to tie a load's ADDRESS register to anything.
+`block_alloc' walks into an operand hunting for a REG only `while (PLUS ||
+MULT)', and only when the constraint begins with `'p''. **`config/mips/mips.md`
+contains no `'p'` constraint at all** (grep it). So a `%hi' pseudo can never
+join the quantity of the byte or word its `%lo' loads, and a table `%hi' can
+never join the table pointer's.
+
+This generalises to **every** park whose residue wants a load's address
+register tied to something -- it is a proof, not a sweep result, and it
+retires that whole family in one reading. It also explains the existing
+catalogue note that `combine_regs' is not called when the operand is a MEM
+(local-alloc.c:1402): this is why.
+
+### A ROW COUNT THAT IMPROVES **ONLY** ON THE `lui' LINES IS PROBABLY A SWAP
+
+The masking hazard in its most concrete form, and it has now caught two agents.
+`aligndiff' masks the relocated word and reports the REGISTER, so two `lui's
+whose SYMBOLS are swapped read as an improvement. On func_b31f_8016ECE4 one
+cell measures 117/4 against the baseline's 117/3 and looks like two `lui' rows
+"improving" -- the symbols are exchanged there, and the tell is that the `lw'
+reads the other register.
+
+**So when the only rows that move are `%hi'/`%lo' lines, run `--breakdown' and
+read which symbol each load actually uses before believing the count.** Related:
+one agent spent time on four rows whose registers were already right, where
+only the delay-slot assignment differed.
+
 ### IS IT A *RANK* PROBLEM OR A *CONFLICT* PROBLEM? READ THE CONFLICT SETS FIRST
 
 `find_reg's scan is ascending over NON-CONFLICTING registers, so "promote the
