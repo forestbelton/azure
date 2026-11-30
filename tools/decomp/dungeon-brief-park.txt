@@ -776,6 +776,47 @@ provably disjoint, so state the donor's last read. No sweep searches this:
 partsweep.py documents that it does not, and it keys on the assigned
 expression's TEXT anyway (the two candidates there differed by a cast).
 
+### THE CROSS-VALUE MERGE HAS TWO ROUTES TO GLOBAL, AND ONE IS CONSTRUCTIVE
+
+Added after func_b32_80174428 landed 340/18 -> 340/0 on this lever alone, with
+NO device in the final body.
+
+* Across a BLOCK BOUNDARY the merged pseudo becomes a global allocno through
+  **REG_BASIC_BLOCK < 0**, not through reg_n_deaths. And a global whose range
+  spans a block where $v0 and $v1 are held by local quantities **gets $a0**,
+  because find_reg scans ascending and both are in hard_reg_conflicts. That is
+  a constructive way to put a value in $a0.
+* It also makes `combine_regs' refuse the next tie for free, because
+  `reg_qty[ureg] < 0' (local-alloc.c:1831) -- which on that body was what
+  unlocked the head's whole register rotation.
+
+### $v1 CAN NEVER BE SKIPPED BY `regs_someone_prefers' -- A PROOF OF IMPOSSIBILITY
+
+Every `hard_reg_preference' in a function comes from an argument or a return
+copy, i.e. $v0 or $a0..$a3, so **$v1 is never in `regs_someone_prefers'** and
+find_reg's pass 0 (global.c:953-990) can never step over it. A global allocno
+that conflicts only with $v0 WILL take $v1, full stop. The only ways out are a
+real $v1 conflict (see the clobber entry) or an $a0 copy preference. Use this
+to stop searching for a device when the residue wants $v1 vacated.
+
+### THE 3-QUANTITY BIRTH-ORDER BUG CUTS BOTH WAYS: ADDING A QUANTITY IS A CURE
+
+The entry below describes lifting a subexpression into a per-block local to win
+birth order. The inverse is also a lever: a block holding EXACTLY THREE local
+quantities is on the buggy `case 3:' path, and a FOURTH quantity pushes it onto
+`default:'s real qsort on QTY_CMP_PRI. On func_b32_80174428 the fourth
+quantity came free from un-merging a halfword from a symbol temp it no longer
+needed, and it was worth 16 rows. **`next_qty > 3' is the lever, in either
+direction** -- so when a block has three, ask whether you want birth order or
+the qsort, and move it the way you need.
+
+### NEVER PATTERN-KILL A SWEEP PROCESS -- THEY ARE SHARED
+
+Up to ten agents run in this repo at once and the sweeps all have the same
+process name. One agent tried to `pkill' its own finished sweeps and the only
+live match was ANOTHER agent's refsweep on a different function. Launch yours
+under `timeout' and let them exit; never `pkill`/`killall` by pattern.
+
 ### CANCELLED PAIRS HAVE THREE BEHAVIOURS, and refsweep generates one of them
 
 * **Two-name `s += e; s -= e;'** is a LIVE store, so flow keeps both insns and
