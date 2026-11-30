@@ -1212,6 +1212,54 @@ so **"chosen first" means "emitted last"**. On func_b28_801720EC:
 Same two statements, same device, same words. So when a do-while helps but not
 enough, permute its contents before concluding the device is spent.
 
+### THE DEAD-REFERENCE LEVER WORKS IN BOTH DIRECTIONS -- **LOSING** THE RACE BUYS A SECOND PSEUDO
+
+Read with the entry below, which uses a late dead reference to WIN the
+canonicality race and flip which pseudo cse renames onto. The constructive
+inverse: when the alias's uses sit in a **later cse basic block**, *losing* the
+race means cse **cannot rewrite them at all** (the quantity table is reset at
+the block boundary), so **both pseudos survive and the reg-reg copy emits.**
+
+That is how to buy a second pseudo for a parameter at zero words -- which one
+park had declared impossible ("I COULD NOT PRODUCE THAT SECOND PSEUDO FROM ANY
+PLAIN-C SPELLING ... do not re-sweep it") while its own diagnosis was the
+recipe. The spelling on func_b31f_80171A10:
+
+    u32 f = b;
+    ...
+    *(s16 *)(q + 0x32) = b;    /* dead store that READS b */
+    *(s16 *)(q + 0x32) = 7;    /* overwrites it */
+
+`reg_scan' runs before cse, so that read pushes `b's last uid past `f's,
+`make_regs_eqv's strict `>' (cse.c:838) fails, `b' stays canonical, and only
+`f's uses could be rewritten -- but they are in a later block, so nothing is.
+**The dead store must sit directly above the overwriting store**, because flow
+deletes it via `last_mem_set'.
+
+### ONE VARIABLE REUSED AT TWO SITES IS A HIDDEN GLOBAL ALLOCNO -- AND SPLITTING IT CAN BUY WORDS
+
+Two sets make it global, so it gets ONE register at both sites where the target
+has two different ones. Splitting into two locals gives two block-local
+quantities -- and on func_b31f_80171A10 that was worth **2 words as well as 20
+rows**, because the address chain then interleaves into the neighbouring loads'
+hazard slots and two load-delay `nop's disappear.
+
+**No width or position sweep can see this; only the set count distinguishes
+it.** It is the exact inverse of the cross-value merge: ask whether the target
+holds a value in ONE register at every site or in several.
+
+### A STOPPING RULE: `rank_for_schedule' CAN TIE ON ALL THREE KEYS AT ONCE
+
+When several insns in a block all carry the birthing bump and all have
+latency-1 links into the block's jump, **priority ties, class ties at 3, and
+the only surviving key is `INSN_LUID' -- highest first, so emitted last.** Any
+required order that is *ascending* in LUID is then unreachable without changing
+a set count or a statement's chain position.
+
+`sched.py --sched1's `now' list is the evidence: `ready list at T-2:
+23 (7f000001) 38 (7f000001) 35 (7f000001), now 38 35 23`. When you see that,
+stop sweeping statement order and go after a set count instead.
+
 ### A DEAD *REFERENCE* IS NOT A DEAD *SET* -- `reg_scan' RUNS BEFORE cse, SO IT STILL COUNTS
 
 Read this together with the entry just below, because the two look identical
