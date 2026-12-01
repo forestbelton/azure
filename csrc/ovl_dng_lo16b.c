@@ -367,7 +367,107 @@ void func_lo16_8001E96C(void)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16b", func_lo16_8001E994);
+void func_lo16_8001E994(void);
+
+/* `q = &D_80073414[i * 2 - i]' IS LOAD-BEARING AND MUST NOT BE SIMPLIFIED TO
+   `&D_80073414[i]'.  Writing the index plainly costs SEVEN WORDS and 33
+   aligned rows (61/68); the identity is what lands the function at 0.  Three
+   passes have to disagree about it, and they do:
+
+     * `fold' does NOT collapse `i * 2 - i', so cse1 hashes this base under a
+       different value number from the first read's `D_80073414[i]' and keeps
+       BOTH the `lw 0xC' and the `lhu'.  Any spelling cse1 can equate folds
+       the second read away -- that is why every gate shape (two `continue's,
+       one `&&'/`||', `goto'/label, do-while(0)) measured 61/26:
+       `cse_end_of_basic_block's skip-blocks arm puts the gated block in the
+       SAME extended basic block as the first read, so no gate cuts it.
+     * `simplify_giv_expr' DOES collapse it: MINUS becomes `a + b*(-1)', a
+       bare REG becomes `MULT reg 1', and the MULT+MULT arm distributes over
+       the common biv, giving `i*1'.  So `q' is a giv of `i' with the same
+       mult_val/add_val as the count's and the first read's DEST_ADDR givs,
+       and `combine_givs' merges all three into the one reduced register the
+       target has ($a3).  It must stay in `i's biv class to do that:
+       `record_giv' takes `bl = reg_biv_class[REGNO (src_reg)]' and
+       `combine_givs' runs per class, so a giv of a SECOND biv can never
+       combine with these -- it gets its own reduced register, its own
+       preheader init and its own increment, which is the +1/+2 words the
+       `for (i = 1, m = 1; ...)' family measures (70/21, 69/17, 70/25).
+     * THE ONE-WORD COPY IS A CONSEQUENCE OF THE HOIST.  `q = ...' is
+       inner-loop invariant and loops are processed innermost-first, so
+       scan_loop moves the insn to the inner preheader.  `record_giv's first
+       replaceable test is `regno_first_uid[REGNO (dest_reg)] ==
+       INSN_UID (insn)', whose comment in loop.c reads "Previous line always
+       fails if INSN was moved by loop opt" -- so replaceable = 0 and the
+       reduction's last arm runs `emit_insn_after (gen_move_insn (v->dest_reg,
+       v->new_reg), v->insn)', putting the target's `addu $t2, $a3, $zero'
+       there.  That is loop.c:4199 and it is the whole residue.
+
+   The arithmetic never reaches the output: the move overwrites `q' at once,
+   so the computation is dead and flow deletes it -- a two-operation device
+   costing zero words.  `i * 2 - i == i' for i in 1..0x12 with no overflow, so
+   it is semantics-preserving and not the uninitialised-read class.
+
+   Three other things here are load-bearing.  `*(s32 *)0x80012090' is a
+   CONSTANT ADDRESS, not the structs.h symbol: `loop.c:814' refuses to hoist
+   an invariant when `(maybe_never || call_passed) && may_trap_p (src)', and
+   `rtx_addr_can_trap_p' returns 0 for a SYMBOL_REF but 1 for a CONST_INT, so
+   the symbol spelling is hoisted out of this arm and the constant is not
+   (61/46 against 68/0).  The `(s16)' cast on the AND before the divide is
+   worth +4 words -- without it `((x & 0x3000) / 0x1000)' on an `int' is a
+   single `srl', where the target has the `bgez'/`addiu 0xFFF'/`sra 12' bias
+   sequence.  And the gate must be two `continue' statements, not one
+   `&&'/`||' expression.  */
+void func_lo16_8001E994(void)
+{
+    Unk80073414 *q;
+    s32 i;
+    s32 j;
+    s32 acc;
+    s32 k;
+    s32 a;
+    u16 v;
+
+    acc = 0;
+    for (i = 1; i < 0x13; i++)
+    {
+        for (j = 1; j < D_80073414[i].unk_02; j++)
+        {
+            v = *(u16 *)(D_80073414[i].unk_0C + j * 0x14);
+            if ((v & 0x10) != 0)
+            {
+                continue;
+            }
+            if ((v & 0x40) != 0)
+            {
+                if ((*(s32 *)0x80012090) != 2)
+                {
+                    continue;
+                }
+            }
+            q = &D_80073414[i * 2 - i];
+            k = (((s16)(*(u16 *)(q->unk_0C + j * 0x14) & 0x3000)) / 0x1000) & 3;
+            if (k == 0)
+            {
+                a = 0x80;
+            }
+            else if (k == 1)
+            {
+                a = 0x55;
+            }
+            else if (k == 2)
+            {
+                a = 0x20;
+            }
+            else
+            {
+                a = 1;
+            }
+            acc += a;
+        }
+        D_8001F6F8[i] = acc;
+    }
+    D_8001F6F8[i] = acc;
+}
 
 s32 func_lo16_8001EAA4(u8 *a, u8 *b)
 {
