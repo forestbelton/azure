@@ -19,6 +19,9 @@ extern s16 D_8006CCD8[];
 extern s16 D_8006CCE8[];
 extern s16 D_8006CD00[];
 extern u8 D_80082E80[];
+extern u16 D_8008378A;
+s32 func_800A9C18(UnkNode *, UnkVec *, UnkSlot *, s16);
+u8 *func_b55_80170F84(s16 a, u16 b, u16 c, s16 d);
 extern u16 D_80082EA4;
 typedef struct UnkDngRoom2970
 {
@@ -520,7 +523,57 @@ void func_b55_80170E18(void *a, u8 *b, void *src, u8 *e)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b55", func_b55_80170F84);
+u8 *func_b55_80170F84(s16 a, u16 b, u16 c, s16 d)
+{
+    UnkNode *n;
+    UnkVec *m;
+    UnkSlot *r;
+    u8 *p;
+    u16 u;
+    u16 v;
+    s32 h;
+
+    p = NULL;
+    n = func_8003FD64(0x112, D_80083498);
+    if (n != NULL)
+    {
+        p = (u8 *)n + 0x20;
+        D_80174710 = (u8 *)n;
+        n->unk_10 = (u32)func_b55_8017112C;
+        p[0x13] = 0x37;
+        func_8004491C(n, (u32)D_80045340);
+        m = n->unk_08;
+        *(s16 *)((u8 *)m + 0xA) = d;
+        r = (UnkSlot *)n->unk_0C;
+        *((u8 *)r + 0x24) = b;
+        *((u8 *)r + 0x25) = c;
+        *(u8 **)((u8 *)r + 0x2C) = D_b55_80173E8C;
+        *(s16 *)(p + 0x9E) = 0;
+        func_800A9C18(n, m, r, a);
+        p[0x9A] = 0xFF;
+        *(s8 *)(p + 0x9C) = -1;
+        *(u32 *)(p + 0x8C) = (u32)func_b55_80171514;
+        *(u32 *)(p + 0x1C) |= 0x40000;
+        *(s16 *)((u8 *)r + 0x10) = 0x20;
+        *(u16 *)((u8 *)r + 0x14) |= 0xC;
+        func_800AA36C(p, m, r, p);
+        h = D_8008378A;
+        *(s16 *)((u8 *)m + 0xA) = h;
+        *(s16 *)((u8 *)m + 0x16) = h - 0x20;
+        *(u16 *)((u8 *)m + 0xA) -= 0x190;
+        u = *(u16 *)((u8 *)r + 0x1C);
+        v = *(u16 *)((u8 *)r + 0x1E);
+        *(s16 *)((u8 *)r + 0x1C) = 0;
+        *(s16 *)((u8 *)r + 0x1E) = 0;
+        *(u16 *)((u8 *)r + 0x14) |= 0x80;
+        func_b55_80170B50(p, (u8 *)m, (u8 *)r, 1);
+        func_b55_80170B50(p, (u8 *)m, (u8 *)r, 2);
+        *(s16 *)((u8 *)r + 0x1C) = u;
+        *(s16 *)((u8 *)r + 0x1E) = v;
+        func_b55_80173C30();
+    }
+    return p;
+}
 
 /* The banked room script's per-frame actor driver for the node
    func_b55_80170F84 spawns, 250 words, 0 differing. Announce once through
@@ -2454,7 +2507,7 @@ void func_b55_80173BE8(void)
    `D_80174714 = D_80173FBC[i];' statement it is 16 words / 10
    aligned differences, every row a $v1/$a1 exchange -- the table value and
    the record pointer hold each other's register, because whichever is born
-   first takes the lower one. Nothing moves; only the names. 
+   first takes the lower one. Nothing moves; only the names.
    THIS COPY'S OWN CONSTANT: 0xb2 -> 0xba, 0xac -> 0xb8.
    The rest of this comment is the family representative's and its other
    numbers are its own.
