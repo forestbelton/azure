@@ -1,5 +1,41 @@
 # How this compiler behaves
 
+> **FROZEN 2026-11-30. NO NEW ENTRIES. QUERY ONLY, NEVER READ.**
+>
+> **Why.** forest's read of the evidence, and it is the correct one: *this
+> document has grown as a constant multiple of the functions decompiled, which
+> suggests what is in here rarely generalises.* A lever that generalised would
+> be written once and reused, and the file would grow sub-linearly. Linear
+> growth means most entries are one body's observation wearing a general
+> claim's clothes. Eight were outright wrong when written, each corrected by
+> the agent that acted on it, and each in the same way -- a real mechanism
+> stated without the condition under which it fails. Three separate headings
+> here describe one `lhu` + `sll`/`sra` correlation, each correcting the last,
+> before anyone wrote down the cause.
+>
+> **It is 3.8 MB -- about ONE MILLION TOKENS, more than a whole context
+> window.** Reading it, or `cat`ing it, or reading "the index", spends an
+> agent's entire budget before it has measured anything. The dungeon brief used
+> to instruct exactly that; it no longer does.
+>
+> **How to use it now.** Query it and read only the hits:
+>
+>     uv run python3 tools/decomp/leverindex.py --grep <word>
+>
+> For the dungeon block prefer `tools/decomp/dungeon-levers.txt` (53 KB), which
+> is the relevant subset carved out of the brief, and grep that too.
+>
+> **Why it is kept rather than deleted.** Three quarters of it is not about the
+> dungeon block -- 2752 lines reference the town, twin and resident work
+> against 801 for dungeon -- and those blocks are COMPLETE, so this is the only
+> record of how they were matched. `leverindex.py`, `leverpick.py` and
+> `brief.py` read this file. And deleting it would not shrink the repository,
+> since the blob stays in git history either way. The cost was never the file
+> existing; it was a brief that told agents to read it.
+>
+> **If a lever produces a landing, it goes in that park's header in one or two
+> lines. Not here.**
+
 The peculiarities of the PSY-Q 4.1 `cc1psx` (`cygnus-2.7.2-970404`) as this
 project has measured them. **Read this before writing a function.** Every
 numbered entry was measured: the cost in words is what reverting that shape did
