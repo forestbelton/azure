@@ -344,10 +344,8 @@ const char STR_SPEAKER_HIKEW[] = "\x82\x88\x82\x89\x82\x8B\x82\x85\x82\x97";
 
 /* Four {0, buffer} pairs, the buffers 0x4000 apart.  func_8003C920
    copies all eight words twice; see Blk20 in include/structs.h. */
-const Blk20 D_8002D594 = {{
-    0x00000000, 0x80100E80, 0x00000000, 0x80104E80,
-    0x00000000, 0x80108E80, 0x00000000, 0x8010CE80,
-}};
+const Blk20 D_8002D594 = {{0x00000000, 0x80100E80, 0x00000000, 0x80104E80,
+                           0x00000000, 0x80108E80, 0x00000000, 0x8010CE80}};
 
 /* Ｋｅｗｎｅ -- ten bytes of full-width Shift-JIS, typed as a struct
    because func_8003D468 assigns it with two lwl/lwr pairs and two lb.
@@ -360,5 +358,5 @@ const Unk8002D5B4 D_8002D5B4 = {
     {0x82, 0x6A, 0x82, 0x85},
     {0x82, 0x97, 0x82, 0x8E},
     0x82,
-    0x85,
+    0x85
 };

@@ -38,13 +38,12 @@
  * the coprocessor instructions; it is not a sign that the function cannot be
  * decompiled. */
 
-#define gte_ldv0(r0) __asm__ volatile ("lwc2 $0, 0(%0)\n\tlwc2 $1, 4(%0)" :: "r"(r0))
+#define gte_ldv0(r0) __asm__ volatile("lwc2 $0, 0(%0)\n\tlwc2 $1, 4(%0)" ::"r"(r0))
 
-#define gte_rtv0()   __asm__ volatile ("nop\n\tnop\n\tc2 0x480012")
+#define gte_rtv0() __asm__ volatile("nop\n\tnop\n\tc2 0x480012")
 
-#define gte_stsv(r0) __asm__ volatile ("mfc2 $12, $9\n\tmfc2 $13, $10\n\tmfc2 $14, $11\n\t" \
-                                       "sh $12, 0(%0)\n\tsh $13, 2(%0)\n\tsh $14, 4(%0)" \
-                                       :: "r"(r0) : "$12", "$13", "$14")
+#define gte_stsv(r0) __asm__ volatile("mfc2 $12, $9\n\tmfc2 $13, $10\n\tmfc2 $14, $11\n\t" \
+                                      "sh $12, 0(%0)\n\tsh $13, 2(%0)\n\tsh $14, 4(%0)" ::"r"(r0) : "$12", "$13", "$14")
 
 /* The RTPT group, added for func_8004C36C: three vertices in, three screen
    coordinates out. `c2 0x280030` is RTPT and `c2 0x180001` is RTPS, read out
@@ -52,21 +51,21 @@
    guessed. The two `nop`s are the GTE's own latency and are part of the
    listing, not padding. */
 
-#define gte_ldv3(r0, r1, r2) __asm__ volatile ("lwc2 $0, 0(%0)\n\tlwc2 $1, 4(%0)\n\t" \
-                                               "lwc2 $2, 0(%1)\n\tlwc2 $3, 4(%1)\n\t" \
-                                               "lwc2 $4, 0(%2)\n\tlwc2 $5, 4(%2)" \
-                                               :: "r"(r0), "r"(r1), "r"(r2))
+#define gte_ldv3(r0, r1, r2) __asm__ volatile("lwc2 $0, 0(%0)\n\tlwc2 $1, 4(%0)\n\t"        \
+                                              "lwc2 $2, 0(%1)\n\tlwc2 $3, 4(%1)\n\t"        \
+                                              "lwc2 $4, 0(%2)\n\tlwc2 $5, 4(%2)" ::"r"(r0), \
+                                              "r"(r1), "r"(r2))
 
-#define gte_rtpt()   __asm__ volatile ("nop\n\tnop\n\tc2 0x280030")
+#define gte_rtpt() __asm__ volatile("nop\n\tnop\n\tc2 0x280030")
 
-#define gte_rtps()   __asm__ volatile ("nop\n\tnop\n\tc2 0x180001")
+#define gte_rtps() __asm__ volatile("nop\n\tnop\n\tc2 0x180001")
 
-#define gte_stsxy3(r0, r1, r2) __asm__ volatile ("swc2 $12, 0(%0)\n\t" \
-                                                 "swc2 $13, 0(%1)\n\t" \
-                                                 "swc2 $14, 0(%2)" \
-                                                 :: "r"(r0), "r"(r1), "r"(r2))
+#define gte_stsxy3(r0, r1, r2) __asm__ volatile("swc2 $12, 0(%0)\n\t"        \
+                                                "swc2 $13, 0(%1)\n\t"        \
+                                                "swc2 $14, 0(%2)" ::"r"(r0), \
+                                                "r"(r1), "r"(r2))
 
-#define gte_stsxy(r0) __asm__ volatile ("swc2 $14, 0(%0)" :: "r"(r0))
+#define gte_stsxy(r0) __asm__ volatile("swc2 $14, 0(%0)" ::"r"(r0))
 
 /* The func_800AD138 group, added 2026-11-04 when that 432-word park landed:
    a depth-cued, normal-coloured POLY_FT4 pass over the 0x1F800000 scratchpad.

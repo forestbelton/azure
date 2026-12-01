@@ -26,7 +26,8 @@ const char D_80400660[8] __attribute__((section(".rodata"))) = "\x20\x96\xBC\x91
    0x2A bytes of it; u32 because the copy is 4-aligned */
 const u32 D_80400668[11] __attribute__((section(".rodata"))) = {
     0x99923909, 0x960AE08B, 0x20AF8C60, 0xF1893509, 0x8A9E8E20, 0x202020D4,
-    0x46812020, 0x46812020, 0x0935090A, 0x959A8C39, 0x000000A8};
+    0x46812020, 0x46812020, 0x0935090A, 0x959A8C39, 0x000000A8
+};
 
 /* 0x80400694 "不思議な塔" -- D_80408CF8 points here */
 const u8 D_80400694[12] __attribute__((section(".rodata"))) = "\x95\x73\x8E\x76\x8B\x63\x82\xC8\x93\x83";
@@ -486,9 +487,11 @@ u32 D_80408CE4 __attribute__((section(".data"))) = 0x0080B0B8;
 /* 0x80408CE8 */
 /* D_800717BC's twin. */
 u8 D_80408CE8[0x8] __attribute__((section(".data"))) = {
-    0x05, 0x06, 0x01, 0x02, 0x03, 0x04, 0x07, 0x30};
+    0x05, 0x06, 0x01, 0x02, 0x03, 0x04, 0x07, 0x30
+};
 
 /* 0x80408CF0 */
 /* D_80027FD0's twin. */
 u8 D_80408CF0[0x4] __attribute__((section(".data"))) = {
-    0x00, 0x01, 0x02, 0x03};
+    0x00, 0x01, 0x02, 0x03
+};

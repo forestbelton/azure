@@ -1820,7 +1820,7 @@ extern u16 D_800838D8[0x40];
 extern Unk80083968 D_80083968[];
 
 /* The multi-field objects above, by their base label. */
-extern const Unk8002D5B4 D_8002D5B4;  /* in str_pool_800; see above */
+extern const Unk8002D5B4 D_8002D5B4; /* in str_pool_800; see above */
 extern Unk8006CE34 D_8006CE34;
 extern Unk8006CE80 D_8006CE80[];
 extern Unk8006E61C D_8006E61C[];

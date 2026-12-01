@@ -172,5 +172,5 @@ const char STR_CMD_YOU_NEED_2_FAMILIARS[] =
    csrc/unk_1C540.c.  The three trailing zeros are the pool's own
    padding and need the explicit size, because nothing follows. */
 const u8 D_8002E950[20] = {
-    0, 2, 3, 4, 5, 6, 7, 8, 1, 0, 2, 3, 4, 5, 6, 7, 8,
+    0, 2, 3, 4, 5, 6, 7, 8, 1, 0, 2, 3, 4, 5, 6, 7, 8
 };

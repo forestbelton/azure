@@ -24,3 +24,31 @@ ColumnLimit: 0
 # puts libcd.h ahead of sys/types.h, which fails to compile ("parse error
 # before `u_char'"). The order there is load-bearing. Verified by doing it.
 SortIncludes: Never
+
+# THE SECOND DEPARTURE, AND IT NEEDS clang-format >= 21.
+#
+# PROBLEM. A braced initialiser with a TRAILING COMMA is formatted ONE VALUE
+# PER LINE. That is hardcoded in clang-format as an author-intent signal and no
+# style option disables it -- measured on 2026-11-30 against
+# `Cpp11BracedListStyle', `BinPackLongBracedList',
+# `BreakBeforeCloseBracketBracedList' and `AlignArrayOfStructures', all four of
+# which still explode the list. It would have turned csrc/game_data.c's 60 KB
+# of hand-packed ROM tables into 15542 single-byte lines.
+#
+# `ColumnLimit: 0' above means nothing else reflows these arrays, so the
+# trailing comma was the ONLY cause. The commas are now gone from the six data
+# units, which keeps each table's hand-chosen row width -- and those widths
+# carry meaning, since a row is usually one record of the structure being
+# described.
+#
+# WITHOUT THE LINE BELOW clang-format then wants to pull `};' up onto the last
+# value line, in every one of 638 arrays in game_data.c alone. This keeps it on
+# its own line, and the result is idempotent (verified by formatting twice).
+#
+# IF YOUR EDITOR'S clang-format IS OLDER THAN 21 IT WILL REJECT THIS WHOLE FILE
+# as an unknown key and format-on-save will stop working. This file's header
+# records parity verified against 20.1.0, so that is a live possibility. The
+# fallback is to delete this one line and accept `};' joining the last data
+# line; the trailing-comma removal is the part that matters and it needs no
+# option at all.
+BreakBeforeCloseBracketBracedList: true
