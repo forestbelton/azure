@@ -767,6 +767,29 @@ process name. One agent tried to `pkill' its own finished sweeps and the only
 live match was ANOTHER agent's refsweep on a different function. Launch yours
 under `timeout' and let them exit; never `pkill`/`killall` by pattern.
 
+## ASM DEVICES: INSTRUCTION-FREE IS ALLOWED, AN INSTRUCTION IS NOT
+
+**forest's ruling, 2026-11-30.** The old rule was "asm devices are a last
+resort, flag every one". It is now split on a line that is easy to apply:
+
+* **An `__asm__` containing NO INSTRUCTION is ordinary C for landing purposes.
+  Land it, and say so in your report.** A register tie such as
+  `__asm__("" : "=r"(new) : "0"(old))`, or a bare `__asm__("")` barrier,
+  qualifies. You do not need to ask and you do not need to park for a decision.
+* **An `__asm__` CONTAINING AN INSTRUCTION does not land.** Park it with the
+  measurement, name the instruction-free alternative and its cost, and hand the
+  choice to the dispatcher. `__asm__("lui %0, %%hi(SYM)" : "=r"(g))' is this
+  class even though it is one word and even when it is the only thing that
+  reaches 0.
+* **Still try plain C first and still price what you tried.** The ruling widens
+  what you may land; it does not make a device the first thing to reach for.
+  `do { } while (0)`, a cancelled pair, a duplicated arm, a statement split and
+  a width change are all cheaper to read than any asm.
+* **Losing a symbol name is a real cost, so record it.** If your device turns
+  `%hi(D_80013611)`/`%lo` into a numeric `0x80010000 + 0x3611`, that symbol
+  stops being greppable in `csrc/`. Keep its `extern` in the declarations as a
+  breadcrumb and say in the comment block what the two constants are.
+
 ## TOKEN DISCIPLINE -- READ THIS, IT IS A HARD BUDGET AND NOT A STYLE NOTE
 
 Every agent in this repo starts with roughly **35-40K tokens of unavoidable
