@@ -134,8 +134,35 @@ cd "$d"
 # -Icsrc was missing until 2026-11-12, so any source including a header that
 # lives in csrc/ -- main_twin.h, every park in the 0x80400000 block -- failed
 # to compile here and the only symptom was "no dumps collected".
+# REFUSE TO HAND BACK DUMPS FROM A FAILED COMPILE, and this is not a nicety.
+#
+# cc1psx ERROR-RECOVERS: given a syntax error it reports it, compiles whatever
+# the mangled parse produced, and writes a COMPLETE `.lreg'/`.greg'/`.flow' set
+# anyway. The compiler's message went to this script's stdout mixed in with the
+# dump listing, and the dumps were then collected and `ls'ed exactly as on a
+# clean run -- so a broken candidate yielded plausible WRONG reference counts
+# and live lengths with no visible failure. An agent on 2026-11-30 nearly
+# believed one and had to build its own guard; this is that guard, in the tool.
+#
+# Every number this script exists to produce -- reg_n_refs, reg_live_length,
+# conflict sets, allocation order -- is an input to arithmetic that decides
+# whether a park is landable. A silently wrong one is worse than no dump.
+cc_log=cc.log
+set +e
 "$AZURE_ROOT"/"$CC" -O2 "$G" -I"$AZURE_ROOT/include" -I"$AZURE_ROOT/psyq/include" \
-    -I"$AZURE_ROOT/csrc" -da -S -o out.s "$in_abs" 2>&1
+    -I"$AZURE_ROOT/csrc" -da -S -o out.s "$in_abs" >"$cc_log" 2>&1
+cc_status=$?
+set -e
+cat "$cc_log" >&2
+if [ "$cc_status" -ne 0 ] || grep -qiE '(^|[: ])(parse |syntax )?error' "$cc_log"; then
+    echo >&2
+    echo "dump.sh: *** THE COMPILE FAILED (status $cc_status) -- NO DUMPS ARE VALID. ***" >&2
+    echo "dump.sh: cc1psx error-recovers and writes a full dump set from a mangled" >&2
+    echo "dump.sh: parse, so the refs and live lengths in it would be plausible and" >&2
+    echo "dump.sh: WRONG. Fix the source and re-run; do not read what is in $d." >&2
+    rm -f "$b".c.* out.s
+    exit 1
+fi
 
 # Strip the input's name so callers see bare pass names (out.s stays out.s).
 for f in "$b".c.*; do

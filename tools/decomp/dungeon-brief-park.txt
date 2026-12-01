@@ -817,6 +817,46 @@ it did not have to be recoverable.
 A park that reproduces from committed `csrc/` is a landing. A body that only
 exists in your working copy is a transcript.
 
+## ONCE THE INSTRUCTION STREAM IS BYTE-EXACT, EVERY LIVE LENGTH IS PINNED
+
+**Do not chase a live-length inequality on a word-exact body whose stream is
+already right.** `reg_live_length' is recomputed by SCHED1 on the
+POST-SCHEDULE insn stream (`sched.c:3156', `:3961', unweighted
+`p->live_length += 1'). So if your stream matches the target's, every live
+length in it is fixed, and a park that tells you to "shorten L(x) from 45
+insns to 39" is asking for something no spelling can deliver.
+
+That sentence was in a park header as a clean inequality, the dispatcher
+passed it to an agent as the task, and the agent came back with the proof that
+the inequality was unreachable by construction rather than unmeasured. Check
+WHICH PASS produced a number before you act on it -- the same error put the
+`func_s65_8002458C' chain on `sched1' for three visits when emission is decided
+by `sched2'.
+
+**The variables that ARE still free on such a body, and there are only two:**
+
+1. **Loop-depth-weighted reference counts.** `reg_n_refs += loop_depth'
+   (`flow.c:2128'), so a `do { } while (0)' or a deeper nesting around a
+   reference changes the NUMERATOR of `allocno_compare's
+   `floor_log2(refs)*refs*10000/live_length'.
+2. **The `REG_EQUIV' doubling on a PARAMETER.** `assign_parms' attaches
+   `REG_EQUIV (mem <incoming arg slot>)' to a parameter's initialising insn
+   only when `nominal_mode == passed_mode' and no conversion was done;
+   `update_equiv_regs' (`local-alloc.c:1101-1105') then does
+   `reg_live_length[regno] *= 2' for any single-set pseudo carrying that note.
+   **So a promoted `s16' stack parameter gets NO note and is priced at its true
+   length, while the same parameter declared `s32' and truncated at the use
+   site is priced at DOUBLE.** That is a free 2x on the denominator with no
+   instruction change, and it is what landed `func_b31f_80171A10' after six
+   visits: at the true length the attainable priorities were 444, 666, 1777,
+   2222 against a required window of [761, 1250) -- empty.
+
+**So when a word-exact body needs an allocation rank moved, the parameter
+widths are part of the search space.** Check the ROM's call sites before
+changing one: if the caller stores a full word with no 16-bit conversion, the
+ROM is evidence FOR the wider type. And verify no C caller exists, or the
+change moves a landed function.
+
 ## ASM DEVICES: INSTRUCTION-FREE IS ALLOWED, AN INSTRUCTION IS NOT
 
 **forest's ruling, 2026-11-30.** The old rule was "asm devices are a last
