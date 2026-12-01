@@ -838,9 +838,19 @@ Calls are the one landmark both streams must agree on.
 Three derivations from the same park, each worth rows on the first compile and
 none of them a sweep:
 
-* **THE TARGET'S STORE ORDER IS THE SOURCE ORDER.** Stores sched cannot
-  disambiguate keep their order in the stream, so reading `sh'/`sw' order off
-  the listing and writing the statements that way is a DERIVATION. 8 rows.
+* **THE TARGET'S STORE ORDER IS THE SOURCE ORDER -- BUT ONLY FOR A PAIR SCHED
+  CANNOT DISAMBIGUATE.** Reading `sh'/`sw' order off the listing and writing
+  the statements that way is a DERIVATION worth 8 rows, and it binds when both
+  stores go through POINTER bases, or a base and something derived from it.
+  **IT DOES NOT BIND WHEN ONE BASE IS A SYMBOL AND THE OTHER A POINTER** --
+  sched disambiguates those and WILL move one across the other. Measured on
+  func_lo16_800165B8, where the target's own stream puts `sw $v1,0xC($s6)'
+  (base D_80082E80) BETWEEN the `lhu' and the `sh' of a `p + 0xA2'
+  read-modify-write. So before you use the rule, check the two bases:
+  * two pointer bases -> the listing's order IS the source order, use it.
+  * symbol vs pointer -> the listing's order tells you NOTHING about source
+    order, and a row that appears when you "fix" it is difflib re-aligning,
+    not a fault closed. That is how a bogus row gets recorded as a win.
 * **`fold' reassociates `a + CONST + b' so the constant attaches to the LAST
   operand, and parentheses do not stop it** -- only a separate statement does.
   7 rows.
@@ -849,6 +859,15 @@ none of them a sweep:
   slot when the label is not owned, which is how a target gets the same
   `addu $a0,$fp,$zero' four times for one call. Moving a statement below the
   call made the join block start with the argument setup. 3 rows.
+
+**IF YOU WRITE YOUR OWN STATEMENT SWEEP, A SEMICOLON IS NOT A STATEMENT
+BOUNDARY YOU MAY REORDER.** `break;', `continue;', `goto X;' and `LABEL:;' all
+end in a semicolon and all change control flow when moved. A hand double-swap
+sweep on func_lo16_800165B8 reported a BETTER body by swapping `break;' with
+`retry:;' -- which moves the label past the break, so `goto retry' leaves the
+outer `for (;;)' instead of re-running it. It was the only find in 4962 pairs
+and it was invalid. Filter those four shapes out before you measure, or your
+only find will be the broken one.
 
 **AND RE-RUN THE SWEEPS AFTER EVERY CHANGE THAT LANDS, including one that makes
 the body WORSE on its own.** On that park a constant-address spelling is one
