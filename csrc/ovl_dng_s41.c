@@ -1299,17 +1299,11 @@ void func_s41_800257D0(u8 *p, UnkVec *b, u8 *c)
         if (t2 == 1)
         {
             wd = 0x60;
-            r.x = 0x340;
-            r.y = 0x154;
-            r.w = wd;
-            r.h = 0x54;
+            setRECT(&r, 0x340, 0x154, wd, 0x54);
             pos.vx = 0x370;
             pos.vy = 0x19A;
             func_800B8FC8(*(u8 **)(g + 0x60), (s32 *)&r, (s32 *)&pos, 1, t2);
-            r.x = 0x340;
-            r.y = 0x1A8;
-            r.w = 0x60;
-            r.h = 0x54;
+            setRECT(&r, 0x340, 0x1A8, 0x60, 0x54);
             pos.vx = 0x370;
             pos.vy = 0x1EF;
             func_800B8FC8(*(u8 **)(g + 0x60), (s32 *)&r, (s32 *)&pos, 1, t2);
