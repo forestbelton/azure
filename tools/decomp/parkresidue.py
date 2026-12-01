@@ -179,7 +179,23 @@ def decls_of(path):
         if line.startswith("*"):
             line = line[1:].strip()
         if pending or re.match(r"^(typedef|struct|union|enum)\b", line):
-            pending.append(line)
+            # RE-INDENT THE BLOCK AS WE ACCUMULATE IT. `line' has already been
+            # stripped -- it has to be, because a park's header lines may carry
+            # a leading `*' from the comment -- so a typedef's MEMBERS arrive at
+            # column 0 and the spliced unit comes out unformatted. Two agents
+            # reported it independently on 2026-11-30 (`u8 b[0x8];' at column 1
+            # in ovl_dng_b12, the `UnkDngS65Pt' members in ovl_dng_s65), each
+            # having to work out that `clang-format --dry-run' was complaining
+            # about the TOOL's output rather than about their own body. A check
+            # that fires on correct work trains the reader to ignore it, and
+            # this one fired on every table-owning park.
+            #
+            # Canonical 4-space Allman, which is the project style: a line's
+            # indent is its brace depth, less one when it is itself a closer.
+            # Brace PLACEMENT is left to clang-format; this only has to stop the
+            # splice emitting a 300-line reformat diff.
+            ind = depth - (1 if line.startswith("}") else 0)
+            pending.append(("    " * max(ind, 0)) + line if line else "")
             depth += line.count("{") - line.count("}")
             if depth <= 0 and line.endswith(";"):
                 block = "\n".join(pending)

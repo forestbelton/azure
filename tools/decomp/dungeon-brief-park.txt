@@ -775,6 +775,21 @@ re-sent on each of its turns. Everything you read on top of that is charged
 again every turn for the rest of your life. The weekly budget is a real
 constraint on finishing this block, so the rule is:
 
+**0. USE THE `cfuncs` MCP TOOLS TO VIEW AND EDIT FUNCTIONS -- THEY ARE THE
+CHEAPEST WAY TO TOUCH A C FILE AND THEY ARE WHY RULE 1 IS AFFORDABLE.**
+
+    describe_functions   every function in a file: names, signatures, line spans
+    describe_function    ONE function's full text, by name
+    describe_stubs       which functions in the unit are still INCLUDE_ASM
+    edit_function        replace ONE function's body in place
+
+`describe_function` is the right way to read your body and `edit_function` the
+right way to change it: both address the function by NAME, so neither pulls in
+the other 4000 lines, and `edit_function` cannot corrupt a neighbour the way a
+`sed` range or a regex can. **Never regex a C file and never script an edit to
+one** -- that rule predates the token budget and is in `csrc/`'s history for
+good reason. Use these tools, not `Read`+`Edit`, whenever the unit is large.
+
 **1. NEVER `cat` OR `Read` A WHOLE UNIT .c FILE.** `csrc/ovl_dng_b31f.c` is
 285 KB -- about **80K tokens**, two to three times the cost of everything else
 you will read put together. `cp` it (free, no context) to get your private
