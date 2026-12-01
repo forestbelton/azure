@@ -767,6 +767,30 @@ process name. One agent tried to `pkill' its own finished sweeps and the only
 live match was ANOTHER agent's refsweep on a different function. Launch yours
 under `timeout' and let them exit; never `pkill`/`killall` by pattern.
 
+## IF THE BLOCKER IS IN `csrc/`, REPORT IT -- DO NOT FIX IT
+
+Sometimes the reason your park will not compile is not in your park. On
+2026-11-30 `func_lo16_8001E994` could not be measured because
+`csrc/ovl_dng_lo16.c` carried `extern u16 D_8001F6F8[];` on the line AFTER this
+function's stub -- a sibling landing had put it there instead of in the unit's
+top declaration block -- so `parksplice` correctly dropped the park's own copy
+as rot and the spliced body then preceded the only declaration of a symbol it
+stores to. **No spelling of the park's DECLARATIONS block can fix that**,
+because `drop_known' matches any `extern ... D_8001F6F8 ...;' by name.
+
+That is a real defect and finding it is valuable. **It is still not yours to
+edit.** Say so in your report, precisely: the file, the line, what is wrong,
+and what the fix is. The dispatcher applies it, re-verifies every body in the
+unit and runs `make containers`, which is the only check that can see whether a
+declaration move changed codegen anywhere in the image.
+
+**Why the rule holds even for a change that "cannot" change codegen:** other
+agents are measuring that same unit at that same moment against their own
+copies of it, and a landing gate that has not seen your edit cannot vouch for
+it. The declaration move above turned out to be correct and was committed --
+after the dispatcher verified it. The cost of reporting it is one message. The
+cost of being wrong about "cannot change codegen" is a silently wrong image.
+
 ## NEVER DELETE YOUR PARK FILE. IT IS THE ONLY DURABLE COPY OF YOUR WORK
 
 **You write the park. The dispatcher deletes it, after the body is in `csrc/`

@@ -29,6 +29,7 @@ void func_800C7B38(u8 *);
 extern u8 D_80077E00[];
 extern u8 D_80077DE8[];
 extern u32 D_8001F5B4[];
+extern u16 D_8001F6F8[];
 
 extern u8 D_800DCF5A;
 extern s32 D_8008346C;
@@ -3665,8 +3666,6 @@ void func_lo16_8001E96C(void)
 }
 
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_8001E994);
-
-extern u16 D_8001F6F8[];
 
 s32 func_lo16_8001EAA4(u8 *a, u8 *b)
 {
