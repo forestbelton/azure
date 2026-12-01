@@ -46,6 +46,28 @@ will offer those, and two of its finds have been rejected on exactly that
 ground (func_800AD6FC made a conditional volatile read unconditional,
 func_8009E798 shifted a colour channel before the store that initialises it).
 A tool that only proposes safe moves is the right division of labour.
+ITS NEGATIVE IS NOT A PROOF, EVEN FOR A STATEMENT IT COUNTED.
+
+Measured on 2026-11-30 on func_s34_80024714: on the 49-row body this reported
+`7 movable assignment(s) ... no safe move helps', and moving `lo = box.y;' to
+the TOP OF ITS OWN BLOCK was 49 -> 47. So a statement can be in the movable
+count and still have a paying position this sweep does not try.
+
+Two shapes it structurally cannot reach, both of which produced landings in
+this block on the same day:
+
+* **A move ACROSS a block boundary.** func_b29_80170890 landed on hoisting
+  `j = i * 2' from after a loop to the TOP OF THE LOOP BODY -- a different
+  basic block, which is the whole point (it buys a separate quantity and a
+  position before the branch). This sweep moves a statement within its block.
+* **TWO statements moved SIMULTANEOUSLY.** func_s41_800257D0 needed both RECT
+  groups reordered together, and EACH HALF ALONE MEASURES WORSE than doing
+  nothing (9 and 12 rows against 4). One statement at a time reports both as
+  dead ends, correctly and uselessly.
+
+So read an empty result as "no single intra-block move helps", which is what it
+actually tested, and not as "statement order is settled".
+
 """
 TAG = "stmtsweep"
 import os

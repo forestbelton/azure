@@ -217,7 +217,8 @@ def main():
         # a prototype, an extern, a typedef, or a struct/union member line
         if re.match(r"^(extern|typedef|static|const)\b", t) \
                 or re.match(r"^[A-Za-z_][\w \t*]*\**\w+\s*\(.*\)\s*;$", t) \
-                or re.match(r"^[\w]+\s*\**\s*\w+(\[[^\]]*\])?\s*;$", t) \
+                or re.match(r"^[\w]+\s*\**\s*\w+(\[[^\]]*\])?"
+                            r"(\s*:\s*\d+)?\s*;$", t) \
                 or t in ("{", "}", "};") or t.startswith("}"):
             extra.append(l)
     if extra:
