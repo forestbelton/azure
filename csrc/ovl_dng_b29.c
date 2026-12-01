@@ -72,6 +72,22 @@ extern s16 D_8006CCD8[];
 extern s16 D_8006CCE8[];
 extern s16 D_8006CD00[];
 extern u8 D_80082E80[];
+extern u8 D_80083498[];
+extern u8 D_801764B8[];
+/* 150 words, 0 differing.  THE ONE SPELLING FACT: `j = i * 2' is computed at
+   the TOP OF THE LOOP BODY, above the exit test, not after the loop.  In the
+   loop block it is a quantity of its own (combine_regs cannot merge it into
+   the post-loop index chain's $v0) so it takes $a2, AND it precedes the
+   `beqz', so fill_simple_delay_slots' backward scan lifts it into the exit
+   branch's delay slot.  The same product hoisted AFTER the loop is 4 rows;
+   `(i + j) * 4' instead of `(j + i) * 4' is 1 row; `off = i * 0xC' hoisted
+   post-loop is 16 and `s = base + i * 0xC' is 7.  Also keep `r[0x24] = b'
+   FIRST of the four slot stores -- allocno_compare gives `b' 2 refs / 19
+   insns against `m's 4 / 96, and b41's 0x25 / 0x2C / 0x24 order costs 9 rows
+   ($s5/$s6 exchanged) even with the hoist in place.  */
+UnkNode *func_8003FD64(s32, void *);
+s32 func_800A9C18(UnkNode *, UnkVec *, u8 *, s16);
+u8 *func_b29_80170890(s16 a, u16 b, u16 c, s16 d);
 s32 func_8003F270(void);
 s32 func_800A05A4(u8 *, s32, s32, s16, s32);
 s32 func_800A94A0(u8 *, u8 *, s32, u8 *);
@@ -187,7 +203,84 @@ s32 func_800A9E70(u8 *, void *, u8 *, u8 *);
 void func_80047738(u8 *, s16, s16);
 void func_800A020C(s32, u8 *);
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b29", func_b29_80170890);
+u8 *func_b29_80170890(s16 a, u16 b, u16 c, s16 d)
+{
+    UnkNode *n;
+    UnkVec *m;
+    u8 *r;
+    u8 *p;
+    u8 *w;
+    u8 *q;
+    s32 k;
+    s32 i;
+    s32 j;
+    s32 t;
+    RECT rect;
+
+    p = NULL;
+    n = func_8003FD64(0x112, D_80083498);
+    if (n != NULL)
+    {
+        p = (u8 *)n + 0x20;
+        w = p;
+        n->unk_10 = (u32)func_b29_80170AE8;
+        p[0x13] = 0x1D;
+        func_8004491C(n, (u32)D_80045340);
+        m = n->unk_08;
+        *(s16 *)((u8 *)m + 0xA) = d;
+        r = (u8 *)n->unk_0C;
+        r[0x24] = b;
+        r[0x25] = c;
+        *(u8 **)(r + 0x2C) = D_80176460;
+        k = a & 3;
+        if (k == 1)
+        {
+            *(u32 *)(p + 0x14) |= 0x6000;
+            *(u32 *)(p + 0x1C) |= 0x6000;
+        }
+        else if (k >= 2)
+        {
+            *(u32 *)(p + 0x14) |= 0x2000;
+            *(u32 *)(p + 0x1C) |= 0x2000;
+        }
+        else if ((a & ~3) == 0)
+        {
+            if ((*(u32 *)(p + 0x14) & 0x200) == 0)
+            {
+                if ((func_800A6D30() & 1) != 0)
+                {
+                    func_800A48F0((s8 *)p, 1, (func_800A6D30() & 0x3F) | 0x20);
+                    *(u8 **)(r + 0x2C) = D_80176470;
+                }
+            }
+        }
+        func_800A9C18(n, m, r, a);
+        w[0x9A] = 0xFF;
+        *(s8 *)(w + 0x9C) = -1;
+        *(u32 *)(w + 0x8C) = (u32)func_b29_80171094;
+        *(u32 *)(p + 0x1C) |= 0x40000;
+        *(s16 *)(w + 0x92) = -0x20;
+        i = 0;
+        q = *(u8 **)(r + 0x8);
+    loop:
+        j = i * 2;
+        if ((*q & 0x20) != 0)
+        {
+            q += 0xC;
+            i += 1;
+            goto loop;
+        }
+        t = (*(u16 *)(*(u8 **)(r + 0x8) + (j + i) * 4 + 0x6) >> 6) - 1;
+        rect.y = t;
+        *(s16 *)(w + 0xB0) = t << 6;
+        rect.w = 0x100;
+        rect.x = 0;
+        rect.h = 1;
+        LoadImage(&rect, (u_long *)D_801764B8);
+        func_800AA36C(w, m, r, p);
+    }
+    return p;
+}
 
 /* The UnkNode +0x10 PER-FRAME DRIVER for this bank's thrown/placed actor --
    the body func_b29_80170890 arms the node with.  Past the engine's 0x2000
