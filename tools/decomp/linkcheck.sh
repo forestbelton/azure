@@ -55,12 +55,28 @@ mkdir -p "$W"
 # wrong: the honest answer was already proved and the next step would have been
 # to discard a correct body.
 #
-# With asm/ excluded, W's asm/ persists as splat left it and the stamp means
-# what it says. A deliberately stale SRC/asm -- the normal state while agents
-# are measuring, since `splat split' is forbidden in the real tree then -- no
-# longer leaks in.
+# /build/ IS EXCLUDED FOR THE SAME REASON, and leaving it in reproduced the
+# identical false FAIL one directory over. build/*.ld is ALSO splat output, so
+# rsync restored SRC's stale linker script over the one `splat split' had
+# generated here, and the stamp then `touch'ed that stale file to look current.
+# The symptom was a container whose asm/ was right and whose LINKER SCRIPT had
+# no `.rodata' window at all -- 0x8052 bytes differing from 0x2a3034, which
+# again looked like the landing under test. Checked rather than guessed:
+# `grep ovl_dng_lo16 build/dungeon.bin.ld' in the copy showed DATA_START
+# running straight into TEXT_START while the copy's asm/data/2A3000.data.s
+# correctly held only the first table's 13 words.
+#
+# So W owns its whole build tree. That is also what makes later runs cheap --
+# make rebuilds only what the synced sources changed -- and nothing in build/
+# is an input that SRC should be dictating.
+#
+# THE GENERAL RULE, since this bug has now appeared three times in this script:
+# the stamp records that W's GENERATED files match W's yaml. Anything generated
+# that rsync is allowed to overwrite breaks that invariant silently, and the
+# failure always presents as the body under test breaking the container.
 rsync -a --delete \
-      --exclude '/scratch/' --exclude '/.git/' --exclude '/asm/' \
+      --exclude '/scratch/' --exclude '/.git/' \
+      --exclude '/asm/' --exclude '/build/' \
       "$SRC"/ "$W"/
 mkdir -p "$W/scratch"
 for d in cdk-gcc psx272-gcc psyq-include-lf; do
