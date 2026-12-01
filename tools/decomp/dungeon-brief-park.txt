@@ -830,6 +830,26 @@ equal-and-opposite entries (+17/+18 against -17/-18 on `func_s07_80024020')
 that hide the real signal. Fold them first; on that park the ONLY surviving
 entries over 566 words were `lw -3' and `nop -1'.
 
+**A WORD COUNT THAT IMPROVES WHILE THE HISTOGRAM GROWS A NEW OPCODE CLASS IS A
+WRONG CHANGE.** Measured on `func_b31f_801730AC': every spelling that hoisted
+a `(s16)' extension into its own name read 847 words against an 849 target --
+two words SHORT -- with `lh +1 / sll -1' in the histogram, because naming the
+extension let combine fold `lhu; sll; sra' into a single `lh'. The word count
+moved the right way and the body got further from the target. Check the
+histogram's SHAPE, not just the total: a new nonzero mnemonic class that the
+target does not have is a defect even when the count improves.
+
+**A POST-INCREMENT PUTS A STORE WHERE NO STATEMENT ORDER CAN REACH.** If the
+target's store sits after a whole arithmetic chain and IMMEDIATELY before a
+call -- i.e. inside the next statement's expansion, between its argument setup
+and its call insn -- no two-statement spelling will produce it, because
+statements expand in order. `expand_expr' ENQUEUES a post-increment and
+`expand_call' flushes the queue with `emit_queue()' after the arguments and
+before the call insn, which lands the store in exactly that gap. Worth 4 rows
+on `func_b31f_801730AC' after every statement-order spelling had been tried.
+If you have exhausted statement order against a store that will not move,
+this is the shape to reach for.
+
 **AND A WORD GAP DOES NOT MEAN YOU ARE MISSING AN OPERATION.** This is the
 mistake to avoid: `func_s07_80024020' was 4 words short and had NO missing
 statement, cast, sign extension, re-read or wider type. `lw -3 / nop -1' meant
