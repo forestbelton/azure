@@ -967,12 +967,28 @@ propose a program this function is not.
     a later read of it is undefined. It scored 311 alone and 296 stacked,
     both of a different program. It was rejected by hand; the tool does not
     gate it.
-  * On `func_s62_80024DAC' ALL THREE `devsweep' finds were that UB class, and
-    when the same device was placed on a definitely-assigned condition it was
-    a 21-row REGRESSION at one site and inert at the other. So every row
-    `devsweep' offered there came from the uninitialised read itself.
+  * **NEVER TAKE `devsweep's `best.c'.** On `func_s62_80024DAC' its completed
+    run gave SIX finds and the honest split was 1 / 1 / 4: one safe and worth
+    a single row (a `do { } while (0)' with NO condition variable at all, so
+    there is nothing to gate); one safe and INERT; and **FOUR undefined
+    behaviour**, each a duplicated arm on a local assigned only in a branch
+    that cannot have run -- one of them gated on a name written only in the
+    head half while the statement sits in the `else'. **`devsweep's own final
+    answer carried one of the four**, so its `best.c' is not a candidate, it
+    is a different program. When the same devices were re-placed on
+    definitely-assigned conditions they were a 21-row REGRESSION at one site
+    and inert at the others: the rows WERE the uninitialised reads.
   So: read every find as C before you price it, and ask what is assigned on
   every path that reaches it. A find you cannot justify as C is not a find.
+
+**DO NOT RE-RUN `refsweep' ON A BODY THAT ONLY DIFFERS BY SPELLING -- IT PAYS
+ONLY AFTER A CHANGE THAT MOVES THE ALLOCATION.** On `func_s62_80024DAC' a
+complete `refsweep' found NOTHING its earlier passes had not, finishing at 297
+rows against a hand-built 280 -- it beat its own 313 base but not the current
+body, because the current body carried three changes its base did not. Its two
+big wins there (173 rows, and the one that closed the last word) both came
+from a run started AFTER a change that re-ordered the allocnos. So re-run it
+when the register assignment has moved, not when a spelling has.
 
 **`refsweep's RANKING KEY INVERTS ON A BODY THAT IS NOT WORD-EXACT.** Its key
 is `(abs(words - target), rows)', so it prefers ANY word-exact candidate to a

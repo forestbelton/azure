@@ -3,7 +3,7 @@
    declarations repair).
 
    STATE 2026-12-01: **WORD-EXACT AND STRUCTURALLY CLEAN.  built 1130 words
-   / target 1130 words / 281 aligned differences**, reproduced by
+   / target 1130 words / 280 aligned differences**, reproduced by
    `parkcheck --splice' from committed csrc.  The park arrived at 1135 / 550.
 
    BOTH LENGTH FAULTS ARE CLOSED, and this is the first body of this function
@@ -25,7 +25,9 @@
    left; everything else is allocation.
 
    **THE NEXT AGENT'S WHOLE JOB, IN ONE SENTENCE: `v' IS IN $s2 AND BELONGS
-   IN $s5, AND THAT ONE SWAP IS 126 OF THE 313 ROWS.**
+   IN $s5, AND THAT ONE SWAP IS 126 OF THE 280 ROWS.**
+   (Re-measured on the body below: `s2 -> s5' is still 126, so none of
+   C16..C20 touched it.)
    Because the jal pairing is flat there is no length gap, so a POSITIONWISE
    register comparison is now valid, and it reads (candidate -> target,
    mnemonic-matched, counted):
@@ -159,21 +161,39 @@
                  nothing or less than nothing, and every row devsweep found
                  came from reading an uninitialised local.  Do not spend a
                  visit trying to make these safe; there is nothing there.
-     refsweep    STILL IN ROUND 0 WHEN THIS PARK WAS WRITTEN -- 7067
-                 insertion points over 20 names -- but its two round-0 finds
-                 so far were both taken by hand and both compose:
-                     s++/-- before `s->unk_0C[0] = n2;'    313 -> 306
-                     o++/-- before `m = *(UnkVec **)(o+0x8);' 313 -> 304
-                 which stack to 292 -> 283 -> 281 on top of C16/C17 (C18,
-                 C19).  Its earlier round-0 passes on the 533-row and
-                 321-row bodies produced C10 (173 rows) and C14 (the whole
-                 of F1), so it is BY FAR the highest-yielding tool on this
-                 function.  **THE NEXT AGENT'S FIRST ACTION SHOULD BE TO
-                 RUN IT TO COMPLETION ON THE BODY BELOW** (`--rounds 2',
-                 ~20 min a round), and its finds here are cancelled pairs,
-                 which are always safe: they compile to nothing and the
-                 only reading needed is that the name is assigned at that
-                 point, which `o' and `s' are.
+     refsweep    **RAN TO COMPLETION: EXHAUSTED.**  `--rounds 2', 7067
+                 insertion points over 20 names, final 297 rows / 1130
+                 words with exactly two devices:
+                     o++/-- before `m = *(UnkVec **)(o + 0x8);'
+                     s++/-- before `s->unk_0C[0] = n2;'
+                 Both are already in the body below as C18 and C19, and the
+                 body below is 280 because it also carries C16/C17/C20,
+                 which refsweep's 313 base did not.  **So refsweep has
+                 NOTHING LEFT TO GIVE on this body and re-running it is a
+                 waste of twenty minutes** -- it is only worth re-running
+                 after a change that moves the allocation, which is what
+                 made it pay before (C10 on the 533-row body, 173 rows;
+                 C14 on the 321-row body, the whole of F1).
+     devsweep    **RAN TO COMPLETION.**  Final 281 rows with three devices,
+                 and the honest accounting of its six total finds is: ONE
+                 is safe and worth a row (C20, the condition-free do-while
+                 on `s->unk_20 = t;'), ONE is safe and inert (`if (p)'
+                 around `t += (0x2000 - t) >> 2;', see the ladder), and
+                 FOUR ARE UNDEFINED BEHAVIOUR:
+                     if (g)  around the trail shift               307  (UB)
+                     if (c)  around the trail shift               306  (UB)
+                     if (o)  around case 0's `v->unk_14 = ...'    292  (UB)
+                     if (g)  around the follower's `s->unk_16 ='  291  (UB)
+                     if (dv) around the 0x800 clamp's store       290  (UB
+                             on any path that enters case 1, 2 or 6
+                             directly -- `dv' is assigned only in case 0)
+                 `g', `c' and `o' are assigned only in arms or in the
+                 FOLLOWER half that those statements precede; the follower
+                 `if (g)' is the clearest case, since `g' is written only at
+                 case 2's tail and inside case 3/4, both in the HEAD half,
+                 and that statement is in the `else'.  **FOUR of devsweep's
+                 six finds on this one body are UB, and its final 281-row
+                 answer carries one of them.** Do not take its `best.c'.
 
    ### WARNING ABOUT refsweep ON THIS PARK, and it is a tool fact, not a
    park fact.  refsweep ranks candidates on `key = (abs(words - target),
@@ -265,9 +285,20 @@
    | C17 `s16 n2;' instead of `s32 n2;'  (widthsweep)            | 1130  | 292  |
    | C18 follower: cancelled `o++; o--;' before                  | 1130  | 283  |
    |     `m = *(UnkVec **)(o + 0x8);'   (refsweep)                |       |      |
-   | C19 shared tail: cancelled `s++; s--;' before               | 1130  | 281  |  <- THE BODY BELOW
+   | C19 shared tail: cancelled `s++; s--;' before               | 1130  | 281  |
    |     `s->unk_0C[0] = n2;'   (refsweep; this is a SECOND `s'   |       |      |
    |     pair, the first being C13)                              |       |      |
+   | C20 shared tail: `do { s->unk_20 = t; } while (0);'          | 1130  | 280  |  <- THE BODY BELOW
+   |     (devsweep; the ONE device of its six finds that is both  |       |      |
+   |      SAFE and worth anything -- no condition variable at     |       |      |
+   |      all, so there is nothing to gate)                      |       |      |
+   | ALONE: `if (p)' duplicated arm around                       | 1130  | 281  |
+   |     `t += (0x2000 - t) >> 2;' -- INERT, and inert again      |       |      |
+   |     STACKED on C20 (280).  devsweep scored it -7 on a body   |       |      |
+   |     that did NOT carry C13's `s++; s--;' at the same         |       |      |
+   |     statement: the two are ALTERNATIVES at one site and C13  |       |      |
+   |     is the cheaper spelling.  `p' IS a parameter, so this    |       |      |
+   |     one is SAFE -- it is just worth nothing here.            |       |      |
    |                                                            |       |      |
    | --- F1 variants, all measured on top of C1b..C7 ---        |       |      |
    | case 0 `D_80083780' INLINE at both uses, no `w'            | 1128  | 539  |
@@ -1014,7 +1045,10 @@ void func_s62_80024DAC(u8 *p, UnkVec *v, UnkSlot *s)
         s--;
         s->unk_0C[0] = n2;
         s->unk_1C = t;
-        s->unk_20 = t;
+        do
+        {
+            s->unk_20 = t;
+        } while (0);
         s->unk_1E = t;
         if ((u32)(n2 & 0xFF) >= 0x81)
         {
