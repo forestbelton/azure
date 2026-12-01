@@ -91,6 +91,34 @@ extern s16 D_8006CCE8[];
 extern s16 D_8006CD00[];
 extern u16 D_80082EA4;
 extern u8 D_80082E80[];
+extern const u8 D_b31f_8016A894[];
+/* 172 words / 0 differing.  THE FIFTH PARAMETER IS `s32', NOT `s16', AND THE
+   TEST IS WRITTEN `(s16)e == 0' -- that one spelling is what lands it, and the
+   ROM's four call sites agree (two `sw $zero, 0x10($sp)', two `sw $sN', no
+   16-bit conversion anywhere).  Global alloc ranks allocnos by
+   floor_log2(refs)*refs*10000/live_length (global.c, allocno_compare) and the
+   target needs `e' allocated BEFORE `f' so that `e' takes $s4 and `f' takes
+   $s5.  assign_parms attaches a REG_EQUIV note to a parameter only when its
+   nominal mode equals its passed mode, so a PROMOTED `s16' stack parm gets
+   none while an `s32' one does -- and update_equiv_regs (local-alloc.c:1105)
+   then DOUBLES the live length of any single-set pseudo carrying that note.
+   `s32 e' therefore prices `e' at 90 insns instead of 45, and with the `e'
+   test at loop_depth 3 (the two `do { } while (0);' wrappers below take its
+   reference count 2 -> 4) that is priority 888, which sits between `f' at 761
+   and the `&t' pointer at 1250.  With `s16 e' every other spelling of this
+   body reached 445, 666, 1777 or 2222 -- the window is unreachable, which is
+   why the park sat at a 5-row register exchange.
+   The duplicated arm `if (b) { f = b; } else { f = b; }' gives `f' a second
+   set, so birthing_insn_p (sched.c:2513, gated on reg_n_sets == 1) stops
+   boosting `f = b' to LAUNCH_PRIORITY; without it that insn ties with the
+   other two births at the end of block 0, emission falls to INSN_LUID order,
+   and `addiu $s3, $sp, 0x10' and `addu $s5, $s2, $zero' come out transposed
+   (172 words / 2 aligned differences).  The `do { } while (0);' over the
+   first nine statements is the loop_depth weight that fixes all five
+   callee-saved registers; without it, 172 words / 7 rows.  TWO table pointers
+   `g' and `g2', not one: one pointer set twice becomes a global allocno and
+   takes $a2 at both sites.  The late dead store `*(s16 *)(q + 0x32) = b;' is
+   what keeps `b' and `f' as two live pseudos (make_regs_eqv, cse.c:838). */
 extern u8 D_80013611;
 extern u32 D_800777F4[];
 /* PLAIN C, NO ASM DEVICE: 118 words / 11 aligned differences.  THIS IS THE
@@ -5948,7 +5976,68 @@ void func_b31f_801718E4(u8 *p, UnkVec *v)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b31f", func_b31f_80171A10);
+void func_b31f_80171A10(u8 *p, u32 b, s32 c, s32 d, s32 e)
+{
+    UnkDngB31fName32 t;
+    UnkNode *n;
+    u8 *q;
+    u8 *g;
+    u8 *g2;
+    u32 f;
+
+    t = *(UnkDngB31fName32 *)D_b31f_8016A894;
+    n = func_8003FD64(0x211, p);
+    if (b)
+    {
+        f = b;
+    }
+    else
+    {
+        f = b;
+    }
+    if (n != NULL)
+    {
+        do
+        {
+            n->unk_10 = (u32)func_b31f_801718E4;
+            *(s16 *)((u8 *)n->unk_08 + 0x2) = *(u16 *)(*(u8 **)(p + 0x8) + 0x2);
+            *(s16 *)((u8 *)n->unk_08 + 0x6) = *(u16 *)(*(u8 **)(p + 0x8) + 0x6);
+            *(s16 *)((u8 *)n->unk_08 + 0xA) = *(u16 *)(*(u8 **)(p + 0x8) + 0xA) - 0x14;
+            g = &t.bb[((b >> 9) & 7) * 4];
+            *(s16 *)((u8 *)n->unk_08 + 0x2) = *(u16 *)((u8 *)n->unk_08 + 0x2) + *(s16 *)g * 16;
+            *(s16 *)((u8 *)n->unk_08 + 0x6) = *(u16 *)((u8 *)n->unk_08 + 0x6) + (s16) * (u16 *)(g + 2) * 16;
+            ((UnkSlot *)n->unk_0C)->unk_06 = 6;
+            q = (u8 *)n + 0x20;
+        } while (0);
+        do
+        {
+            do
+            {
+                if ((s16)e == 0)
+                {
+                    n->unk_08->unk_0C = ((rand() & 0x7FFF) - 0x4000) << 7;
+                    n->unk_08->unk_10 = ((rand() & 0x7FFF) - 0x4000) << 7;
+                }
+                else
+                {
+                    n->unk_08->unk_0C = ((rand() & 0x7FFF) - 0x4000) << 6;
+                    n->unk_08->unk_10 = ((rand() & 0x7FFF) - 0x4000) << 6;
+                }
+            } while (0);
+        } while (0);
+        n->unk_08->unk_14 = ((rand() & 0x7FFF) - 0x4000) << 5;
+        g2 = &t.bb[((f >> 9) & 7) * 4];
+        n->unk_08->unk_0C += *(s16 *)g2 * 0x160000;
+        n->unk_08->unk_10 += (s16) * (u16 *)(g2 + 2) * 0x160000;
+        *(s16 *)(q + 0x14) = f;
+        *(s16 *)(q + 0x32) = b;
+        *(s16 *)(q + 0x32) = 7;
+        *(s16 *)(q + 0x34) = 7;
+        func_8004491C(n, (u32)func_b31f_80171704);
+        *(s32 *)q = c;
+        *(s32 *)(q + 0x8) = c;
+    }
+}
 
 /* One frame of the particle fade, 52 words, 0 differing, FIRST COMPILE: push
    the renderable 0x10000 further out in b->unk_08, scale the three colour
