@@ -503,8 +503,15 @@ Nine functions landed that day and every one of them turned on reading
 searches bodies too) before you measure anything.
 
 **The `reg_n_sets == 1` family.** Four passes gate on how many times a pseudo
-is set, with four different payoffs, and a DEAD second set is free in all but
-the last because flow deletes it:
+is set, with four different payoffs.
+
+**DO NOT ASSUME A DEAD SECOND SET IS FREE -- MEASURED FALSE.** An earlier
+version of this section said so. On `func_b05_80174228' a dead second set
+added purely to trip `loop.c:804's gate cost A WORD (353 against a 352
+target): **flow does not delete it.** What the `flow' bullet below actually
+licenses is narrower -- a second-block REFERENCE that *combine* later deletes.
+A dead SET is not that. Price every second set against the word count before
+you keep it.
 
   * `init_alias_analysis` (`sched.c:440`) -- one set + `REG_EQUAL` makes a
     store's address constant, so it conflicts with nothing and sched1 floats
@@ -824,6 +831,22 @@ above), so finding the missing word is the first job. `aligndiff's position
 rows will not tell you where it is -- on `func_lo16_800165B8' they were 60 rows
 of noise. Two cheap derivations localise it instead:
 
+**TAKE THE HISTOGRAM PER JAL-BRACKETED REGION, NOT ONLY WHOLE-BODY.** Faults
+in opposite directions CANCEL in the total and become invisible. On
+`func_b05_80174228' `lw' and `nop' were -3 in one region and +3 in another, so
+the whole-body histogram showed nothing while the per-region histograms named
+all four faults at once. Use the `jal' pairing to cut the regions, then
+histogram inside each. A region that nets 0 is clean; a region that nets
+non-zero tells you both the size and the opcode of its fault.
+
+**AND DECODE THE HISTOGRAM FROM THE INSTRUCTION WORD, NOT FROM objdump's
+MNEMONIC TEXT.** This is the alias trap in its worst form: on that body the
+text histogram read `li +15 / addiu -14 / move +9 / addu -8' and hid
+everything, because objdump prints `li'/`move' where the listing prints
+`addiu'/`addu'. Decoded from the encoding the same comparison read
+`addiu +1 / addu +1 / lbu +1 / lhu -1 / lui +1 / sll +1 / sra +1 / sw -2'.
+Folding the aliases by name is the minimum; decoding the word is correct.
+
 **FOLD objdump's ALIASES BEFORE YOU READ THE HISTOGRAM.** `li' and `move' are
 aliases for `addiu'/`addu', and if you count them separately you get large
 equal-and-opposite entries (+17/+18 against -17/-18 on `func_s07_80024020')
@@ -933,6 +956,21 @@ none of them a sweep:
   slot when the label is not owned, which is how a target gets the same
   `addu $a0,$fp,$zero' four times for one call. Moving a statement below the
   call made the join block start with the argument setup. 3 rows.
+
+**KNOW WHAT stmtsweep CANNOT SEE, BECAUSE THE RESIDUE KEEPS LIVING THERE.** It
+skips any statement containing a call, a deref, `[' or `->' -- so it never
+moves a store and never hoists out of a call argument -- and it does not
+consider a CHAINED assignment at all. On `func_b05_80174228' it reported "5
+movable assignments" and never offered `t->v0 = t->v2 = 0;', which was worth 2
+rows by hand; on `func_b27_80174BEC' both landed changes were store and
+subexpression order, and 15 sweep runs across three bodies were empty. When
+every sweep is empty on a word-exact body, that is where to look next.
+
+**THE SPILL-SLOT ORDER IS THE DECLARATION ORDER.** `reload1's `alter_reg'
+walks pseudos in regno order and `expand_decl' fixes a local's regno by where
+it is declared, so moving one declaration above another reorders the stack
+slots with no other change. Worth 6 rows on `func_b05_80174228' from moving a
+single `s32 z;' above an `SVECTOR *svp;'.
 
 **IF YOU WRITE YOUR OWN STATEMENT SWEEP, A SEMICOLON IS NOT A STATEMENT
 BOUNDARY YOU MAY REORDER.** `break;', `continue;', `goto X;' and `LABEL:;' all
