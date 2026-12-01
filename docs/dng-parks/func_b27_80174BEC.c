@@ -1,11 +1,18 @@
-/* func_b27_80174BEC -- PARK.  484/484 words, WORD-EXACT, 20 ALIGNED
-   DIFFERENCES (2026-12-01; 484/30 at the start of this visit, 479/484 and
-   105 rows two visits ago).  Residue is now TWO faults, both inside the
-   per-node fixed-point block and both duplicated in the two spawn loops:
-   RESIDUE A (12 rows -- the sum wants $v1 and a reg-reg copy of `ax' in the
-   load-delay slot) and RESIDUE B (8 rows -- the `-0x14' statement's `andi' is
-   scheduled last instead of first).  Live body below is the 20-row one.
-   ALL FIVE SWEEPS ARE EMPTY ON IT.  This is a body for the permuter.
+/* func_b27_80174BEC -- PARK.  484/484 words, WORD-EXACT, 12 ALIGNED
+   DIFFERENCES (2026-12-01 second visit; 484/20 at the start of it, 484/30
+   before that, 479/484 and 105 rows two visits ago).
+
+   **RESIDUE B IS CLOSED.  20 -> 12.**  The eight scheduling rows fell to one
+   device: the `-0x14' statement's `rand() & 0x1F' goes into a PER-LOOP local
+   (`tr' / `tr2') carrying an INSTRUCTION-FREE register tie,
+   `__asm__("" : "=r"(tr) : "0"(tr));'.  That gives the `andi's destination a
+   SECOND SET that survives to sched1, `birthing_insn_p' stops firing, the
+   LAUNCH_PRIORITY inheritance stops, and sched1 emits the whole group in the
+   target's exact order.  The dump line that proves it, and the four
+   conditions the device has to satisfy at once, are in the section
+   "RESIDUE B: HOW IT CLOSED" below.  Everything that remains is RESIDUE A's
+   12 rows -- the sum wants $v1 and a reg-reg copy of `ax' in the load-delay
+   slot -- and those are now the whole park.
 
    WHAT IT IS.  The spawner for the two mover steps landed in the same unit.
    A four-state machine on p[0x9B] (a balanced compare tree over {0,1,2,3};
@@ -198,7 +205,154 @@
          `ax = jx << 12;' alone above it, no copy                           74
          both axes with their copies above it              495 words / 190
 
-   RESIDUE B -- 8 ROWS.  Rows 184/188/189 and 317/321/322.  Target order is
+   RE-MEASURED ON THE 12-ROW BODY (2026-12-01, second visit).  The brief's
+   stale-rejected-list rule says a spelling measured against an older body has
+   not been measured against yours, and the device above MOVED the allocation
+   in this very block (the $v0/$v1 assignment and the whole emitted order of
+   the group changed).  So the six cheapest residue-A entries were re-spliced
+   on the 12-row body.  **ALL SIX ARE STILL INERT -- 484 words / 12 rows, every
+   one**, which is the opposite of what happened on func_b31f_801730AC and is
+   worth recording as such:
+       term hoisted into `tx'/`ty', sum into the store        12
+       `bx = <term> + ax;' (operands swapped)                 12
+       `tx = <term>; ax += tx;' (ax keeps its two sets)       12
+       park's spelling + `__asm__("" ::"r"(ax));' after it    12
+       `bx = ax; cx = bx + tx;' (two one-set pseudos)         12
+       one shared term local `tx' for both axes               12
+
+   AND A NEW PASS-LEVEL FACT: **THE COPY CAN BE MADE TO SURVIVE.**  This is
+   the first body on which it has.  Two instruction-free devices are needed
+   TOGETHER -- an opaque second SET on the copy's dest to stop combine folding
+   `bx = ax; bx += t;' into one `addu', and a keep-alive reference on `ax' to
+   stop local-alloc's `combine_regs' tying `bx' to `ax' and turning the copy
+   into a no-op move:
+
+       bx = ax;
+       __asm__("" : "=r"(bx) : "0"(bx));      -- combine barrier
+       __asm__("" ::"r"(ax));                 -- stops the combine_regs tie
+       bx += <term>;
+       *(s32 *)(w + 0xA4) = bx;
+
+   measures **488 words / 25 rows**, and the stream now CONTAINS the copy:
+   `move a0,s1' and `move v1,s0', i.e. `addu $a0,$s1,$zero' -- four of them,
+   one per axis per loop, which is exactly the four words it is long.  EITHER
+   DEVICE ALONE IS INERT: the tie alone is 484/12 (`addu s1,s1,v0', local-alloc
+   ties `bx' to `ax' and the no-op move is deleted) and the keep-alive alone is
+   484/12 (`addu v0,s1,v0', combine folded the copy away).  That is the
+   brief's "changes that only pay together" shape.
+   WHAT IS LEFT IS PURELY THE COPY'S SCHEDULED POSITION.  The target puts it
+   in the term load's delay slot (word 203, where the 12-row body has a `nop',
+   which is why the word count is equal); the device body floats it to word
+   189, ABOVE the `-0x14' statement's `lhu', and leaves the `nop' standing --
+   hence +1 word per site.  Naming the term and loading it BEFORE the copy
+   does not move it (`tx = <term>; bx = ax; tie; keep; bx += tx;' is the same
+   488/25, with the copy still at 189), and nor does putting the copy after
+   the term with the keep-alive dropped (484/12).  **So the next visit's
+   residue-A question is a scheduling one and not an allocation one: how to
+   make sched2 place an existing, independent reg-reg copy into the load's
+   delay slot instead of hoisting it to the top of the block.**  That is a
+   different question from the thirty-four spellings above, all of which were
+   about whether the copy exists at all.
+
+   ===================================================================
+   RESIDUE B: HOW IT CLOSED (2026-12-01, second visit).  20 -> 12.
+   ===================================================================
+
+   THE DEVICE, verbatim, in BOTH loops (the second loop's local is `tr2'):
+
+       tr = rand() & 0x1F;
+       __asm__("" : "=r"(tr) : "0"(tr));
+       *(s16 *)((u8 *)mv + 0xA) = (s16)(*(u16 *)((u8 *)mv + 0xA) - 0x14) + tr;
+
+   plus `s32 tr; s32 tr2;' declared between `s16 i;' and `u16 out[3];'.  The
+   asm contains NO INSTRUCTION and emits nothing (484 words unchanged), so it
+   lands under the brief's asm policy.
+
+   THE CHECK, from `sched.py --insn --sched1', and it is the thing to read
+   FIRST on any re-spelling.  The park body's own line was
+
+       ;; ready list at T-38: 347 (2) 340 (2) 307 (7f000001) 310 (7f000001),
+                                                      now 310 307 347 340
+
+   with insn 310 = `(set (reg:SI 168) (and:SI (reg:SI 2 v0) (const_int 31)))'.
+   On the device body the same group reads
+
+       ;; ready list at T-38: 348 (2) 341 (2) 306 (2) 311 (7f000001),
+                                                      now 311 348 341 306
+       ;; ready list at T-44: 306 (2), now 306
+       ;; ready list at T-45: 304 (2), now 304
+
+   with insn 304 = the `andi' (dest `reg/v:SI 97' = `tr') and insn 306 = the
+   asm's second SET of reg 97.  **NEITHER EVER PRINTS 7f000001.**  sched runs
+   backward, so being picked at T-45 means being emitted FIRST; the emitted
+   group becomes 301 304 [asm] 339 341 346 309 348 311 317 318, i.e. rand,
+   andi, sll, sra, sll, lhu, sra, addiu, addu, sh -- the target's order
+   exactly.  The dispatcher's reading of the axis was RIGHT: the `andi' had to
+   STOP being boosted, not be pushed harder.
+
+   FOUR CONDITIONS AT ONCE, AND EACH ONE WAS MEASURED SEPARATELY.  This is
+   why nine other spellings of "give it a second set" all FAILED:
+
+   (1) `reg_n_sets != 1' AT SCHED1, i.e. AFTER combine.  `reg_n_sets' is
+       flow's (flow.c:2102/2120/2378/2781) and flow runs at toplev.c:3463,
+       BEFORE combine at :3488 and sched1 at :3548 -- but **combine
+       DECREMENTS it when it deletes a set (combine.c:2368, :2391)**.  So
+       `tr = rand(); tr &= 0x1F;' -- two real sets at flow time, visible as
+       insns 303/305 in the `.flow' dump -- is NOT ENOUGH: combine folds the
+       copy into the `andi' and puts `reg_n_sets' back to 1.  Measured 484/20,
+       the park's own shape, with 305 still printing (7f000001).
+   (2) The second set must survive CSE2 as well, which runs at :3375 ahead of
+       flow.  Every self-folding plain-C device is gone by then: `tr &= 0x1F;',
+       `tr &= 0x3F;', `tr = tr & 0x1F;', `tr |= 0;', `tr ^= 0;', `tr += 0;'
+       after the assignment ALL measure 484/20, i.e. all inert.
+   (3) `reg_n_deaths == 1', because local-alloc.c:469-473 only hands a pseudo
+       to LOCAL alloc when `reg_basic_block >= 0 && reg_n_deaths == 1'.  Two
+       sets with two REAL uses in the block (`tr' reused for the `0x7FFF'
+       spin, or for `jx's `andi') gives deaths 2, the pseudo goes to
+       GLOBAL alloc, and global alloc runs AFTER local -- by which time the
+       `-0x14' chain already holds $v0 and `tr' CONFLICTS with hard reg 2
+       (`;; 97 conflicts: ... 2 16 17 29' in the `.greg' dump).  The order
+       comes out right and the registers come out SWAPPED, five rows a loop:
+       `andi v1,v0,0x1f / lhu v0 / addiu v0 / addu v0,v0,v1 / sh v0' against
+       the target's `andi $v0 / lhu $v1 / addiu $v1 / addu $v1,$v1,$v0 /
+       sh $v1'.  The asm tie READS `tr', so it is a set with no death.
+   (4) ONE BLOCK, so a SEPARATE LOCAL PER LOOP.  A single shared `tr' assigned
+       in both spawn loops is referenced in two blocks, which makes it global
+       (flow.c:2561) and loses condition (3) the same way -- 484/22 with the
+       order right and the registers swapped.
+
+   THE SPELLING TABLE FOR THE CLOSURE.  All 484 words unless stated; rows are
+   aligndiff on the onefunc standalone, which reproduces the real unit's
+   figure exactly (both read 484/12 for the body below), with the 20-row park
+   body interleaved as a canary between every batch and reading 20 every time.
+       per-loop `tr'/`tr2' + asm tie + second addend        12  <- KEPT
+       ditto with `tr' as the FIRST addend                  16
+       ditto with `s16 tr'                                  16
+       ditto + one `__asm__("" ::"r"(tr));' free use        36
+       ditto + two / four such free uses                 36 / 36
+       the free use WITHOUT the tie (one set again)         44
+       ONE SHARED `tr' + asm tie (global, registers swap)   22
+       --- the nine failed "second set" spellings ---
+       one shared `tr', plain `tr = rand() & 0x1F;'         22  (global)
+       ditto with `tr' first                                22
+       ditto `s16 tr'                                       24
+       ditto + `tr++; tr--;' after (or before)         22 / 22
+       ditto + `tr = 0;' at function entry                  22
+       per-loop `tr'/`tr2', single set                      20  (= the park;
+         naming per loop is NEUTRAL, the second set is the whole lever)
+       per-loop + dead `tr = 0;' immediately before         20  (set deleted
+         before flow -- a dead set buys NO `reg_n_sets', confirming the
+         brief's "do not assume a dead second set is free" from the other end)
+       per-loop + `tr = rand(); tr &= 0x1F;' (rmw)          20  (combine)
+       per-loop + `tr = rand(); tr = tr & 0x1F;'            20  (combine)
+       per-loop, `tr' reused for `jx's `andi' (2 deaths)     26
+       ditto for `jx' AND `jy' (3 sets, 3 deaths)           30
+       per-loop, `tr' reused for the `0x7FFF' spin           27  (2 deaths;
+         order RIGHT, registers swapped -- this is the (3) witness)
+       `u32 tr'                                      486 words / 31
+
+   WHAT THE PARK USED TO SAY ABOUT THESE 8 ROWS (kept, because the trace is
+   still the right trace): Rows 184/188/189 and 317/321/322.  Target order is
    `andi $v0,$v0,0x1F' (line 199, immediately after the `rand()' delay slot),
    then `sll $s1' / `sra $s1' / `sll $s0', then `lhu $v1,0xA($s2)'
    INTERLEAVED, then `sra $s0'; the candidate emits all four shift insns,
@@ -275,9 +429,33 @@
        the three `mv + 0x2/0x6/0xA = b + ...' stores as A,6,2        44
        ditto as 2,A,6                                                32
 
-   ALL FIVE SWEEPS WERE RUN ON THREE DIFFERENT BODIES THIS VISIT AND ALL
-   FIFTEEN RUNS CAME BACK EMPTY, each printing the body's own base so none is
-   contaminated:
+   ALL FIVE SWEEPS ARE EMPTY ON THE 12-ROW BODY TOO (2026-12-01, second
+   visit), re-run because the device moved the allocation.  Each printed
+   `base 12 rows, 484/484 words' and each ran with its OWN `AZURE_SCRATCH',
+   so none is contaminated:
+       refsweep    19 names, 3186 insertion points -- "no cancelled pair helps"
+       devsweep    122 statements, 19 names, 2440 candidates/round
+                                            -- "no wrapper helps"
+       stmtsweep   4 movable assignments    -- "no safe move helps"
+       widthsweep                           -- "no width change helps"
+       partsweep   enumerates the new `rand() & 0x1F' partition
+                   (2 names ['tr','tr2'], 2 partitions) and KEEPS THE SPLIT,
+                   which is the right answer -- merging them is the 484/22
+                   global-alloc case of condition (4) above
+                                            -- "no partition helps"
+   That is TWENTY empty sweep runs on four bodies now.
+
+   AND THE DEVICE'S OWN PLACEMENT IS A TIE EVERYWHERE IT CAN GO:
+       `s32 tr; s32 tr2;' between `s16 i;' and `u16 out[3]'   12  <- KEPT
+       declared FIRST in the block (above `UnkNode *n;')      12  (tie)
+       declared above `s16 jx;'                               12  (tie)
+       declared last, immediately above `tbl'                 12  (tie)
+       the device in the FIRST loop only                      16
+         -- so each loop's copy is worth exactly 4 rows and both are needed
+
+   ALL FIVE SWEEPS WERE ALSO RUN ON THREE DIFFERENT BODIES EARLIER THIS DAY
+   AND ALL FIFTEEN RUNS CAME BACK EMPTY, each printing the body's own base so
+   none is contaminated:
        the 30-row park body       base 30 rows, 484/484 -- all five empty
        a 30-row body with a DIFFERENT instruction stream (the `bx = term + ax'
          spelling, to test the pairing rule)
@@ -414,15 +592,24 @@
    assuming the pair survived -- THE READY-LIST LINE IS THE CHECK, and it
    reports what the compiler actually did.
 
-   NEXT AGENT'S BEST MOVE: THE BIRTHING-INSN AXIS JUST ABOVE -- give the
-   `andi's destination pseudo a second set, confirm in the .sched1 dump that
-   its ready-list number falls from 7f000001 to 2, and read the rows.  Those
-   are residue B's 8.  Residue A's 12 are a different matter and are closed
-   off: thirty-four spellings, six of them compiling to byte-identical
-   streams, because cse normalises every copy before the allocator sees it --
-   do not spend another visit on residue A without a NEW pass-level idea.
-   Both sweeps and the permuter are spent on this body, so the sched1
-   priority axis is the only live one.
+   THAT AXIS WAS RIGHT AND IT IS NOW SPENT -- see "RESIDUE B: HOW IT CLOSED"
+   above.  The one correction to the paragraph above: the dispatcher wrote
+   that `tr = rand() & 0x1F;' as its own statement "is still single-set".  It
+   is NOT -- a single `tr' assigned in BOTH spawn loops has TWO sets, and that
+   is exactly why it measured 22: the boost was already gone and the 22 is the
+   REGISTER SWAP that condition (3) above explains, not a surviving boost.
+   The `.sched1' line for that body reads `304 (2)', not 7f000001.  Reading
+   the dump rather than the row count is what separated the two faults.
+
+   NEXT AGENT'S BEST MOVE: RESIDUE A's 12 ROWS, and they are the whole park
+   now.  Thirty-four spellings are spent on it, six of them compiling to
+   byte-identical streams, because cse normalises every copy before the
+   allocator sees it -- do not spend a visit on it without a NEW pass-level
+   idea.  What IS new since those 34 were measured: the allocation has MOVED
+   (the fixed-point block's $v0/$v1 assignment and the whole emitted order of
+   the group changed with the device), so the brief's stale-rejected-list rule
+   applies to every one of them.  The cheapest four were re-measured on the
+   12-row body this visit and are recorded with the residue-A table.
 
    DECLARATIONS
    u8 *func_8003DF74(u8 *, UnkSlot *, s16 *, s16);
@@ -481,6 +668,8 @@ void func_b27_80174BEC(u8 *p, UnkVec *b, u8 *c, u8 *d)
     s32 ax;
     s32 ay;
     s16 i;
+    s32 tr;
+    s32 tr2;
     u16 out[3];
     UnkDngB27Name32 tbl = *(UnkDngB27Name32 *)D_b27_80170854;
 
@@ -531,7 +720,9 @@ void func_b27_80174BEC(u8 *p, UnkVec *b, u8 *c, u8 *d)
                     jy = (rand() & 0x1F) - 0x10;
                     *(s16 *)((u8 *)mv + 0x2) = *(u16 *)((u8 *)mv + 0x2) + jx;
                     *(s16 *)((u8 *)mv + 0x6) = *(u16 *)((u8 *)mv + 0x6) + jy;
-                    *(s16 *)((u8 *)mv + 0xA) = (s16)(*(u16 *)((u8 *)mv + 0xA) - 0x14) + (rand() & 0x1F);
+                    tr = rand() & 0x1F;
+                    __asm__("" : "=r"(tr) : "0"(tr));
+                    *(s16 *)((u8 *)mv + 0xA) = (s16)(*(u16 *)((u8 *)mv + 0xA) - 0x14) + tr;
                     n++;
                     n--;
                     e++;
@@ -584,7 +775,9 @@ void func_b27_80174BEC(u8 *p, UnkVec *b, u8 *c, u8 *d)
                     jy = (rand() & 0x1F) - 0x10;
                     *(s16 *)((u8 *)mv + 0x2) = *(u16 *)((u8 *)mv + 0x2) + jx;
                     *(s16 *)((u8 *)mv + 0x6) = *(u16 *)((u8 *)mv + 0x6) + jy;
-                    *(s16 *)((u8 *)mv + 0xA) = (s16)(*(u16 *)((u8 *)mv + 0xA) - 0x14) + (rand() & 0x1F);
+                    tr2 = rand() & 0x1F;
+                    __asm__("" : "=r"(tr2) : "0"(tr2));
+                    *(s16 *)((u8 *)mv + 0xA) = (s16)(*(u16 *)((u8 *)mv + 0xA) - 0x14) + tr2;
                     ax = jx << 12;
                     *(s32 *)(w2 + 0x60) = ax;
                     ay = jy << 12;
