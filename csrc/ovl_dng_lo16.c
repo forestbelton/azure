@@ -31,6 +31,12 @@ extern u8 D_80077DE8[];
 extern u32 D_8001F5B4[];
 extern u16 D_8001F6F8[];
 
+/* Same function as `func_800A07D0' above; func_lo16_8001C5E4 uses the result
+   as a u32 (`(a >> 10) & 3'), and the declared return type decides whether
+   the caller emits the mask. An alias rather than a changed prototype, so no
+   landed caller moves. */
+u32 func_800A07D0_u(s16, s16, s16, s16) __asm__("func_800A07D0");
+
 extern u8 D_800DCF5A;
 extern s32 D_8008346C;
 extern s8 D_80012D52;
@@ -2681,7 +2687,157 @@ s16 func_lo16_8001C06C(s16 *p, s16 *q, s16 f, s16 *ox, s16 *oy)
     return n;
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_8001C5E4);
+s32 func_lo16_8001C5E4(s16 *p0, s16 *p1, s16 flag, s16 *ox, s16 *oy, s32 *acc, s32 *delta);
+
+s32 func_lo16_8001C5E4(s16 *p0, s16 *p1, s16 flag, s16 *ox, s16 *oy, s32 *acc, s32 *delta)
+{
+    u8 *b;
+    UnkDngLo16Grid *g;
+    UnkDungeonCell *c;
+    UnkDungeonCell *c2;
+    UnkDungeonCell *c3;
+    s32 ang;
+    s32 ang2;
+    s32 ang3;
+    s16 ex;
+    s16 ey;
+    s32 d;
+    s16 d2;
+    s16 n;
+    s16 nx;
+    s16 ny;
+    s16 tx;
+    s16 ty;
+    s16 x;
+    s16 y;
+    s32 r;
+    u32 a;
+
+    b = (u8 *)&D_80083160;
+    g = (UnkDngLo16Grid *)(b + 0x1DC);
+    n = 0;
+    y = (u16)p0[1];
+    x = p0[0];
+    d = (u16)p0[3];
+    d2 = d;
+    ex = (u16)p1[0];
+    ey = (u16)p1[1];
+    nx = abs(p1[0] - p0[0]) - 4;
+    if (nx <= 0)
+    {
+        nx = 1;
+    }
+    tx = nx;
+    if (tx >= 5)
+    {
+        tx = 4;
+    }
+    nx -= tx;
+    if (nx <= 0)
+    {
+        nx = 1;
+    }
+    ny = abs(ey - y) - 4;
+    if (ny <= 0)
+    {
+        ny = 1;
+    }
+    ty = ny;
+    if (ty >= 5)
+    {
+        ty = 4;
+    }
+    ny -= ty;
+    if (ny <= 0)
+    {
+        ny = 1;
+    }
+    if (flag != 0)
+    {
+        r = func_800A6D30() % nx;
+        *ox = r;
+        tx = x + r * *(u16 *)((s16)d * 2 + (s32)D_8006CCD8) + *(u16 *)((s16)d * 2 + (s32)D_8006CCD8) * (u16)tx;
+        r = func_800A6D30() % ny;
+        *oy = r;
+        ty = y + r * *(u16 *)((s16)d * 2 + (s32)D_8006CCE8) + *(u16 *)((s16)d * 2 + (s32)D_8006CCE8) * (u16)ty;
+    }
+    else
+    {
+        tx = x + (u16)*ox * *(u16 *)((s16)d * 2 + (s32)D_8006CCD8) + *(u16 *)((s16)d * 2 + (s32)D_8006CCD8) * (u16)tx;
+        ty = y + (u16)*oy * *(u16 *)((s16)d * 2 + (s32)D_8006CCE8) + *(u16 *)((s16)d * 2 + (s32)D_8006CCE8) * (u16)ty;
+    }
+    for (;;)
+    {
+        ang = ((u16 *)acc)[1] & 0xFFE0;
+        c = (UnkDungeonCell *)(((y << g->unk_14) + x) * 6 + (s32)D_800EA000_s);
+        if (*(s16 *)&c->unk_02 != 0x4000 && abs(*(s16 *)&c->unk_02 - (s16)ang) >= 0x21)
+        {
+            return -1;
+        }
+        *(s16 *)&c->unk_02 = ang;
+        if (x == tx && y == ty)
+        {
+            break;
+        }
+        *acc += *delta;
+        n++;
+        x += *(u16 *)((s16)d * 2 + (s32)D_8006CCD8);
+        y += *(u16 *)((s16)d * 2 + (s32)D_8006CCE8);
+    }
+    if (tx != ex || ty != ey)
+    {
+        if (*(s16 *)(d2 * 2 + (s32)D_8006CCD8) != 0)
+        {
+            ty = ey;
+        }
+        else
+        {
+            tx = ex;
+        }
+        a = func_800A07D0_u(x, y, tx, ty);
+        for (;;)
+        {
+            ang2 = ((u16 *)acc)[1] & 0xFFE0;
+            c2 = (UnkDungeonCell *)(((y << g->unk_14) + x) * 6 + (s32)D_800EA000_s);
+            if (*(s16 *)&c2->unk_02 != 0x4000 && abs(*(s16 *)&c2->unk_02 - (s16)ang2) >= 0x21)
+            {
+                return -1;
+            }
+            *(s16 *)&c2->unk_02 = ang2;
+            if (x == tx && y == ty)
+            {
+                break;
+            }
+            *acc += *delta;
+            n++;
+            x += *(u16 *)(((a >> 10) & 3) * 4 + (s32)D_8006CCD8);
+            y += *(u16 *)(((a >> 10) & 3) * 4 + (s32)D_8006CCE8);
+        }
+    }
+    if (tx != ex || ty != ey)
+    {
+        a = func_800A07D0_u(x, y, ex, ey);
+        for (;;)
+        {
+            ang3 = ((u16 *)acc)[1] & 0xFFE0;
+            c3 = (UnkDungeonCell *)(((y << g->unk_14) + x) * 6 + (s32)D_800EA000_s);
+            if (*(s16 *)&c3->unk_02 != 0x4000 && abs(*(s16 *)&c3->unk_02 - (s16)ang3) >= 0x21)
+            {
+                return -1;
+            }
+            *(s16 *)&c3->unk_02 = ang3;
+            if (x == ex && y == ey)
+            {
+                break;
+            }
+            *acc += *delta;
+            n++;
+            x += *(u16 *)(((a >> 10) & 3) * 4 + (s32)D_8006CCD8);
+            y += *(u16 *)(((a >> 10) & 3) * 4 + (s32)D_8006CCE8);
+        }
+    }
+    return n;
+}
 
 s16 func_lo16_8001CBD4(s16 x, s16 y, s16 d);
 
