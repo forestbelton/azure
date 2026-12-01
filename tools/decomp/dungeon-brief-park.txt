@@ -767,6 +767,32 @@ process name. One agent tried to `pkill' its own finished sweeps and the only
 live match was ANOTHER agent's refsweep on a different function. Launch yours
 under `timeout' and let them exit; never `pkill`/`killall` by pattern.
 
+## NEVER DELETE YOUR PARK FILE. IT IS THE ONLY DURABLE COPY OF YOUR WORK
+
+**You write the park. The dispatcher deletes it, after the body is in `csrc/`
+and `make containers` is byte-identical.** Deleting it yourself as part of
+claiming a landing destroys the only copy in the repo, because you do not
+write `csrc/` and your working copy is in a temp directory that a cleanup can
+remove at any moment -- that has already cost five agents their work once.
+
+This happened on 2026-11-30 on `func_s03_800245B4`: the park was deleted on
+landing WITHOUT the landed body ever being written into it, so 282/282 existed
+only in the hand-back message and one file under `/tmp`. It was recovered, and
+it did not have to be recoverable.
+
+**So, in order, every time:**
+
+1. Write the finished body AND its comment block AND its `DECLARATIONS` block
+   into `docs/dng-parks/<FUNC>.c`, and mark the header LANDED.
+2. Re-verify from a PRISTINE copy of committed `csrc/` -- `parksplice` the park
+   you just wrote, then `aligndiff`. If the park does not reproduce your
+   measurement, your park is wrong, whatever your working copy says.
+3. Report. Say where the park is. Do not delete it, do not `git rm` it, and do
+   not touch `csrc/`.
+
+A park that reproduces from committed `csrc/` is a landing. A body that only
+exists in your working copy is a transcript.
+
 ## ASM DEVICES: INSTRUCTION-FREE IS ALLOWED, AN INSTRUCTION IS NOT
 
 **forest's ruling, 2026-11-30.** The old rule was "asm devices are a last
