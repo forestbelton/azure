@@ -37,8 +37,30 @@ mkdir -p "$W"
 # are build inputs. cdk-gcc is the game compiler, psx272-gcc the second one
 # that stands in for PSY-Q 4.0 on the 0x80400000 twin (without it the main.bin
 # debug objects fail), and psyq-include-lf the LF-converted PSY-Q headers.
+# /asm/ IS EXCLUDED, AND THAT IS LOAD-BEARING, NOT AN OPTIMISATION.
+# Everything under asm/ is splat output and nothing else -- it is gitignored and
+# regenerated wholesale by `splat split'. If rsync copies SRC's asm/ in, it
+# OVERWRITES the listings splat generated here, and then the yaml content stamp
+# below lies: the stamp says "W's linker scripts match W's yaml", which is true,
+# while W's asm/ has silently reverted to whatever SRC happens to have.
+#
+# MEASURED ON 2026-11-30, and it cost a false FAIL. splat/dungeon.bin.yaml had
+# just gained a `.rodata, ovl_dng_lo16' window. The first run after that change
+# saw the hash differ, re-split in W, and reported all four containers
+# byte-identical -- correct. The SECOND run saw the same hash, skipped the
+# re-split, and rsync had just restored SRC's pre-change listings, so dungeon.bin
+# came out +0x50 with the first difference at 0x2ab85c, inside the very window
+# that had changed. The failure looked exactly like the landing under test
+# breaking the container, which is the most expensive way for this script to be
+# wrong: the honest answer was already proved and the next step would have been
+# to discard a correct body.
+#
+# With asm/ excluded, W's asm/ persists as splat left it and the stamp means
+# what it says. A deliberately stale SRC/asm -- the normal state while agents
+# are measuring, since `splat split' is forbidden in the real tree then -- no
+# longer leaks in.
 rsync -a --delete \
-      --exclude '/scratch/' --exclude '/.git/' \
+      --exclude '/scratch/' --exclude '/.git/' --exclude '/asm/' \
       "$SRC"/ "$W"/
 mkdir -p "$W/scratch"
 for d in cdk-gcc psx272-gcc psyq-include-lf; do

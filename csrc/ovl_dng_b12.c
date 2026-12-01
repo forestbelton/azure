@@ -46,6 +46,16 @@ extern s16 D_8006CCD8[];
 extern s16 D_8006CCE8[];
 extern s16 D_8006CD00[];
 extern u8 D_80082E80[];
+typedef struct UnkDngB12Name8
+{
+    u8 b[0x8];
+} UnkDngB12Name8;
+s16 func_80065F90(s16, s32);
+void func_80065770(SVECTOR *v, s32 *dv, s16 *sz, s16 *pp, s16 *fl, s32 n);
+u16 func_80066460(s32, s32, s32, s32);
+void func_80066640(void *, s32);
+void func_800667D0(void *);
+void func_800DBA90(u8 *);
 extern u16 D_80082EA4;
 typedef struct UnkDngRoom2970
 {
@@ -2723,7 +2733,155 @@ void func_b12_80173F38(u8 *p)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b12", func_b12_80173FDC);
+s32 func_b12_80173FDC(u8 *p, UnkVec *b)
+{
+    u8 rec[0x20];
+    SVECTOR grid[64];
+    Unk80083160 *g = &D_80083160;
+    UnkNode *n;
+    u8 *ln;
+    u8 *dm;
+    u8 *q;
+    u8 *v;
+    u8 *gr;
+    u8 *gr2;
+    s32 *dv;
+    s16 *sz;
+    s16 *fl;
+    s16 *zw;
+    s32 *xw;
+    s32 *xr2;
+    s16 *zr2;
+    s16 *zr;
+    s32 *xr;
+    s32 i;
+    s32 j;
+    s32 jj;
+    s32 z;
+
+    dv = (s32 *)0x1F800000;
+    sz = (s16 *)0x1F800100;
+    while (1)
+    {
+        p++;
+        p--;
+        fl = (s16 *)0x1F800180;
+        gr = (u8 *)grid;
+        *(u8 **)rec = gr;
+        *(u8 **)(rec + 0x4) = gr;
+        *(s16 *)(rec + 0xA) = 0;
+        *(s16 *)(rec + 0xC) = *(u16 *)(p + 0x10) - 0x400;
+        do
+        {
+        } while (0);
+        if (b)
+        {
+            q = p;
+        }
+        else
+        {
+            q = p;
+        }
+        *(s16 *)(rec + 0x8) = func_80065F90(*(s16 *)(p + 0x12), 0x40);
+        for (i = 0; i < 8; i++)
+        {
+            for (j = 7; j >= 0; j--)
+            {
+                v = (u8 *)grid;
+                b++;
+                b--;
+                gr2 = v;
+                v = v + ((j << 3) + (i << 6));
+                *(s16 *)(v + 0x2) = i * ((8 - *(s16 *)(q + 0xE)) << 4) / 8;
+                *(s16 *)v = (func_800644B8(j << 9) *
+                             func_800644B8((((*(u16 *)(v + 0x2)) << 16) >> 12) + 0x800)) >>
+                            18;
+                *(s16 *)(v + 0x4) = (func_80064584(j << 9) *
+                                     func_800644B8((((*(u16 *)(v + 0x2)) << 16) >> 12) + 0x800)) >>
+                                    18;
+            }
+        }
+        if (i)
+        {
+            *(s16 *)(rec + 0x18) = 0x40;
+            *(UnkDngB12Name8 *)(rec + 0x10) = *(UnkDngB12Name8 *)q;
+        }
+        else
+        {
+            *(s16 *)(rec + 0x18) = 0x40;
+            *(UnkDngB12Name8 *)(rec + 0x10) = *(UnkDngB12Name8 *)q;
+        }
+        *(s16 *)(rec + 0x1A) = 1;
+        func_800DBA90(rec);
+        func_80065770((SVECTOR *)gr2, dv, sz, fl, fl, *(s16 *)(rec + 0x18));
+        i = 56;
+        xr = dv + 56;
+        zr = sz + 56;
+        for (; i > 0; i -= 8)
+        {
+            for (j = 7; j >= 0; j--)
+            {
+                z = (zr[j] + zr[j - 8]) >> 3;
+                if ((u32)z < 0x1E0)
+                {
+                    ln = *(u8 **)(g->unk_00 + 0x8D0);
+                    *(u32 *)(g->unk_00 + 0x8D0) = (u32)ln + 0x14;
+                    dm = *(u8 **)(g->unk_00 + 0x8D0);
+                    *(u32 *)(g->unk_00 + 0x8D0) = (u32)dm + 0xC;
+                    func_80067F20((u32 *)dm, 0, 0, func_80066460(0, 1, 0, 0), 0);
+                    *(s32 *)(ln + 0x4) = *(s32 *)(q + 0x8);
+                    *(s32 *)(ln + 0xC) = *(s32 *)(q + 0x8);
+                    func_800667D0(ln);
+                    func_80066640(ln, 1);
+                    *(s32 *)(ln + 0x8) = xr[j];
+                    *(s32 *)(ln + 0x10) = xr[j - 8];
+                    addPrim((u32 *)(g->unk_00 + 0xB0) + z, ln);
+                    addPrim((u32 *)(g->unk_00 + 0xB0) + z, dm);
+                }
+            }
+            zr -= 8;
+            xr -= 8;
+        }
+        xr2 = dv + 48;
+        zr2 = sz + 48;
+        for (i = 48; i > 0; i -= 8)
+        {
+            zw = zr2;
+            xw = xr2;
+            for (j = 7; j >= 0; j--)
+            {
+                jj = (j + 1) & 7;
+                z = (zr2[j] + zw[jj]) >> 3;
+                if ((u32)z < 0x1E0)
+                {
+                    ln = *(u8 **)(g->unk_00 + 0x8D0);
+                    *(u32 *)(g->unk_00 + 0x8D0) = (u32)ln + 0x14;
+                    dm = *(u8 **)(g->unk_00 + 0x8D0);
+                    *(u32 *)(g->unk_00 + 0x8D0) = (u32)dm + 0xC;
+                    func_80067F20((u32 *)dm, 0, 0, func_80066460(0, 1, 0, 0), 0);
+                    *(s32 *)(ln + 0x4) = *(s32 *)(q + 0x8);
+                    *(s32 *)(ln + 0xC) = *(s32 *)(q + 0x8);
+                    func_800667D0(ln);
+                    func_80066640(ln, 1);
+                    *(s32 *)(ln + 0x8) = xr2[j];
+                    *(s32 *)(ln + 0x10) = xw[jj];
+                    addPrim((u32 *)(g->unk_00 + 0xB0) + z, ln);
+                    addPrim((u32 *)(g->unk_00 + 0xB0) + z, dm);
+                }
+            }
+            xr2 -= 8;
+            zr2 -= 8;
+        }
+        n = *(UnkNode **)(p - 0x8);
+        if (n == NULL)
+        {
+            break;
+        }
+        p = (u8 *)n + 0x20;
+        b = *(UnkVec **)((u8 *)n + 0x8);
+    }
+    return 0;
+}
 
 /* The node walk, the relinked twin of the resident overlay's func_800ADBCC
    (csrc/ovl_dungeon_800A4B88.c): walk the second list off p - 8, park a
