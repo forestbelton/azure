@@ -21,6 +21,7 @@ void func_8009CE1C(u8 *, s16, s16, s16, s16, u32, s16);
 extern s16 D_8006CCD8[];
 extern s16 D_8006CCE8[];
 extern u8 D_80082E80[];
+s32 func_80064710(s32);
 extern u16 D_80082E94;
 extern u8 D_80083498[];
 extern u8 D_80083780[];
@@ -564,4 +565,147 @@ void func_s70_80024B48(u8 *p)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s70", func_s70_80024C14);
+/* 266/266 words, 0 differing.  `b' IS A REDUCED GIV OF THE INNER LOOP, and the
+   constant has to be LOOP-INVARIANT BEFORE loop.c RUNS for that to happen.
+   With a literal 0x1F800000 in the initialiser, move_movables hoists the
+   constant's pseudo -- but count_loop_regs_set has already run, so n_times_set
+   still says the register is set inside the loop, invariant_p fails on it,
+   simplify_giv_expr refuses it as an add_val, and `b' is neither biv nor giv.
+   That is 255 words against 266.  The local `bs', assigned before the
+   `while (1)', is invariant from the start; `b' then reduces with mult 4 and
+   add_val = bs, and loop.c's own emit_iv_add_mult emits the initialiser in the
+   INNER PREHEADER -- which is simultaneously why it reads the BIV register
+   ($s1, not m) and why it is emitted LAST in the outer body.
+
+   WHERE `bs' IS ASSIGNED IS WORTH FOUR ROWS, so do not move it into the loop
+   for tidiness.  In the outer body it is a real `li $v1,0x1F800000' whose LUID
+   is below the giv-reduction insns, and sched2 puts it before the `sll'
+   (266/6, with $v1 for $t0 and sll/lui swapped).  Above the `while (1)' it is a
+   single-set pseudo carrying REG_EQUIV, so reload rematerialises it
+   immediately before the `addu' -- the target's position AND the target's
+   register, a reload temp, at word 139.
+
+   `i = m;' GOES ABOVE THE `if (m < 15 - m)' GUARD, NOT INSIDE IT, and this is
+   a delay-slot fact about reorg's scan direction.  Inside the guard, `i = m' is
+   the first insn of the thread after `beqz $t0', and reorg's FORWARD scan may
+   only take an insn referencing resources the BRANCH references -- $t0 alone --
+   so `move $s1,$s5', `sll $fp,$s2,6' and `sll $s4,$s2,2' are all rejected and
+   `addiu $v0,$zero,0xF' is taken instead.  Above the guard the insn is in the
+   branch's own block, where reorg's BACKWARD scan reaches it, stepping over
+   `li $t0,1' because that sets what the branch needs.  266/2 -> 266/0.
+
+   THE `if (m < 15 - m)' GUARD IS LOAD-BEARING although it is a tautology given
+   the enclosing `for' -- without it the body is 265 words.
+
+   The multiplier's read must stay an ARRAY REF, `((s16 *)q)[0x24]', not
+   `*(s16 *)(q + 0x48)'.  `w0' is address-taken, so its assignment is a real
+   store to sp+0x420 and the next statement loads from q+0x48; a plain
+   dereference is not MEM_IN_STRUCT_P, so sched.c must assume they may alias,
+   the store is pinned before the load, and that forces `mflo $v0'.  An
+   ARRAY_REF sets MEM_IN_STRUCT_P and sched1 then sinks the store past the
+   `mflo' as the target does, where dbr puts it in the `bgez' delay slot.  Only
+   the MULTIPLIER's read needs it: converting all three reads of q+0x48 is
+   8 rows against 7.
+
+   Phase A deliberately writes the same eight words phase B then overwrites:
+   both loops address 0x1F800000 + i*4 and phase B's j = 0 pass covers phase A's
+   range.  That is the ROM's behaviour, not a transcription error.  */
+s32 func_s70_80024C14(u8 *p)
+{
+    Unk80083160 *g = &D_80083160;
+    u8 *q;
+    UnkNode *n;
+    POLY_G4 *t;
+    u32 *dm;
+    u32 *c;
+    u32 *b;
+    u32 bs;
+    s32 jj;
+    u32 *b2;
+    s32 i;
+    s32 j;
+    s32 k;
+    s32 m;
+    u16 sv[4];
+    s32 vtx[16][16];
+    s32 w0;
+    s32 w1;
+
+    bs = 0x1F800000;
+    while (1)
+    {
+        q = p;
+        for (i = 7; i >= 0; i--)
+        {
+            k = (func_800644B8((i + *(s16 *)(q + 0x48)) * 1200) >> 7) + 0x20;
+            *(u32 *)(i * 4 + 0x1F800000) = k + ((k << 8) + (k << 16));
+        }
+        for (j = 0; j < 16; j++)
+        {
+            for (i = 0; i < 16; i++)
+            {
+                sv[0] = *(u16 *)(q + 0xC) + i * 64;
+                sv[1] = *(u16 *)(q + 0xE) + j * 64;
+                sv[2] = *(u16 *)(q + 0x10);
+                RotTransPers((SVECTOR *)sv, (long *)&vtx[i][j], (long *)&w0, (long *)&w1);
+                sv[0] = sv[0] - *(u16 *)(q + 0x4);
+                sv[1] = sv[1] - *(u16 *)(q + 0x6);
+                w0 = (func_800644B8((func_80064710((s16)sv[0] * (s16)sv[0] +
+                                                   (s16)sv[1] * (s16)sv[1]) >>
+                                     2) *
+                                        100 -
+                                    (*(s16 *)(q + 0x48) << 8)) >>
+                      7) +
+                     0x20;
+                w0 = w0 * (0x20 - ((s16 *)q)[0x24]) / 32;
+                b2 = (u32 *)(i * 4 + 0x1F800000);
+                *(u32 *)((u8 *)b2 + j * 64) = w0 + (w0 << 8) + (w0 << 16);
+            }
+        }
+        if (*(s16 *)(q + 0x48) < 7)
+        {
+            m = 7 - *(s16 *)(q + 0x48);
+        }
+        else
+        {
+            m = 0;
+        }
+        for (j = m; j < 15 - m; j++)
+        {
+            i = m;
+            if (m < 15 - m)
+            {
+                jj = j * 64;
+                for (; i < 15 - m; i++)
+                {
+                    b = (u32 *)(i * 4 + bs);
+                    t = (POLY_G4 *)*(u32 *)(g->unk_00 + 0x8D0);
+                    *(u32 *)(g->unk_00 + 0x8D0) = (u32)t + 0x24;
+                    c = (u32 *)(jj + (u32)b);
+                    *(u32 *)&t->r0 = c[0];
+                    *(u32 *)&t->r1 = c[0x10];
+                    *(u32 *)&t->r2 = c[1];
+                    *(u32 *)&t->r3 = c[0x11];
+                    SetPolyG4(t);
+                    SetSemiTrans((u8 *)t, 1);
+                    *(u32 *)&t->x0 = vtx[i][j];
+                    *(u32 *)&t->x1 = vtx[i][j + 1];
+                    *(u32 *)&t->x2 = vtx[i + 1][j];
+                    *(u32 *)&t->x3 = vtx[i + 1][j + 1];
+                    addPrim((u32 *)(g->unk_00 + 0xB0), t);
+                }
+            }
+        }
+        dm = (u32 *)*(u32 *)(g->unk_00 + 0x8D0);
+        *(u32 *)(g->unk_00 + 0x8D0) = (u32)dm + 0xC;
+        func_80067F20(dm, 0, 0, GetTPage(0, 2, 0, 0), 0);
+        addPrim((u32 *)(g->unk_00 + 0xB0), dm);
+        n = *(UnkNode **)(p - 0x8);
+        if (n == NULL)
+        {
+            break;
+        }
+        p = (u8 *)n + 0x20;
+    }
+    return 0;
+}
