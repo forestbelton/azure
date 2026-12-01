@@ -133,6 +133,67 @@ for tag,i1,i2,j1,j2 in sm.get_opcodes():
 nd = sum(1 for r in out if r[0]!='=')
 print("built %d words, target %d words, %d aligned differences" % (len(got), len(tgt), nd))
 
+# `--strict' -- THE POSITIONWISE COUNT, word N against word N, no realignment.
+#
+# THERE ARE THREE CONVENTIONS IN THIS PROJECT AND THEY DISAGREE BY A LOT. On one
+# intermediate body of func_s41_800257D0 on 2026-11-30 they read 13 (aligned),
+# 23 (ovlverify, masked) and 29 (positionwise). An agent reasonably called the
+# largest "the honest figure" and wrote its own counter. All three are correct
+# about different questions:
+#
+#   aligned (default)  INDEPENDENT faults. difflib realigns first, so a
+#                      one-instruction SHIFT inside a run with equal
+#                      (opcode, immediate) keys is reported as one `+' and one
+#                      `-' rather than as every word in the run differing.
+#                      This is what you want when RANKING a park or deciding
+#                      what to change next -- see the --breakdown note on
+#                      derivative branch rows, same idea.
+#   ovlverify          word N vs word N, but it MASKS every relocated word, so
+#                      a wrong `jal' target or a wrong %lo symbol is invisible.
+#                      `seqcheck.py' is the other half of that check.
+#   --strict (this)    word N vs word N with only the relocation-aware
+#                      comparison aligndiff already does -- the high half of a
+#                      %hi/%lo pair, the opcode class of a j/jal. Counts the
+#                      CASCADE, so a single missing word early in the body
+#                      inflates it, which is exactly why it is not the default.
+#
+# WHAT IS NOT IN DOUBT, and it is the property the landing gate rests on:
+# **0 aligned differences implies 0 positionwise differences.** Zero requires
+# every row tagged `=', which requires `wordeq' on every pair and no insert or
+# delete, so with equal lengths the alignment is the identity. A landing can
+# never be hidden by the realignment. Verified on every landed body, which is
+# also container-verified byte-identical.
+#
+# MEASURED ON 2026-11-30, AND THE DIRECTION IS THE OPPOSITE OF "aligndiff
+# UNDERSTATES". Two parks, same build:
+#
+#   func_s65_8002458C   873/873 words, WORD-EXACT   aligned  11   strict  12
+#   func_s05_8002401C   825 of 842 words, 17 short  aligned 363   strict 670
+#
+# On a word-exact body the two agree within one row -- the default is honest and
+# `--strict' tells you nothing new. On a body with a length gap the positionwise
+# count is almost entirely CASCADE: 307 of s05's 670 rows exist only because
+# every word after the first missing one is compared against its neighbour.
+# So the larger number is not the more honest one, and ranking a queue on it
+# would put length-fault parks last when they are usually the cheapest -- which
+# is exactly backwards. func_s70_80024C14 read 101 aligned rows while five words
+# short and 18 the moment it was word-exact; its positionwise count would have
+# read far worse and been no more informative.
+#
+# RANK WITH THE DEFAULT. Reach for `--strict' as a DIAGNOSTIC: a large gap
+# between the two means one early positional fault rather than many independent
+# ones, which tells you to go find the missing word instead of chasing rows.
+if '--strict' in sys.argv:
+    n = min(len(got), len(tgt))
+    bad = [i for i in range(n) if not wordeq(i, i)]
+    extra = abs(len(got) - len(tgt))
+    print("strict: %d positionwise differences over %d compared words%s"
+          % (len(bad), n,
+             (" (+%d unmatched, lengths differ)" % extra) if extra else ""))
+    if nd == 0 and bad:
+        print("strict: *** 0 aligned but %d positionwise -- REPORT THIS, it "
+              "would break the landing gate's premise ***" % len(bad))
+
 # `--breakdown' (OPT-IN -- the default output is byte-for-byte what it always
 # was, because agents are parsing it right now) splits that count into
 # INDEPENDENT faults and BRANCH DISPLACEMENTS.
