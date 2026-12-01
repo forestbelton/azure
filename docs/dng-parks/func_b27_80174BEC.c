@@ -341,22 +341,88 @@
    makes by reprinting, which is also why only three candidates appeared in
    8009 iterations.  DO NOT RE-RUN IT LONGER on the strength of that line.
 
-   NEXT AGENT'S BEST MOVE: RESIDUE B'S UNRESOLVED CAVEAT, which is the only
-   question left here with a cheap answer.  Residue A is understood and
-   closed off: thirty-four spellings, six of them byte-identical streams,
-   because cse normalises every copy before the allocator sees it -- do not
-   spend another visit on it without a NEW pass-level idea.  Residue B is
-   different: the target is sched1's OWN order with one `andi' moved from
-   eighth to first, and the trace's two printouts for insns 307/310/338/345
-   DISAGREE (`7f000001' in the ready-list parenthetical against `priority = 2'
-   and `3' on the per-insn lines).  Settle which number `rank_for_schedule'
-   actually compared -- sched.c prints INSN_PRIORITY in hex there, so one of
-   the two readings is of a different field -- BEFORE theorising about
-   sched1's choice at its T-38.  If the ready-list number is the real
-   priority, this is not a tie at all and the source has a handle on it; if it
-   is not, residue B is as closed as residue A and this park's remaining 20
-   rows are a compiler-pass problem, not a C-spelling one.  Say which, with
-   the dump line you read it from.  Both sweeps and the permuter are spent.
+   ==== THE RESIDUE B CAVEAT IS SETTLED (2026-12-01, dispatcher), AND IT
+   ==== INVERTS THIS PARK'S READING OF THE SCHED1 DECISION.
+
+   Read out of sched.c in scratch/gcc-src/cdk-gcc-b18 -- no measurement
+   needed, this is a source question:
+
+   * BOTH PRINTOUTS ARE INSN_PRIORITY.  The ready-list parenthetical
+     (sched.c:3817-3820) prints it with `%x'; the per-insn lines
+     (sched.c:3746-3749) print the same field with `%4d'.  Neither is a
+     different field, so there is no mis-reading to resolve -- they are the
+     same field AT DIFFERENT TIMES.
+   * THE PER-INSN DUMP IS STATIC.  It runs ONCE, after `SCHED_SORT' and
+     IMMEDIATELY BEFORE `clock = 0' and the list-scheduling loop, so
+     `priority = 2' is the value `priority()' computed and nothing has
+     mutated it yet.  The ready-list line prints the LIVE value at each
+     clock.
+   * `0x7f000001' IS NOT A PRIORITY AT ALL.  It is `LAUNCH_PRIORITY',
+     sched.c:189, verbatim.  Line 3998 assigns it to the insn CURRENTLY being
+     scheduled for the duration of `schedule_insn' and then overwrites it with
+     `DONE_PRIORITY' (-1) at line 4000, with the comment saying why: to give
+     that insn "high enough priority that at least one (maybe more)
+     reg-killing insns can be launched ahead of all others".
+   * SO AN INSN SHOWING 7f000001 IN THE READY LIST INHERITED IT.  The route
+     is `adjust_priority' (sched.c ~2555-2595) via `birthing_insn_p':
+     `case 0: if (birthing_insn_p (PATTERN (prev))) { int max = max_priority;
+     if (max > INSN_PRIORITY (prev)) INSN_PRIORITY (prev) = max; }', and
+     `max_priority' (line 2621) is `MAX (INSN_PRIORITY (ready[0]),
+     INSN_PRIORITY (insn))' -- `insn' being the one holding LAUNCH_PRIORITY.
+     That is how TWO insns print 7f000001 in one ready list.
+   * AND IT IS THE ONLY SCHED1 MUTATION THAT EVER FIRES.  The whole
+     `adjust_priority' body is gated on `reload_completed == 0', so it is
+     sched1-only -- which agrees with this park's sched2 dump showing plain
+     `2's and with the s65 park's finding that `birthing_insn_p' returns 0
+     outright once reload is done.  Inside it, the REG_DEAD switch carries
+     gcc's own comment that it "has no effect, because REG_DEAD notes are
+     removed before we ever get here", so `n_deaths' is always 0 and EVERY
+     ready insn in sched1 reaches the birthing test.
+
+   WHAT THAT MEANS FOR THE 8 ROWS.  **IT WAS NEVER A TIE, AND INSN_LUID NEVER
+   ENTERED IT.**  At sched1's T-38 the ready list was `347 (2) 340 (2)
+   307 (7f000001) 310 (7f000001)': 310 beat 347 and 340 on
+   `rank_for_schedule's FIRST key (sched.c:2439,
+   `INSN_PRIORITY (tmp) - INSN_PRIORITY (tmp2)'), by 0x7f000001 against 2.
+   This park's conclusion that "the key that decides it is the third one,
+   INSN_LUID ... which is why source statement order cannot reach it directly"
+   is WRONG, and it is wrong in the direction that matters: the decision is on
+   the FIRST key, and that key is reachable.
+
+   AND THE SIGN IS THE OPPOSITE OF WHAT A BOOST SOUNDS LIKE.  sched runs
+   BACKWARD, so being PICKED EARLY places an insn LATE in the emitted stream.
+   The `andi' (310) is boosted, wins its pick, and is emitted EIGHTH.  The
+   target emits it FIRST.  **So what is wanted is for the `andi' to STOP being
+   boosted** -- to stop being a birthing insn -- not to be pushed harder.
+
+   THE NEW AXIS, AND IT IS A SOURCE-LEVEL CONDITION.  `birthing_insn_p'
+   (sched.c:2513) returns, for a `SET' whose dest is a `REG' that IS live
+   before the insn, exactly `reg_n_sets[i] == 1'.  A pseudo with TWO OR MORE
+   SETS IN THE FUNCTION IS NOT BIRTHING.  That is a property of the SOURCE,
+   and it is an axis no sweep in this project varies and that none of the ten
+   residue-B spellings above touches: every one of them keeps the `andi's
+   destination a fresh single-set pseudo, which is why `tr = rand() & 0x1F;'
+   as its own statement measured 22 and not 20 -- it is still single-set.
+   Give that destination a second set and the boost should not fire.
+   CAVEAT TO CHECK FIRST, because it decides whether the idiom works:
+   `reg_n_sets' is flow.c's count, and this park has already measured that a
+   cancelled `x++; x--;' pair "does NOT extend a live range: combine folds the
+   two addiu before local-alloc prices it".  Live range is not the same
+   question as `reg_n_sets', but if combine deletes the pair the sets go with
+   it.  So verify the count in the dump (`.flow'/`.combine', or the `.sched1'
+   dump's own ready-list line changing from 7f000001 to 2) rather than
+   assuming the pair survived -- THE READY-LIST LINE IS THE CHECK, and it
+   reports what the compiler actually did.
+
+   NEXT AGENT'S BEST MOVE: THE BIRTHING-INSN AXIS JUST ABOVE -- give the
+   `andi's destination pseudo a second set, confirm in the .sched1 dump that
+   its ready-list number falls from 7f000001 to 2, and read the rows.  Those
+   are residue B's 8.  Residue A's 12 are a different matter and are closed
+   off: thirty-four spellings, six of them compiling to byte-identical
+   streams, because cse normalises every copy before the allocator sees it --
+   do not spend another visit on residue A without a NEW pass-level idea.
+   Both sweeps and the permuter are spent on this body, so the sched1
+   priority axis is the only live one.
 
    DECLARATIONS
    u8 *func_8003DF74(u8 *, UnkSlot *, s16 *, s16);
