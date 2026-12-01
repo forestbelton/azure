@@ -53,30 +53,60 @@ MAX_JOBS = int(os.environ.get("AZURE_PERM_JOBS") or 20)
 def jobs_in_flight():
     """Jobs held by permuter processes other than this one's children.
 
-    Counts only the top-level permuter.py invocations: each forks a worker
-    pool whose members carry the same argv, so counting every matching
-    process would multiply the figure by the pool size.
+    Counts only the TOP-LEVEL permuter.py invocations, identified by PARENTAGE:
+    a process is top-level when its parent is not itself a permuter.py.
+
+    WHY NOT BY ARGV. That is what this did, filtering the pool out by looking
+    for `multiprocessing' or `forkserver' in the worker's command line -- and
+    decomp-permuter's pool carries NEITHER. Its workers are plain forks with
+    argv byte-identical to the parent, so an 8-job search presented as nine
+    matching processes and the budget read 9 * 8 = 72.
+
+    MEASURED ON 2026-11-30: one live `--jobs 8' search made every subsequent
+    permrun refuse with "72 of the 20-job budget is already held", so a second
+    search could never start while a first one ran -- and the message named a
+    cause that did not exist, which is the expensive part. `ps' showed nine
+    processes, one parent and eight forks, all with the same argv.
+
+    Parentage is immune to how the pool is spawned, which argv-matching never
+    was. Note the ordering: the `timeout' wrapper is EXCLUDED from the set
+    first, so the real top-level (whose parent IS that wrapper) still counts
+    while the forks (whose parent is the top-level) do not.
     """
-    total = 0
     me = os.getpid()
+    matching = {}
     for ent in os.listdir("/proc"):
         if not ent.isdigit() or int(ent) == me:
             continue
+        pid = int(ent)
         try:
             with open(os.path.join("/proc", ent, "cmdline"), "rb") as fh:
                 argv = fh.read().split(b"\0")
+            with open(os.path.join("/proc", ent, "stat"), "rb") as fh:
+                stat = fh.read()
         except (IOError, OSError):
             continue
         argv = [a.decode("utf-8", "replace") for a in argv if a]
-        if not any(a.endswith("permuter.py") for a in argv):
-            continue
-        if any("forkserver" in a or "multiprocessing" in a for a in argv):
+        if not argv or not any(a.endswith("permuter.py") for a in argv):
             continue
         # The `timeout` wrapper carries the same argv as the search it wraps,
         # so counting both doubles every run -- which quietly halved this
-        # budget the moment the wrapper was added.
+        # budget the moment the wrapper was added. It must also stay OUT of
+        # `matching', or the search it wraps looks like a child and vanishes.
         if os.path.basename(argv[0]) == "timeout":
             continue
+        # /proc/PID/stat field 4 is the ppid, after a comm field that may
+        # itself contain spaces or parentheses -- so split after the last ')'.
+        try:
+            ppid = int(stat[stat.rindex(b")") + 1:].split()[1])
+        except (ValueError, IndexError):
+            continue
+        matching[pid] = (ppid, argv)
+
+    total = 0
+    for pid, (ppid, argv) in matching.items():
+        if ppid in matching:
+            continue          # a worker fork of a search already counted
         if "-j" in argv:
             try:
                 total += int(argv[argv.index("-j") + 1])
