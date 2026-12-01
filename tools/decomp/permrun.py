@@ -71,8 +71,19 @@ So the protocol is a THREE-MINUTE run, then `permcheck' plus `aligndiff' on
 each output, and read the WORD COUNT first: a candidate that is not word-exact
 has not been measured at all (the gap inflates every aligndiff bucket), and if
 the whole batch is long the objective is pulling the wrong way and a 40-minute
-run will too. Three minutes decides what forty would have. Only when an
-EQUAL-LENGTH candidate appears is the long run worth starting.
+run will too. Three minutes decides what forty would have.
+
+AN EQUAL-LENGTH CANDIDATE IS NOT ENOUGH EITHER -- READ THE ROW COUNT TOO.
+Measured 2026-12-01 on func_b27_80174BEC, base 484/20 and all five sweeps
+empty, which is the case this tool is meant for: IMPROVED base=1140 ->
+best=1120, and the three candidates measured 484/22, 484/22 and 483/22. TWO
+WERE WORD-EXACT AND STILL TWO ROWS WORSE THAN THE BASE. So the word count only
+rules candidates OUT; it never rules one in. Note the shape of that verdict --
+a 1.8% score gain on a body scoring 1140, with three candidates in 8009
+iterations. A score improvement smaller than the permuter's own reprinting
+noise is not a finding, and on a big body that is most of what three minutes
+produces. Start the long run only for a candidate that is equal length AND has
+FEWER aligned rows than the base.
 """
 import datetime
 import io

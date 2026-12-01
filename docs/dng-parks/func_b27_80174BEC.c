@@ -323,15 +323,40 @@
        ... = (*(u16 *)(mv+0xA) - 0x14) + (rand()&0x1F)       481 / 113
        ... = *(u16 *)(mv+0xA) - 0x14 + (rand()&0x1F)         481 / 113
 
-   NEXT AGENT'S BEST MOVE: the permuter.  Every sweep is empty on this body,
-   residue A needs cse to keep a copy that no source spelling keeps and
-   residue B needs sched1's output order changed, and those are exactly the
-   two kinds of change a cross-value permutation can stumble into and a
-   one-change-at-a-time sweep cannot.  Run `permimport.py' AFTER reading this
-   header (the park moved today, so any older snapshot is stale) and apply the
-   three gates; in particular gate 2, because four of the five remaining
-   source axes here are statement positions whose "improvement" is often an
-   uninitialised read.
+   THE PERMUTER WAS RUN AND IT IS A NEGATIVE (2026-12-01, dispatcher).
+   permimport scaffolded cleanly (the UnkDngB27Name12 typedef shape that used
+   to break it is fixed); permrun reported IMPROVED base=1140 -> best=1120 in
+   three minutes at 4 jobs, 8009 iterations, three candidates.  Screened all
+   three with permcheck + aligndiff against the spliced unit copy (which
+   reproduces this park's own figure, 484/20):
+       output-1120-1   484 words / 22 rows
+       output-1120-2   484 words / 22 rows
+       output-1120-3   483 words / 22 rows
+   TWO OF THE THREE ARE EQUAL LENGTH AND STILL WORSE THAN THE BASE.  That is
+   a NEW failure mode for the screening protocol -- b05 and s65 were rejected
+   on length alone, and an equal-length candidate is what the protocol says is
+   worth a long run.  So a word-count screen is NECESSARY AND NOT SUFFICIENT;
+   read aligndiff's ROW count too before committing the forty minutes.  A 1.8%
+   score improvement on a body scoring 1140 is inside the noise the permuter
+   makes by reprinting, which is also why only three candidates appeared in
+   8009 iterations.  DO NOT RE-RUN IT LONGER on the strength of that line.
+
+   NEXT AGENT'S BEST MOVE: RESIDUE B'S UNRESOLVED CAVEAT, which is the only
+   question left here with a cheap answer.  Residue A is understood and
+   closed off: thirty-four spellings, six of them byte-identical streams,
+   because cse normalises every copy before the allocator sees it -- do not
+   spend another visit on it without a NEW pass-level idea.  Residue B is
+   different: the target is sched1's OWN order with one `andi' moved from
+   eighth to first, and the trace's two printouts for insns 307/310/338/345
+   DISAGREE (`7f000001' in the ready-list parenthetical against `priority = 2'
+   and `3' on the per-insn lines).  Settle which number `rank_for_schedule'
+   actually compared -- sched.c prints INSN_PRIORITY in hex there, so one of
+   the two readings is of a different field -- BEFORE theorising about
+   sched1's choice at its T-38.  If the ready-list number is the real
+   priority, this is not a tie at all and the source has a handle on it; if it
+   is not, residue B is as closed as residue A and this park's remaining 20
+   rows are a compiler-pass problem, not a C-spelling one.  Say which, with
+   the dump line you read it from.  Both sweeps and the permuter are spent.
 
    DECLARATIONS
    u8 *func_8003DF74(u8 *, UnkSlot *, s16 *, s16);
