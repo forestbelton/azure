@@ -1,5 +1,148 @@
 /* PARK: func_s34_80024714, csrc/ovl_dng_s34.c, agent-h242, 2026-11-26.
 
+   *** 2026-11-30, agent-s34ag: WORD-EXACT AT 677/677, 30 ALIGNED ROWS
+   (was 678 words / 151 rows).  Partition now 20 register / 3 immediate /
+   1 opcode / 6 position, of which 1 is a derivative branch displacement.
+   NO ASM DEVICE, NO DUPLICATED-ARM DEVICE, NO UB.
+
+   THE WHOLE LENGTH FAULT AND 63 OF THE 151 ROWS WERE ONE DECLARATION:
+   `out' must be the SAME s32:16 BITFIELD PAIR as mn/mx, not a DVECTOR.
+   `assign_stack_temp' (function.c) calls
+   `assign_stack_local (mode, size, mode == BLKmode ? -1 : 0)', and with
+   align == -1 `assign_stack_local' does
+   `size = CEIL_ROUND (size, BIGGEST_ALIGNMENT / BITS_PER_UNIT)' -- so a
+   BLKmode local of 4 bytes gets an EIGHT-byte slot.  DVECTOR is
+   `{short vx, vy;}': TYPE_ALIGN 16 is below GET_MODE_ALIGNMENT (SImode) == 32,
+   so layout_type leaves it BLKmode and `out' took 0x58..0x5F.  That pushed
+   `w' from 0x5C to 0x60 and every spill slot with it
+   (0x60/0x64/0x68/0x6C -> 0x64/0x68/0x6C/0x70), giving frame 0xA0 and
+   `.frame $sp,160 # vars= 104' against the target's 0x98 / `vars= 96'.  The
+   bitfield pair has TYPE_ALIGN 32 and size 32, so it is SImode, takes exactly
+   4 bytes, and emits the same `lh'/`lhu' at 0x58 and 0x5A the target has.
+   The frame is now byte-identical: `.frame $sp,152 # vars= 96, regs= 10/0'.
+
+   THE OLD HEADER'S DIAGNOSIS WAS WRONG IN TWO PLACES, AND BOTH COST VISITS:
+   * "two slots too many" -- the slot COUNT was always 4 on each side; the
+     fault was ONE SLOT'S SIZE.  Read `.frame ... # vars= N' before counting
+     slots by hand.
+   * "the 151 is a partition of 74 register / 32 immediate / 8 opcode /
+     37 position" -- it was not.  aligndiff aligns what it can and attributes
+     the rest, so a one-word length fault inflated every bucket.  Fixing the
+     length alone took it to 88 with NO other change.
+
+   THE MEASUREMENT LADDER (aligndiff rows, R included; all 677/677 unless
+   noted).  Each line is one change on top of the line above:
+
+     park body as parked (DVECTOR out)               678 / 151
+     + out as UnkDng24714MinMax (bitfield pair)      677 /  88   <- the word
+     + colour as (c<<16)+(c<<8)+c, WRITTEN INLINE    677 /  72
+       (three re-reads of *(s32 *)(q + 0xC))
+     + d = mn.vy shared, y = d, box.h = mx.vy - d    677 / 105   WORSE ALONE
+     + else arm split: lo = box.y; lo += (...)/8     677 /  76
+     + clamp as `hi -= hi % 224'                     677 /  74
+     + `s16 d' instead of `s32 d'                    677 /  55
+     + rec[0]/rec[4] as two separate stores          677 /  47 (after the
+                                                     lo-first move below)
+     + `lo = box.y;' FIRST in the then arm           677 /  47
+     + mx.vy/mn.vy assigned from *((u16 *)&out + 1)  678 /  37   ONE WORD LONG
+     + final quad: t->x2 = t->x3 = t->x0 + box.w     677 /  35   <- the pair
+     + jittered quad: `t->u0 = t->u1 = 0;' moved
+       to AFTER `t->y1 = t->y3 = ...', and the final
+       quad's `box.x + box.w' restored               677 /  30   <- THIS BODY
+
+   FOUR THINGS IN THAT LADDER ARE WORTH CARRYING AWAY.
+
+   * `d = mn.vy' SHARED IS A 31-ROW REGRESSION ON ITS OWN AND IS LOAD-BEARING
+     ANYWAY.  The old header rejected it at "31 rows".  It is the only thing
+     that takes TWO references off `mn', which is what moves mn/mx from
+     $s5/$s7 to the target's $s7/$fp.  Measured as a 32-cell lever matrix:
+     D alone 122, D+E 83, D+E+F 81, B+D+E+F 74.  A lever that is harmful
+     alone is not a closed axis.
+
+   * THE ALLOCATION IS ARITHMETIC, NOT A SWEEP.  `allocno_compare' ranks by
+     floor_log2(refs)*refs*10000/live_length, and `reg_n_refs += loop_depth'
+     (flow.c:2128) means every reference inside the `while (1)' counts TWO.
+     On the 72-row body the s-register contenders were
+       94 hi  21/156 -> 5384   86 mn 54/566 -> 4770   385 (addPrim mask)
+       52/562 -> 4626          93 lo 16/143 -> 4475   87 mx 50/566 -> 4416
+     and the target's order needs 94 > 93 > 385 > 86 > 87.  That is a system:
+     mn must lose 2 refs (the shared mn.vy) and lo must gain 2 (the else-arm
+     split).  A cancelled `lo++; lo--;' pair gives FOUR refs, overshoots
+     94, and measures 98 -- which is why refsweep returns a clean negative
+     here.  Compute the window first; the pair is too coarse for it.
+
+   * `*((u16 *)&out + 1)' AND `t->x0 + box.w' EACH COST A WORD IN THE WRONG
+     DIRECTION AND CANCEL.  The unsigned read is +1 word (the target really
+     does load out.vy twice, `lh 0x5A' for the compare and `lhu 0x5A' for the
+     bitfield insert); the single box.x read is -1.  Alone they measure 37/678
+     and 43/676; together 35/677.
+     `(u16)out.vy' and a signed/unsigned bitfield union both cost 3 words --
+     only the pointer form reaches the bare `lhu'.
+
+   * A SEPARATE LOCAL FOR THE CLAMPED `hi' CROSSES INTO ANOTHER CODEGEN
+     REGIME.  The target plainly has two pseudos there -- it holds the clamp
+     in $a1 and emits `addu $s4, $a1, $zero' in the else arm -- but adding
+     `s32 hq;' for it measures 656/199: the extra pseudo drops register
+     pressure far enough that `&D_80083160' gets HOISTED, and the ~20
+     `lui %hi / addiu %lo' pairs this function re-materialises at every use
+     collapse into one.  21 words, function-wide.  DO NOT re-try this without
+     a plan for keeping that address re-materialised.
+
+   MEASURED AND REJECTED (all on the 72- or 74-row body, so each is scoped to
+   a body very close to this one):
+
+     mn.vy shared via `y' (no separate d)            679 / 108
+     cross-value merge i->hi (then) / i->lo (else)   677 / 77, 91
+     devsweep `if (w)' duplicated arm around
+       `hi = (box.h * i) / 8 + lo'                   677 / 79 on A+B alone,
+       and WORTH NOTHING once D+E+F are in (74 either way) -- this is the
+       devsweep find from the 88-row body and it is now redundant
+     cancelled `lo++; lo--;' at six positions        677 / 98..103
+     `do { } while (0)' around any addPrim site      678-680 / 105..117
+     `if (lo)' / `if (hi)' duplicated arm on w = 4
+       or ac4 = acc * 4                              678 / 99
+     t->v0/t->v2 moved before t->u2/t->u3            677 / 78..82
+     clamp as `hi /= 224; hi *= 224;'                677 / 74 (ties `-= %')
+     u16/s32/s8/u8 for `d'                           56 / 74 / 65 / 78
+     `(u32)*(u32 *)&out >> 16' for the unsigned read 680 / 74
+
+   ALL FIVE SWEEPS COME BACK EMPTY ON THIS BODY: widthsweep, refsweep,
+   devsweep, stmtsweep and partsweep were each run on the 88-, 72-, 55-, 49-,
+   47- and 30-row bodies with a separately scoped AZURE_SCRATCH, every run
+   reproduced the body's own base, and the only find in any of them was the
+   `if (w)' arm above.  NOTE: stmtsweep MISSED the `lo = box.y;' move that is
+   worth 2 rows (49 -> 47) although it reported 7 movable assignments -- so
+   its negative is not a proof for a statement it did consider.
+
+   THE REMAINING 30 ROWS ARE TWO CLUSTERS AND NOTHING ELSE.
+
+   (A) 24 rows, indices 149..238: the `/224' clamp and the i/lo/hi block.
+       The target keeps the CLAMPED hi in $a1 -- a caller-saved register,
+       which is only possible because nothing between `sll $a1, $v0, 5'
+       (0x800249BC) and `addu $s4, $a1, $zero' (0x80024A58) is a call -- and
+       the candidate keeps it in $s4, so `i' is pushed from the target's
+       $s4/$s5 (shared with hi and lo) down to $s0.  THE TESTABLE CLAIM: the
+       original source has TWO variables here, one for the clamped band edge
+       and one for `hi', and the way to get a second pseudo without the
+       pressure collapse above is to keep the first one's live range short
+       (assign it inside the else arm only, or recompute it there) rather
+       than to declare another local that is live across the whole `if'.
+       `addu $s5, $v0, $a3' at 0x80024A54 also says the target's else arm is
+       the UNSPLIT `lo = (box.h * i) / 8 + box.y;', so the split this body
+       needs for the ref count is itself one of these rows (205, 208): a
+       spelling that buys lo its two references somewhere else would remove
+       them.
+
+   (B) 5 rows, indices 548 and 571..578: the FINAL quad's
+       `t->u0 = t->u1 = 0;' lands 6 insns late, and the final quad re-reads
+       box.x where the target does not.  Moving it to position 4 (right after
+       `t->y1 = t->y3 = ...', which is what the JITTERED quad now does) fixes
+       the position and reaches 27 rows, but at 676 words -- it is ONE WORD
+       SHORT and I could not find the missing word.  A full 2 x 8 x 8 sweep of
+       {u0 position in each quad} x {box.x form} has its word-exact floor at
+       30 and its absolute floor at 26/675, so the last word in cluster (B)
+       is NOT on the statement-order axis.
+
    TARGET 677 words. BEST BUILT 678 words, 151 ALIGNED DIFFERENCES
    (tools/decomp/aligndiff.py, R rows INCLUDED); ovlverify reports 527 masked
    on the same body, which is the word-against-word count and is noise here.
@@ -158,7 +301,7 @@ s32 func_s34_80024714(u8 *p)
     RECT box;
     SVECTOR vecs[4];
     u8 rec[0x20];
-    DVECTOR out;
+    UnkDng24714MinMax out;
     s32 w;
     s32 acc;
     s32 ac4;
@@ -169,7 +312,7 @@ s32 func_s34_80024714(u8 *p)
     s32 row;
     s32 ang;
     s32 y;
-    s32 d;
+    s16 d;
 
     acc = 0;
     while (1)
@@ -193,7 +336,8 @@ s32 func_s34_80024714(u8 *p)
                 vecs[i].vz = 0x10;
             }
         }
-        *(u8 **)rec = *(u8 **)(rec + 0x4) = (u8 *)vecs;
+        *(u8 **)rec = (u8 *)vecs;
+        *(u8 **)(rec + 0x4) = (u8 *)vecs;
         *(s16 *)(rec + 0x8) = *(s16 *)(rec + 0xA) = 0;
         *(s16 *)(rec + 0xC) = g->unk_B8 - g->unk_C8;
         memcpy(rec + 0x10, q + 0x4, 8);
@@ -215,38 +359,39 @@ s32 func_s34_80024714(u8 *p)
             }
             if (mx.vy < out.vy)
             {
-                mx.vy = out.vy;
+                mx.vy = *((u16 *)&out + 1);
             }
             else if (out.vy < mn.vy)
             {
-                mn.vy = out.vy;
+                mn.vy = *((u16 *)&out + 1);
             }
         }
         box.x = mn.vx;
         box.w = mx.vx - mn.vx;
         acc >>= 2;
-        y = mn.vy;
+        d = mn.vy;
+        y = d;
         if (g->unk_00 != D_801C9E40)
         {
             y += 0xE0;
         }
         box.y = y;
-        box.h = mx.vy - mn.vy;
+        box.h = mx.vy - d;
         if ((u32)acc < 0x1E0)
         {
             hi = box.y + box.h;
             if (box.y / 224 != hi / 224)
             {
-                hi = (hi / 224) * 224;
+                hi -= hi % 224;
             }
             if (*(s16 *)&g->unk_B8 != 0)
             {
+                lo = box.y;
                 i = 0x28 - *(s16 *)(q + 0x10);
                 if (i >= 9)
                 {
                     i = 8;
                 }
-                lo = box.y;
                 hi = (box.h * i) / 8 + lo;
             }
             else
@@ -256,7 +401,8 @@ s32 func_s34_80024714(u8 *p)
                 {
                     i = 0;
                 }
-                lo = (box.h * i) / 8 + box.y;
+                lo = box.y;
+                lo += (box.h * i) / 8;
             }
             w = 4;
             ac4 = acc * 4;
@@ -269,7 +415,7 @@ s32 func_s34_80024714(u8 *p)
                 }
                 if (*(s32 *)(q + 0xC) > 0)
                 {
-                    col = *(s32 *)(q + 0xC) * 0x10101;
+                    col = (*(s32 *)(q + 0xC) << 16) + (*(s32 *)(q + 0xC) << 8) + *(s32 *)(q + 0xC);
                 }
                 else
                 {
@@ -317,8 +463,8 @@ s32 func_s34_80024714(u8 *p)
                     t->x0 = t->x1 = box.x + rand() % 5 - 2;
                     t->x2 = t->x3 = t->x0 + box.w;
                     t->y0 = t->y2 = (s16)box.y % 224 + rand() % 5 - 2;
-                    t->u0 = t->u1 = 0;
                     t->y1 = t->y3 = t->y0 + box.h;
+                    t->u0 = t->u1 = 0;
                     t->u2 = t->u3 = (u8)box.w;
                     t->v0 = t->v2 = 0;
                     t->v1 = t->v3 = (u8)box.h;
@@ -341,9 +487,9 @@ s32 func_s34_80024714(u8 *p)
             t->x0 = t->x1 = box.x;
             t->x2 = t->x3 = box.x + box.w;
             t->y0 = t->y2 = (s16)box.y % 224;
-            t->u0 = t->u1 = 0;
             t->y1 = t->y3 = t->y0 + box.h;
             t->u2 = t->u3 = (u8)box.w;
+            t->u0 = t->u1 = 0;
             t->v0 = t->v2 = 0;
             t->v1 = t->v3 = (u8)box.h;
             addPrim((u32 *)(g->unk_00 + 0xB0) + acc, t);
