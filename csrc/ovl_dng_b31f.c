@@ -91,6 +91,53 @@ extern s16 D_8006CCE8[];
 extern s16 D_8006CD00[];
 extern u16 D_80082EA4;
 extern u8 D_80082E80[];
+extern u8 D_80013611;
+extern u32 D_800777F4[];
+/* PLAIN C, NO ASM DEVICE: 118 words / 11 aligned differences.  THIS IS THE
+   LIVE BODY BY forest's DECISION ON 2026-11-30: offered the instruction-free
+   asm variant at 118/0, he chose a permuter run from here instead, because the
+   entry region (words 0..13, including the load-delay nop at 12) is already
+   BYTE EXACT and all eleven rows are `src' and `q' exchanging $s2 and $s3 from
+   word 14 onward -- a pure global-allocno order question, and a basin that
+   appears nowhere in this park's six-agent history.
+   `src' needs n_refs >= 10 at unchanged length; without a device `src' scores
+   2*6/63 = 0.190 against `q's 2*5/59 = 0.169, and the cancelled pair's
+   accumulator takes `q' to 3*9/59 = 0.457 so they swap.  Section 6 has the
+   arithmetic.  The two asm bodies that DO reach 0 are kept below under `#if 0';
+   the instruction-free one may be landed without asking under the standing
+   policy if the permuter comes back empty, but ask before taking the one with
+   a `lui' in it. */
+/* 118 words, 0 differing.  LANDED 2026-11-30.  THE ASM HOLDS NO INSTRUCTION:
+   `__asm__("" : "=r"(g) : "0"(g0))' is a zero-word register tie, a `(set p ...)'
+   with reg_n_sets == 1, so it carries adjust_priority's birthing bump and sched1
+   emits the gate base AFTER `lui %hi(TABLE)' rather than ahead of it.  Landed
+   under forest's ruling that an instruction-free asm is ordinary C; the variant
+   that keeps the symbol name needs a real `lui' inside the asm and was not taken.
+   WHY AN ASM AT ALL.  The gate load must have a MEMORY DEPENDENCE on the six
+   `sw $sN,off($sp)' prologue saves, or sched2 releases them at pick(LWS)+1 and
+   the `lbu' can never win T-5: `potential_hazard(store) > potential_hazard(load)'
+   in this compiler -- measured off these dumps, and the opposite of what the old
+   lever table said, which cost this park five visits -- and `schedule_select'
+   only scans the priority group holding ready[0].  A `lo_sum'-addressed MEM
+   provably cannot carry such a dependence; a register+displacement one can:
+       (set r (const_int 0x80010000))              ->  lui r,0x8001
+       (mem:QI (plus (reg r) (const_int 0x3611)))  ->  lbu x,0x3611(r)
+   byte-identical to the target's own words 1 and 11.  The bare constant base
+   re-folds -- COMBINE, not cse, propagates the single-use `(set g const)' into
+   the MEM -- and only a reference to `g' still alive when combine reaches the
+   load prevents it: a pair BEFORE the load is inert, one AFTER works.  The
+   device must also be one-set and zero-word, or sched1 transposes the two head
+   `lui's; `"+r"' on one name is two sets, loses the bump, and measures 118/2.
+   COST, RECORDED DELIBERATELY: `D_80013611' is no longer named in this file.
+   0x80010000 is its %hi and 0x3611 its %lo.  Its `extern' stays in the
+   declarations as a breadcrumb; it is referenced nowhere else in csrc/.
+   WHY NOT THE PLAIN-C BODY BELOW.  forest chose a permuter run over this asm,
+   because that body's entry region is byte exact and its eleven rows are one
+   `src'/`q' exchange of $s2/$s3.  THE SEARCH CAME BACK EMPTY -- 45 minutes,
+   251,719 iterations, base=70 best=70, found=none -- and that is what
+   authorised landing this.  If the exchange is ever closed, prefer the plain-C
+   body and delete the asm. */
+void func_b31f_8016ECE4(void);
 extern u8 D_b31f_80174B38[];
 extern u8 D_b31f_80174C58[];
 typedef struct UnkDngB31fName4
@@ -3640,7 +3687,127 @@ void func_b31f_8016EB14(void)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b31f", func_b31f_8016ECE4);
+void func_b31f_8016ECE4(void)
+{
+    UnkNode *n;
+    UnkVec *m;
+    UnkVec *src;
+    UnkSlot *r;
+    u8 *q;
+    u8 *w;
+    u8 *g;
+    u8 *g0;
+    s32 t;
+    s32 unused[2];
+
+    src = *(UnkVec **)(D_b31f_80174704 + 0x8);
+    q = D_b31f_80174704 + 0x20;
+    g0 = (u8 *)0x80010000;
+    __asm__("" : "=r"(g) : "0"(g0));
+    t = g[0x3611] & 3;
+    if (t == 1 && (rand() & 1) == 0)
+    {
+        n = func_8003FC64(0x12);
+        if (n != NULL)
+        {
+            w = (u8 *)n + 0x20;
+            *(s16 *)(w + 0x12) = 3;
+            n->unk_10 = (u32)func_b31f_8016E528;
+            func_8004491C(n, (u32)D_80045340);
+            r = (UnkSlot *)n->unk_0C;
+            r->unk_14 &= 0xFFF3;
+            *(u8 **)(w + 0x24) = q;
+            m = n->unk_08;
+            *(s16 *)((u8 *)m + 0x2) = *(u16 *)((u8 *)src + 0x2);
+            *(s16 *)((u8 *)m + 0x6) = *(u16 *)((u8 *)src + 0x6);
+            *(s16 *)((u8 *)m + 0xA) = *(u16 *)((u8 *)src + 0xA) - 0x80;
+            *(s32 *)(w + 0x50) = 0;
+            *(s32 *)(w + 0x4C) = 0;
+            *(s32 *)(w + 0x54) = 0;
+            *(s32 *)(w + 0x60) = 0;
+            *(s16 *)(w + 0x18) = (*(u16 *)(q + 0x2A) >> 9) & 7;
+            r = (UnkSlot *)n->unk_0C;
+            r->unk_1E = 0x1000;
+            r->unk_1C = 0x1000;
+            *(s16 *)((u8 *)r + 0x6) = D_b31f_80174708[(*(u16 *)(q + 0x2A) >> 9) & 7][1] * 6;
+            *(s16 *)(q + 0xAA) = 0x4D;
+            *(s8 *)(w + 0x48) = *(s16 *)((u8 *)src + 0x2) / 64;
+            *(s8 *)(w + 0x49) = *(s16 *)((u8 *)src + 0x6) / 64;
+            ((u8 *)r)[0xC] = ((u8 *)r)[0xD] = ((u8 *)r)[0xE] = 0x80;
+            r->unk_08 = (u32)D_800777F4;
+            r->unk_14 |= 0x80;
+            w[0x44] = 3;
+            w[0x45] = 6;
+            w[0x46] = 0;
+            w[0x47] = 0;
+        }
+    }
+}
+
+#if 0
+/* THE PLAIN-C BODY, 118 words / 11 aligned differences.  Entry region
+   (words 0..13, nop included) BYTE EXACT; all eleven rows are `src' and `q'
+   exchanging $s2/$s3 from word 14 on.  `src' would need n_refs >= 10 at
+   unchanged length: without a device `src' scores 2*6/63 = 0.190 against
+   `q's 2*5/59 = 0.169, and the cancelled pair's accumulator takes `q' to
+   3*9/59 = 0.457, so they swap.  Permuter: base=70 best=70 found=none. */
+void func_b31f_8016ECE4_PLAIN(void)
+{
+    UnkNode *n;
+    UnkVec *m;
+    UnkVec *src;
+    UnkSlot *r;
+    u8 *q;
+    u8 *w;
+    u8 *g;
+    s32 t;
+    s32 unused[2];
+
+    src = *(UnkVec **)(D_b31f_80174704 + 0x8);
+    q = D_b31f_80174704 + 0x20;
+    g = (u8 *)0x80010000;
+    t = g[0x3611] & 3;
+    q += (u32)g;
+    q -= (u32)g;
+    if (t == 1 && (rand() & 1) == 0)
+    {
+        n = func_8003FC64(0x12);
+        if (n != NULL)
+        {
+            w = (u8 *)n + 0x20;
+            *(s16 *)(w + 0x12) = 3;
+            n->unk_10 = (u32)func_b31f_8016E528;
+            func_8004491C(n, (u32)D_80045340);
+            r = (UnkSlot *)n->unk_0C;
+            r->unk_14 &= 0xFFF3;
+            *(u8 **)(w + 0x24) = q;
+            m = n->unk_08;
+            *(s16 *)((u8 *)m + 0x2) = *(u16 *)((u8 *)src + 0x2);
+            *(s16 *)((u8 *)m + 0x6) = *(u16 *)((u8 *)src + 0x6);
+            *(s16 *)((u8 *)m + 0xA) = *(u16 *)((u8 *)src + 0xA) - 0x80;
+            *(s32 *)(w + 0x50) = 0;
+            *(s32 *)(w + 0x4C) = 0;
+            *(s32 *)(w + 0x54) = 0;
+            *(s32 *)(w + 0x60) = 0;
+            *(s16 *)(w + 0x18) = (*(u16 *)(q + 0x2A) >> 9) & 7;
+            r = (UnkSlot *)n->unk_0C;
+            r->unk_1E = 0x1000;
+            r->unk_1C = 0x1000;
+            *(s16 *)((u8 *)r + 0x6) = D_b31f_80174708[(*(u16 *)(q + 0x2A) >> 9) & 7][1] * 6;
+            *(s16 *)(q + 0xAA) = 0x4D;
+            *(s8 *)(w + 0x48) = *(s16 *)((u8 *)src + 0x2) / 64;
+            *(s8 *)(w + 0x49) = *(s16 *)((u8 *)src + 0x6) / 64;
+            ((u8 *)r)[0xC] = ((u8 *)r)[0xD] = ((u8 *)r)[0xE] = 0x80;
+            r->unk_08 = (u32)D_800777F4;
+            r->unk_14 |= 0x80;
+            w[0x44] = 3;
+            w[0x45] = 6;
+            w[0x46] = 0;
+            w[0x47] = 0;
+        }
+    }
+}
+#endif
 
 /* 21 words, 0 differing, first compile. The result is 1 or 0, NOT the callee's
    return value: `addiu $v0, $zero, 0x1' overwrites $v0 after the `beqz', and
