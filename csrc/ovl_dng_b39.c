@@ -291,10 +291,7 @@ u8 *func_b39_801708A4(s16 a, u16 b, u16 c, s16 d)
             goto scan708;
         }
         t = *(u16 *)(*(u8 **)((u8 *)r + 0x8) + (j + i) * 4 + 0x6) >> 6;
-        rect.x = 0;
-        rect.y = t;
-        rect.w = 0x100;
-        rect.h = 1;
+        setRECT(&rect, 0, t, 0x100, 1);
         MoveImage(&rect, 0, t - 1);
         rect.w = 0x10;
         rect.x = 0x30;

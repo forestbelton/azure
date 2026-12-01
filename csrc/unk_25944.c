@@ -1046,15 +1046,9 @@ void func_80052A90(u32 s, s32 x, s16 y)
         if (t != 0)
         {
             d = c;
-            r.x = (d & 7) * 3 + 0x340;
-            r.y = (d >> 3) << 4;
-            r.w = 3;
-            r.h = 0x10;
+            setRECT(&r, (d & 7) * 3 + 0x340, (d >> 3) << 4, 3, 0x10);
             StoreImage(&r, (u_long *) buf);
-            r.x = x;
-            r.y = y;
-            r.w = 3;
-            r.h = 0x10;
+            setRECT(&r, x, y, 3, 0x10);
             LoadImage(&r, (u_long *) buf);
             DrawSync(0);
         }
@@ -1068,15 +1062,9 @@ void func_80052C10(s16 k, u8 *p) {
     RECT r1;
     RECT r2;
 
-    r1.x = 0x380;
-    r1.y = k * 16;
-    r1.w = 0x40;
-    r1.h = 0x10;
+    setRECT(&r1, 0x380, k * 16, 0x40, 0x10);
     ClearImage(&r1, 0, 0, 0);
-    r2.x = 0x3C0;
-    r2.y = k * 16;
-    r2.w = 0x40;
-    r2.h = 0x10;
+    setRECT(&r2, 0x3C0, k * 16, 0x40, 0x10);
     ClearImage(&r2, 0, 0, 0);
     func_80052A90(*(u32 *) (p + 8), 0x380, k * 16);
     func_80052A90(*(u32 *) (p + 0xC), 0x3C0, k * 16);

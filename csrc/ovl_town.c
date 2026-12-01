@@ -40850,17 +40850,11 @@ void func_800B5B20(u8 *s)
         t = D_80083D78;
         t[*(s16 *)(s + 0x8) * 2] = *(u16 *)(s + 0xA);
         t[*(s16 *)(s + 0x8) * 2 + 1] = *(u16 *)(s + 0x10);
-        buf.x = (p[8] >> 2) + ((*(u16 *)(p + 4) << 6) & 0x3C0);
-        buf.y = p[9] + ((*(u16 *)(p + 4) << 4) & 0x100);
-        buf.w = p[0xA] >> 2;
-        buf.h = p[0xB];
+        setRECT(&buf, (p[8] >> 2) + ((*(u16 *)(p + 4) << 6) & 0x3C0), p[9] + ((*(u16 *)(p + 4) << 4) & 0x100), p[0xA] >> 2, p[0xB]);
         LoadImage(&buf, *(void **)(s + 0xE0));
         if (*(s16 *)(s + 0x8) != 0)
         {
-            buf.x = (*(u16 *)(p + 6) & 0x3F) << 4;
-            buf.y = *(u16 *)(p + 6) >> 6;
-            buf.w = 0x10;
-            buf.h = 1;
+            setRECT(&buf, (*(u16 *)(p + 6) & 0x3F) << 4, *(u16 *)(p + 6) >> 6, 0x10, 1);
             LoadImage(&buf, *(u8 **)(s + 0xE0) + (*(u32 *)(s + 0x10) * 0x20 + 0x200));
         }
         DrawSync(0);
@@ -41873,10 +41867,7 @@ void func_800B6D94(u8 *p)
     q = func_80040574(0x200);
     bzero(q, 0x200);
     DrawSync(0);
-    buf.x = (p[8] >> 2) + ((*(u16 *)(p + 4) << 6) & 0x3C0);
-    buf.y = p[9] + ((*(u16 *)(p + 4) << 4) & 0x100);
-    buf.w = p[0xA] >> 2;
-    buf.h = p[0xB];
+    setRECT(&buf, (p[8] >> 2) + ((*(u16 *)(p + 4) << 6) & 0x3C0), p[9] + ((*(u16 *)(p + 4) << 4) & 0x100), p[0xA] >> 2, p[0xB]);
     LoadImage(&buf, q);
     DrawSync(0);
 }
@@ -41992,23 +41983,14 @@ void func_800B6FB8(void)
     t->unk_1A = 0x7F;
     t->unk_1E = 0x2000;
 
-    D_80111FA8.x = 0x328;
-    D_80111FA8.y = 0x80;
-    D_80111FA8.w = 8;
-    D_80111FA8.h = 0x80;
+    setRECT(&D_80111FA8, 0x328, 0x80, 8, 0x80);
     D_80082E60.unk_16 &= 0xFFFE;
     StoreImage(&D_80111FA8, D_80110EC8);
 
-    D_80111FA8.x = 0x330;
-    D_80111FA8.y = 0x80;
-    D_80111FA8.w = 8;
-    D_80111FA8.h = 0x80;
+    setRECT(&D_80111FA8, 0x330, 0x80, 8, 0x80);
     StoreImage(&D_80111FA8, D_801116C8);
 
-    D_80111FA8.x = 0;
-    D_80111FA8.y = 0x1FB;
-    D_80111FA8.w = 0x40;
-    D_80111FA8.h = 1;
+    setRECT(&D_80111FA8, 0, 0x1FB, 0x40, 1);
     StoreImage(&D_80111FA8, D_80111EC8);
 
     DrawSync(0);
@@ -42080,10 +42062,7 @@ void func_800B70EC(void)
 
     h = 1;
     p = D_8014F004;
-    D_80111FA8.x = 0x328;
-    D_80111FA8.y = 0x80;
-    D_80111FA8.w = 8;
-    D_80111FA8.h = 0x80;
+    setRECT(&D_80111FA8, 0x328, 0x80, 8, 0x80);
     D_80082E60.unk_16 |= 1;
     StoreImage(&D_80111FA8, D_80110EC8);
 
@@ -42092,23 +42071,14 @@ void func_800B70EC(void)
     case 0x26:
     case 0x27:
     case 0x28:
-        D_80111FA8.x = 0x330;
-        D_80111FA8.y = 0x80;
-        D_80111FA8.w = 8;
-        D_80111FA8.h = 0x80;
+        setRECT(&D_80111FA8, 0x330, 0x80, 8, 0x80);
         StoreImage(&D_80111FA8, D_801116C8);
 
-        D_80111FA8.x = 0;
-        D_80111FA8.y = 0x1FB;
-        D_80111FA8.w = 0x40;
-        D_80111FA8.h = h;
+        setRECT(&D_80111FA8, 0, 0x1FB, 0x40, h);
         StoreImage(&D_80111FA8, D_80111EC8);
         break;
     case 0x21:
-        D_80111FA8.x = 0x10;
-        D_80111FA8.y = 0x1C1;
-        D_80111FA8.w = 0x30;
-        D_80111FA8.h = h;
+        setRECT(&D_80111FA8, 0x10, 0x1C1, 0x30, h);
         StoreImage(&D_80111FA8, D_80111F48);
         break;
     }
@@ -42814,33 +42784,21 @@ void func_800B7E78(s16 *p, UnkVec *b, u32 c)
     switch (p[0] % 24)
     {
     case 0:
-        D_80111FA8.x = 0x328;
-        D_80111FA8.y = 0x80;
-        D_80111FA8.w = 8;
-        D_80111FA8.h = 0x20;
+        setRECT(&D_80111FA8, 0x328, 0x80, 8, 0x20);
         LoadImage(&D_80111FA8, D_80110EC8);
         break;
     case 4:
     case 20:
-        D_80111FA8.x = 0x328;
-        D_80111FA8.y = 0x80;
-        D_80111FA8.w = 8;
-        D_80111FA8.h = 0x20;
+        setRECT(&D_80111FA8, 0x328, 0x80, 8, 0x20);
         LoadImage(&D_80111FA8, D_801110C8);
         break;
     case 8:
     case 16:
-        D_80111FA8.x = 0x328;
-        D_80111FA8.y = 0x80;
-        D_80111FA8.w = 8;
-        D_80111FA8.h = 0x20;
+        setRECT(&D_80111FA8, 0x328, 0x80, 8, 0x20);
         LoadImage(&D_80111FA8, D_801112C8);
         break;
     case 12:
-        D_80111FA8.x = 0x328;
-        D_80111FA8.y = 0x80;
-        D_80111FA8.w = 8;
-        D_80111FA8.h = 0x20;
+        setRECT(&D_80111FA8, 0x328, 0x80, 8, 0x20);
         LoadImage(&D_80111FA8, D_801114C8);
         break;
     }

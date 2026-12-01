@@ -4687,30 +4687,21 @@ s16 func_8003ADB4(u16 a) {
 void func_8003ADF4(s16 x, s16 y, s16 w, s16 h, u32 *data) {
     RECT r;
 
-    r.x = x;
-    r.y = y;
-    r.w = w;
-    r.h = h;
+    setRECT(&r, x, y, w, h);
     LoadImage(&r, data);
 }
 
 void func_8003AE28(s16 x, s16 y, s16 w, s16 h, s32 a, s32 b) {
     RECT r;
 
-    r.x = x;
-    r.y = y;
-    r.w = w;
-    r.h = h;
+    setRECT(&r, x, y, w, h);
     MoveImage(&r, a, b);
 }
 
 void func_8003AE60(s16 x, s16 y, s16 w, s16 h, u8 r, u8 g, u8 b) {
     RECT rect;
 
-    rect.x = x;
-    rect.y = y;
-    rect.w = w;
-    rect.h = h;
+    setRECT(&rect, x, y, w, h);
     ClearImage(&rect, r, g, b);
 }
 

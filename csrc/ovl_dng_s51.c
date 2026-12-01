@@ -732,20 +732,14 @@ void func_s51_80024B38(u8 *p, UnkVec *b, u8 *c)
         func_s51_800243D8_3(p, b, c);
         if (*(u8 **)(p + 0x68) != NULL)
         {
-            r.x = 0x340;
-            r.y = 0x100;
-            r.w = 0x40;
-            r.h = 0x40;
+            setRECT(&r, 0x340, 0x100, 0x40, 0x40);
             w.vx = 0x360;
             w.vy = 0x120;
             func_800B8FC8(*(u8 **)(p + 0x68), (s32 *)&r, (s32 *)&w, 0, 1);
         }
         if (*(u8 **)(p + 0x64) != NULL)
         {
-            r.x = 0x340;
-            r.y = 0x100;
-            r.w = 0x40;
-            r.h = 0x40;
+            setRECT(&r, 0x340, 0x100, 0x40, 0x40);
             w.vx = 0x360;
             w.vy = 0x120;
             func_800B8FC8(*(u8 **)(p + 0x64), (s32 *)&r, (s32 *)&w, 1, 1);

@@ -120,16 +120,10 @@ void func_s27_800240EC(void)
     u16 px;
 
     px = 0;
-    r.x = 0x340;
-    r.y = 0x100;
-    r.w = 1;
-    r.h = 1;
+    setRECT(&r, 0x340, 0x100, 1, 1);
     LoadImage(&r, (u_long *)&px);
     px = 0xFC00;
-    r.x = 0x340;
-    r.y = 0x180;
-    r.w = 1;
-    r.h = 1;
+    setRECT(&r, 0x340, 0x180, 1, 1);
     LoadImage(&r, (u_long *)&px);
     DrawSync(0);
 }

@@ -507,10 +507,7 @@ void func_8004846C(s32 k) {
     RECT r;
     u32 buf[8];
 
-    r.x = (k & 0x3F) << 4;
-    r.y = k >> 6;
-    r.w = 0x10;
-    r.h = 1;
+    setRECT(&r, (k & 0x3F) << 4, k >> 6, 0x10, 1);
     StoreImage(&r, buf);
     DrawSync(0);
     func_80047200(buf, 1, 0);

@@ -2336,10 +2336,7 @@ u8 *func_8004C080(u8 *a, u8 *b, u8 *p, u8 *q, u8 *e, s32 n)
 
         if (m == 0)
         {
-            r.x = e[8];
-            r.y = e[9];
-            r.w = e[0xA] + 1;
-            r.h = e[0xB] + 1;
+            setRECT(&r, e[8], e[9], e[0xA] + 1, e[0xB] + 1);
             func_80067DF0(p, &r);
         }
         else if (m == 1)

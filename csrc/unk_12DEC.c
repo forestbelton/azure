@@ -190,10 +190,7 @@ void func_8003F80C(u32 arg0, s32 arg1, s32 arg2, s16 arg3)
 
     if ((arg3 & 1) == 0)
     {
-        rect.x = ((n & 0x40) << 1) + ((arg1 & 0x3F) << 4);
-        rect.y = (n & 0x3F) + 0x1C0;
-        rect.w = arg2 << 4;
-        rect.h = 1;
+        setRECT(&rect, ((n & 0x40) << 1) + ((arg1 & 0x3F) << 4), (n & 0x3F) + 0x1C0, arg2 << 4, 1);
         LoadImage(&rect, (u32 *)arg0);
     }
     if ((arg3 & 2) == 0)

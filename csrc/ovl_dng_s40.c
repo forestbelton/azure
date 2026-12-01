@@ -686,10 +686,7 @@ void func_s40_8002499C(u8 *p, UnkVec *b, u8 *c)
         {
             for (j = 0; j < 4; j++)
             {
-                r2.x = i * 0x18 + 0x340;
-                r2.y = j * 0x15 + 0x154;
-                r2.w = 0x18;
-                r2.h = 0x15;
+                setRECT(&r2, i * 0x18 + 0x340, j * 0x15 + 0x154, 0x18, 0x15);
                 StoreImage(&r2, (u_long *)D_80025EE8);
                 while (DrawSync(1) != 0)
                 {
@@ -714,10 +711,7 @@ void func_s40_8002499C(u8 *p, UnkVec *b, u8 *c)
         *(s16 *)p = *(u16 *)p + 1;
         *(u16 *)(c + 0x14) &= 0xFF7F;
     case 1:
-        r2.x = 0x340;
-        r2.y = 0x100;
-        r2.w = 0x60;
-        r2.h = 0x54;
+        setRECT(&r2, 0x340, 0x100, 0x60, 0x54);
         w.vx = 0x370;
         w.vy = 0x148;
         func_800B8FC8(*(u8 **)(p + 0x38), (s32 *)&r2, (s32 *)&w, 0, 1);
@@ -1171,18 +1165,12 @@ void func_s40_80024F10(u8 *p, UnkVec *v, u8 *c)
         *(s16 *)(p + 0x82) = j;
         if (j == 1)
         {
-            r.x = 0x340;
-            r.y = 0x154;
-            r.w = 0x60;
-            r.h = 0x54;
+            setRECT(&r, 0x340, 0x154, 0x60, 0x54);
             w.vx = 0x370;
             w.vy = 0x19A;
             func_800B8FC8(*(u8 **)(o + 0x60), (s32 *)&r, (s32 *)&w, 1, j);
             ww = 0x60;
-            r.x = 0x340;
-            r.y = 0x1A8;
-            r.w = ww;
-            r.h = 0x54;
+            setRECT(&r, 0x340, 0x1A8, ww, 0x54);
             w.vx = 0x370;
             w.vy = 0x1EF;
             func_800B8FC8(*(u8 **)(o + 0x60), (s32 *)&r, (s32 *)&w, 1, j);
