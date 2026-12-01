@@ -7,7 +7,273 @@ extern u8 D_800DEC70[];
 extern u8 D_800DED28[];
 extern u32 D_800814A0;
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s07", func_s07_80024020);
+extern s16 D_8006CCD8[];
+extern s16 D_8006CCE8[];
+extern s32 D_8008346C;
+extern u8 D_80083498[];
+extern u8 D_800DEA68[];
+s32 rand(void);
+UnkNode *func_8003FD64(s32, void *);
+u8 *func_8003DE58(u8 *, UnkSlot *, s16 *, s16);
+void func_80044A50(UnkNode *);
+s32 func_800A3820(s16);
+s32 func_800A05A4(u8 *, s32, s32, s16, s32);
+s32 func_800A4688(s32, s32, s16, s16, s32);
+s32 func_800A56E0(s32);
+s32 func_800BCB04(s32, s32, s16);
+void func_8009CE1C(u8 *, s16, s16, s16, s16, u32, s16);
+s32 func_s07_800248F8(u8 *p, UnkVec *v);
+void func_s07_80024B58(u8 *p, UnkVec *b, UnkSlot *c);
+void func_s07_80024020(u8 *p, UnkVec *b, UnkSlot *c);
+
+/* 566 words, 0 differing.  THE FOUR MISSING WORDS WERE NOT A MISSING
+   STATEMENT, cast, sign extension, re-read or wider type -- the opcode
+   histogram proves it.  With objdump's `li'/`move' aliases folded back into
+   `addiu'/`addu' (+17/+18 against -17/-18, cancelling exactly), the only
+   surviving entries over 566 words were `lw -3' and `nop -1': the target
+   RELOADS a spilled local where this body kept it in a register.
+
+   (a) ONE NAME serves three roles -- the i-loop counter, the j-loop `tx' and
+       the tail's `dx'.  That makes `i' cross the i-loop's 7 calls, so
+       global_alloc may not hand it a call-clobbered register; $s0/$s1/$s2 are
+       taken at its turn so it takes $s3, `sx'/`sy' conflict and move to
+       $s4/$s5, `s'/`b'/`p' take $s6/$s7/$fp, and `o' then finds nothing free.
+       `o' spills, and the target's `lw $t0, 0x44($sp)' reloads plus their two
+       load-delay `nop's appear -- the four words.  Confirmed in .greg:
+       allocno 85, 10 refs, 241 insns, 14 calls.
+   (b) `dx'->`tx' / `dy'->`ty' alone is ONE WORD WORSE (561) and is a
+       PREREQUISITE for (a).  Priced alone it reads as a regression.
+   (c) The last change is a one-token rename -- the array index moves off `i'
+       onto `ty' -- and it is worth 8 rows to 0.
+   (d) `s32' with `(u16)' casts at the use sites is the only width that emits
+       `addiu'/`andi' rather than `ori'.  MEM_IN_STRUCT_P is not a witness here.
+   The only device is `n++; n--;' before the q+0x1C/0x1E store, an ordinary
+   cancelled pair that compiles to nothing; worth 1 row.
+
+   THE ALLOCNO MARGIN IS ARITHMETIC, NOT A GUESS.  Taking `used N times' and
+   `across N insns' from the .lreg dump -- NOT .flow, which disagrees (532 vs
+   890 insns for `p'); global_alloc uses the post-local-alloc numbers -- and
+   computing floor_log2(refs)*refs*10000/live_length reproduces the printed
+   35-allocno order POSITION FOR POSITION.  It also killed the park's own
+   plan: cutting `o' to 7 weighted refs does spill `o', but the freed register
+   goes to `k0', which the target spills too, and `k1 << 21' (3 refs, ~117
+   insns, priority ~256) cannot reach `s's 3263 by any spelling.
+
+   WHY NO SWEEP COULD FIND THIS.  Every sweep find on a word-exact body here
+   was worth exactly 1 row; the other 223 came from the partition axis.
+   `partsweep' printed "no two locals hold the same expression" on every body
+   because its rule is SAME-EXPRESSION merges, and all six wins were
+   CROSS-VALUE merges.  562/232 -> 566/0. */
+void func_s07_80024020(u8 *p, UnkVec *b, UnkSlot *c)
+{
+    u8 *s;
+    u8 *w;
+    u8 *o;
+    UnkNode *n;
+    u8 *q;
+    u8 *e;
+    s32 i;
+    s32 j;
+    s32 sx;
+    s32 sy;
+    s32 k0;
+    s32 k1;
+    s32 ay;
+    s32 t;
+    s32 ty;
+    UnkVec v;
+    s16 out[4];
+
+    s = *(u8 **)(p + 0x0);
+    w = s - 0x20;
+    o = *(u8 **)(s - 0x14);
+    ty = (*(u16 *)(s + 0x2A) >> 9) & 7;
+    k0 = D_8006CCD8[ty];
+    k1 = D_8006CCE8[ty];
+    if (*(s16 *)(p + 0xA) > 0 && *(s16 *)(p + 0xA) < 4)
+    {
+        for (i = 9; i >= 0; i--)
+        {
+            n = func_8003FD64(0x312, D_80083498);
+            if (n != NULL)
+            {
+                q = (u8 *)n->unk_0C;
+                e = (u8 *)n + 0x20;
+                n->unk_10 = (u32)func_s07_80024B58;
+                n->unk_08->unk_00 = b->unk_00 + (((rand() & 0x3FF) - 0x1FF) << 9);
+                n->unk_08->unk_04 = b->unk_04 + (((rand() & 0x3FF) - 0x1FF) << 9);
+                n->unk_08->unk_08 = b->unk_08 + (((rand() & 0x3FF) - 0x1FF) << 9);
+                if (*(s16 *)(p + 0xA) == 2)
+                {
+                    n->unk_08->unk_0C = b->unk_0C >> 2;
+                    n->unk_08->unk_10 = b->unk_10 >> 2;
+                    n->unk_08->unk_00 += (k0 << 21) - ((k0 * *(s32 *)(p + 0xC)) << 20) / 12;
+                    n->unk_08->unk_04 += (k1 << 21) - ((k1 * *(s32 *)(p + 0xC)) << 20) / 12;
+                }
+                n->unk_08->unk_14 = -rand() * 2;
+                n++;
+                n--;
+                *(s16 *)(q + 0x1C) = *(s16 *)(q + 0x1E) = 0x1000;
+                *(u16 *)(q + 0x14) |= 0xC;
+                if ((rand() & 1) != 0)
+                {
+                    *(u16 *)(q + 0x14) |= 0x1;
+                }
+                *(s16 *)(q + 0x10) = 0x60;
+                *(u8 **)(q + 0x0) = D_800DEA68;
+                *(s32 *)(q + 0x8) = *(s32 *)(*(u8 **)(q + 0x0) + 0x4);
+                *(u8 *)(q + 0x4) = 0;
+                *(u8 *)(q + 0x5) = 0;
+                *(s32 *)(q + 0xC) = 0x3030C0;
+                *(u8 **)(e + 0x0) = p;
+                *(s16 *)(e + 0x4C) = 0;
+                *(s16 *)(e + 0x48) = rand() & 3;
+                *(s16 *)(e + 0x4A) = i + 0x28;
+                *(s16 *)(e + 0x4) = (s8)s[0x72];
+                *(s16 *)(e + 0x6) = (s8)s[0x73];
+            }
+        }
+    }
+    *(s16 *)(p + 0x50) = *(u16 *)(p + 0x50) - 1;
+    switch (*(s16 *)(p + 0xA))
+    {
+    case 0:
+        if ((**(u16 **)(p + 0x4) & 0x80) == 0)
+        {
+            break;
+        }
+        if (func_8003DE58(*(u8 **)(*(u8 **)(w + 0xC) + 0x8), (UnkSlot *)*(u8 **)(w + 0xC), out, 0) == 0)
+        {
+            out[0] = out[1] = 0;
+            out[2] = (*(u16 *)(o + 0x14) & 0x8000) ? -0x30 : 0;
+        }
+        b->unk_00 = *(s32 *)(*(u8 **)(w + 0x8) + 0x0) + (out[0] << 16);
+        b->unk_04 = *(s32 *)(*(u8 **)(w + 0x8) + 0x4) + (out[1] << 16);
+        b->unk_08 = *(s32 *)(*(u8 **)(w + 0x8) + 0x8) + (out[2] << 16);
+        func_8004491C((UnkNode *)(p - 0x20), (u32)func_s07_800248F8);
+        *(s32 *)(s + 0x60) =
+            func_800A05A4(s, o[0x24], o[0x25], *(s16 *)(s + 0x2A), (s16)func_800A3820(7));
+        if (*(s32 *)(s + 0x60) == 0)
+        {
+            for (j = 0, sy = 0, sx = 0; j < func_800A3820(7); j++)
+            {
+                i = (o[0x24] + sx) * 0x40 + 0x20;
+                ty = (o[0x25] + sy) * 0x40 + 0x20;
+                if ((s16)func_800A4688(
+                        (u16)i, (u16)ty,
+                        (s16)func_800BCB04((u16)i, (u16)ty,
+                                           *(u16 *)(*(u8 **)(w + 0x8) + 0xA) - 0x80),
+                        *(s16 *)(s + 0x2A), *(s32 *)(s + 0x60)) != 0)
+                {
+                    break;
+                }
+                sy += k1;
+                sx += k0;
+            }
+            s[0x72] = o[0x24] + k0 * j;
+            s[0x73] = o[0x25] + k1 * j;
+        }
+        else
+        {
+            q = *(u8 **)(*(u8 **)(s + 0x60) - 0x14);
+            if ((*(u16 *)(q + 0x14) & 0x8000) != 0 && (c->unk_14 & 0x8000) != 0)
+            {
+                *(s16 *)(p + 0xA) = 3;
+                break;
+            }
+            s[0x72] = q[0x24];
+            s[0x73] = q[0x25];
+        }
+        *(s16 *)((u8 *)&v + 0x2) = *(s8 *)(s + 0x72) * 0x40 + 0x20;
+        *(s16 *)((u8 *)&v + 0x6) = *(s8 *)(s + 0x73) * 0x40 + 0x20;
+        *(s16 *)((u8 *)&v + 0xA) =
+            func_800BCB04(*(u16 *)((u8 *)&v + 0x2), *(u16 *)((u8 *)&v + 0x6),
+                          *(u16 *)(*(u8 **)(w + 0x8) + 0xA) - 0x30);
+        if (*(s16 *)((u8 *)&v + 0xA) >= 0x200)
+        {
+            *(s16 *)((u8 *)&v + 0xA) = *(u16 *)(*(u8 **)(w + 0x8) + 0xA);
+        }
+        *(s16 *)((u8 *)&v + 0xA) = *(u16 *)((u8 *)&v + 0xA) - 0x30;
+        i = *(s16 *)((u8 *)&v + 0x2) - *(s16 *)((u8 *)b + 0x2);
+        ty = *(s16 *)((u8 *)&v + 0x6) - *(s16 *)((u8 *)b + 0x6);
+        j = __builtin_abs(i);
+        ay = __builtin_abs(ty);
+        if (j < ay)
+        {
+            j = ay;
+        }
+        t = j / 8 + 1;
+        *(s16 *)(p + 0x50) = t;
+        b->unk_0C = (i << 16) / *(s16 *)(p + 0x50);
+        b->unk_10 = (ty << 16) / *(s16 *)(p + 0x50);
+        b->unk_14 = (v.unk_08 - b->unk_08) / *(s16 *)(p + 0x50);
+        *(s32 *)(p + 0xC) = 8;
+        *(s16 *)(p + 0x50) = *(u16 *)(p + 0x50) + *(u16 *)(p + 0xC);
+        func_800A56E0(0x300);
+        *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+        break;
+    case 1:
+        *(s32 *)(p + 0xC) = *(s32 *)(p + 0xC) - 1;
+        if (*(s32 *)(p + 0xC) <= 0)
+        {
+            *(s32 *)(p + 0xC) = 0xC;
+            *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+        }
+        break;
+    case 2:
+        *(s32 *)(p + 0xC) = *(s32 *)(p + 0xC) - 1;
+        if (*(s32 *)(p + 0xC) > 0)
+        {
+            b->unk_0C += k0 << 16;
+            b->unk_10 += k1 << 16;
+        }
+        b->unk_00 += b->unk_0C;
+        b->unk_04 += b->unk_10;
+        b->unk_08 += b->unk_14;
+        if (*(s16 *)((u8 *)b + 0x2) / 64 == *(s8 *)(s + 0x72) &&
+            *(s16 *)((u8 *)b + 0x6) / 64 == *(s8 *)(s + 0x73))
+        {
+            *(s16 *)(p + 0x50) = 0;
+        }
+        if (*(s16 *)(p + 0x50) <= 0)
+        {
+            *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+            b->unk_0C = k0 << 16;
+            b->unk_10 = k1 << 16;
+        }
+        break;
+    case 3:
+        b->unk_00 += b->unk_0C;
+        b->unk_04 += b->unk_10;
+        b->unk_08 += b->unk_14;
+        if (*(s32 *)(s + 0x60) != 0)
+        {
+            func_8009CE1C(*(u8 **)(s + 0x60), 0xA, p[0x9], 1, *(s16 *)(s + 0x2A), (u32)s, 2);
+        }
+        *(s16 *)(p + 0x50) = 0x10;
+        *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+        break;
+    case 4:
+        func_80044A50((UnkNode *)(p - 0x20));
+        b->unk_14 = 0;
+        b->unk_10 = 0;
+        b->unk_0C = 0;
+        *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+        break;
+    case 5:
+        if ((*(s32 *)(p + 0x10) & 0x8000) != 0)
+        {
+            *(s32 *)(p + 0x10) &= ~0x8000;
+        }
+        else if (*(s16 *)(p + 0x50) <= 0)
+        {
+            D_8008346C = 0;
+            *(u16 *)(p - 0x2) |= 0x8000;
+            D_800814A0 |= 0x8000;
+        }
+        break;
+    }
+}
 
 /* One semi-transparent POLY_FT4 beam per node of the tag chain, this bank's
    variant: project the caller's UnkVec high halfwords as an SVECTOR twice
