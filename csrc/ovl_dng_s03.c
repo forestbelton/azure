@@ -4,7 +4,173 @@ s32 rand(void);
 
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_s03", func_s03_80024020);
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s03", func_s03_800245B4);
+/* 282 words, 0 differing. THE WHOLE 113-ROW REGISTER RESIDUE THIS PARK
+   CARRIED WAS TWO PARTITION DECISIONS IN THE `h'/`y' BLOCK, AND THE OLD
+   DIAGNOSIS ("one swap of two callee-saved registers; give `y' two more
+   weighted references") WAS THE WRONG AXIS.
+   (1) `h' MUST HAVE EXACTLY ONE SET. `h = (y>>1) + ((y>>3)*(y>>4));' and
+   then `h = -(h + j);' gave it two, and local-alloc.c:472 drops any pseudo
+   with reg_n_sets != 1, so `h' became a GLOBAL allocno and global handed it
+   $s3; every other callee-saved assignment cascaded off that. Split into
+   `h' and `h2' and local-alloc combines the chain into ONE quantity in $s0,
+   which is what the target's $s0 holds from `sra $s0,$s1,1' through
+   `negu $s0,$s0'. Alone: 113 -> 106 rows.
+   (2) THE CLAMP, THE func_800BCB04 RESULT, `-*(s16 *)(p + 0xE)' AND BOTH
+   LOOP COUNTERS ARE ONE C VARIABLE `n' -- a cross-value partition merge, the
+   one thing partsweep.py deliberately will not try. Merged, that pseudo's
+   range spans the `h' chain, so it conflicts with $s0 and takes $s1; `p'
+   conflicts with it and with hard reg 16, so `p' falls to $s2, which is
+   where the target has it. Alone (without the split): 116 rows, WORSE than
+   doing nothing. The two only pay together: 113 -> 8.
+   (3) THE SECOND JITTER NEEDS ITS OWN LOCAL `j2'. Reusing `j' for both
+   `(rand() & 7) + 8' values left `sra $s0,$s1,1'/`addiu $s1,$zero,3' and
+   `addiu $s3,$s2,0x18' two slots late behind the jitter's `andi'/`addiu':
+   8 rows -> 2.
+   (4) `*(s16 *)(rec + 0xA) = 0;' PRECEDES `*(s16 *)(rec + 0x8) = 0;'. The
+   target stores 0x1A($sp) before 0x18($sp); source order decides it. 2 -> 0.
+   Also load-bearing, inherited and re-confirmed: `j'/`j2' must be their own
+   locals rather than `h + ((rand() & 7) + 8)' inline, or fold-const
+   reassociates to `(h + 8) + (rand() & 7)' at both sites and cse1 shares one
+   `addiu 8' -- 281 words, one short. `func_800BCB04' returns s32 and the
+   result is cast `(s16)' (the sll 16/sra 16 pair at words 155-156).
+   Per-frame step of a four-corner billboard actor. `p + 0x52' is a countdown
+   whose PRE-decrement value is tested, and on expiry a two-case switch on
+   `p + 0x56' advances the state, case 1 falling into case 2 when
+   `p + 0x54' is negative. The corners live at `p + 0x28 + i*8' as
+   (dx, dy, jitter) triples; state <2 lays out a diamond of half-height
+   `h = (n>>1) + ((n>>3)*(n>>4))', re-jitters each corner's third halfword
+   with `rand() & 0xF', and hands func_800DBA90 a `u8 rec[0x20]' rotation
+   record. State >=2 decays the p+0x48..0x4A colour by a quarter and drifts
+   the corners. Rejected spellings: `i++; i--' in the second loop (29 rows on
+   the parked body, 19 with the split, a regression once `n' is merged);
+   `h++; h--' before the p+0x32 store (109 alone, 23 with the i pair);
+   merging only `y' into `n' (106) or only the counters into `n' (10);
+   `h = n >> 1; h = h + ...' split in two (8); `h2 = -h - j' (13);
+   `j = rand()' with `(j & 7) + 8' inline (7). */
+s32 func_80064584(s32);
+s32 func_800644B8(s32);
+s32 func_800BCB04(s32, s32, s16);
+void func_800DBA90(u8 *);
+void func_s03_800245B4(u8 *p);
+
+void func_s03_800245B4(u8 *p)
+{
+    u8 rec[0x20];
+    s32 n;
+    s32 h;
+    s32 h2;
+    s32 j;
+    s32 j2;
+    s32 w;
+
+    *(u16 *)(*(u8 **)p + 0x52) |= 0x8000;
+    if ((s16)((*(u16 *)(p + 0x52))--) < 0)
+    {
+        *(s16 *)(p + 0x56) = *(u16 *)(p + 0x56) + 1;
+        switch (*(s16 *)(p + 0x56))
+        {
+        case 1:
+            *(s16 *)(p + 0x52) = 5;
+            if (*(s16 *)(p + 0x54) >= 0)
+            {
+                break;
+            }
+            *(s16 *)(p + 0x56) = *(u16 *)(p + 0x56) + 1;
+            /* fallthrough */
+        case 2:
+            *(s16 *)(p + 0x52) = 0xC;
+            *(s32 *)(p + 0x10) = *(s32 *)(p + 0x10) * 2;
+            *(s32 *)(p + 0x14) = *(s32 *)(p + 0x14) * 2;
+            break;
+        }
+    }
+    if (*(s16 *)(p + 0x56) == 1 && *(s16 *)(p + 0x52) < 5)
+    {
+        *(s16 *)(p + 0x54) = 1;
+        p[0x48] += (0xFF - p[0x48]) >> 2;
+        p[0x49] += (0x80 - p[0x49]) >> 2;
+    }
+    else if (*(s16 *)(p + 0x56) < 2)
+    {
+        n = (-*(s16 *)(p + 0xE) >> 2) + 0xF;
+        if (n < 0x10)
+        {
+            n = 0x10;
+        }
+        p[0x48] = ((rand() & 0xF) + 0xBE) * 16 / n;
+        p[0x49] = ((rand() & 0xF) + 0x91) * 16 / n;
+        p[0x4A] = ((rand() & 0xF) + 0xA) * 16 / n;
+    }
+    *(s16 *)(p + 0x4C) = (*(u16 *)(p + 0x4C) + ((rand() & 0xFF) - *(u16 *)(p + 0xE) * 4)) & 0xFFF;
+    if (*(s32 *)(p + 0xC) < -0x300000 || *(s16 *)(p + 0x56) == 3)
+    {
+        *(u16 *)(p - 0x2) |= 0x8000;
+        D_800814A0 |= 0x8000;
+    }
+    if (*(s16 *)(p + 0x56) == 0)
+    {
+        *(s32 *)(p + 0x4) += *(s32 *)(p + 0x10);
+        *(s32 *)(p + 0x8) += *(s32 *)(p + 0x14);
+    }
+    n = (s16)func_800BCB04(*(u16 *)(p + 0x6), *(u16 *)(p + 0xA), *(u16 *)(p + 0x50) - 0x30);
+    if (n < 0x200)
+    {
+        *(s16 *)(p + 0x50) = n;
+    }
+    if (*(s16 *)(p + 0x56) < 2)
+    {
+        w = *(s32 *)(p + 0x18) + 0x1700;
+        *(s32 *)(p + 0xC) += w;
+        *(s32 *)(p + 0x18) = w;
+        n = -*(s16 *)(p + 0xE);
+        j = (rand() & 7) + 8;
+        h = (n >> 1) + ((n >> 3) * (n >> 4));
+        *(s16 *)(p + 0x32) = h + j;
+        *(s16 *)(p + 0x28) = *(s16 *)(p + 0x32);
+        j2 = (rand() & 7) + 8;
+        h2 = -(h + j2);
+        *(s16 *)(p + 0x42) = h2;
+        *(s16 *)(p + 0x38) = h2;
+        *(s16 *)(p + 0x40) = 0;
+        *(s16 *)(p + 0x3A) = 0;
+        *(s16 *)(p + 0x30) = 0;
+        *(s16 *)(p + 0x2A) = 0;
+        *(s16 *)(p + 0x4E) = *(u16 *)(p + 0x4E) + 0x100;
+        for (n = 3; n >= 0; n--)
+        {
+            *(s16 *)(p + 0x2C + n * 8) = rand() & 0xF;
+        }
+        *(u8 **)rec = p + 0x28;
+        *(u8 **)(rec + 0x4) = p + 0x28;
+        *(s16 *)(rec + 0xA) = 0;
+        *(s16 *)(rec + 0x8) = 0;
+        *(s16 *)(rec + 0xC) = *(u16 *)(p + 0x4C);
+        *(s16 *)(rec + 0x10) =
+            *(u16 *)(p + 0x6) +
+            (func_80064584(*(s16 *)(p + 0x4E) + *(s16 *)(p + 0xE) * 16) >> 8);
+        *(s16 *)(rec + 0x12) =
+            *(u16 *)(p + 0xA) +
+            (func_800644B8(*(s16 *)(p + 0x4E) + *(s16 *)(p + 0xE) * 16) >> 8);
+        *(s16 *)(rec + 0x14) = *(u16 *)(p + 0x50) + *(u16 *)(p + 0xE) * 2;
+        *(s16 *)(rec + 0x18) = 4;
+        *(s16 *)(rec + 0x1A) = 0;
+        func_800DBA90(rec);
+    }
+    else
+    {
+        p[0x48] -= p[0x48] >> 2;
+        p[0x49] -= p[0x49] >> 2;
+        p[0x4A] -= p[0x4A] >> 2;
+        if (*(s16 *)(p + 0x52) < 0xA)
+        {
+            for (n = 3; n >= 0; n--)
+            {
+                *(s16 *)(p + 0x28 + n * 8) = *(u16 *)(p + 0x28 + n * 8) + *(u16 *)(p + 0x12);
+                *(s16 *)(p + 0x2A + n * 8) = *(u16 *)(p + 0x2A + n * 8) + *(u16 *)(p + 0x16);
+            }
+        }
+    }
+}
 
 /* 153 words, 0 differing. Walks a linked list of nodes at `arg0' (next at
    e-8, the successor's cursor being that pointer + 0x20) and for each one
