@@ -1147,6 +1147,21 @@ resort, flag every one". It is now split on a line that is easy to apply:
   choice to the dispatcher. `__asm__("lui %0, %%hi(SYM)" : "=r"(g))' is this
   class even though it is one word and even when it is the only thing that
   reaches 0.
+* **A bare `__asm__("")` is also an EXACTLY PLACEABLE CROSS-JUMP BLOCKER, and
+  that is a word-count tool, not a row tool.** `jump.c:2676-2681` sets
+  `lose = 1` on an `ASM_INPUT`, so `find_cross_jump` refuses to match across
+  one -- and since it emits no instruction, you can drop it at a single
+  statement boundary to stop one arm's tail collapsing into another's without
+  paying a word. It is simultaneously a sched1 barrier. Measured 2026-12-01 on
+  `func_s27_80024E64`: a body six words SHORT for a week, because sched1
+  hoisted two constant stores into a load-delay slot and the resulting tail
+  matched a sibling case exactly, went word-exact at 650/650 with one of these
+  at the end of one `if/else` arm. Reach for it when your gap is NEGATIVE and
+  the listing shows the target NOT sharing a tail that your body shares --
+  that is the signature. Two cautions from that same measurement: a word count
+  bought this way is COMPENSATION, not shape, so say so (its window was 10/10/0
+  against the target's 9/8/3); and placement is the whole value, since the same
+  device in the other arm measured 149 rows against 139.
 * **Still try plain C first and still price what you tried.** The ruling widens
   what you may land; it does not make a device the first thing to reach for.
   `do { } while (0)`, a cancelled pair, a duplicated arm, a statement split and
