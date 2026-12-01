@@ -3179,7 +3179,182 @@ void func_lo16_8001D4AC(s16 *p, s16 x)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_8001D5D8);
+void func_lo16_8001D9CC(s16 x0, s16 y0, s16 x1, s16 y1, s32 v);
+void func_lo16_8001DD08(s16 *p, s16 b);
+void func_lo16_8001DD48(s16 *p, s16 b);
+
+/* 253/253 words, 0 differing.  FOUR DEVICES, each needed and each measured --
+   none of them is tidy and deleting any one costs words or rows.
+
+   `g' AS A LOCAL is what leaves the target's DEAD `lui $v0, 0x8008' at word 1.
+   loop runs before cse2, so a local gives the loop body a pseudo to read and
+   cse2 then rematerialises the address INSIDE each loop, leaving the entry
+   block's `lui' with its `addiu' deleted.  Written inline, the address is
+   hoisted to each preheader instead and that word does not exist.
+   `(s32)D_800EA000_s' must stay INLINE, because the target hoists that one.
+
+   `ww'/`hh' MUST NOT BE LOCALS.  Spelled `(s16)w' / `(s16)h' at every use
+   they are loop invariants whose hoisted copy IS the preheader's
+   `sw $s0,0x58($sp)'.  As `s32' locals each is one spilled global allocno, so
+   reload stores at the set and must reload to form `ww + hh', and the `sw' of
+   `hh' eats the `bgez' delay slot -- two words.
+
+   `q' GIVES `n' ONE SET, so its single spill store lands in the guard's delay
+   slot.  On a body where `n' still held a register this device measured a
+   FALSE +1, emitting a real `move $fp,$a1'; it only pays once `n' spills.
+
+   `xs++; xs--;' GOES AFTER `m = bw;' AND NOWHERE ELSE.  There it is +3
+   loop-depth-weighted references to `xs' (flow.c:442 starts depth = 1, so a
+   reference there counts 3), which lifts `xs' past `n' in `allocno_compare'
+   and is what finally spills `n'.  THE SAME PAIR ONE STATEMENT EARLIER IS
+   COMPLETELY INERT, because cse runs before flow and folds `(xs+1)-1' into a
+   deleted no-op copy -- `.lreg' still reads `xs' at 5 refs.  Position is the
+   whole lever, and a cancelled pair is NOT universally a free reference.
+
+   THE PAINT LOOP REUSES `y'/`xs' RATHER THAN FRESH `i'/`j', and that is worth
+   93 rows.  The target's paint cursors are $s5/$s4, the same registers that
+   later hold `y'/`xs'; separate cursors took $t0/$a1, pushed every $t
+   assignment up one, and made reload pick $t7 for its spill register where
+   the target uses $t5.
+
+   `bw, t, kind' DECLARATION ORDER sets the halfword spill slots
+   (0x40/0x48/0x50) -- spill-slot order is declaration order, through
+   alter_reg and expand_decl.  All six permutations measured 2/6/6/6/8/8 rows.
+
+   `bh++; bh--;' AFTER `kind' moves the `bh' truncation copy past the call so
+   dbr fills the delay slot with `addiu $s1,$s1,-0x4' as the target does.
+
+   WRONG SPELLINGS, with their cost: `ww'/`hh' as locals 250/188; no `q'
+   253/154; the pair before `bw' inert; separate `i'/`j' 253/101;
+   `t,kind,bw' order 253/8; no `bh' pair 253/2.
+
+   TWO THINGS A SWEEP PROPOSED THAT MUST NOT BE TAKEN.  devsweep's `if (bh)'
+   around `n >>= 2;' wins 6 rows and `bh' is assigned only INSIDE the n loop,
+   so the condition reads an uninitialised local -- the win IS the UB, and ten
+   definitely-assigned conditions in the same place measure 181-184 where the
+   body was 174.  widthsweep's `u16 n' / `u16 xs' reaches 253/156 and is a
+   SEMANTIC change: the target's `bgez'/`addiu 3' bias proves the compiler
+   thinks the quotient can be negative, and truncating a negative quotient to
+   `u16' turns a zero-trip loop into a ~65535-trip one.  */
+void func_lo16_8001D5D8(s16 *p, s16 b)
+{
+    UnkDungeonCell *c;
+    UnkDngLo16Grid *g;
+    u16 v;
+    s16 z;
+    u16 x0;
+    u16 y0;
+    s16 xe;
+    s16 ye;
+    u16 w;
+    u16 h;
+    s32 n;
+    s32 q;
+    s16 bw;
+    s16 t;
+    s16 kind;
+    s16 bh;
+    s16 xs;
+    s16 x;
+    s16 y;
+    s16 m;
+
+    g = (UnkDngLo16Grid *)D_8008333C;
+    v = p[4];
+    z = v - 0x80;
+    y0 = p[1];
+    x0 = p[0];
+    w = p[2];
+    h = p[3];
+    xe = x0 + w;
+    ye = y0 + h;
+    for (y = y0; y < ye; y++)
+    {
+        for (xs = x0; xs < xe; xs++)
+        {
+            c = (UnkDungeonCell *)(((y << g->unk_14) + xs) * 6 +
+                                   (s32)D_800EA000_s);
+            c->unk_00 = 0x19;
+            c->unk_02 = z;
+            c->unk_04 = 6;
+        }
+    }
+    if (w)
+    {
+        t = func_800A6D30() & 1;
+    }
+    else
+    {
+        t = func_800A6D30() & 1;
+    }
+    q = ((s16)w + (s16)h) / 4;
+    if (D_8008146E < 5)
+    {
+        q >>= 2;
+    }
+    n = q;
+    while (n > 0)
+    {
+        xs = x0 + func_800A6D30() % (s16)w;
+        y = y0 + func_800A6D30() % (s16)h;
+        do
+        {
+            bw = ((s16)w - (xs - (s16)x0)) / 2 + (func_800A6D30() & 7) - 4;
+        } while (0);
+        bh = ((s16)h - (y - (s16)y0)) / 2 + (func_800A6D30() & 7) - 4;
+        kind = (func_800A6D30() & 7) != 0;
+        bh++;
+        bh--;
+        while (bh > 0)
+        {
+            if (y < ye)
+            {
+                x = xs;
+                m = bw;
+                xs++;
+                xs--;
+                while (m > 0)
+                {
+                    if (x < xe)
+                    {
+                        c = (UnkDungeonCell *)(((y << g->unk_14) +
+                                                x) *
+                                                   6 +
+                                               (s32)D_800EA000_s);
+                        if (t != 0)
+                        {
+                            if (kind != 0)
+                            {
+                                func_lo16_8001DD08((s16 *)c, v - 0x40);
+                            }
+                            else
+                            {
+                                func_lo16_8001DD48((s16 *)c, v - 0xC0);
+                            }
+                        }
+                        else
+                        {
+                            if (kind != 0)
+                            {
+                                func_lo16_8001DD48((s16 *)c, v - 0xC0);
+                            }
+                            else
+                            {
+                                func_lo16_8001DD08((s16 *)c, v - 0x40);
+                            }
+                        }
+                    }
+                    m--;
+                    x++;
+                }
+            }
+            bh--;
+            y++;
+        }
+        n--;
+    }
+    func_lo16_8001D9CC((s16)x0, (s16)y0, xe, ye, (s16)v);
+}
 
 /* 154 words, 0 differing.  The room-border stamp: four corner cells, then
    the top/bottom edge run, then the left/right edge run.  THREE MEASURED
