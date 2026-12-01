@@ -839,6 +839,28 @@ moved the right way and the body got further from the target. Check the
 histogram's SHAPE, not just the total: a new nonzero mnemonic class that the
 target does not have is a defect even when the count improves.
 
+**READING A sched DUMP: THE READY-LIST PARENTHETICAL IS `INSN_PRIORITY' IN HEX,
+AND SOME OF ITS VALUES ARE SENTINELS, NOT PRIORITIES.** `sched.c:3817' prints
+` %d (%x)' of `INSN_UID' and `INSN_PRIORITY'. The named sentinels are
+`MAX_PRIORITY 0x7fffffff', `TAIL_PRIORITY 0x7ffffffe', `LAUNCH_PRIORITY
+0x7f000001' and `DONE_PRIORITY -1', and `LOW_PRIORITY_P' tests
+`(INSN_PRIORITY & 0x7f000000) == 0'. `LAUNCH_PRIORITY' is assigned at
+`sched.c:3998' immediately before a `schedule_insn' call and reset to
+`DONE_PRIORITY' immediately after, so an insn can appear in a ready list
+carrying it.
+
+WHY THIS CHANGES A CONCLUSION. `rank_for_schedule's FIRST key is the raw
+`INSN_PRIORITY (tmp) - INSN_PRIORITY (tmp2)'. So an insn printing `(7f000001)'
+is NOT tied with one printing `(2)' -- it outranks it by 0x7effffff, and the
+decision never reaches the `INSN_LUID' tiebreak. Before you conclude "they all
+tie at priority N so it falls through to LUID", CHECK THAT EVERY MEMBER OF THE
+GROUP PRINTS N IN THE READY LIST ITSELF. A per-insn `priority = N' line
+elsewhere in the dump is the value `priority()' computed during dependency
+analysis, which is a DIFFERENT quantity from whatever `INSN_PRIORITY' holds at
+the moment the ready list is sorted. `func_b27_80174BEC' recorded exactly that
+disagreement -- four insns at `(7f000001)' against per-insn lines saying 2 and
+3 -- and its "it is a LUID tie" reading does not survive it.
+
 **A POST-INCREMENT PUTS A STORE WHERE NO STATEMENT ORDER CAN REACH.** If the
 target's store sits after a whole arithmetic chain and IMMEDIATELY before a
 call -- i.e. inside the next statement's expansion, between its argument setup
