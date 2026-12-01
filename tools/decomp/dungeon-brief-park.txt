@@ -1162,6 +1162,26 @@ resort, flag every one". It is now split on a line that is easy to apply:
   bought this way is COMPENSATION, not shape, so say so (its window was 10/10/0
   against the target's 9/8/3); and placement is the whole value, since the same
   device in the other arm measured 149 rows against 139.
+* **An instruction-free register tie is the ONLY second set on a pseudo that
+  reaches sched1, and that is worth knowing because `reg_n_sets[i] == 1` is a
+  real scheduling lever.** `sched.c`'s `adjust_priority` boosts a ready insn to
+  `LAUNCH_PRIORITY` (0x7f000001) when `birthing_insn_p` holds, and that wants a
+  live dest whose pseudo has exactly one set -- so a second set removes the
+  boost. Since sched runs BACKWARD, an unboosted insn is picked later and
+  therefore emitted EARLIER, which is usually the direction you want. Plain C
+  cannot deliver the second set: **combine DECREMENTS `reg_n_sets` when it
+  deletes a set** (`combine.c:2368`, `:2391`), so a read-modify-write has two
+  sets in the `.flow` dump and one by sched1; the spelling must also survive
+  cse2; and `reg_n_deaths` must stay 1, because `local-alloc.c:469-473` only
+  hands a pseudo to LOCAL alloc when deaths == 1, and a pseudo pushed out to
+  global alloc comes back with the registers swapped. A tie reads the pseudo
+  without killing it, so it satisfies all three. A DEAD second set is free and
+  therefore worthless -- it is gone before flow. Measured 2026-12-01 on
+  `func_b27_80174BEC`: nine plain-C spellings all inert at 484/20, the tie
+  closed all 8 position rows at 484/12, and the `.sched1` ready-list line is
+  the check -- the boosted insn's parenthetical falls from `7f000001` to `2`.
+  **Read that line, not the row count:** one spelling that looked like it had
+  worked had lost the boost already and its rows were a register swap instead.
 * **Still try plain C first and still price what you tried.** The ruling widens
   what you may land; it does not make a device the first thing to reach for.
   `do { } while (0)`, a cancelled pair, a duplicated arm, a statement split and
