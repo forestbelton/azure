@@ -391,4 +391,261 @@ void func_s34_80024684(u8 *p)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s34", func_s34_80024714);
+extern u8 D_801C9E40[];
+typedef struct UnkDng24714MinMax
+{
+    s32 vx : 16;
+    s32 vy : 16;
+} UnkDng24714MinMax;
+s32 rand(void);
+void func_800DBA90(u8 *);
+s32 func_800644B8(s32);
+void func_80067EF4(void *, s32, s32);
+
+/* 677 words, 0 differing. Four spellings carry this body and FOUR OF THEM ARE
+   REGRESSIONS ALONE, so none of the five sweeps could find it.
+   (a) `y' -- not `hi' -- holds the clamped band edge. The target copies it
+       into hi in the ELSE arm only (`addu $s4,$a1,$zero', 0x80024A58), so
+       they are two pseudos. Splitting them alone is 21 WORDS SHORT: hi's
+       allocno priority falls below the `g = &D_80083160' pointer's, g takes
+       $fp, and the 15 rematerialised `lui %hi/addiu %lo' pairs collapse to
+       one (frame 0xA0/vars=104 against the target's 0x98/vars=96).
+   (b) The band index is not a variable: it IS `hi' in the then arm and `lo'
+       in the else arm (0x800249E8+0x80024A18, 0x80024A2C+0x80024A54 each put
+       two values in one register). A separate local for it is INERT -- it
+       conflicts with nothing at $s0 and find_reg never reaches $s4. The
+       else-arm merge also forces the UNSPLIT `lo = (box.h*lo)/8 + box.y;'.
+   (c) The band loop counter must be `i' -- a name the corner loops already
+       set -- and not a fresh `row'. cse's make_regs_eqv keeps `lo' canonical
+       in the entry guard unless the counter has a definition before the cse
+       block start, and then reorg slides the `row = lo' copy into the branch
+       delay slot: `slt/branch/move' where the target has
+       `move/slt/branch/nop'. ONE WORD and 3 rows.
+   (d) In the FINAL quad only: `t->x2 = t->x3 = t->x0 + box.w' (a second
+       box.x read is one word long) and `t->u0 = t->u1 = 0;' ABOVE
+       `t->u2 = t->u3 = ...'.
+   An intermediate `hi++; hi--;' bought (a)'s 21 words back at depth 3 inside
+   the `do {' -- reg_n_refs += loop_depth, so the same pair is +8 refs at
+   depth 2 and +12 at depth 3, and allocno 94 must land in (5945, 7368)
+   between `lo' and `ang'. It is NOT in this body: the then-arm merge (b)
+   supplies the same +8 refs with real code. 677/30 -> 677/0. */
+s32 func_s34_80024714(u8 *p)
+{
+    Unk80083160 *g = &D_80083160;
+    u8 *q;
+    UnkNode *n;
+    POLY_FT4 *t;
+    UnkDng24714MinMax mn;
+    UnkDng24714MinMax mx;
+    RECT box;
+    SVECTOR vecs[4];
+    u8 rec[0x20];
+    UnkDng24714MinMax out;
+    s32 w;
+    s32 acc;
+    s32 ac4;
+    s32 i;
+    s32 lo;
+    s32 hi;
+    s32 col;
+    s32 ang;
+    s32 y;
+    s16 d;
+
+    acc = 0;
+    while (1)
+    {
+        q = p;
+        w = 0x30;
+        for (i = 3; i >= 0; i--)
+        {
+            vecs[i].vx = w;
+            if (i < 2)
+            {
+                vecs[i].vx = -w;
+            }
+            vecs[i].vy = 0;
+            if ((i & 1) != 0)
+            {
+                vecs[i].vz = -0x80;
+            }
+            else
+            {
+                vecs[i].vz = 0x10;
+            }
+        }
+        *(u8 **)rec = (u8 *)vecs;
+        *(u8 **)(rec + 0x4) = (u8 *)vecs;
+        *(s16 *)(rec + 0x8) = *(s16 *)(rec + 0xA) = 0;
+        *(s16 *)(rec + 0xC) = g->unk_B8 - g->unk_C8;
+        memcpy(rec + 0x10, q + 0x4, 8);
+        *(s16 *)(rec + 0x18) = 4;
+        *(s16 *)(rec + 0x1A) = 0;
+        func_800DBA90(rec);
+        mn.vx = mn.vy = 0x7530;
+        mx.vx = mx.vy = -0x7530;
+        for (i = 3; i >= 0; i--)
+        {
+            acc += RotTransPers(&vecs[i], (long *)&out, (long *)&w, (long *)&w) - 8;
+            if (mx.vx < out.vx)
+            {
+                mx.vx = out.vx;
+            }
+            else if (out.vx < mn.vx)
+            {
+                mn.vx = out.vx;
+            }
+            if (mx.vy < out.vy)
+            {
+                mx.vy = *((u16 *)&out + 1);
+            }
+            else if (out.vy < mn.vy)
+            {
+                mn.vy = *((u16 *)&out + 1);
+            }
+        }
+        box.x = mn.vx;
+        box.w = mx.vx - mn.vx;
+        acc >>= 2;
+        d = mn.vy;
+        y = d;
+        if (g->unk_00 != D_801C9E40)
+        {
+            y += 0xE0;
+        }
+        box.y = y;
+        box.h = mx.vy - d;
+        if ((u32)acc < 0x1E0)
+        {
+            y = box.y + box.h;
+            if (box.y / 224 != y / 224)
+            {
+                y -= y % 224;
+            }
+            if (*(s16 *)&g->unk_B8 != 0)
+            {
+                lo = box.y;
+                hi = 0x28 - *(s16 *)(q + 0x10);
+                if (hi >= 9)
+                {
+                    hi = 8;
+                }
+                hi = (box.h * hi) / 8 + lo;
+            }
+            else
+            {
+                lo = *(s16 *)(q + 0x10) - 0x20;
+                if (lo < 0)
+                {
+                    lo = 0;
+                }
+                lo = (box.h * lo) / 8 + box.y;
+                hi = y;
+            }
+            w = 4;
+            ac4 = acc * 4;
+            do
+            {
+                ang = (*(s16 *)(q + 0x10) + w) << 7;
+                if ((w & 1) == 0)
+                {
+                    ang += 0x800;
+                }
+                if (*(s32 *)(q + 0xC) > 0)
+                {
+                    col = (*(s32 *)(q + 0xC) << 16) + (*(s32 *)(q + 0xC) << 8) + *(s32 *)(q + 0xC);
+                }
+                else
+                {
+                    col = 0;
+                }
+                for (i = lo; i <= hi; i++)
+                {
+                    t = (POLY_FT4 *)*(u32 *)(g->unk_00 + 0x8D0);
+                    *(u32 *)(g->unk_00 + 0x8D0) = (u32)t + 0x28;
+                    ang += 0x50 + w * 4;
+                    if (*(s16 *)(q + 0x10) >= 9)
+                    {
+                        col += 0x80808;
+                        if (col > 0x484848)
+                        {
+                            col = 0x484848;
+                        }
+                    }
+                    *(u32 *)&t->r0 = col;
+                    SetPolyFT4(t);
+                    SetSemiTrans((u8 *)t, 1);
+                    t->tpage = GetTPage(2, 3, 0x340, 0x100);
+                    t->u0 = t->u1 = ((s16)box.w >> 3) + ((s16)box.w >> 4);
+                    t->u2 = t->u3 = (u8)box.w - t->u0;
+                    t->v0 = t->v2 = i - (u8)box.y;
+                    t->v1 = t->v3 = t->v0 + 2;
+                    d = func_800644B8(ang) >> 10;
+                    t->x0 = t->x1 = box.x + d + t->u0;
+                    t->x2 = t->x3 = t->x0 + box.w - t->u0;
+                    t->y0 = t->y2 = i % 224 - w;
+                    t->y1 = t->y3 = t->y0 + 2;
+                    addPrim((u32 *)(g->unk_00 + 0xB0) + acc, t);
+                }
+            } while (--w > 0);
+            if (lo == 0)
+            {
+                for (i = 4; i >= 0; i--)
+                {
+                    t = (POLY_FT4 *)*(u32 *)(g->unk_00 + 0x8D0);
+                    *(u32 *)(g->unk_00 + 0x8D0) = (u32)t + 0x28;
+                    *(u32 *)&t->r0 = 0x808080;
+                    SetPolyFT4(t);
+                    SetSemiTrans((u8 *)t, 1);
+                    t->tpage = GetTPage(2, 0, 0x340, 0x100);
+                    t->x0 = t->x1 = box.x + rand() % 5 - 2;
+                    t->x2 = t->x3 = t->x0 + box.w;
+                    t->y0 = t->y2 = (s16)box.y % 224 + rand() % 5 - 2;
+                    t->y1 = t->y3 = t->y0 + box.h;
+                    t->u0 = t->u1 = 0;
+                    t->u2 = t->u3 = (u8)box.w;
+                    t->v0 = t->v2 = 0;
+                    t->v1 = t->v3 = (u8)box.h;
+                    addPrim((u32 *)(g->unk_00 + 0xB0) + acc, t);
+                }
+            }
+            t = (POLY_FT4 *)*(u32 *)(g->unk_00 + 0x8D0);
+            *(u32 *)(g->unk_00 + 0x8D0) = (u32)t + 0xC;
+            func_80067EF4(t, 0, 0);
+            addPrim((u32 *)(g->unk_00 + 0xB0) + acc, t);
+            t = (POLY_FT4 *)*(u32 *)(g->unk_00 + 0x8D0);
+            *(u32 *)(g->unk_00 + 0x8D0) = (u32)t + 0x18;
+            SetDrawMove((DR_MOVE *)t, (RECT *)&box, 0x340, 0x100);
+            addPrim((u32 *)(g->unk_00 + 0xB0) + acc, t);
+            t = (POLY_FT4 *)*(u32 *)(g->unk_00 + 0x8D0);
+            *(u32 *)(g->unk_00 + 0x8D0) = (u32)t + 0x28;
+            *(u32 *)&t->r0 = 0x808080;
+            SetPolyFT4(t);
+            t->tpage = GetTPage(2, 0, 0x340, 0x100);
+            t->x0 = t->x1 = box.x;
+            t->x2 = t->x3 = t->x0 + box.w;
+            t->y0 = t->y2 = (s16)box.y % 224;
+            t->y1 = t->y3 = t->y0 + box.h;
+            t->u0 = t->u1 = 0;
+            t->u2 = t->u3 = (u8)box.w;
+            t->v0 = t->v2 = 0;
+            t->v1 = t->v3 = (u8)box.h;
+            addPrim((u32 *)(g->unk_00 + 0xB0) + acc, t);
+            t = (POLY_FT4 *)*(u32 *)(g->unk_00 + 0x8D0);
+            *(u32 *)(g->unk_00 + 0x8D0) = (u32)t + 0xC;
+            func_80067EF4(t, 0, 1);
+            addPrim((u32 *)(g->unk_00 + 0xB0) + acc, t);
+            t = (POLY_FT4 *)*(u32 *)(g->unk_00 + 0x8D0);
+            *(u32 *)(g->unk_00 + 0x8D0) = (u32)t + 0x18;
+            SetDrawMove((DR_MOVE *)t, (RECT *)&box, 0x340, 0x100);
+            addPrim((u32 *)(g->unk_00 + 0xB0) + acc, t);
+        }
+        n = *(UnkNode **)(p - 0x8);
+        if (n == NULL)
+        {
+            break;
+        }
+        p = (u8 *)n + 0x20;
+    }
+    return 0;
+}
