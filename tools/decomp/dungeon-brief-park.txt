@@ -824,6 +824,38 @@ above), so finding the missing word is the first job. `aligndiff's position
 rows will not tell you where it is -- on `func_lo16_800165B8' they were 60 rows
 of noise. Two cheap derivations localise it instead:
 
+**FOLD objdump's ALIASES BEFORE YOU READ THE HISTOGRAM.** `li' and `move' are
+aliases for `addiu'/`addu', and if you count them separately you get large
+equal-and-opposite entries (+17/+18 against -17/-18 on `func_s07_80024020')
+that hide the real signal. Fold them first; on that park the ONLY surviving
+entries over 566 words were `lw -3' and `nop -1'.
+
+**AND A WORD GAP DOES NOT MEAN YOU ARE MISSING AN OPERATION.** This is the
+mistake to avoid: `func_s07_80024020' was 4 words short and had NO missing
+statement, cast, sign extension, re-read or wider type. `lw -3 / nop -1' meant
+the TARGET RELOADS A SPILLED LOCAL where the candidate kept it in a register.
+The gap was a REGISTER-PRESSURE difference, and it closed by making one name
+serve three roles (i-loop counter, inner `tx', tail `dx') so that name crossed
+the loop's 7 calls, the dispositions cascaded, and a different local found
+nothing free and spilled. So read the histogram's OPCODES as evidence of
+cause:
+  * `lw'/`sw' with `nop' -- a SPILL/RELOAD difference. Change pressure, not
+    arithmetic. Reach for the priority arithmetic below, not for a cast.
+  * `sll'/`sra'/`andi' -- a width or signedness difference at a use or a call.
+  * `addiu'/`addu' surviving the alias fold -- a real extra or missing term.
+  * `jal' -- a call you have not placed, which the pairing step finds anyway.
+
+**THE ALLOCNO PRIORITY IS ARITHMETIC YOU CAN CHECK BEFORE YOU COMPILE.** Take
+`used N times' and `across N insns' from the **`.lreg'** dump -- NOT `.flow',
+which disagrees badly (532 against 890 insns for one local) because
+global_alloc uses the POST-local-alloc numbers -- and compute
+`floor_log2(refs) * refs * 10000 / live_length'. On `func_s07_80024020' that
+reproduced gcc's printed 35-allocno order POSITION FOR POSITION. It turns
+"will this spelling flip the spill?" into a calculation, and on that park it
+also refuted the park's own stated plan without spending a compile: the freed
+register went to a local the target spills too, and a 3-ref quantity could not
+reach a 3263-priority one by any spelling.
+
 **1. An opcode-major histogram of both streams.** Count each mnemonic in the
 candidate and in the target and subtract. On that park it read
 `addiu +2 / addu -5 / lbu +2 / sra -1' -- four localised faults netting -2, and
