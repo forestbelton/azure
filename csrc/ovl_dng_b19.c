@@ -1641,7 +1641,7 @@ void func_b19_801729A8(u8 *p, UnkVec *b, u8 *c, u8 *d)
 
    THE FIRST NUMERATOR IS THE THREE-STATEMENT FORM and the second the
    two-statement one, which is the resident's asymmetry. As one expression the
-   first is 1 aligned difference. 
+   first is 1 aligned difference.
    THIS COPY'S OWN CONSTANT: 0xa4 -> 0x9e at all 6 sites.
    The rest of this comment is the family representative's and its other
    numbers are its own.

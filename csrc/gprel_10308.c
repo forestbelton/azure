@@ -71,7 +71,8 @@ u32 D_80080AB0;
  * `lui` after the `sra`. When a `lui %hi` sits one slot too early, that is the
  * lever -- not moving the store. The `u + ((t >> 10) + K)` grouping is separate
  * and worth 4 more words. */
-void func_8003CB08(void) {
+void func_8003CB08(void)
+{
     s32 i;
     u32 v;
     s32 t;
@@ -85,23 +86,27 @@ void func_8003CB08(void) {
     u8 *p;
     Unk80083160 *g = &D_80083160;
 
-    if ((D_80082E60.unk_00 & 3) != 1) {
+    if ((D_80082E60.unk_00 & 3) != 1)
+    {
         return;
     }
-    v = (u32) VSync(1) >> 8;
-    if ((u8) v == D_80080AAA) {
+    v = (u32)VSync(1) >> 8;
+    if ((u8)v == D_80080AAA)
+    {
         return;
     }
     D_80080AAA = v;
     PutDispEnv((DISPENV *)(g->unk_00 + 0x5C));
     PutDrawEnv((DRAWENV *)g->unk_00);
     p = D_801C9E40;
-    if (g->unk_00 == p) {
+    if (g->unk_00 == p)
+    {
         p += 0x108D4;
     }
     g->unk_00 = p;
-    *(u32 *) (p + 0x8D0) = (u32) (p + 0x8D4);
-    if (D_80080AA6 != D_80083960[0]) {
+    *(u32 *)(p + 0x8D0) = (u32)(p + 0x8D4);
+    if (D_80080AA6 != D_80083960[0])
+    {
         D_80080AA6 = D_80083960[0];
         D_80080AA8 = 8;
     }
@@ -112,22 +117,25 @@ void func_8003CB08(void) {
     b1 = D_80083858;
     d1 = b1 + 0x3F;
     s1 = b1 + 0x3E;
-    for (; i > 0; i--) {
+    for (; i > 0; i--)
+    {
         *d1 = *s1--;
         *d2-- = *s2--;
         d1--;
     }
-    t = func_80064584((s16) D_80080AA4 * 80);
+    t = func_80064584((s16)D_80080AA4 * 80);
     u = (t >> 7);
     D_80083858[0] = u + ((t >> 10) + 0x100);
-    t = func_800644B8((s16) D_80080AA4 * 80);
+    t = func_800644B8((s16)D_80080AA4 * 80);
     u = (t >> 7);
     D_800838D8[0] = u + ((t >> 10) + 0xB0);
     func_8003D0F0();
-    for (i = 3; i >= 0; i--) {
+    for (i = 3; i >= 0; i--)
+    {
         func_8003CCB0(i);
     }
-    if (D_80080AA8 != 0) {
+    if (D_80080AA8 != 0)
+    {
         D_80080AA8--;
     }
     DrawSync(0);
@@ -175,8 +183,9 @@ void func_8003CB08(void) {
  * verify.py flags the two `%lo(D_80083858)+4` / `%lo(D_800838D8)+4` words,
  * which is the expected output for an interior address spelled through its
  * container. */
-void func_8003CCB0(s32 arg0) {
-    Unk3CCB0SP *sp = (Unk3CCB0SP *) 0x1F800000;
+void func_8003CCB0(s32 arg0)
+{
+    Unk3CCB0SP *sp = (Unk3CCB0SP *)0x1F800000;
     Unk80083160 *g = &D_80083160;
     s8 *r;
     u8 *c;
@@ -195,20 +204,23 @@ void func_8003CCB0(s32 arg0) {
     s32 x;
     s32 y;
 
-    if (*(s16 *) &D_80080AAC == 0) {
-        D_80080AAC = (u16) D_80080AAC + 1;
+    if (*(s16 *)&D_80080AAC == 0)
+    {
+        D_80080AAC = (u16)D_80080AAC + 1;
         name[1] = 0;
-        for (i = 0; i < 0xE; i++) {
+        for (i = 0; i < 0xE; i++)
+        {
             name[0] = D_8006CDB8[i];
             r = func_8004E298(&D_80083798[i * 0xC], name, 0);
             r[3] = -4;
             r[2] = -4;
-            if (i == 0) {
-                D_80080AB0 = (u32) r;
+            if (i == 0)
+            {
+                D_80080AB0 = (u32)r;
             }
         }
     }
-    pb = *(u8 **) (g->unk_00 + 0x8D0);
+    pb = *(u8 **)(g->unk_00 + 0x8D0);
     sp->unk_48 = 0;
     sp->unk_8C = 0;
     sp->unk_84 = 0;
@@ -219,16 +231,17 @@ void func_8003CCB0(s32 arg0) {
     sp->unk_28 = 0;
     sp->unk_2A = 0;
     sp->unk_2C = 0;
-    r = (s8 *) D_80080AB0;
-    c = (u8 *) r + 4;
+    r = (s8 *)D_80080AB0;
+    c = (u8 *)r + 4;
     flag = &sp->unk_94;
-    for (; i < 0xE; i++) {
+    for (; i < 0xE; i++)
+    {
         cc = c + i * 0xC;
-        cur = (s16) D_80083858[i * 2];
-        sp->unk_40 = cur + ((s16) D_80083858[i * 2 + 2] - cur) * arg0 / 8;
-        cur2 = (s16) D_800838D8[i * 2];
+        cur = (s16)D_80083858[i * 2];
+        sp->unk_40 = cur + ((s16)D_80083858[i * 2 + 2] - cur) * arg0 / 8;
+        cur2 = (s16)D_800838D8[i * 2];
         m = sp->unk_50;
-        sp->unk_44 = cur2 + ((s16) D_800838D8[i * 2 + 2] - cur2) * arg0 / 8;
+        sp->unk_44 = cur2 + ((s16)D_800838D8[i * 2 + 2] - cur2) * arg0 / 8;
         TransMatrix(m, &sp->unk_40);
         RotMatrix(&sp->unk_28, m);
         SetRotMatrix(m);
@@ -237,25 +250,27 @@ void func_8003CCB0(s32 arg0) {
         sp->unk_08 = a;
         b = cc[6];
         sp->unk_10 = b;
-        if (a + b >= 0x100) {
+        if (a + b >= 0x100)
+        {
             sp->unk_10 = b - 1;
         }
         a = cc[5];
         sp->unk_0C = a;
         b = cc[7];
         sp->unk_14 = b;
-        if (a + b >= 0x100) {
+        if (a + b >= 0x100)
+        {
             sp->unk_14 = b - 1;
         }
-        h = (u16) sp->unk_10;
-        t = (s8) cc[-2];
+        h = (u16)sp->unk_10;
+        t = (s8)cc[-2];
         sp->unk_80 = t;
         sp->unk_70 = t;
         t = t + h;
         sp->unk_88 = t;
         sp->unk_78 = t;
-        h = (u16) sp->unk_14;
-        t = (s8) cc[-1];
+        h = (u16)sp->unk_14;
+        t = (s8)cc[-1];
         sp->unk_7A = t;
         sp->unk_72 = t;
         t = t + h;
@@ -268,24 +283,27 @@ void func_8003CCB0(s32 arg0) {
         sp->unk_10 = sp->unk_10 + sp->unk_08;
         sp->unk_14 = (sp->unk_14 + sp->unk_0C) << 8;
         sp->unk_0C = sp->unk_0C << 8;
-        *(u16 *) (pb + 0xE) = *(u16 *) (cc + 2);
-        *(u16 *) (pb + 0xC) = (u16) sp->unk_0C + (u16) sp->unk_08;
-        *(u16 *) (pb + 0x14) = (u16) sp->unk_0C + (u16) sp->unk_10;
-        *(u16 *) (pb + 0x16) = *(u16 *) cc;
-        *(u16 *) (pb + 0x1C) = (u16) sp->unk_14 + (u16) sp->unk_08;
-        *(u16 *) (pb + 0x24) = (u16) sp->unk_14 + (u16) sp->unk_10;
-        if (*(s16 *) (pb + 8) > *(s16 *) (pb + 0x20)) {
+        *(u16 *)(pb + 0xE) = *(u16 *)(cc + 2);
+        *(u16 *)(pb + 0xC) = (u16)sp->unk_0C + (u16)sp->unk_08;
+        *(u16 *)(pb + 0x14) = (u16)sp->unk_0C + (u16)sp->unk_10;
+        *(u16 *)(pb + 0x16) = *(u16 *)cc;
+        *(u16 *)(pb + 0x1C) = (u16)sp->unk_14 + (u16)sp->unk_08;
+        *(u16 *)(pb + 0x24) = (u16)sp->unk_14 + (u16)sp->unk_10;
+        if (*(s16 *)(pb + 8) > *(s16 *)(pb + 0x20))
+        {
             pb[0x14] = pb[0x24]--;
         }
-        if (*(s16 *) (pb + 0xA) > *(s16 *) (pb + 0x22)) {
+        if (*(s16 *)(pb + 0xA) > *(s16 *)(pb + 0x22))
+        {
             pb[0x1D] = pb[0x25]--;
         }
         pb[3] = 9;
         pb[7] = 0x2C;
-        x = ((func_800644B8(((s16) D_80080AA4 << 8) + i * 64) >> 6) + 0x80) >> (arg0 / 2);
+        x = ((func_800644B8(((s16)D_80080AA4 << 8) + i * 64) >> 6) + 0x80) >> (arg0 / 2);
         pb[4] = x;
         y = 0;
-        if (D_80080AA8 == 0) {
+        if (D_80080AA8 == 0)
+        {
             y = x;
         }
         pb[6] = y;
@@ -295,5 +313,5 @@ void func_8003CCB0(s32 arg0) {
         pb += 0x28;
     }
     PopMatrix();
-    *(u8 **) (g->unk_00 + 0x8D0) = pb;
+    *(u8 **)(g->unk_00 + 0x8D0) = pb;
 }

@@ -57,10 +57,10 @@ void func_80041AB0(void);
 void func_80041AE4(void);
 void func_80043CD0(void);
 void func_80043D04(void);
-s32  func_80042518(s8 *, s8);
+s32 func_80042518(s8 *, s8);
 UnkNode *func_8003FC64(s32);
 void func_80043FD0(Unk44144 *);
-s32  func_8003F794(s16, s16);
+s32 func_8003F794(s16, s16);
 void func_80040454(void);
 
 Unk80081518 D_80081518;
@@ -133,13 +133,15 @@ u16 D_80081526;
  * `s32 w` with `u8 uw` is also what gives the target's opposite signedness in
  * the two tests: `D_80081518 + w >= 0x40` is a signed `slti` while
  * `D_8008151C < uw` is `sltu`. `u32 w` costs 1 word. */
-void func_80047338(Unk800777AC *p, u32 src, u32 arg2) {
+void func_80047338(Unk800777AC *p, u32 src, u32 arg2)
+{
     RECT rect;
     s32 w;
     s32 h;
     u8 uw;
 
-    if (D_80083164[0] != D_8008151E) {
+    if (D_80083164[0] != D_8008151E)
+    {
         D_8008151C = 0;
         D_8008151A.unk_00 = 0;
         D_80081518.unk_00 = 0;
@@ -149,37 +151,42 @@ void func_80047338(Unk800777AC *p, u32 src, u32 arg2) {
     rect.w = w;
     h = p->unk_0B + 1;
     rect.h = h;
-    if (D_8008151A.unk_00 + h >= 0x100) {
+    if (D_8008151A.unk_00 + h >= 0x100)
+    {
         D_80081518.unk_00 += D_8008151C;
         D_8008151A.unk_00 = 0;
     }
     uw = w;
-    if (D_80081518.unk_00 + w >= 0x40) {
+    if (D_80081518.unk_00 + w >= 0x40)
+    {
         D_8008151C = 0;
         D_8008151A.unk_00 = 0;
         D_80081518.unk_00 = 0;
     }
-    if (D_8008151C < uw) {
+    if (D_8008151C < uw)
+    {
         D_8008151C = w;
     }
     rect.x = D_80081518.unk_00 + ((p->unk_04 << 6) & 0x3C0);
     rect.y = D_8008151A.unk_00 + ((p->unk_04 << 4) & 0x100);
     p->unk_08 = D_80081518.unk_00 << 2;
     p->unk_09 = D_8008151A.unk_00;
-    *(u16 *) &D_8008151A += rect.h;
-    func_80047270(((u8 **) src)[3] + arg2, &rect);
+    *(u16 *)&D_8008151A += rect.h;
+    func_80047270(((u8 **)src)[3] + arg2, &rect);
 }
 
 /* The second atlas's cursor: identical in shape to func_80047338, with the
  * other quartet, thresholds of 0x80/0x20 and four constant biases. Every shape
  * noted above applies here unchanged. */
-void func_80047468(Unk800777AC *p, u32 src, u32 arg2) {
+void func_80047468(Unk800777AC *p, u32 src, u32 arg2)
+{
     RECT rect;
     s32 w;
     s32 h;
     u8 uw;
 
-    if (D_80083164[0] != D_80081526) {
+    if (D_80083164[0] != D_80081526)
+    {
         D_80081524 = 0;
         D_80081522.unk_00 = 0;
         D_80081520.unk_00 = 0;
@@ -189,23 +196,26 @@ void func_80047468(Unk800777AC *p, u32 src, u32 arg2) {
     rect.w = w;
     h = p->unk_0B + 1;
     rect.h = h;
-    if (D_80081522.unk_00 + h >= 0x80) {
+    if (D_80081522.unk_00 + h >= 0x80)
+    {
         D_80081520.unk_00 += D_80081524;
         D_80081522.unk_00 = 0;
     }
     uw = w;
-    if (D_80081520.unk_00 + w >= 0x20) {
+    if (D_80081520.unk_00 + w >= 0x20)
+    {
         D_80081524 = 0;
         D_80081522.unk_00 = 0;
         D_80081520.unk_00 = 0;
     }
-    if (D_80081524 < uw) {
+    if (D_80081524 < uw)
+    {
         D_80081524 = w;
     }
     rect.x = D_80081520.unk_00 + ((p->unk_04 << 6) & 0x3C0) + 0x20;
     rect.y = D_80081522.unk_00 + ((p->unk_04 << 4) & 0x100) + 0x80;
     p->unk_08 = (D_80081520.unk_00 << 2) - 0x80;
     p->unk_09 = D_80081522.unk_00 + 0x80;
-    *(u16 *) &D_80081522 += rect.h;
-    func_80047270(((u8 **) src)[3] + arg2, &rect);
+    *(u16 *)&D_80081522 += rect.h;
+    func_80047270(((u8 **)src)[3] + arg2, &rect);
 }

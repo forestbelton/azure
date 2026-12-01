@@ -293,7 +293,6 @@ void func_s04_80024004(u8 *p, UnkVec *b, u8 *c)
     }
 }
 
-
 /* The 0x112/0x312 debris node's per-frame step, installed as the +0x10 step at
    three sites by func_s04_80024004 (still an INCLUDE_ASM stub -- parked at
    docs/dng-parks/func_s04_80024004.c), so the four-argument signature is fixed

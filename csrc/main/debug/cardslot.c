@@ -26,14 +26,12 @@ extern void func_80404688(s32 *p);
    build/csrc/main/debug/%.o rules in the Makefile, NOT from the
    ovl_% pattern -- this block is -G8 and uses its own compiler. */
 
-
 /* --- cardslot.c's assert pair, and nothing else. --- */
 /* 0x804007A4 */
 const char D_804007A4[40] __attribute__((section(".rodata"))) = "Assertion failed: file \"%s\", line %d\n";
 
 /* 0x804007CC */
 const char D_804007CC[12] __attribute__((section(".rodata"))) = "cardslot.c\0<";
-
 
 void func_804069FC(s32 *p)
 {
@@ -625,4 +623,3 @@ u8 D_80408D5C[0x8] __attribute__((section(".data"))) = {
 /* D_8002808C's twin. */
 u8 D_80408D64[0x8] __attribute__((section(".data"))) = {
     0x00, 0x01, 0x02, 0x03, 0x04, 0x00, 0x00, 0x83};
-

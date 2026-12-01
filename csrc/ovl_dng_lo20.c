@@ -207,7 +207,6 @@ void func_lo20_800250B4(u8 *p, u8 *q, s32 c)
     *(s32 *)(p + 0x4) = v;
 }
 
-
 /* ABSORBED into func_lo20_800250B4 (head size:0xE4, this address ignore:True in
    splat/dungeon.bin_symbol_addrs.txt). The head branches forward to two labels
    that were defined inside this listing, which is why neither half could land
@@ -1970,7 +1969,6 @@ u8 *func_lo20_80026A64(s32 b, s32 c, s32 d)
     return p;
 }
 
-
 /* ABSORBED into func_lo20_80026A64 (head size:0xE0, this address ignore:True in
    splat/dungeon.bin_symbol_addrs.txt). The carve cut the constructor four words
    in: the head sets up the 0x28 frame this half saves $ra into, which is why
@@ -2096,7 +2094,6 @@ s32 func_lo20_80026C20(u8 *p)
     }
     return r;
 }
-
 
 /* ABSORBED into func_lo20_80026C20, whose listing now runs to the real end of
    the function (size:0xAC in splat/dungeon.bin_symbol_addrs.txt, this address
@@ -2429,7 +2426,6 @@ s32 func_lo20_80027008(s32 a, s32 b, s32 c)
     }
     return (s32)t;
 }
-
 
 /* ABSORBED into func_lo20_80027008 (size:0x108 in
    splat/dungeon.bin_symbol_addrs.txt, this address ignore:True). The symbol no
@@ -2991,7 +2987,6 @@ void func_lo20_80027A88(u8 *p)
     }
     func_lo20_80027A20(p);
 }
-
 
 /* 29 words, 0 differing.  First compile.  Copies the 8-byte D_lo20_80025034
    descriptor onto the stack, overwrites its +0x6 halfword with

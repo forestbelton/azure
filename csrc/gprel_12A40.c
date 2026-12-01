@@ -36,6 +36,7 @@ u8 D_800814D0[4];
  * written `+ 0x1F` because the target has addiu 0x1F / andi 0x1F. The
  * sll 1 / addu / sll 3 chain is Unk80083968's 0x18 stride and falls straight
  * out of the existing struct. */
-u8 func_8003F240(void) {
+u8 func_8003F240(void)
+{
     return D_80083968[(D_800814D0[0] + 0x1F) & 0x1F].unk_00;
 }

@@ -20,7 +20,6 @@ extern void func_8040316C(s32 a, s32 p);
    build/csrc/main/debug/%.o rules in the Makefile, NOT from the
    ovl_% pattern -- this block is -G8 and uses its own compiler. */
 
-
 /* --- cardsme.c's assert pair. --- */
 /* 0x804007D8 */
 const char D_804007D8[40] __attribute__((section(".rodata"))) = "Assertion failed: file \"%s\", line %d\n";
@@ -57,7 +56,6 @@ const char D_80400860[12] __attribute__((section(".rodata"))) = "CARD2 %s\n";
 
 /* --- memory.c's assert pair, and the section ends inside the filename's
    object: see the block header. --- */
-
 
 void func_8040789C(UnkCardGrp0D4 *c)
 {
@@ -487,4 +485,3 @@ s32 D_804090E0[6] = {
     (s32)func_8040801C,
     (s32)func_80408060,
 };
-

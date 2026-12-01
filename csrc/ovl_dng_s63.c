@@ -19,16 +19,16 @@ extern u8 D_80083498[];
 extern u8 D_80082E80[];
 typedef struct UnkDngS63Rec
 {
-u8 *unk_00;
-u8 *unk_04;
-s16 unk_08;
-s16 unk_0A;
-u16 unk_0C;
-u8 pad_0E[0x2];
-u8 unk_10[0x8];
-s16 unk_18;
-s16 unk_1A;
-u8 pad_1C[0x4];
+    u8 *unk_00;
+    u8 *unk_04;
+    s16 unk_08;
+    s16 unk_0A;
+    u16 unk_0C;
+    u8 pad_0E[0x2];
+    u8 unk_10[0x8];
+    s16 unk_18;
+    s16 unk_1A;
+    u8 pad_1C[0x4];
 } UnkDngS63Rec;
 void func_800DBA90(u8 *);
 extern u16 D_80082E94;
@@ -744,4 +744,3 @@ s32 func_s63_80024D58(u8 *p)
     }
     return 0;
 }
-

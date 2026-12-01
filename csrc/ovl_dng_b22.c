@@ -297,7 +297,7 @@ void func_b22_8017086C(u8 *p, UnkVec *v, UnkSlot *s, s16 d)
                                       &sp->unk_B0[3], (s32 *)(q + 0x8), (s32 *)(q + 0xC),
                                       (s32 *)(q + 0x8), (s32 *)(q + 0xC), &sp->unk_D0,
                                       &sp->unk_D4) -
-                           d - 6;
+                          d - 6;
             if ((sp->unk_28 & 0x8) != 0)
             {
                 if ((sp->unk_28 & 0x4) != 0)
@@ -335,7 +335,6 @@ void func_b22_8017086C(u8 *p, UnkVec *v, UnkSlot *s, s16 d)
     addPrim(sp->unk_24 + sp->unk_100 * 4, q2);
     PopMatrix();
 }
-
 
 /* Walk the tag chain from `p` and hand every node to func_b22_8017086C with a
    zero fourth argument.  21 words, 0 differing, first compile.

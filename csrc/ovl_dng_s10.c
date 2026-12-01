@@ -512,23 +512,23 @@ UnkNode *func_s10_80024790(UnkVec *q, s16 k)
 
 typedef struct UnkDngS10QuadSP
 {
-u8 pad_00[0x18];
-u8 *unk_18;
-u8 pad_1C[0x48];
-SVECTOR unk_64[4];
-s32 unk_84;
-s32 unk_88;
-u8 pad_8C[0x28];
-s32 unk_B4;
-u8 pad_B8[0x20];
-u16 unk_D8;
-u16 unk_DA;
-u16 unk_DC;
-u16 unk_DE;
-u16 unk_E0;
-u16 unk_E2;
-u16 unk_E4;
-u16 unk_E6;
+    u8 pad_00[0x18];
+    u8 *unk_18;
+    u8 pad_1C[0x48];
+    SVECTOR unk_64[4];
+    s32 unk_84;
+    s32 unk_88;
+    u8 pad_8C[0x28];
+    s32 unk_B4;
+    u8 pad_B8[0x20];
+    u16 unk_D8;
+    u16 unk_DA;
+    u16 unk_DC;
+    u16 unk_DE;
+    u16 unk_E0;
+    u16 unk_E2;
+    u16 unk_E4;
+    u16 unk_E6;
 } UnkDngS10QuadSP;
 /* ==== SECOND PASS, agent h148, batch 34. The author's section above is
    intact; this appends to it and CORRECTS ITS DIAGNOSIS AND TWO OF ITS
@@ -873,7 +873,6 @@ s32 func_s10_80024930(u8 *a, UnkVec *b, u8 *c, s16 d, s32 e, s16 f, u8 g, u8 h)
     }
     return 0;
 }
-
 
 /* State 3 of the effect's dresser: two passes of the sixteen-segment ring
    func_s10_80024930 draws, the first at tpage 3 with colour 0x40 and the

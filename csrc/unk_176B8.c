@@ -21,10 +21,10 @@ void func_80041AB0(void);
 void func_80041AE4(void);
 void func_80043CD0(void);
 void func_80043D04(void);
-s32  func_80042518(s8 *, s8);
+s32 func_80042518(s8 *, s8);
 UnkNode *func_8003FC64(s32);
 void func_80043FD0(Unk44144 *);
-s32  func_8003F794(s16, s16);
+s32 func_8003F794(s16, s16);
 void func_80040454(void);
 void func_800400B8(void);
 void func_8003F6F4(void);
@@ -32,8 +32,8 @@ void func_8003E758(void);
 void func_8003E2D8(void);
 void func_80042B68(s8 *, s8);
 
-
-void func_80043EB8(void) {
+void func_80043EB8(void)
+{
     u8 *p;
 
     PutDispEnv((DISPENV *)(D_80083160.unk_00 + 0x5C));
@@ -47,22 +47,25 @@ void func_80043EB8(void) {
     /* One local for the buffer address: the two arms share the `lui` and
      * reorg folds one copy into the branch delay slot. */
     p = D_801C9E40;
-    if (D_80083160.unk_00 == p) {
+    if (D_80083160.unk_00 == p)
+    {
         p += 0x108D4;
     }
     D_80083160.unk_00 = p;
     ClearOTagR(p + 0x70, 0x218);
-    *(u8 **) (D_80083160.unk_00 + 0x8D0) = D_80083160.unk_00 + 0x8D4;
+    *(u8 **)(D_80083160.unk_00 + 0x8D0) = D_80083160.unk_00 + 0x8D4;
     func_8003F6F4();
     func_800400B8();
     func_80048B28();
     DrawSync(0);
-    if (D_80080A85 == 0) {
+    if (D_80080A85 == 0)
+    {
         VSync((D_80080A84 != 1) << 1);
     }
 }
 
-s32 func_80043FB8(s32 arg0, ...) {
+s32 func_80043FB8(s32 arg0, ...)
+{
     return 0;
 }
 
@@ -92,14 +95,18 @@ s32 func_80043FB8(s32 arg0, ...) {
  * The early-return shape of the kind == 2 arm is a free choice: a nested
  * else-if matches too, as do re-reading e->unk_0A instead of keeping it in a
  * local and hoisting e->unk_0C. */
-void func_80043FD0(Unk44144 *e) {
+void func_80043FD0(Unk44144 *e)
+{
     s16 kind = e->unk_0A;
 
-    if (kind == 2) {
-        if (*(u8 *) e->unk_04 == 0) {
+    if (kind == 2)
+    {
+        if (*(u8 *)e->unk_04 == 0)
+        {
             return;
         }
-        if (e->unk_0C != 0) {
+        if (e->unk_0C != 0)
+        {
             e->unk_08 = func_8003F794(5, e->unk_0C);
         }
         func_80040454();
@@ -107,13 +114,16 @@ void func_80043FD0(Unk44144 *e) {
         e->unk_0A = 0;
         return;
     }
-    if (D_80083120[e->unk_08].unk_00 != 0) {
+    if (D_80083120[e->unk_08].unk_00 != 0)
+    {
         return;
     }
-    if (kind != 0) {
-        UnkNode *n = (*(UnkNode *(*)(u32)) e->unk_00)(e->unk_04);
+    if (kind != 0)
+    {
+        UnkNode *n = (*(UnkNode * (*)(u32)) e->unk_00)(e->unk_04);
 
-        if (n == NULL) {
+        if (n == NULL)
+        {
             D_80083120[e->unk_08].unk_00 = 6;
             D_80083120[e->unk_08].unk_02 = 1;
             D_80083120[e->unk_08].unk_04 = 1;
@@ -124,20 +134,25 @@ void func_80043FD0(Unk44144 *e) {
         D_80080A86 = 1;
         n->unk_1E &= 0xF3FF;
     }
-    *(u16 *) ((u8 *) e - 2) |= 0x8000;
+    *(u16 *)((u8 *)e - 2) |= 0x8000;
     D_800814A0 |= 0x8000;
 }
 
-UnkNode *func_80044144(s16 arg0, s16 arg1, u32 arg2, u32 arg3) {
+UnkNode *func_80044144(s16 arg0, s16 arg1, u32 arg2, u32 arg3)
+{
     UnkNode *n = func_8003FC64(0);
 
-    if (n != NULL) {
-        Unk44144 *e = (Unk44144 *) (n + 1);
+    if (n != NULL)
+    {
+        Unk44144 *e = (Unk44144 *)(n + 1);
 
-        n->unk_10 = (u32) func_80043FD0;
-        if (arg0 == 1) {
+        n->unk_10 = (u32)func_80043FD0;
+        if (arg0 == 1)
+        {
             e->unk_08 = func_8003F794(6, arg1);
-        } else if (arg0 == 0) {
+        }
+        else if (arg0 == 0)
+        {
             e->unk_08 = func_8003F794(5, arg1);
             func_80040454();
             D_80080A86 = 0;
@@ -150,7 +165,8 @@ UnkNode *func_80044144(s16 arg0, s16 arg1, u32 arg2, u32 arg3) {
     return n;
 }
 
-void func_80044234(u32 arg0, u32 arg1, u32 arg2, u32 arg3) {
+void func_80044234(u32 arg0, u32 arg1, u32 arg2, u32 arg3)
+{
     func_8003F540(arg0, arg1, arg2, arg3);
     func_80053DA8(0x300);
 }
@@ -160,13 +176,15 @@ void func_80044234(u32 arg0, u32 arg1, u32 arg2, u32 arg3) {
  * incoming register is reused -- which is what leaves the copy to $s2 free to
  * fill the beq's delay slot. Declaring arg0 s32 forces the copy up front and
  * the slot goes empty. */
-void func_8004425C(s16 arg0) {
+void func_8004425C(s16 arg0)
+{
     s16 i = arg0;
     Unk8006E61C *e = &D_8006E61C[i];
     s16 n = e->unk_00 - 1;
     u8 *p = &D_80080AF0[n];
 
-    if (*p == i + 1) {
+    if (*p == i + 1)
+    {
         return;
     }
     func_800542BC();
@@ -177,8 +195,9 @@ void func_8004425C(s16 arg0) {
     func_8003E4FC(6, e->unk_04, 0);
     func_8003F320();
     func_8003F5E0(D_8008148C);
-    func_80053DA8((u16) ((2 << n) | 0x10));
+    func_80053DA8((u16)((2 << n) | 0x10));
     func_800542BC();
-    do {
+    do
+    {
     } while (func_8005405C(e->unk_00) != 1);
 }

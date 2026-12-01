@@ -7632,114 +7632,114 @@ s32 func_800B06F0(u8 *p, UnkVec *v, UnkSlot *s)
                 do
                 {
                 again:
-                {
-                    sp->unk_70[3].vz = 0;
-                    sp->unk_70[2].vz = 0;
-                    sp->unk_70[1].vz = 0;
-                    sp->unk_70[0].vz = 0;
-                    r = (volatile u8 *)((u32)r | 0x80000000);
-                    if ((r[0x0] ^ s->unk_14) & 1)
                     {
-                        ta = -(s8)r[0x2] - s->unk_20;
-                        sp->unk_70[2].vx = ta;
-                        sp->unk_70[0].vx = ta;
-                        ta = ta - (*(u8 *)(r + 0xA));
-                        sp->unk_70[3].vx = ta;
-                        sp->unk_70[1].vx = ta;
-                    }
-                    else
-                    {
-                        tb = (s8)r[0x2] - s->unk_20;
-                        sp->unk_70[2].vx = tb;
-                        sp->unk_70[0].vx = tb;
-                        tb += (*(u8 *)(r + 0xA));
-                        sp->unk_70[3].vx = tb;
-                        sp->unk_70[1].vx = tb;
-                    }
-                    if ((r[0x0] ^ s->unk_14) & 2)
-                    {
-                        tc = -(s8)r[0x3] - s->unk_22;
-                        sp->unk_70[1].vy = tc;
-                        sp->unk_70[0].vy = tc;
-                        tc = tc - (*(u8 *)(r + 0xB));
-                        sp->unk_70[3].vy = tc;
-                        sp->unk_70[2].vy = tc;
-                    }
-                    else
-                    {
-                        td = (s8)r[0x3] - s->unk_22;
-                        sp->unk_70[1].vy = td;
-                        sp->unk_70[0].vy = td;
-                        td += (*(u8 *)(r + 0xB));
-                        sp->unk_70[3].vy = td;
-                        sp->unk_70[2].vy = td;
-                    }
-                    RotTransPers4(&sp->unk_70[0], &sp->unk_70[1], &sp->unk_70[2], &sp->unk_70[3],
-                                  &sp->unk_F0[0].w, &sp->unk_F0[1].w, &sp->unk_F0[2].w,
-                                  &sp->unk_F0[3].w, &sp->unk_90, &sp->unk_94);
-                    if (*(s8 *)r >= 0 && (*(u8 *)r & 8))
-                    {
-                        u = *(u8 *)r & 4;
-                        if (NormalClip(sp->unk_F0[0].w, sp->unk_F0[1].w, sp->unk_F0[2].w) <= 0)
+                        sp->unk_70[3].vz = 0;
+                        sp->unk_70[2].vz = 0;
+                        sp->unk_70[1].vz = 0;
+                        sp->unk_70[0].vz = 0;
+                        r = (volatile u8 *)((u32)r | 0x80000000);
+                        if ((r[0x0] ^ s->unk_14) & 1)
                         {
-                            if (u == 0)
+                            ta = -(s8)r[0x2] - s->unk_20;
+                            sp->unk_70[2].vx = ta;
+                            sp->unk_70[0].vx = ta;
+                            ta = ta - (*(u8 *)(r + 0xA));
+                            sp->unk_70[3].vx = ta;
+                            sp->unk_70[1].vx = ta;
+                        }
+                        else
+                        {
+                            tb = (s8)r[0x2] - s->unk_20;
+                            sp->unk_70[2].vx = tb;
+                            sp->unk_70[0].vx = tb;
+                            tb += (*(u8 *)(r + 0xA));
+                            sp->unk_70[3].vx = tb;
+                            sp->unk_70[1].vx = tb;
+                        }
+                        if ((r[0x0] ^ s->unk_14) & 2)
+                        {
+                            tc = -(s8)r[0x3] - s->unk_22;
+                            sp->unk_70[1].vy = tc;
+                            sp->unk_70[0].vy = tc;
+                            tc = tc - (*(u8 *)(r + 0xB));
+                            sp->unk_70[3].vy = tc;
+                            sp->unk_70[2].vy = tc;
+                        }
+                        else
+                        {
+                            td = (s8)r[0x3] - s->unk_22;
+                            sp->unk_70[1].vy = td;
+                            sp->unk_70[0].vy = td;
+                            td += (*(u8 *)(r + 0xB));
+                            sp->unk_70[3].vy = td;
+                            sp->unk_70[2].vy = td;
+                        }
+                        RotTransPers4(&sp->unk_70[0], &sp->unk_70[1], &sp->unk_70[2], &sp->unk_70[3],
+                                      &sp->unk_F0[0].w, &sp->unk_F0[1].w, &sp->unk_F0[2].w,
+                                      &sp->unk_F0[3].w, &sp->unk_90, &sp->unk_94);
+                        if (*(s8 *)r >= 0 && (*(u8 *)r & 8))
+                        {
+                            u = *(u8 *)r & 4;
+                            if (NormalClip(sp->unk_F0[0].w, sp->unk_F0[1].w, sp->unk_F0[2].w) <= 0)
+                            {
+                                if (u == 0)
+                                {
+                                    goto skip;
+                                }
+                            }
+                            else if (u != 0)
                             {
                                 goto skip;
                             }
                         }
-                        else if (u != 0)
+                        goto draw;
+                    skip:
+                        if (r[0x1] != 0x2C)
                         {
-                            goto skip;
+                            goto nextelem;
                         }
-                    }
-                    goto draw;
-                skip:
-                    if (r[0x1] != 0x2C)
-                    {
-                        goto nextelem;
-                    }
-                    goto bump;
-                draw:
-                    if (*(u8 *)r & 4)
-                    {
-                        func_8003E12C(&sp->unk_F0[0].w, &sp->unk_F0[1].w);
-                        func_8003E12C(&sp->unk_F0[2].w, &sp->unk_F0[3].w);
-                    }
-                    q->x0 = sp->unk_F0[0].h[0] + sp->unk_B8;
-                    q->y0 = sp->unk_F0[0].h[1] + sp->unk_BA;
-                    q->x1 = sp->unk_F0[1].h[0] + sp->unk_B8;
-                    q->y1 = sp->unk_F0[1].h[1] + sp->unk_BA;
-                    q->x2 = sp->unk_F0[2].h[0] + sp->unk_B8;
-                    q->y2 = sp->unk_F0[2].h[1] + sp->unk_BA;
-                    q->x3 = sp->unk_F0[3].h[0] + sp->unk_B8;
-                    q->y3 = sp->unk_F0[3].h[1] + sp->unk_BA;
-                    if ((r[0x1] & 0xFC) == 0x2C)
-                    {
-                        q = (POLY_FT4 *)func_800B0BE0((u8 *)sp->unk_C0, (u8 *)s, (u8 **)&r, (u8 *)q);
-                        func_8004C010((u8 *)q - 0x24, col);
-                        if (r != NULL)
+                        goto bump;
+                    draw:
+                        if (*(u8 *)r & 4)
                         {
-                            goto again;
+                            func_8003E12C(&sp->unk_F0[0].w, &sp->unk_F0[1].w);
+                            func_8003E12C(&sp->unk_F0[2].w, &sp->unk_F0[3].w);
                         }
-                    bump:
-                        col++;
-                    }
-                    else
-                    {
-                        if (sp != NULL || s->unk_14 != 0)
+                        q->x0 = sp->unk_F0[0].h[0] + sp->unk_B8;
+                        q->y0 = sp->unk_F0[0].h[1] + sp->unk_BA;
+                        q->x1 = sp->unk_F0[1].h[0] + sp->unk_B8;
+                        q->y1 = sp->unk_F0[1].h[1] + sp->unk_BA;
+                        q->x2 = sp->unk_F0[2].h[0] + sp->unk_B8;
+                        q->y2 = sp->unk_F0[2].h[1] + sp->unk_BA;
+                        q->x3 = sp->unk_F0[3].h[0] + sp->unk_B8;
+                        q->y3 = sp->unk_F0[3].h[1] + sp->unk_BA;
+                        if ((r[0x1] & 0xFC) == 0x2C)
                         {
-                            q = (POLY_FT4 *)func_8004CD28((u8 *)sp->unk_C0, (u8 *)s, (u8 **)&r, (u8 *)q);
+                            q = (POLY_FT4 *)func_800B0BE0((u8 *)sp->unk_C0, (u8 *)s, (u8 **)&r, (u8 *)q);
+                            func_8004C010((u8 *)q - 0x24, col);
+                            if (r != NULL)
+                            {
+                                goto again;
+                            }
+                        bump:
+                            col++;
                         }
                         else
                         {
-                            q = (POLY_FT4 *)func_8004CD28((u8 *)sp->unk_C0, (u8 *)s, (u8 **)&r, (u8 *)q);
-                        }
-                        if (r != NULL)
-                        {
-                            goto again;
+                            if (sp != NULL || s->unk_14 != 0)
+                            {
+                                q = (POLY_FT4 *)func_8004CD28((u8 *)sp->unk_C0, (u8 *)s, (u8 **)&r, (u8 *)q);
+                            }
+                            else
+                            {
+                                q = (POLY_FT4 *)func_8004CD28((u8 *)sp->unk_C0, (u8 *)s, (u8 **)&r, (u8 *)q);
+                            }
+                            if (r != NULL)
+                            {
+                                goto again;
+                            }
                         }
                     }
-                }
                 nextelem:
                     e++;
                     r = (volatile u8 *)*e;

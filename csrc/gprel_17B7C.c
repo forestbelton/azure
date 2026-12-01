@@ -82,13 +82,13 @@ void func_80041AB0(void);
 void func_80041AE4(void);
 void func_80043CD0(void);
 void func_80043D04(void);
-s32  func_80042518(s8 *, s8);
+s32 func_80042518(s8 *, s8);
 UnkNode *func_8003FC64(s32);
 void func_80043FD0(Unk44144 *);
-s32  func_8003F794(s16, s16);
+s32 func_8003F794(s16, s16);
 void func_80040454(void);
 void func_80044698(void);
-s32  func_8004450C(s16);
+s32 func_8004450C(s16);
 
 /* Makes entry arg0 the current buffer pair's pointer at the other slot of
  * D_80080AF4, flipping D_80080AFC, unless arg0 is already the current slot's
@@ -101,7 +101,8 @@ s32  func_8004450C(s16);
  * must not see". */
 s32 func_8004437Cw(s16, s16) __asm__("func_8004437C");
 
-s32 func_8004437Cw(s16 arg0, s16 arg1) {
+s32 func_8004437Cw(s16 arg0, s16 arg1)
+{
     /* DEVICE: two block-scope aliases of D_80080AF4, worth all 8 differing
      * words (3 at the first compare, 5 at the store). Without them the body
      * is 100 of 100 words at 8 DIFF, every one a register name in the two
@@ -137,22 +138,25 @@ s32 func_8004437Cw(s16 arg0, s16 arg1) {
     extern u32 *D_80080AF4s[2] __asm__("D_80080AF4");
     extern u32 *D_80080AF4big[4] __asm__("D_80080AF4");
 
-    if (D_8006E704[arg0] == D_80080AF4s[D_80080AFC]) {
+    if (D_8006E704[arg0] == D_80080AF4s[D_80080AFC])
+    {
         return 1;
     }
 
-    D_80080AFC = (u16) D_80080AFC ^ 1;
-    (void) sizeof(D_80080AF4big); /* DEVICE: parse-time use only, see above */
+    D_80080AFC = (u16)D_80080AFC ^ 1;
+    (void)sizeof(D_80080AF4big); /* DEVICE: parse-time use only, see above */
 
-    if (D_8006E704[arg0] != D_80080AF4s[D_80080AFC]) {
+    if (D_8006E704[arg0] != D_80080AF4s[D_80080AFC])
+    {
         func_800542BC();
-        if ((s8) D_80080AF3 != arg1) {
+        if ((s8)D_80080AF3 != arg1)
+        {
             func_80044698();
         }
         *D_8006E704[arg0] &= 0xFF800000;
-        *D_8006E704[arg0] |= (D_80080AFC != 0) ? ((u32) D_801C4640 & 0x7FFFFF)
-                                                     : ((u32) D_801BEE40 & 0x7FFFFF);
-        func_8003E4FC(6, (u8 *) D_8006E704[arg0], 0);
+        *D_8006E704[arg0] |= (D_80080AFC != 0) ? ((u32)D_801C4640 & 0x7FFFFF)
+                                               : ((u32)D_801BEE40 & 0x7FFFFF);
+        func_8003E4FC(6, (u8 *)D_8006E704[arg0], 0);
         D_80080AF4s[D_80080AFC] = D_8006E704[arg0];
         func_8003F320();
     }
@@ -182,8 +186,10 @@ s32 func_8004437Cw(s16 arg0, s16 arg1) {
  * lives in the `return 1` arm where it is free -- as the function's first
  * statement it costs 6 words. Every declaration-based spelling measured 2
  * words worse. */
-s32 func_8004450C(s16 arg0) {
-    if ((s8) D_80080AF3 != arg0) {
+s32 func_8004450C(s16 arg0)
+{
+    if ((s8)D_80080AF3 != arg0)
+    {
         func_8003E4FC(6, D_8006E6F4[arg0].unk_04, 0);
         DrawSync(0);
         D_80081480 = D_8008148C;
@@ -193,7 +199,8 @@ s32 func_8004450C(s16 arg0) {
         func_8003F5E0(D_8008148C);
         func_80053DA8(0x11);
         func_800542BC();
-        while (func_8005405C(0) != 1) {
+        while (func_8005405C(0) != 1)
+        {
         }
         return 0;
     }
@@ -201,7 +208,8 @@ s32 func_8004450C(s16 arg0) {
     return 1;
 }
 
-u32 func_800445E0(void) {
+u32 func_800445E0(void)
+{
     Unk8006CE34 *p = func_8003F534();
     u32 t = (p->unk_08 & 0xFFFFFF) - 0x20;
 
@@ -225,15 +233,17 @@ u32 func_800445E0(void) {
  * The +2 halfword is reached as a cast off &D_80080AFC rather than as an array
  * element: `extern u16 D_80080AFC[2]` with `[1]` also matches HERE, but costs
  * func_8004437C a word and 79 differing ones (see structs.h). */
-void func_80044618(s32 arg0) {
+void func_80044618(s32 arg0)
+{
     u32 v = VSync(1);
     u32 t;
 
     t = v >> 8;
 
-    if (((arg0 == 2) ? (t & 0x1FF) : (t & 0xFF)) != *(u16 *) ((u8 *) &D_80080AFC + 2)) {
+    if (((arg0 == 2) ? (t & 0x1FF) : (t & 0xFF)) != *(u16 *)((u8 *)&D_80080AFC + 2))
+    {
         t = v >> 8;
-        *(u16 *) ((u8 *) &D_80080AFC + 2) = (arg0 == 2) ? (t & 0x1FF) : (t & 0xFF);
+        *(u16 *)((u8 *)&D_80080AFC + 2) = (arg0 == 2) ? (t & 0x1FF) : (t & 0xFF);
         func_800542BC();
     }
 }
@@ -249,22 +259,27 @@ void func_80044618(s32 arg0) {
  * before the `r != 3` test, so the `addiu $s0,1` lands in the beq's delay
  * slot; and the call inside the `while` condition, whose loop note is what
  * hoists the constant 3 into $s1. */
-void func_80044698(void) {
+void func_80044698(void)
+{
     u8 flag = 0;
     s32 r;
     u32 t;
 
-    while ((r = func_80053EF0(1)) != 0) {
-        if ((flag & 1) == 0) {
+    while ((r = func_80053EF0(1)) != 0)
+    {
+        if ((flag & 1) == 0)
+        {
             flag = 1;
-            if (r != 3) {
+            if (r != 3)
+            {
                 func_80053DA8(0xC1);
             }
         }
 
         func_80044618(2);
-        t = ((u32) VSync(1) >> 8) & 0x1FF;
-        if (t != D_80080B00) {
+        t = ((u32)VSync(1) >> 8) & 0x1FF;
+        if (t != D_80080B00)
+        {
             D_80080B00 = t;
         }
     }
@@ -299,7 +314,8 @@ void func_80044698(void) {
  *    `bne` to the copy and an inverted `beq` on the twelfth, and leaves the
  *    `return 0` block physically between the copy and the epilogue.
  *  - the components are s16; as u16 the comparisons become lhu. */
-s32 func_80044724(void) {
+s32 func_80044724(void)
+{
     Unk80083178 *s = &D_80083178;
 
     if (s->unk_94[0].vx != D_80083CE8[0].vx ||
@@ -313,11 +329,12 @@ s32 func_80044724(void) {
         s->unk_94[2].vz != D_80083CE8[2].vz ||
         s->unk_94[3].vx != D_80083CE8[3].vx ||
         s->unk_94[3].vy != D_80083CE8[3].vy ||
-        s->unk_94[3].vz != D_80083CE8[3].vz) {
-        *(Unk44724Blk *) &D_80083CE8[0] = *(Unk44724Blk *) &s->unk_94[0];
-        *(Unk44724Blk *) &D_80083CE8[1] = *(Unk44724Blk *) &s->unk_94[1];
-        *(Unk44724Blk *) &D_80083CE8[2] = *(Unk44724Blk *) &s->unk_94[2];
-        *(Unk44724Blk *) &D_80083CE8[3] = *(Unk44724Blk *) &s->unk_94[3];
+        s->unk_94[3].vz != D_80083CE8[3].vz)
+    {
+        *(Unk44724Blk *)&D_80083CE8[0] = *(Unk44724Blk *)&s->unk_94[0];
+        *(Unk44724Blk *)&D_80083CE8[1] = *(Unk44724Blk *)&s->unk_94[1];
+        *(Unk44724Blk *)&D_80083CE8[2] = *(Unk44724Blk *)&s->unk_94[2];
+        *(Unk44724Blk *)&D_80083CE8[3] = *(Unk44724Blk *)&s->unk_94[3];
         return 1;
     }
     return 0;
@@ -334,11 +351,14 @@ s32 func_80044724(void) {
  * body's load are in different basic blocks and cse does not merge them. The
  * `&&` chain rather than nested ifs gives the bne-then-beq pair with the
  * `addiu $v0,1` in the second branch's delay slot. */
-s32 func_800448BC(u16 arg0, u16 arg1) {
-    u8 *p = (u8 *) D_80081508;
+s32 func_800448BC(u16 arg0, u16 arg1)
+{
+    u8 *p = (u8 *)D_80081508;
 
-    while (p[0] != 0) {
-        if (p[0] == arg0 && p[1] == arg1) {
+    while (p[0] != 0)
+    {
+        if (p[0] == arg0 && p[1] == arg1)
+        {
             return 1;
         }
         p += 4;

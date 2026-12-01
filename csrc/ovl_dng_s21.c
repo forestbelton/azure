@@ -1541,7 +1541,6 @@ void func_s21_80025BA0(void)
     D_80026476 = 0;
 }
 
-
 /* BEGIN func_s21_80025E48 */
 /* The step handler of the 0x202 node that func_s21_8002522C spawns: a
    four-state machine on the payload's +0xA counter.  Every frame it bumps

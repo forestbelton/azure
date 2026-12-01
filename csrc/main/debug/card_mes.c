@@ -17,7 +17,6 @@ extern void func_804008A0(s32 use_second_slot);
    build/csrc/main/debug/%.o rules in the Makefile, NOT from the
    ovl_% pattern -- this block is -G8 and uses its own compiler. */
 
-
 /* --- card_mes.c's assert pair. --- */
 /* 0x80400548 */
 const char D_80400548[40] __attribute__((section(".rodata"))) = "Assertion failed: file \"%s\", line %d\n";
@@ -734,4 +733,3 @@ UnkBlock24 D_80408C6C = {{0x00, 0x38, 0x00, 0x00, 0xBC, 0xBC, 0x9C, 0x00, 0x00, 
 /* D_80027F60's twin. */
 u8 D_80408C84[0x8] __attribute__((section(".data"))) = {
     0x04, 0x05, 0x00, 0x01, 0x02, 0x03, 0x06, 0x35};
-

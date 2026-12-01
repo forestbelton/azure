@@ -12,14 +12,12 @@
    build/csrc/main/debug/%.o rules in the Makefile, NOT from the
    ovl_% pattern -- this block is -G8 and uses its own compiler. */
 
-
 /* --- card_win.c's assert pair, and nothing else in this unit's rodata. --- */
 /* 0x804005F8 */
 const char D_804005F8[40] __attribute__((section(".rodata"))) = "Assertion failed: file \"%s\", line %d\n";
 
 /* 0x80400620 */
 const char D_80400620[12] __attribute__((section(".rodata"))) = "card_win.c\0\xAE";
-
 
 void func_80403DA0(UnkCardPair *p, u32 *a, u32 *b, s32 n)
 {
@@ -396,4 +394,3 @@ u8 *D_80408CB0[2] __attribute__((section(".data"))) = {
 /* D_80027FC4's twin, another index list. */
 u8 D_80408CB8[0xC] = {
     0x07, 0x08, 0x05, 0x06, 0x01, 0x02, 0x03, 0x04, 0x09, 0x0A, 0xE1, 0x06};
-

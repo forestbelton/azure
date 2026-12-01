@@ -96,7 +96,7 @@ typedef struct UnkDngS58Name12
    array ref `((s16 *)p)[0x15]' (29 / 0).  That spelling is worth 11 rows on
    func_s51_800248B8 40 words above, where the tick store has to sink past
    the gate; here the call already separates them, so the MEM_IN_STRUCT_P
-   escape has nothing to buy. 
+   escape has nothing to buy.
    THIS COPY'S OWN CONSTANT: 0x2a -> 0x2 at all 3 sites.
    The rest of this comment is the family representative's and its other
    numbers are its own.

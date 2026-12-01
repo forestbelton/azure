@@ -168,7 +168,7 @@ extern u8 D_800E20BC[];
 
    The message-assembly chain is csrc/ovl_dng_s18.c's func_s18_800240B8's,
    with func_8009929C(8, h) in place of its first func_80099194 -- two
-   locals, `h' chained and `m' kept for func_800A5720. 
+   locals, `h' chained and `m' kept for func_800A5720.
    THIS COPY'S OWN CONSTANT: 0x2 -> 0x1 at 1 of 2 sites, 0x27 -> 0x26 at all 3 sites.
    The rest of this comment is the family representative's and its other
    numbers are its own.

@@ -1,15 +1,19 @@
 #include "common.h"
 
-void func_8003DB4C(int *dst, int n) {
-    while (n != 0) {
+void func_8003DB4C(int *dst, int n)
+{
+    while (n != 0)
+    {
         *dst = 0;
         dst++;
         n--;
     }
 }
 
-void func_8003DB6C(int *dst, int *src, int n) {
-    while (n != 0) {
+void func_8003DB6C(int *dst, int *src, int n)
+{
+    while (n != 0)
+    {
         *dst = *src;
         src++;
         n--;
@@ -17,7 +21,8 @@ void func_8003DB6C(int *dst, int *src, int n) {
     }
 }
 
-void func_8003DB94(UnkSlot *slot, UnkElem *elems, s16 idx) {
+void func_8003DB94(UnkSlot *slot, UnkElem *elems, s16 idx)
+{
     slot->unk_00 = elems + idx;
     slot->unk_04 = idx;
     slot->unk_05 = elems->unk_00;

@@ -159,7 +159,7 @@ void func_s44_80024024(u8 *p)
    This copy's own measured facts: the +0x24 store must be the LAST statement,
    after the D_800E3D20 gate -- moved ahead of it, 29 words / 2 aligned
    differences -- and the 0xD store must follow the `!= 9' test, 26 words / 28
-   the other way. 
+   the other way.
    THIS COPY'S OWN CONSTANT: 0xd -> 0xc.
    The rest of this comment is the family representative's and its other
    numbers are its own.
@@ -835,7 +835,6 @@ void func_s44_80024C0C(u8 *p, UnkVec *b, u8 *c, u8 *d)
         break;
     }
 }
-
 
 /* Spawn the 0x212 node that carries this effect's homing burst: the step
    func_s44_80024C0C below as its +0x10, the caller node's +0x0 link in the

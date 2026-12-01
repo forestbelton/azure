@@ -167,7 +167,8 @@ void func_80089608(s32 *);
 extern void func_80044BB0(void) __asm__("D_80044BB0");
 extern void func_80053A88(void) __asm__("D_80053A88");
 
-void func_800888C8(void) {
+void func_800888C8(void)
+{
 }
 
 void func_800888D0(s32 *p)
@@ -304,7 +305,7 @@ void func_80088B48(s32 *p)
 void func_80088BD0(void)
 {
     u8 *root = 0;
-    u8 *tbl[3] = { &D_8008B074[0xFC], &D_8008B074[0xF0], &D_8008B074[0x108] };
+    u8 *tbl[3] = {&D_8008B074[0xFC], &D_8008B074[0xF0], &D_8008B074[0x108]};
     s32 *n;
     u8 *w;
     u8 *c;
@@ -469,25 +470,25 @@ void func_80088EDC(s32 *p, s32 *q, u16 *s)
         }
         break;
     case 0x10:
-        {
-            s32 c;
+    {
+        s32 c;
 
-            ((s16 *)q)[1] = 0xA0;
-            c = r[16];
-            if (c == 0x20)
+        ((s16 *)q)[1] = 0xA0;
+        c = r[16];
+        if (c == 0x20)
+        {
+            if (r[18] == ((s16 *)p)[6])
             {
-                if (r[18] == ((s16 *)p)[6])
-                {
-                    ((s16 *)p)[4] = c;
-                }
-                else
-                {
-                    q[3] = -0x80000;
-                    ((s16 *)p)[4] = 0x21;
-                }
+                ((s16 *)p)[4] = c;
+            }
+            else
+            {
+                q[3] = -0x80000;
+                ((s16 *)p)[4] = 0x21;
             }
         }
-        break;
+    }
+    break;
     case 0x20:
         if ((((u16 *)r)[17] >> 3) & 1)
         {
@@ -499,17 +500,17 @@ void func_80088EDC(s32 *p, s32 *q, u16 *s)
         }
         break;
     case 0x21:
-        {
-            s32 x;
+    {
+        s32 x;
 
-            x = q[0];
-            if (x <= 0x1FFFFFF)
-            {
-                q[0] = x + q[3];
-                q[3] += 0x20000;
-            }
+        x = q[0];
+        if (x <= 0x1FFFFFF)
+        {
+            q[0] = x + q[3];
+            q[3] += 0x20000;
         }
-        break;
+    }
+    break;
     default:
         break;
     case 0xFF:
@@ -518,8 +519,6 @@ void func_80088EDC(s32 *p, s32 *q, u16 *s)
         break;
     }
 }
-
-
 
 void func_800890EC(s32 *p, s32 *q)
 {
@@ -669,59 +668,59 @@ void func_800890EC(s32 *p, s32 *q)
             switch (((s16 *)p)[18])
             {
             case 0:
-                {
-                    s32 *n;
+            {
+                s32 *n;
 
-                    n = func_8003FC64(0x100);
-                    if (n != 0)
-                    {
-                        n[4] = (s32)func_80088930;
-                        ((s16 *)p)[16] = 0xFD;
-                    }
-                    else
-                    {
-                        ((s16 *)p)[16] = 0xFF;
-                    }
+                n = func_8003FC64(0x100);
+                if (n != 0)
+                {
+                    n[4] = (s32)func_80088930;
+                    ((s16 *)p)[16] = 0xFD;
                 }
-                break;
-            case 1:
+                else
                 {
-                    /* TWO levers here, both measured 2026-11-11.
-                       (1) `b` is a CONSTANT 0x80010000 in a local, not a
-                       symbol. D_80012094/D_80012098/D_80012D6E share one
-                       `lui $v0, 0x8001` with 0x2094/0x2D6E/0x2098 as plain
-                       displacements; splat prints those as %lo(SYM) but the
-                       words carry no relocation (confirmed with
-                       `ovlverify --raw`: all three store words and the lui
-                       are byte-identical). A constant with a zero low half
-                       costs ONE word, because mips_move_1word emits only the
-                       lui; every symbol spelling costs two, since gcc emits
-                       the `(lo_sum)` `addiu` as well -- it cannot know %lo is
-                       0. Measured at the whole-function level: one struct or
-                       array at D_80012094 = 327 words / 6-7 DIFF (the extra
-                       addiu plus a knock-on); a struct at 0x80010000 = same;
-                       three separate externs = three `lui`s; hardcoded
-                       `*(s16 *)0x80012094 = 5` = 328 / 86, because a bare
-                       CONST_INT address is legitimate (mips.h
-                       GO_IF_LEGITIMATE_ADDRESS) and comes out as the
-                       assembler's `lui $at` macro.
-                       (2) the 5 goes through the function-scope `va`, which
-                       case 3 also uses; the 2 is a plain constant. Both value
-                       pseudos must be set once for the schedule, and `va`
-                       must not be a local-alloc quantity for the registers.
-                       See the header for the mechanism. */
-                    u8 *b;
-
-                    b = (u8 *)0x80010000;
-                    func_8003D468();
-                    va = 5;
-                    *(s16 *)(b + 0x2094) = va;
-                    b[0x2D6E] = 0;
-                    *(s16 *)(b + 0x2098) = 2;
-                    func_80040AA0(6);
                     ((s16 *)p)[16] = 0xFF;
                 }
-                break;
+            }
+            break;
+            case 1:
+            {
+                /* TWO levers here, both measured 2026-11-11.
+                   (1) `b` is a CONSTANT 0x80010000 in a local, not a
+                   symbol. D_80012094/D_80012098/D_80012D6E share one
+                   `lui $v0, 0x8001` with 0x2094/0x2D6E/0x2098 as plain
+                   displacements; splat prints those as %lo(SYM) but the
+                   words carry no relocation (confirmed with
+                   `ovlverify --raw`: all three store words and the lui
+                   are byte-identical). A constant with a zero low half
+                   costs ONE word, because mips_move_1word emits only the
+                   lui; every symbol spelling costs two, since gcc emits
+                   the `(lo_sum)` `addiu` as well -- it cannot know %lo is
+                   0. Measured at the whole-function level: one struct or
+                   array at D_80012094 = 327 words / 6-7 DIFF (the extra
+                   addiu plus a knock-on); a struct at 0x80010000 = same;
+                   three separate externs = three `lui`s; hardcoded
+                   `*(s16 *)0x80012094 = 5` = 328 / 86, because a bare
+                   CONST_INT address is legitimate (mips.h
+                   GO_IF_LEGITIMATE_ADDRESS) and comes out as the
+                   assembler's `lui $at` macro.
+                   (2) the 5 goes through the function-scope `va`, which
+                   case 3 also uses; the 2 is a plain constant. Both value
+                   pseudos must be set once for the schedule, and `va`
+                   must not be a local-alloc quantity for the registers.
+                   See the header for the mechanism. */
+                u8 *b;
+
+                b = (u8 *)0x80010000;
+                func_8003D468();
+                va = 5;
+                *(s16 *)(b + 0x2094) = va;
+                b[0x2D6E] = 0;
+                *(s16 *)(b + 0x2098) = 2;
+                func_80040AA0(6);
+                ((s16 *)p)[16] = 0xFF;
+            }
+            break;
             case 2:
                 ((s16 *)p)[16] = 0xFD;
                 func_80089C24();

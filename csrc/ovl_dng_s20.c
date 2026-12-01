@@ -1225,7 +1225,7 @@ s32 func_s20_80025340(u8 *p, UnkVec *v, UnkSlot *s)
    raw 16 == the 13 relocations plus three local branch targets: R_MIPS_26 on
    func_8003FD64, func_8004491C, func_80064584 and func_800644B8, and
    HI16/LO16 pairs on func_s20_80025160, func_s20_80025340, D_80026878 (one
-   HI, two LO), D_s20_8002632A (one HI, two LO) and D_80026478. 
+   HI, two LO), D_s20_8002632A (one HI, two LO) and D_80026478.
    THIS COPY'S OWN CONSTANT: 0x40e020 -> 0xe04020.
    The rest of this comment is the family representative's and its other
    numbers are its own.

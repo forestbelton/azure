@@ -1292,7 +1292,6 @@ const u8 D_s18_80024074[] = {
     0xFF,
 };
 
-
 /* The eight-state driver for the caster's thrown node.  `p' is this node's
    payload, `o = *(u8 **)p' the caster's payload, `n = o - 0x20' its node and
    `m = n->unk_08' its mover; `tbl' is the eight compass offsets at +-0x20,

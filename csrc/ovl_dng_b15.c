@@ -1585,7 +1585,7 @@ s32 func_b15_80172920(u8 *p, UnkVec *b, u8 *c, u8 *d)
    MEASURED AND LOAD-BEARING: the two tail stores in the order 0x84 then
    0x85. Swapped they are 56 words and 4 aligned differences.
 
-   No jump table and no rodata of its own -- the listing opens at `glabel'. 
+   No jump table and no rodata of its own -- the listing opens at `glabel'.
    THIS COPY'S OWN CONSTANT: 0x6 -> 0x4.
    The rest of this comment is the family representative's and its other
    numbers are its own.

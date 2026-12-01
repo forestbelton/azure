@@ -32,18 +32,21 @@ u32 D_8008099C;
    separate statement (`p += ...`) also hands the `addu`'s destination to the
    pointer's quantity instead of the index chain's, which permutes $a0/$v0
    through the whole function (7 DIFF). */
-void func_80033AA8(s32 id) {
+void func_80033AA8(s32 id)
+{
     u32 k = id & 0xFFFF;
     u8 *p;
 
-    if (k == 0) {
+    if (k == 0)
+    {
         return;
     }
-    if (k == 1) {
+    if (k == 1)
+    {
         return;
     }
-    p = (u8 *) 0x80010000;
-    *(u32 *) (p + (k >> 5) * 4 + 0x2D70) |= 1 << (id & 0x1F);
+    p = (u8 *)0x80010000;
+    *(u32 *)(p + (k >> 5) * 4 + 0x2D70) |= 1 << (id & 0x1F);
 }
 
 /* The bitmap CLEAR, func_80033AA8's twin with `&= ~` for `|=`.
@@ -65,58 +68,70 @@ void func_80033AA8(s32 id) {
    carved unit says that (see docs/carved-sweep.md). */
 void func_80033AE8w(u16) __asm__("func_80033AE8");
 
-void func_80033AE8w(u16 id) {
+void func_80033AE8w(u16 id)
+{
     u32 k = id & 0xFFFF;
     u8 *p;
 
-    if (k == 0) {
+    if (k == 0)
+    {
         return;
     }
-    if (k == 1) {
+    if (k == 1)
+    {
         return;
     }
-    p = (u8 *) 0x80010000;
-    *(u32 *) (p + (k >> 5) * 4 + 0x2D70) &= ~(1 << (id & 0x1F));
+    p = (u8 *)0x80010000;
+    *(u32 *)(p + (k >> 5) * 4 + 0x2D70) &= ~(1 << (id & 0x1F));
 }
 
-s32 func_80033B2C(s32 id) {
+s32 func_80033B2C(s32 id)
+{
     u32 k = id & 0xFFFF;
     u8 *p;
 
-    if (k == 0) {
+    if (k == 0)
+    {
         return 0;
     }
-    if (k == 1) {
+    if (k == 1)
+    {
         return 1;
     }
-    p = (u8 *) 0x80010000;
-    return (*(u32 *) (p + (k >> 5) * 4 + 0x2D70) & (1 << (id & 0x1F))) != 0;
+    p = (u8 *)0x80010000;
+    return (*(u32 *)(p + (k >> 5) * 4 + 0x2D70) & (1 << (id & 0x1F))) != 0;
 }
 
 void func_80033AE8(s32);
 
-void func_80033B78(s16 a) {
+void func_80033B78(s16 a)
+{
     func_80033AE8(a);
 }
 
 void func_80033AA8(s32);
 
-void func_80033B9C(s16 a) {
+void func_80033B9C(s16 a)
+{
     func_80033AA8(a);
 }
 
 s32 func_80033B2C(s32);
 
-void func_80033BC0(s16 a) {
+void func_80033BC0(s16 a)
+{
     func_80033B2C(a);
 }
 
-u8 *func_80033BE4(void) {
+u8 *func_80033BE4(void)
+{
     u8 *p = D_800816C0;
     s32 i;
 
-    for (i = 0; i < 0x14; i++) {
-        if (p[0] == 0) {
+    for (i = 0; i < 0x14; i++)
+    {
+        if (p[0] == 0)
+        {
             return p;
         }
         p += 0x64;
@@ -124,59 +139,68 @@ u8 *func_80033BE4(void) {
     return 0;
 }
 
-void func_80033C1C(u8 *p, u32 a) {
-    *(u32 *) (p + 0x00) = 1;
-    *(u32 *) (p + 0x04) = a;
-    *(u16 *) (p + 0x08) = 0;
-    *(u16 *) (p + 0x0A) = 0;
-    *(u16 *) (p + 0x0C) = 0;
-    *(u32 *) (p + 0x10) = 0;
-    *(u32 *) (p + 0x14) = 0;
-    *(u32 *) (p + 0x18) = 0;
-    *(u32 *) (p + 0x20) = 0x1000;
-    *(u32 *) (p + 0x24) = 0x1000;
-    *(u32 *) (p + 0x28) = 0x1000;
-    *(u32 *) (p + 0x30) = 0;
-    *(u32 *) (p + 0x34) = 0;
-    *(u32 *) (p + 0x38) = 0;
-    *(u32 *) (p + 0x40) = 0;
-    *(u32 *) (p + 0x44) = 0;
-    *(u32 *) (p + 0x48) = 0;
-    *(u32 *) (p + 0x4C) = 0;
-    *(u32 *) (p + 0x50) = 0;
-    *(u32 *) (p + 0x54) = 0;
-    *(u32 *) (p + 0x58) = 0;
-    *(u32 *) (p + 0x5C) = 0;
-    *(u32 *) (p + 0x60) = 0;
+void func_80033C1C(u8 *p, u32 a)
+{
+    *(u32 *)(p + 0x00) = 1;
+    *(u32 *)(p + 0x04) = a;
+    *(u16 *)(p + 0x08) = 0;
+    *(u16 *)(p + 0x0A) = 0;
+    *(u16 *)(p + 0x0C) = 0;
+    *(u32 *)(p + 0x10) = 0;
+    *(u32 *)(p + 0x14) = 0;
+    *(u32 *)(p + 0x18) = 0;
+    *(u32 *)(p + 0x20) = 0x1000;
+    *(u32 *)(p + 0x24) = 0x1000;
+    *(u32 *)(p + 0x28) = 0x1000;
+    *(u32 *)(p + 0x30) = 0;
+    *(u32 *)(p + 0x34) = 0;
+    *(u32 *)(p + 0x38) = 0;
+    *(u32 *)(p + 0x40) = 0;
+    *(u32 *)(p + 0x44) = 0;
+    *(u32 *)(p + 0x48) = 0;
+    *(u32 *)(p + 0x4C) = 0;
+    *(u32 *)(p + 0x50) = 0;
+    *(u32 *)(p + 0x54) = 0;
+    *(u32 *)(p + 0x58) = 0;
+    *(u32 *)(p + 0x5C) = 0;
+    *(u32 *)(p + 0x60) = 0;
 }
 
-void func_80033C84(u32 *p) {
+void func_80033C84(u32 *p)
+{
     *p = 0;
 }
 
-void func_80033C8C(void) {
+void func_80033C8C(void)
+{
     u8 *p = D_800816C0;
     s32 i;
 
-    for (i = 0; i < 0x14; i++) {
-        func_80033C84((u32 *) p);
+    for (i = 0; i < 0x14; i++)
+    {
+        func_80033C84((u32 *)p);
         p += 0x64;
     }
 }
 
-void func_80033CD8(u8 *p, u32 tag) {
-    if (*(u32 *) (p - 0xC) == 0) {
-        func_8004491C((UnkNode *) (p - 0x20), tag);
+void func_80033CD8(u8 *p, u32 tag)
+{
+    if (*(u32 *)(p - 0xC) == 0)
+    {
+        func_8004491C((UnkNode *)(p - 0x20), tag);
     }
 }
 
-void func_80033D08(u8 *p) {
-    if (*(u32 *) (p - 0xC) != 0) {
-        func_80044A50((UnkNode *) (p - 0x20));
+void func_80033D08(u8 *p)
+{
+    if (*(u32 *)(p - 0xC) != 0)
+    {
+        func_80044A50((UnkNode *)(p - 0x20));
     }
 }
 
-s32 func_80033D38(u32 *p) {
+s32 func_80033D38(u32 *p)
+{
     return p[-3] != 0;
 }
 

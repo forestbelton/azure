@@ -1842,7 +1842,6 @@ void func_b05_801728C4(u8 *p, UnkVec *b, u8 *c, u8 *d)
     }
 }
 
-
 /* 0x8 bytes of this bank's own rodata, between its jump tables,
    read by func_b05_801733BC. Spelled as BYTES because that is all the
    reference witnesses, and `const' because without it the array

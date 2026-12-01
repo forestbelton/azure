@@ -37,7 +37,6 @@ extern void func_80404688(s32 *p);
    build/csrc/main/debug/%.o rules in the Makefile, NOT from the
    ovl_% pattern -- this block is -G8 and uses its own compiler. */
 
-
 /* --- cardinfo.c's assert pair. --- */
 /* 0x80400738 */
 const char D_80400738[40] __attribute__((section(".rodata"))) = "Assertion failed: file \"%s\", line %d\n";
@@ -53,7 +52,6 @@ const UnkTwinDispatch4 D_8040076C __attribute__((section(".rodata"))) = {{func_8
 const u16 D_8040077C[20] __attribute__((section(".rodata"))) = {
     0x4183, 0x5583, 0x5B81, 0x8983, 0x4383, 0x7483, 0x4581, 0x4183, 0x5583, 0x5B81,
     0x6883, 0x8A83, 0x5B81, 0x8083, 0x5883, 0x4081, 0x6D82, 0x6E82, 0x4481, 0x0C00};
-
 
 /* Live func_80024818's sibling, cut down.  LANDED 2026-11-13 at 320 of 320
  * words with a three-part DEVICE on each of the three constant divisions;
@@ -263,7 +261,6 @@ void func_80404EA0(s32 *p)
         e->unk_04->unk_0A = 0xB0;
     }
 }
-
 
 /* Live func_80024818, cut down: no `k`, no count_used_save_slots arm, and
  * `strcpy(buf, num); strcat(buf, D_800283FC)` replaced by a five-byte seed
@@ -674,7 +671,6 @@ void func_80405AE8(s32 *p)
     } while (i < 5);
     func_80405A00((s32 *)p[7], p[10]);
 }
-
 
 /* Live func_800250E8, with two differences and neither of them an index: the
  * p[10]/p[11]/p[7] reads are at the same offsets as the live ones.
@@ -1357,4 +1353,3 @@ u8 *D_80408CFC[11] = {
 u8 D_80408D28[0x18] = {
     0x03, 0x00, 0x01, 0x02, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B,
     0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x51, 0x9D};
-

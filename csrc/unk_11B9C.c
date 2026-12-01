@@ -29,22 +29,29 @@ u32 func_8003E240(s32);
  * declaration: inside -G8 it gets the assembler-expanded symbolic form, gcc
  * materialises &D_800814D0[1] once with an `la` so it can keep it across the
  * call, and reads [0] as -0x1 off that. */
-Unk80083968 *func_8003E39C(u8 arg0, s32 arg1, void *arg2) {
+Unk80083968 *func_8003E39C(u8 arg0, s32 arg1, void *arg2)
+{
     s32 i;
 
-    while (((D_800814D0[1] + 1) & 0x1F) == D_800814D0[0]) {
+    while (((D_800814D0[1] + 1) & 0x1F) == D_800814D0[0])
+    {
         func_8003E758();
     }
     i = D_800814D0[1];
     D_80083968[i].unk_00 = arg0;
     D_80083968[i].unk_04 = arg1;
     D_80083968[i].unk_17 = 0;
-    if (arg0 == 0xFF) {
-        *(void **) ((u8 *) D_80083968 + i * 0x18 + 8) = arg2;
-    } else if (arg2 == (void *) 1) {
+    if (arg0 == 0xFF)
+    {
+        *(void **)((u8 *)D_80083968 + i * 0x18 + 8) = arg2;
+    }
+    else if (arg2 == (void *)1)
+    {
         D_80083968[i].unk_17 = 0xFF;
-    } else if (arg2 != NULL) {
-        *(Unk3E39C *) &D_80083968[i].unk_08 = *(Unk3E39C *) arg2;
+    }
+    else if (arg2 != NULL)
+    {
+        *(Unk3E39C *)&D_80083968[i].unk_08 = *(Unk3E39C *)arg2;
     }
     D_800814D0[1] = (D_800814D0[1] + 1) & 0x1F;
     return &D_80083968[i];

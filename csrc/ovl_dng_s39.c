@@ -1701,4 +1701,3 @@ void func_s39_8002592C(u8 *p, UnkVec *v, u8 *c)
         break;
     }
 }
-

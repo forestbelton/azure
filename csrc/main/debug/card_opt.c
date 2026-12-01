@@ -12,7 +12,6 @@
    build/csrc/main/debug/%.o rules in the Makefile, NOT from the
    ovl_% pattern -- this block is -G8 and uses its own compiler. */
 
-
 /* --- card_opt.c's assert pair. --- */
 /* 0x804005A0 */
 const char D_804005A0[40] __attribute__((section(".rodata"))) = "Assertion failed: file \"%s\", line %d\n";
@@ -33,7 +32,6 @@ const u8 D_804005EC[4] __attribute__((section(".rodata"))) = "\x89\xF1";
 
 /* 0x804005F0 "冒険中" */
 const u8 D_804005F0[8] __attribute__((section(".rodata"))) = "\x96\x60\x8C\xAF\x92\x86";
-
 
 /* Live func_80023258, with the ptrs array 0x18 further along and FOUR slots
  * in the loop, not three. This function is what found --expand-div: see the
@@ -382,4 +380,3 @@ u8 *D_80408C8C[4] = {
 u8 D_80408C9C[0x14] = {
     0x00, 0x01, 0x0A, 0x0B, 0x0C, 0x0D, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
     0x08, 0x09, 0x0E, 0x0F, 0x10, 0x11, 0x12, 0x31};
-

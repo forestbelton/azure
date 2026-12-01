@@ -376,7 +376,6 @@ s32 func_s25_800244A0(u8 *p, UnkVec *b, s16 ph, s16 i)
     return 0;
 }
 
-
 /* The step func_s25_800246D0 installs on the effect's single D_s25_80025214
    sprite: bump the owning node's +0x14 frame counter and re-roll its +0x1A
    by rand() % 0x1000 every frame. 23 words, 0 differing, first compile.

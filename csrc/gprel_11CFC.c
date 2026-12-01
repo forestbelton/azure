@@ -73,42 +73,46 @@ u32 D_80080ADC;
  * untouched at the call (0xFF, 6/0xFE, 0xD's first call, 0xE), so the
  * parameter keeps its incoming $a2 and the argument copy disappears; every
  * other call passes 0 explicitly. */
-Unk80083968 *func_8003E4FC(u8 kind, u8 *arg, s32 extra) {
-    switch (kind) {
+Unk80083968 *func_8003E4FC(u8 kind, u8 *arg, s32 extra)
+{
+    switch (kind)
+    {
     case 0:
         return func_8003E39C(kind, 0, NULL);
     case 2:
     case 0xA:
-        return func_8003E39C(kind, (s32) arg, NULL);
+        return func_8003E39C(kind, (s32)arg, NULL);
     case 0xFF:
-        return func_8003E39C(kind, (s32) arg, (void *) extra);
+        return func_8003E39C(kind, (s32)arg, (void *)extra);
     case 6:
     case 0xFE:
-        D_80080ADC = ((u32 *) arg)[1];
-        return func_8003E39C(kind, (s32) arg, (void *) extra);
+        D_80080ADC = ((u32 *)arg)[1];
+        return func_8003E39C(kind, (s32)arg, (void *)extra);
     case 9:
     case 0xFC:
         return func_8003E39C(kind, 0, NULL);
-    case 0xD: {
+    case 0xD:
+    {
         Unk80083968 *r;
 
         D_80080AD4 = 0;
-        if (arg == NULL) {
-            return func_8003E39C(0xD, 0, (void *) extra);
+        if (arg == NULL)
+        {
+            return func_8003E39C(0xD, 0, (void *)extra);
         }
-        func_8003E39C(0xD, 0, (void *) extra);
-        func_8003E39C(2, (s32) arg, NULL);
-        r = func_8003E39C(0x1B, (s32) arg, NULL);
-        D_80080ADC = (u32) arg;
+        func_8003E39C(0xD, 0, (void *)extra);
+        func_8003E39C(2, (s32)arg, NULL);
+        r = func_8003E39C(0x1B, (s32)arg, NULL);
+        D_80080ADC = (u32)arg;
         return r;
     }
     case 0xE:
-        return func_8003E39C(0xE, 0, (void *) extra);
+        return func_8003E39C(0xE, 0, (void *)extra);
     case 0x15:
-        func_8003E39C(2, (s32) arg, NULL);
-        return func_8003E39C(kind, (s32) arg, NULL);
+        func_8003E39C(2, (s32)arg, NULL);
+        return func_8003E39C(kind, (s32)arg, NULL);
     case 0x1B:
-        return func_8003E39C(kind, (s32) arg, NULL);
+        return func_8003E39C(kind, (s32)arg, NULL);
     case 1:
     case 4:
     case 8:

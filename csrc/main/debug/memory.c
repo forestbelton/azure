@@ -28,7 +28,6 @@ const char D_8040086C[40] __attribute__((section(".rodata"))) = "Assertion faile
 /* 0x80400894 */
 const char D_80400894[12] __attribute__((section(".rodata"))) = "memory.c\0 B0";
 
-
 /* Live func_8002789C, with four more calls in the 0x40 arm and two printfs
  * after. The 8-byte copy of t into p[6]/p[7] has to be a STRUCT assignment
  * here for the same reason as there -- see that function's note. */
@@ -276,4 +275,3 @@ u8 D_8040920C[0xC] = {
 u8 D_80409218[0x14] = {
     0xC0, 0x2C, 0x00, 0x00, 0x9E, 0x00, 0x40, 0x7D, 0x40, 0xF0, 0x10, 0x10,
     0x50, 0x73, 0x03, 0x0C, 0xDA, 0x99, 0x37, 0x00};
-

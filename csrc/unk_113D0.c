@@ -38,9 +38,10 @@ void func_8003DBD0(UnkSlot *, u8 *, s16 *);
  *    conditional value feeding one store. A ternary is 154 words and a
  *    negate-in-place local 153; the duplicated form is what cross-jumping
  *    merges back into the shared subu/sh tail. */
-void func_8003DBD0(UnkSlot *s, u8 *r, s16 *out) {
+void func_8003DBD0(UnkSlot *s, u8 *r, s16 *out)
+{
     Unk80083160 *g = &D_80083160;
-    Unk3DBD0SP *p = (Unk3DBD0SP *) 0x1F800000;
+    Unk3DBD0SP *p = (Unk3DBD0SP *)0x1F800000;
     s32 t20;
     s32 t22;
     s32 c8;
@@ -67,15 +68,21 @@ void func_8003DBD0(UnkSlot *s, u8 *r, s16 *out) {
     SetTransMatrix(p->unk_D0);
     SetRotMatrix(p->unk_D0);
     p->unk_24 = s->unk_14;
-    if ((r[0] ^ p->unk_24) & 1) {
-        p->unk_70 = -(s8) r[2] - p->unk_108;
-    } else {
-        p->unk_70 = (s8) r[2] - p->unk_108;
+    if ((r[0] ^ p->unk_24) & 1)
+    {
+        p->unk_70 = -(s8)r[2] - p->unk_108;
     }
-    if ((r[0] ^ p->unk_24) & 2) {
-        p->unk_74 = -(s8) r[3] - p->unk_10A;
-    } else {
-        p->unk_74 = (s8) r[3] - p->unk_10A;
+    else
+    {
+        p->unk_70 = (s8)r[2] - p->unk_108;
+    }
+    if ((r[0] ^ p->unk_24) & 2)
+    {
+        p->unk_74 = -(s8)r[3] - p->unk_10A;
+    }
+    else
+    {
+        p->unk_74 = (s8)r[3] - p->unk_10A;
     }
     p->unk_72 = 0;
     RotTransSV(&p->unk_70, out, &p->unk_94);
@@ -83,23 +90,27 @@ void func_8003DBD0(UnkSlot *s, u8 *r, s16 *out) {
     p->unk_02 = out[1];
     p->unk_30.w = -g->unk_C4;
     c8 = g->unk_C8;
-    p->unk_38 = (s16) g->unk_B8 - c8;
+    p->unk_38 = (s16)g->unk_B8 - c8;
     out[2] = out[2] + ((p->unk_02 * func_80064584(p->unk_30.w)) >> 12);
     out[0] = (p->unk_00 * func_80064584(p->unk_38)) >> 12;
     out[1] = (p->unk_00 * func_800644B8(p->unk_38)) >> 12;
     PopMatrix();
 }
 
-u8 *func_8003DE58(u8 *arg0, UnkSlot *s, s16 *out, s16 arg3) {
+u8 *func_8003DE58(u8 *arg0, UnkSlot *s, s16 *out, s16 arg3)
+{
     s16 tmp[4];
     u8 *r = func_8004CAE8(arg0, arg3);
 
-    if (r != NULL) {
+    if (r != NULL)
+    {
         func_8003DBD0(s, r, tmp);
         out[0] = tmp[0];
         out[1] = tmp[1];
         out[2] = tmp[2];
-    } else if (s->unk_14 & 0x6000) {
+    }
+    else if (s->unk_14 & 0x6000)
+    {
         r = arg0;
         out[1] = 0;
         out[0] = 0;
@@ -108,14 +119,17 @@ u8 *func_8003DE58(u8 *arg0, UnkSlot *s, s16 *out, s16 arg3) {
     return r;
 }
 
-Unk800777AC *func_8003DF0C(Unk800777AC *p, s32 arg1, s16 *arg2) {
+Unk800777AC *func_8003DF0C(Unk800777AC *p, s32 arg1, s16 *arg2)
+{
     Unk800777AC *found = NULL;
     u32 i;
 
     *arg2 = 0;
     i = 0;
-    do {
-        if ((p->unk_00 & 0x20) && p->unk_06 == arg1) {
+    do
+    {
+        if ((p->unk_00 & 0x20) && p->unk_06 == arg1)
+        {
             found = p;
             *arg2 = i;
         }
@@ -125,17 +139,21 @@ Unk800777AC *func_8003DF0C(Unk800777AC *p, s32 arg1, s16 *arg2) {
     return found;
 }
 
-u8 *func_8003DF74(u8 *arg0, UnkSlot *s, s16 *out, s16 arg3) {
+u8 *func_8003DF74(u8 *arg0, UnkSlot *s, s16 *out, s16 arg3)
+{
     s16 tmp[4];
     s16 idx[4];
-    u8 *r = (u8 *) func_8003DF0C((Unk800777AC *) arg0, arg3, idx);
+    u8 *r = (u8 *)func_8003DF0C((Unk800777AC *)arg0, arg3, idx);
 
-    if (r != NULL) {
+    if (r != NULL)
+    {
         func_8003DBD0(s, r, tmp);
         out[0] = tmp[0];
         out[1] = tmp[1];
         out[2] = tmp[2];
-    } else if (s->unk_14 & 0x6000) {
+    }
+    else if (s->unk_14 & 0x6000)
+    {
         r = arg0;
         out[1] = 0;
         out[0] = 0;
@@ -144,13 +162,15 @@ u8 *func_8003DF74(u8 *arg0, UnkSlot *s, s16 *out, s16 arg3) {
     return r;
 }
 
-void func_8003E02C(s16 *arg0, s16 *out) {
+void func_8003E02C(s16 *arg0, s16 *out)
+{
     out[0] = (func_80064584(D_80083160.unk_C8) * arg0[0]) >> 12;
     out[1] = -(func_800644B8(D_80083160.unk_C8) * arg0[0]) >> 12;
     out[2] = arg0[1] * 2;
 }
 
-void func_8003E0C4(void *m, void *arg1, void *arg2) {
+void func_8003E0C4(void *m, void *arg1, void *arg2)
+{
     s32 flag;
 
     PushMatrix();

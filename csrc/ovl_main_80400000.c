@@ -418,7 +418,7 @@ short func_8040861C(void)
 {
     short v = func_8004DBDC();
 
-    __asm__("" :: "r"((s32)v));
+    __asm__("" ::"r"((s32)v));
     return v;
 }
 

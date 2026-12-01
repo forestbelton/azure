@@ -4,35 +4,40 @@ s32 func_8003F270(void);
 void func_8003E758(void);
 u32 func_8003E240(s32);
 
-void func_8003E140(s8 *arg0) {
+void func_8003E140(s8 *arg0)
+{
     *arg0 = 1;
 }
 
-s32 func_8003E14C(void) {
+s32 func_8003E14C(void)
+{
     s32 v;
 
     /* The mode byte is a field of the Unk80082E60 struct, not a standalone
      * global: going through the struct is what makes the compiler split the
      * address into a shared lui plus a lbu with a %lo displacement. */
-    if (D_80082E60.unk_0A != 2) {
+    if (D_80082E60.unk_0A != 2)
+    {
         return 0;
     }
 
     v = 0x28;
-    if (D_8008146C < 0x29) {
+    if (D_8008146C < 0x29)
+    {
         v = D_8008146C;
     }
     return v;
 }
 
-void func_8003E188(s16 arg0, s16 arg1) {
+void func_8003E188(s16 arg0, s16 arg1)
+{
     /* Two details are load-bearing, both scheduler tie-breaks. `p` must be a
      * two-set pointer so the `lui` lands first in RTL order and the `addu`
      * writes back into the base register; and `sh` must be assigned in two
      * statements, because gcc's pre-reload scheduler bumps an insn that
      * births a *single*-set pseudo to maximum priority, which sinks the
      * `bits = 1` past the shift and loses it the branch delay slot. */
-    u8 *p = (u8 *) 0x80010000;
+    u8 *p = (u8 *)0x80010000;
     s32 sh;
     u8 v;
     s32 bits;
@@ -42,43 +47,51 @@ void func_8003E188(s16 arg0, s16 arg1) {
     sh *= 2;
     v = p[0x3614];
     bits = 1;
-    if (arg1 != 0) {
+    if (arg1 != 0)
+    {
         bits = 3;
     }
     p[0x3614] = v | (bits << sh);
 }
 
-void func_8003E1C4(s16 arg0) {
-    func_80041284((Unk41284 *) D_8006CDC8[arg0]);
+void func_8003E1C4(s16 arg0)
+{
+    func_80041284((Unk41284 *)D_8006CDC8[arg0]);
 }
 
-void func_8003E1FC(void) {
+void func_8003E1FC(void)
+{
     u8 *p = &D_80080AC0;
 
-    if (D_80082E60.unk_0A == 2) {
+    if (D_80082E60.unk_0A == 2)
+    {
         p = &D_80080AC8;
     }
     func_8003E4FC(6, p, 0);
 }
 
-u32 func_8003E240(s32 arg0) {
+u32 func_8003E240(s32 arg0)
+{
     u32 r = 0xFFFFFFFF;
 
-    if (D_800830C0[0] == 0 && (u32) (D_800830C0[1] - 0x20) < 0x51) {
+    if (D_800830C0[0] == 0 && (u32)(D_800830C0[1] - 0x20) < 0x51)
+    {
         /* Assigning the high half into `r` first and then or-ing the pad
          * bytes *into* it is what puts the `lui` ahead of the two loads and
          * in r's own register. */
         r = 0xFFFF0000;
         r = (D_800830C0[3] | (D_800830C0[2] << 8)) | r;
     }
-    if (D_800830E8[0] == 0 && (u32) (D_800830E8[1] - 0x20) < 0x51) {
+    if (D_800830E8[0] == 0 && (u32)(D_800830E8[1] - 0x20) < 0x51)
+    {
         r &= 0xFFFF;
         r |= (D_800830E8[3] | (D_800830E8[2] << 8)) << 16;
     }
     return ~r;
 }
 
-void func_8003E2D8(void) {
+void func_8003E2D8(void)
+{
     /* The struct pointer must be the primary base and the word pointer
        derived from it: deriving the other way round gives `addu $s0,$s1,-8`
        where the target has `addiu $s1,$s0,8`. */
@@ -87,7 +100,8 @@ void func_8003E2D8(void) {
 
     q[1] = s->unk_08;
     s->unk_08 = func_8003E240(0);
-    if ((s->unk_08 & 0xF000) == 0xF000) {
+    if ((s->unk_08 & 0xF000) == 0xF000)
+    {
         s->unk_08 = 0;
     }
     q[2] = (s->unk_08 ^ q[1]) & s->unk_08;

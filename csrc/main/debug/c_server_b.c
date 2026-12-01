@@ -269,7 +269,6 @@ const u8 D_80400518[44] __attribute__((section(".rodata"))) =
 /* 0x80400544  the live const u8 D_800200A0[4]; func_80402A1C and func_80402CD4 copy it as one UnkFour */
 const u8 D_80400544[4] __attribute__((section(".rodata"))) = {0, 1, 2, 3};
 
-
 /* Live func_800217D4, with the same two revision differences as
  * func_804016D0 above: neither arm zeroes D_80409260/D_80409268 after
  * setting the state, and there is no counterpart to the live

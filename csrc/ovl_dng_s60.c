@@ -733,7 +733,7 @@ void func_s60_80025340(u8 *p)
    an array alias holds here too and is what gives the `lui' / `lw %lo' pair.
    Measured and FREE at 31 words / 0 differing, so it is NOT the reason this
    lands: reading the counter back through `*(s16 *)' instead of `*(u16 *)'
-   for the `+ 1'. 
+   for the `+ 1'.
    THIS COPY'S OWN CONSTANT: 0x14 -> 0x1a at 2 of 3 sites.
    The rest of this comment is the family representative's and its other
    numbers are its own.

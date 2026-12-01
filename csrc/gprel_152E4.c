@@ -41,8 +41,8 @@ void func_8003D92C(void);
 void func_80040FDC(u16);
 void func_80041038(u16);
 void func_800411FC(u16);
-s32  func_80040F2C(u16);
-s32  func_8003F794(s16, s16);
+s32 func_80040F2C(u16);
+s32 func_8003F794(s16, s16);
 
 u16 D_800814E8;
 
@@ -60,24 +60,30 @@ u16 D_800814E8;
  * The `$a0 = 5` in the beqz's delay slot is not an argument to
  * func_80040B88: it is reorg stealing the first insn of the taken thread
  * (func_8003F794's first argument) and redirecting the branch past it. */
-void func_80041AE4(void) {
+void func_80041AE4(void)
+{
     D_80081480 = D_8008148C;
     func_8003E2D8();
     func_80040FDC(D_80082E60.unk_0B);
     func_80041038(D_80082E60.unk_0B);
     func_800411FC(D_80082E60.unk_0B);
-    if (func_80040F2C(D_80082E60.unk_0B) != 0) {
+    if (func_80040F2C(D_80082E60.unk_0B) != 0)
+    {
         func_80040B88();
-    } else {
+    }
+    else
+    {
         D_80082E60.unk_00 &= ~1;
         D_800814E8 = func_8003F794(5, 8);
         func_80040A88(func_80041B98);
     }
 }
 
-void func_80041B98(void) {
+void func_80041B98(void)
+{
     func_80041CBC();
-    if (D_80083120[(s16) D_800814E8].unk_00 == 0) {
+    if (D_80083120[(s16)D_800814E8].unk_00 == 0)
+    {
         func_80040A88(func_80041BE4);
     }
 }
@@ -90,21 +96,28 @@ void func_80041B98(void) {
  * section 7). The duplicated `lui $a0,%hi(func_80041C64)` in the target is
  * reorg stealing the join-point insn, not a source duplication, so the single
  * call after the inner `if` is right. */
-void func_80041BE4(void) {
+void func_80041BE4(void)
+{
     func_80041CBC();
-    if (D_80082E6E[0] != 0) {
-        if (D_80083120[(s16) D_800814E8].unk_00 == 0) {
+    if (D_80082E6E[0] != 0)
+    {
+        if (D_80083120[(s16)D_800814E8].unk_00 == 0)
+        {
             D_800814E8 = func_8003F794(6, 8);
         }
         func_80040A88(func_80041C64);
-    } else {
+    }
+    else
+    {
         func_8003D92C();
     }
 }
 
-void func_80041C64(void) {
+void func_80041C64(void)
+{
     func_80041CBC();
-    if (D_80083120[(s16) D_800814E8].unk_00 == 0) {
+    if (D_80083120[(s16)D_800814E8].unk_00 == 0)
+    {
         D_80082E60.unk_00 |= 1;
         func_80040B88();
     }

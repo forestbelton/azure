@@ -1207,7 +1207,6 @@ s32 func_b43_80171F24(u8 *p, UnkVec *b, u8 *c, u8 *d)
     return 1;
 }
 
-
 /* The banked room script's unconditional "same slot" entry, the 70-word
    sibling of func_b03_80171DA0 above (the relinked twin of the resident
    overlay's func_800CA788) with the cursor pick and the heading window cut

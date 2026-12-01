@@ -120,7 +120,6 @@ void func_s29_80024088(u8 *p, UnkVec *b, u8 *c)
     }
 }
 
-
 /* The per-slot walk of the fan node func_s29_800247B0 spawns, and the only
    renderer in this object: FOUR gouraud-textured POLY_GT4 blades per call,
    each 0x34 bytes off the +0x8D0 cursor, with a 0x3F-square UV window whose

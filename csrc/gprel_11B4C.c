@@ -64,7 +64,8 @@ u32 D_80080ADC;
  * first emits `lui` + `sw %lo`, and cse then materialises the base with an
  * `addiu` for the remaining four, which is the 0x4/0x5/0x6/0x8 displacements
  * in the listing. */
-void func_8003E34C(void) {
+void func_8003E34C(void)
+{
     D_800814D2[0] = 2;
     D_800814D3[0] = 0xFF;
     D_80083958.unk_00 = 0;

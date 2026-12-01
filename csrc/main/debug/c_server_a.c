@@ -95,7 +95,6 @@ const UnkFnTab5 D_80400068 __attribute__((section(".rodata"))) = {{
     func_804012B0,
 }};
 
-
 void func_804008A0(s32 use_second_slot)
 {
     s32 *p;
@@ -796,4 +795,3 @@ void (*D_80408AD0[3])(s32 *) = {
     (void (*)(s32 *))0x80060A3C,
     (void (*)(s32 *))0x80060A5C,
 };
-

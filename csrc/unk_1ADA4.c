@@ -29,10 +29,10 @@ void func_80041AB0(void);
 void func_80041AE4(void);
 void func_80043CD0(void);
 void func_80043D04(void);
-s32  func_80042518(s8 *, s8);
+s32 func_80042518(s8 *, s8);
 UnkNode *func_8003FC64(s32);
 void func_80043FD0(Unk44144 *);
-s32  func_8003F794(s16, s16);
+s32 func_8003F794(s16, s16);
 void func_80040454(void);
 
 /* Links the node into one of the 0x20 tag slots at D_80083360/D_800833E0,
@@ -60,42 +60,56 @@ void func_80040454(void);
  * -- they differ only in which index they use -- so they are written out
  * twice here as well. */
 
-void func_800475A4(Unk800777AC *p, u32 *q) {
-    u16 *h = (u16 *) p;
+void func_800475A4(Unk800777AC *p, u32 *q)
+{
+    u16 *h = (u16 *)p;
 
-    for (;;) {
-        if ((p->unk_00 & 0x60) == 0) {
+    for (;;)
+    {
+        if ((p->unk_00 & 0x60) == 0)
+        {
             h--;
             func_80047338(p, *q, *h);
         }
-        if (p->unk_00 & 0x80) {
+        if (p->unk_00 & 0x80)
+        {
             break;
         }
         p++;
     }
 }
 
-void func_8004761C(Unk800777AC *p, u32 *q) {
-    u16 *h = (u16 *) p;
+void func_8004761C(Unk800777AC *p, u32 *q)
+{
+    u16 *h = (u16 *)p;
 
-    for (;;) {
-        if ((p->unk_00 & 0x60) == 0) {
+    for (;;)
+    {
+        if ((p->unk_00 & 0x60) == 0)
+        {
             h--;
             func_80047468(p, *q, *h);
         }
-        if (p->unk_00 & 0x80) {
+        if (p->unk_00 & 0x80)
+        {
             break;
         }
         p++;
     }
 }
 
-void func_80047694(UnkSlot *s) {
-    if (s->unk_14 & 0x400) {
-        func_800482C8((Unk800777AC *) s->unk_08, (u32 *) s->unk_28);
-    } else if (D_80082E60.unk_0A == 1) {
-        func_8004761C((Unk800777AC *) s->unk_08, (u32 *) s->unk_28);
-    } else {
-        func_800475A4((Unk800777AC *) s->unk_08, (u32 *) s->unk_28);
+void func_80047694(UnkSlot *s)
+{
+    if (s->unk_14 & 0x400)
+    {
+        func_800482C8((Unk800777AC *)s->unk_08, (u32 *)s->unk_28);
+    }
+    else if (D_80082E60.unk_0A == 1)
+    {
+        func_8004761C((Unk800777AC *)s->unk_08, (u32 *)s->unk_28);
+    }
+    else
+    {
+        func_800475A4((Unk800777AC *)s->unk_08, (u32 *)s->unk_28);
     }
 }

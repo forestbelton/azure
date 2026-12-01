@@ -367,7 +367,7 @@ void func_s32_80024358(UnkNode *a, s16 b, u32 c, s16 d, s16 dx, s16 dy, s16 dz)
 
    MEASURED AND FREE, so NOT why this lands: the countdown folded into its gate,
    `if ((s16)(*(u16 *)(p + 0x2) -= 1) <= 0)', is also 64 words / 0 differing.
-   Two statements kept, as in func_s01_80024280. 
+   Two statements kept, as in func_s01_80024280.
    THIS COPY'S OWN CONSTANT: 0x58 -> 0x4c, 0x5c -> 0x50, 0x60 -> 0x54.
    The rest of this comment is the family representative's and its other
    numbers are its own.

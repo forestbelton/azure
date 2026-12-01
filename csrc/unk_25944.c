@@ -18,7 +18,6 @@
    file-scope and changes every access to its symbol in the unit, so it belongs
    only in a piece that has one; this block has been removed. */
 
-
 void func_80048C3C(s32);
 
 void func_8004B568(u8 *);
@@ -635,23 +634,23 @@ void func_80052144(u8 *p)
         }
         return;
     default:
-        {
-            u8 *e;
-            u32 g;
-            u16 n;
+    {
+        u8 *e;
+        u32 g;
+        u16 n;
 
-            e = *(u8 **)(p + 0xC);
-            if (e != NULL)
-            {
-                *(u16 *)(e + 0x1E) = *(u16 *)(e + 0x1E) | 0x8000;
-                g = D_800814A0;
-                n = *(u16 *)(p + 6);
-                *(u8 **)(p + 0xC) = NULL;
-                D_800814A0 = g | 0x8000;
-                n = n + 1;
-                *(u16 *)(p + 6) = n;
-            }
+        e = *(u8 **)(p + 0xC);
+        if (e != NULL)
+        {
+            *(u16 *)(e + 0x1E) = *(u16 *)(e + 0x1E) | 0x8000;
+            g = D_800814A0;
+            n = *(u16 *)(p + 6);
+            *(u8 **)(p + 0xC) = NULL;
+            D_800814A0 = g | 0x8000;
+            n = n + 1;
+            *(u16 *)(p + 6) = n;
         }
+    }
         {
             u8 *e;
             u32 g;
@@ -940,19 +939,21 @@ void func_80052774(s16 x, s16 y, s16 w, s16 n)
    as a `for`'s increment it comes out last (12 DIFF). The ten stores go
    through a walked pointer, which loop.c splits into the two induction
    variables the listing has: one at +0 and one biased to +0xB. */
-void func_80052A20(void) {
+void func_80052A20(void)
+{
     u8 *p = D_80084478;
     s32 i = 0;
 
-    do {
+    do
+    {
         u8 v = i++ << 4;
 
         p[0] = 0xC0;
         p[1] = 0x2C;
         p[2] = 0;
         p[3] = 0;
-        *(s16 *) (p + 4) = 0xE;
-        *(s16 *) (p + 6) = 0x7080;
+        *(s16 *)(p + 4) = 0xE;
+        *(s16 *)(p + 6) = 0x7080;
         p[8] = 0;
         p[9] = v;
         p[0xA] = 0xFC;
@@ -1007,23 +1008,23 @@ void func_80052A90(u32 s, s32 x, s16 y)
     u16 c;
     u32 d;
 
-    while (*(u8 *) s != 0)
+    while (*(u8 *)s != 0)
     {
-        c = (*(u8 *) s << 8) | *(u8 *) (s + 1);
+        c = (*(u8 *)s << 8) | *(u8 *)(s + 1);
         s += 2;
         if (c == 0x8140)
         {
             c = 0;
         }
-        else if ((u16) (c + 0x7DA0) < 0x1A)
+        else if ((u16)(c + 0x7DA0) < 0x1A)
         {
             c = c + 0x7DC1;
         }
-        else if ((u16) (c + 0x7D7F) < 0x1A)
+        else if ((u16)(c + 0x7D7F) < 0x1A)
         {
             c = c + 0x7DC0;
         }
-        else if ((u16) (c + 0x7DB1) < 0xA)
+        else if ((u16)(c + 0x7DB1) < 0xA)
         {
             c = c + 0x7DC1;
         }
@@ -1047,9 +1048,9 @@ void func_80052A90(u32 s, s32 x, s16 y)
         {
             d = c;
             setRECT(&r, (d & 7) * 3 + 0x340, (d >> 3) << 4, 3, 0x10);
-            StoreImage(&r, (u_long *) buf);
+            StoreImage(&r, (u_long *)buf);
             setRECT(&r, x, y, 3, 0x10);
-            LoadImage(&r, (u_long *) buf);
+            LoadImage(&r, (u_long *)buf);
             DrawSync(0);
         }
         x += 3;
@@ -1058,7 +1059,8 @@ void func_80052A90(u32 s, s32 x, s16 y)
 
 void func_80052A90(u32, s32, s16);
 
-void func_80052C10(s16 k, u8 *p) {
+void func_80052C10(s16 k, u8 *p)
+{
     RECT r1;
     RECT r2;
 
@@ -1066,6 +1068,6 @@ void func_80052C10(s16 k, u8 *p) {
     ClearImage(&r1, 0, 0, 0);
     setRECT(&r2, 0x3C0, k * 16, 0x40, 0x10);
     ClearImage(&r2, 0, 0, 0);
-    func_80052A90(*(u32 *) (p + 8), 0x380, k * 16);
-    func_80052A90(*(u32 *) (p + 0xC), 0x3C0, k * 16);
+    func_80052A90(*(u32 *)(p + 8), 0x380, k * 16);
+    func_80052A90(*(u32 *)(p + 0xC), 0x3C0, k * 16);
 }

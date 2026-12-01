@@ -409,7 +409,6 @@ void func_s61_800246C0(u8 *p, UnkVec *b, u8 *c, u8 *d)
     }
 }
 
-
 /* The 0x312 node step func_s61_8002401C's state 3 spawns two of and
    func_s61_80024C68's state 2 spawns five of: advance the mover by its own
    three velocity words, raise the actor's +0x52 flag, hand the renderable to

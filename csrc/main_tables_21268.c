@@ -198,68 +198,68 @@ extern const char STR_MAIN_ZU[];
 extern const char STR_MAIN_ZU_EGG[];
 
 const UnkMainTbl14 D_8002CA68[64] = {
-    { 0x10, 0x00, 0x24, 0x00, (const char *)0xA001020C, NULL,                      NULL,                 0,     0 },  /*  0 */
-    { 0x10, 0x01, 0x0C, 0x00, STR_MAIN_ULTIMATE,        STR_MAIN_THE_ULTIMATE_EGG, NULL,               100, 50000 },  /*  1 */
-    { 0x10, 0x01, 0x0C, 0x00, STR_MAIN_KEWNE,           STR_MAIN_KEWNE_EGG,        NULL,               100,   100 },  /*  2 */
-    { 0x10, 0x01, 0x0C, 0x00, STR_MAIN_DRAGON,          STR_MAIN_DRAGON_EGG,       NULL,               100, 10000 },  /*  3 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_KID,             STR_MAIN_KID_EGG,          STR_MAIN_RED,       100, 15000 },  /*  4 */
-    { 0x10, 0x01, 0x0C, 0x00, STR_MAIN_IFRIT,           STR_MAIN_IFRIT_EGG,        NULL,               100,   100 },  /*  5 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_FLAME,           STR_MAIN_FLAME_EGG,        STR_MAIN_WINE_RED,  100,   600 },  /*  6 */
-    { 0x10, 0x01, 0x0C, 0x00, STR_MAIN_GRINEUT,         STR_MAIN_GRINEUT_EGG,      NULL,               100,   100 },  /*  7 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_GRIFFON,         STR_MAIN_GRIFFON_EGG,      STR_MAIN_GRAY,      100,  2000 },  /*  8 */
-    { 0x10, 0x01, 0x0C, 0x00, STR_MAIN_SABER,           STR_MAIN_SABER_EGG,        NULL,               100,   100 },  /*  9 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_SNOWMAN,         STR_MAIN_SNOWMAN_EGG,      STR_MAIN_DARK_GRAY, 100,  6000 },  /* 10 */
-    { 0x10, 0x01, 0x0C, 0x00, STR_MAIN_ASHRA,           STR_MAIN_ASHRA_EGG,        NULL,               100,   100 },  /* 11 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_ARACHNE,         STR_MAIN_ARACHNE_EGG,      STR_MAIN_PINK,      100,  2400 },  /* 12 */
-    { 0x10, 0x01, 0x0C, 0x00, STR_MAIN_BATTNEL,         STR_MAIN_BATTNEL_EGG,      NULL,               100,   100 },  /* 13 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_NYUEL,           STR_MAIN_NYUEL_EGG,        STR_MAIN_PALE_PINK, 100,  1800 },  /* 14 */
-    { 0x10, 0x01, 0x0C, 0x00, STR_MAIN_DEATH,           STR_MAIN_DEATH_EGG,        NULL,               100,   100 },  /* 15 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_CLOWN,           STR_MAIN_CLOWN_EGG,        STR_MAIN_BLUE,      100,  1000 },  /* 16 */
-    { 0x10, 0x01, 0x0C, 0x00, STR_MAIN_UNIVERN,         STR_MAIN_UNIVERN_EGG,      NULL,               100,   100 },  /* 17 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_UNICORN,         STR_MAIN_UNICORN_EGG,      STR_MAIN_SKY_BLUE,  100,  3200 },  /* 18 */
-    { 0x10, 0x01, 0x0C, 0x00, STR_MAIN_METAL,           STR_MAIN_METAL_EGG,        NULL,               100,   100 },  /* 19 */
-    { 0x10, 0x80, 0x0C, 0x00, STR_MAIN_BLOCK,           STR_MAIN_BLOCK_EGG,        STR_MAIN_SEA_BLUE,  100,  4000 },  /* 20 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_PULUNPA,         STR_MAIN_PULUNPA_EGG,      STR_MAIN_DEEP_BLUE, 100,   400 },  /* 21 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_TROLL,           STR_MAIN_TROLL_EGG,        STR_MAIN_AQUA_BLUE, 100,   800 },  /* 22 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_NOISE,           STR_MAIN_NOISE_EGG,        STR_MAIN_CYAN,      150,   600 },  /* 23 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_U_BOAT,          STR_MAIN_U_BOAT_EGG,       STR_MAIN_WHITE,     100,  1200 },  /* 24 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_BALOON,          STR_MAIN_BALOON_EGG,       STR_MAIN_BLACK,     100,  1000 },  /* 25 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_DREAMIN,         STR_MAIN_DREAMIN_EGG,      STR_MAIN_KHAKI,     100,  1300 },  /* 26 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_BLUME,           STR_MAIN_BLUME_EGG,        STR_MAIN_GREEN,     100,   800 },  /* 27 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_VOLCANO,         STR_MAIN_VOLCANO_EGG,      STR_MAIN_OCHER,     100,  1600 },  /* 28 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_CYCLONE,         STR_MAIN_CYCLONE_EGG,      STR_MAIN_BROWN,     100,   800 },  /* 29 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_MANOEVA,         STR_MAIN_MANOEVA_EGG,      STR_MAIN_UMBER,     100,   800 },  /* 30 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_BARONG,          STR_MAIN_BARONG_EGG,       STR_MAIN_SIENNA,    100,  8000 },  /* 31 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_PICKET,          STR_MAIN_PICKET_EGG,       STR_MAIN_VIOLET,    100,  2400 },  /* 32 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_KRAKEN,          STR_MAIN_KRAKEN_EGG,       STR_MAIN_PURPLE,    100,  2200 },  /* 33 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_WEADOG,          STR_MAIN_WEADOG_EGG,       STR_MAIN_INDIGO,    100,  3000 },  /* 34 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_STEALTH,         STR_MAIN_STEALTH_EGG,      STR_MAIN_YELLOW,    100,  3600 },  /* 35 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_VIPER,           STR_MAIN_VIPER_EGG,        STR_MAIN_ORANGE,    100,  4500 },  /* 36 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_NAPLASS,         STR_MAIN_NAPLASS_EGG,      STR_MAIN_RUSSET,    100,  7600 },  /* 37 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_ZU,              STR_MAIN_ZU_EGG,           STR_MAIN_MAGENTA,   100,  5000 },  /* 38 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_MANDARA,         STR_MAIN_MANDARA_EGG,      STR_MAIN_SCARLET,   100,  5000 },  /* 39 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_KILLER,          STR_MAIN_KILLER_EGG,       STR_MAIN_BURGUNDY,  100,  8000 },  /* 40 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_GARUDA,          STR_MAIN_GARUDA_EGG,       STR_MAIN_PURPLISH,  100,  2400 },  /* 41 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_GLACIER,         STR_MAIN_GLACIER_EGG,      STR_MAIN_LAVENDER,  100, 12000 },  /* 42 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_TYRANT,          STR_MAIN_TYRANT_EGG,       STR_MAIN_CINNABAR,  100, 10000 },  /* 43 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_GOLEM,           STR_MAIN_GOLEM_EGG,        STR_MAIN_VERMILION, 100, 23000 },  /* 44 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_MAXIMUM,         STR_MAIN_MAXIMUM_EGG,      STR_MAIN_RAINBOW,   100, 35000 },  /* 45 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_FROG,            NULL,                      NULL,               100,   100 },  /* 46 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_SALAMAN,         NULL,                      NULL,               100,   100 },  /* 47 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_GUY,             NULL,                      NULL,               100,   100 },  /* 48 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_GHOSH,           NULL,                      NULL,               100,   100 },  /* 49 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_SELFI,           NULL,                      NULL,               100,   100 },  /* 50 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_FIRE_WALL,       NULL,                      NULL,               100,   100 },  /* 51 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_ICE_WALL,        NULL,                      NULL,               100,   100 },  /* 52 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_STORM_WALL,      NULL,                      NULL,               100,   100 },  /* 53 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_ROCK,            NULL,                      NULL,               100,   100 },  /* 54 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_BELDO,           NULL,                      NULL,               100,   100 },  /* 55 */
-    { 0x10, 0x00, 0x0C, 0x00, STR_MAIN_BELDO,           NULL,                      NULL,               100,   100 },  /* 56 */
-    { 0x10, 0x00, 0x0C, 0x00, NULL,                     NULL,                      NULL,               100,   100 },  /* 57 */
-    { 0x10, 0x00, 0x0C, 0x00, NULL,                     NULL,                      NULL,               100,   100 },  /* 58 */
-    { 0x10, 0x00, 0x0C, 0x00, NULL,                     NULL,                      NULL,               100,   100 },  /* 59 */
-    { 0x10, 0x00, 0x0C, 0x00, NULL,                     NULL,                      NULL,               100,   100 },  /* 60 */
-    { 0x10, 0x00, 0x0C, 0x00, NULL,                     NULL,                      NULL,               100,   100 },  /* 61 */
-    { 0x10, 0x00, 0x0C, 0x00, NULL,                     NULL,                      NULL,               100,   100 },  /* 62 */
-    { 0x10, 0x00, 0x0C, 0x00, NULL,                     NULL,                      NULL,               100,   100 },  /* 63 */
+    {0x10, 0x00, 0x24, 0x00, (const char *)0xA001020C, NULL, NULL, 0, 0},                            /*  0 */
+    {0x10, 0x01, 0x0C, 0x00, STR_MAIN_ULTIMATE, STR_MAIN_THE_ULTIMATE_EGG, NULL, 100, 50000},        /*  1 */
+    {0x10, 0x01, 0x0C, 0x00, STR_MAIN_KEWNE, STR_MAIN_KEWNE_EGG, NULL, 100, 100},                    /*  2 */
+    {0x10, 0x01, 0x0C, 0x00, STR_MAIN_DRAGON, STR_MAIN_DRAGON_EGG, NULL, 100, 10000},                /*  3 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_KID, STR_MAIN_KID_EGG, STR_MAIN_RED, 100, 15000},              /*  4 */
+    {0x10, 0x01, 0x0C, 0x00, STR_MAIN_IFRIT, STR_MAIN_IFRIT_EGG, NULL, 100, 100},                    /*  5 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_FLAME, STR_MAIN_FLAME_EGG, STR_MAIN_WINE_RED, 100, 600},       /*  6 */
+    {0x10, 0x01, 0x0C, 0x00, STR_MAIN_GRINEUT, STR_MAIN_GRINEUT_EGG, NULL, 100, 100},                /*  7 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_GRIFFON, STR_MAIN_GRIFFON_EGG, STR_MAIN_GRAY, 100, 2000},      /*  8 */
+    {0x10, 0x01, 0x0C, 0x00, STR_MAIN_SABER, STR_MAIN_SABER_EGG, NULL, 100, 100},                    /*  9 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_SNOWMAN, STR_MAIN_SNOWMAN_EGG, STR_MAIN_DARK_GRAY, 100, 6000}, /* 10 */
+    {0x10, 0x01, 0x0C, 0x00, STR_MAIN_ASHRA, STR_MAIN_ASHRA_EGG, NULL, 100, 100},                    /* 11 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_ARACHNE, STR_MAIN_ARACHNE_EGG, STR_MAIN_PINK, 100, 2400},      /* 12 */
+    {0x10, 0x01, 0x0C, 0x00, STR_MAIN_BATTNEL, STR_MAIN_BATTNEL_EGG, NULL, 100, 100},                /* 13 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_NYUEL, STR_MAIN_NYUEL_EGG, STR_MAIN_PALE_PINK, 100, 1800},     /* 14 */
+    {0x10, 0x01, 0x0C, 0x00, STR_MAIN_DEATH, STR_MAIN_DEATH_EGG, NULL, 100, 100},                    /* 15 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_CLOWN, STR_MAIN_CLOWN_EGG, STR_MAIN_BLUE, 100, 1000},          /* 16 */
+    {0x10, 0x01, 0x0C, 0x00, STR_MAIN_UNIVERN, STR_MAIN_UNIVERN_EGG, NULL, 100, 100},                /* 17 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_UNICORN, STR_MAIN_UNICORN_EGG, STR_MAIN_SKY_BLUE, 100, 3200},  /* 18 */
+    {0x10, 0x01, 0x0C, 0x00, STR_MAIN_METAL, STR_MAIN_METAL_EGG, NULL, 100, 100},                    /* 19 */
+    {0x10, 0x80, 0x0C, 0x00, STR_MAIN_BLOCK, STR_MAIN_BLOCK_EGG, STR_MAIN_SEA_BLUE, 100, 4000},      /* 20 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_PULUNPA, STR_MAIN_PULUNPA_EGG, STR_MAIN_DEEP_BLUE, 100, 400},  /* 21 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_TROLL, STR_MAIN_TROLL_EGG, STR_MAIN_AQUA_BLUE, 100, 800},      /* 22 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_NOISE, STR_MAIN_NOISE_EGG, STR_MAIN_CYAN, 150, 600},           /* 23 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_U_BOAT, STR_MAIN_U_BOAT_EGG, STR_MAIN_WHITE, 100, 1200},       /* 24 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_BALOON, STR_MAIN_BALOON_EGG, STR_MAIN_BLACK, 100, 1000},       /* 25 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_DREAMIN, STR_MAIN_DREAMIN_EGG, STR_MAIN_KHAKI, 100, 1300},     /* 26 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_BLUME, STR_MAIN_BLUME_EGG, STR_MAIN_GREEN, 100, 800},          /* 27 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_VOLCANO, STR_MAIN_VOLCANO_EGG, STR_MAIN_OCHER, 100, 1600},     /* 28 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_CYCLONE, STR_MAIN_CYCLONE_EGG, STR_MAIN_BROWN, 100, 800},      /* 29 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_MANOEVA, STR_MAIN_MANOEVA_EGG, STR_MAIN_UMBER, 100, 800},      /* 30 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_BARONG, STR_MAIN_BARONG_EGG, STR_MAIN_SIENNA, 100, 8000},      /* 31 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_PICKET, STR_MAIN_PICKET_EGG, STR_MAIN_VIOLET, 100, 2400},      /* 32 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_KRAKEN, STR_MAIN_KRAKEN_EGG, STR_MAIN_PURPLE, 100, 2200},      /* 33 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_WEADOG, STR_MAIN_WEADOG_EGG, STR_MAIN_INDIGO, 100, 3000},      /* 34 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_STEALTH, STR_MAIN_STEALTH_EGG, STR_MAIN_YELLOW, 100, 3600},    /* 35 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_VIPER, STR_MAIN_VIPER_EGG, STR_MAIN_ORANGE, 100, 4500},        /* 36 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_NAPLASS, STR_MAIN_NAPLASS_EGG, STR_MAIN_RUSSET, 100, 7600},    /* 37 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_ZU, STR_MAIN_ZU_EGG, STR_MAIN_MAGENTA, 100, 5000},             /* 38 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_MANDARA, STR_MAIN_MANDARA_EGG, STR_MAIN_SCARLET, 100, 5000},   /* 39 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_KILLER, STR_MAIN_KILLER_EGG, STR_MAIN_BURGUNDY, 100, 8000},    /* 40 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_GARUDA, STR_MAIN_GARUDA_EGG, STR_MAIN_PURPLISH, 100, 2400},    /* 41 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_GLACIER, STR_MAIN_GLACIER_EGG, STR_MAIN_LAVENDER, 100, 12000}, /* 42 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_TYRANT, STR_MAIN_TYRANT_EGG, STR_MAIN_CINNABAR, 100, 10000},   /* 43 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_GOLEM, STR_MAIN_GOLEM_EGG, STR_MAIN_VERMILION, 100, 23000},    /* 44 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_MAXIMUM, STR_MAIN_MAXIMUM_EGG, STR_MAIN_RAINBOW, 100, 35000},  /* 45 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_FROG, NULL, NULL, 100, 100},                                   /* 46 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_SALAMAN, NULL, NULL, 100, 100},                                /* 47 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_GUY, NULL, NULL, 100, 100},                                    /* 48 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_GHOSH, NULL, NULL, 100, 100},                                  /* 49 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_SELFI, NULL, NULL, 100, 100},                                  /* 50 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_FIRE_WALL, NULL, NULL, 100, 100},                              /* 51 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_ICE_WALL, NULL, NULL, 100, 100},                               /* 52 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_STORM_WALL, NULL, NULL, 100, 100},                             /* 53 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_ROCK, NULL, NULL, 100, 100},                                   /* 54 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_BELDO, NULL, NULL, 100, 100},                                  /* 55 */
+    {0x10, 0x00, 0x0C, 0x00, STR_MAIN_BELDO, NULL, NULL, 100, 100},                                  /* 56 */
+    {0x10, 0x00, 0x0C, 0x00, NULL, NULL, NULL, 100, 100},                                            /* 57 */
+    {0x10, 0x00, 0x0C, 0x00, NULL, NULL, NULL, 100, 100},                                            /* 58 */
+    {0x10, 0x00, 0x0C, 0x00, NULL, NULL, NULL, 100, 100},                                            /* 59 */
+    {0x10, 0x00, 0x0C, 0x00, NULL, NULL, NULL, 100, 100},                                            /* 60 */
+    {0x10, 0x00, 0x0C, 0x00, NULL, NULL, NULL, 100, 100},                                            /* 61 */
+    {0x10, 0x00, 0x0C, 0x00, NULL, NULL, NULL, 100, 100},                                            /* 62 */
+    {0x10, 0x00, 0x0C, 0x00, NULL, NULL, NULL, 100, 100},                                            /* 63 */
 };

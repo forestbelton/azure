@@ -47,14 +47,18 @@ u16 D_80080AD4;
  *    verify.py therefore marks the `lbu` word `?`, because the reloc is
  *    `%lo(D_80083958+4)` where the listing prints `%lo(D_8008395C)`; the two
  *    are the same address and `make check` is the authority. */
-u8 func_8003F5AC(void) {
+u8 func_8003F5AC(void)
+{
     u32 flags = D_80083958.unk_04;
     u32 r;
 
-    if (D_80080AD4 != 0) {
+    if (D_80080AD4 != 0)
+    {
         r = flags | 4;
-    } else {
-        r = (u8) flags;
+    }
+    else
+    {
+        r = (u8)flags;
     }
     return r;
 }

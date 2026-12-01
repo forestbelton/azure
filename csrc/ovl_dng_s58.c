@@ -424,7 +424,7 @@ void func_s58_80024874(u8 *p, UnkVec *b, u8 *c)
    read-modify-write plus two same-base reloads
    (`*((u8 *)s + 0xE) -= 5; *((u8 *)s + 0xD) = *((u8 *)s + 0xE); ...`) cse
    forwards the stored value but regmove leaves a `move $v1, $v0` behind, for
-   40 words / 18 differing. 
+   40 words / 18 differing.
    THIS COPY'S OWN CONSTANT: 0x2a -> 0x2c at all 3 sites.
    The rest of this comment is the family representative's and its other
    numbers are its own.

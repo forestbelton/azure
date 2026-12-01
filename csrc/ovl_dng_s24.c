@@ -250,15 +250,15 @@ UnkNode *func_s24_800243BC(u8 *p, UnkVec *q)
 
 typedef struct UnkDngS24Fxv
 {
-u16 unk_00;
-s16 unk_02;
-u16 unk_04;
-s16 unk_06;
-u16 unk_08;
-s16 unk_0A;
-s32 unk_0C;
-s32 unk_10;
-s32 unk_14;
+    u16 unk_00;
+    s16 unk_02;
+    u16 unk_04;
+    s16 unk_06;
+    u16 unk_08;
+    s16 unk_0A;
+    s32 unk_0C;
+    s32 unk_10;
+    s32 unk_14;
 } UnkDngS24Fxv;
 extern s16 D_8006CCD8[];
 extern s16 D_8006CCE8[];
@@ -392,8 +392,8 @@ void func_s24_800244F0(u8 *p, UnkVec *b, u8 *c, u8 *d)
             }
             *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
         }
-        out[0] = __builtin_abs((s16)*(u16 *)((u8 *)w + 0x2) - *(s16 *)((u8 *)b + 0x2));
-        out[1] = __builtin_abs((s16)*(u16 *)((u8 *)w + 0x6) - *(s16 *)((u8 *)b + 0x6));
+        out[0] = __builtin_abs((s16) * (u16 *)((u8 *)w + 0x2) - *(s16 *)((u8 *)b + 0x2));
+        out[1] = __builtin_abs((s16) * (u16 *)((u8 *)w + 0x6) - *(s16 *)((u8 *)b + 0x6));
         out[2] = __builtin_abs(*(s16 *)((u8 *)w + 0xA) - *(s16 *)((u8 *)b + 0xA));
         *(s16 *)(p + 0x12) = out[0];
         for (i = 1; i < 3; i++)
@@ -403,7 +403,7 @@ void func_s24_800244F0(u8 *p, UnkVec *b, u8 *c, u8 *d)
                 *(s16 *)(p + 0x12) = out[i];
             }
         }
-        *(s16 *)(p + 0x12) = ((s16)*(u16 *)(p + 0x12) >> 4) + ((s16)*(u16 *)(p + 0x12) >> 5);
+        *(s16 *)(p + 0x12) = ((s16) * (u16 *)(p + 0x12) >> 4) + ((s16) * (u16 *)(p + 0x12) >> 5);
         if (*(s16 *)(p + 0x12) == 0)
         {
             *(s16 *)(p + 0x12) = 1;
@@ -478,4 +478,3 @@ void func_s24_800244F0(u8 *p, UnkVec *b, u8 *c, u8 *d)
     }
     *(s16 *)(p + 0x14) = 0;
 }
-

@@ -19,10 +19,12 @@
 
 u32 D_800814C8;
 
-u32 func_8003F5D4(void) {
+u32 func_8003F5D4(void)
+{
     return D_800814C8;
 }
 
-void func_8003F5E0(u32 arg0) {
+void func_8003F5E0(u32 arg0)
+{
     D_800814C8 = arg0;
 }

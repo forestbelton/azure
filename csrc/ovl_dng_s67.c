@@ -1408,4 +1408,3 @@ void func_s67_80024E54(u8 *p, s32 a, s32 b)
         break;
     }
 }
-

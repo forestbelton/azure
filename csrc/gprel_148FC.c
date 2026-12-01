@@ -27,12 +27,14 @@ s32 *D_800814E0;
 /* Registers a callback: store it at the write pointer, then clear the new
  * tail. The pointer is bumped by func_80041110 and backed off by
  * func_80041134, so the three share the table and its cursor. */
-void func_800410FC(void) {
-    D_800814E0 = (s32 *) D_80083C68;
+void func_800410FC(void)
+{
+    D_800814E0 = (s32 *)D_80083C68;
     D_80083C68[0] = NULL;
 }
 
-void func_80041110(s32 arg0) {
+void func_80041110(s32 arg0)
+{
     s32 *temp;
 
     *D_800814E0 = arg0;
@@ -50,13 +52,17 @@ void func_80041110(s32 arg0) {
  * is a `while`, so its guard reads D_80083C68[0] through the `%lo`
  * displacement while the body reads through the induction register; that
  * guard/body split is what duplicates the load. */
-void func_80041134(void (*arg0)(void)) {
+void func_80041134(void (*arg0)(void))
+{
     void (**p)(void) = D_80083C68;
 
-    while (*p != NULL) {
-        if (*p == arg0) {
+    while (*p != NULL)
+    {
+        if (*p == arg0)
+        {
             D_800814E0--;
-            do {
+            do
+            {
                 p[0] = p[1];
                 p++;
             } while (*p != NULL);
