@@ -305,6 +305,43 @@ build/csrc/main/debug/%.o: ASFILTER := python3 tools/decomp/jtbl_align.py
 ASFILTER ?= true
 build/csrc/ovl_main_80400000.o: ASFILTER := python3 tools/decomp/jtbl_align.py
 
+# AND ONE CARVED DUNGEON UNIT NEEDS IT TOO -- FOR A DIFFERENT REASON THAN THE
+# ONE ABOVE, AND THE DIFFERENCE IS THE WHOLE POINT.
+#
+# jtbl_b31f_8016A8B4 (func_b31f_801730AC, 21 entries) is at 4 mod 8, and it is
+# the LAST object in ovl_dng_b31f.c's .rodata: offsets 0x8C..0xDF, with 0x8C of
+# the unit's other rodata in front. Landing the function without this filter
+# puts gcc's `.align 3' pad at 0x8C, and `make containers' reports
+# `dungeon.bin size differs by +0x10' -- +4 in the object, rounded up by the
+# overlay's padding.
+#
+# THE 0x80400000 CASE ABOVE RESTS ON PROVENANCE: that block came out of the 4.0
+# SDK, so its compiler demonstrably did not 8-align. THAT ARGUMENT IS NOT
+# AVAILABLE HERE -- this is an ordinary 4.1 overlay. Two layouts fit the image
+# equally well and it cannot distinguish them:
+#   (a) this block's compiler also wrote `.align 2'; or
+#   (b) the original translation unit held the table at offset 0 of a section
+#       the linker placed at 0x8016A8B4, and the 0x8C in front of it lived in
+#       other units.
+# Under (b) the 4-mod-8 OFFSET is an artifact of OUR carve -- csrc/ovl_dng_b31f.c
+# is 140 bodies in one file and nothing like an original unit -- and the filter
+# reproduces by directive a layout the original got from unit boundaries. Under
+# (a) it is simply correct. Either way the authoritative gate passes: all four
+# containers are byte-identical, which is why this is the fix taken rather than
+# splitting 0x8C of rodata into a unit of its own to put the table at offset 0.
+# Do NOT cite this as evidence that 4.1 jump tables are 4-aligned; they are not
+# (see c_server.c above), and dropping the directive globally breaks three
+# containers.
+#
+# SCOPE AND FAILURE MODE. This rewrites all three of the unit's jump-table
+# `.align 3's. The other two are at 0-mod-8 offsets today, where `.align 2' and
+# `.align 3' are both no-ops -- confirmed by the byte-identical build, not
+# assumed. If a later change shifts one of them onto 4 mod 8 where the image
+# does have the pad, this filter removes a pad that belongs there; the symptom
+# is a container a few bytes short, which is loud. See docs/owning-data.md SS9.3
+# and docs/dungeon-sweep.md.
+build/csrc/ovl_dng_b31f.o: ASFILTER := python3 tools/decomp/jtbl_align.py
+
 # Assembling splat's output: keep -G0 here. splat emits %gp_rel relocations
 # explicitly, so the assembler must not make its own small-data decisions.
 # This is independent of the -G8 used for C above.
