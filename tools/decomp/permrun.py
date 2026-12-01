@@ -18,6 +18,38 @@ A `best` below `base` means the permuter found something: its source is in
 nonmatchings/FUNC/output-*/, and the gate for it is still verify.py then
 make check on a cleaned-up version.
 
+## "IMPROVED" IS NOT FEWER ALIGNED ROWS. MEASURE EVERY WINNER WITH aligndiff.
+
+The permuter's score is its own objective and it is NOT aligndiff's row count.
+A lower score can be a WORSE body. Three for three on DUNGEON.BIN on
+2026-11-30, every one reported as IMPROVED:
+
+    func_b31f_80171A10   50 -> 30    aligndiff  20 rows vs base  5, AND
+                                     SEMANTICALLY WRONG -- it replaced
+                                     `*(s16 *)(q + 0x14) = f;' with a
+                                     duplicate of the line above it.
+    func_s70_80024C14   305 -> 280   aligndiff   9 rows vs base  7.
+    func_lo16_8001E994  300 -> 185   aligndiff  14 rows at 67 WORDS, against a
+                                     base of 10 rows at 68/68 -- it bought its
+                                     score by LOSING A WORD.
+
+Those were 45-60 minute runs at 6-8 jobs each on word-exact bodies whose five
+sweeps were all empty -- precisely the case where this is meant to be the right
+tool. Yield: zero landings and three confident misleading verdicts.
+
+The score is not broken: with `--stop-on-zero' a 0 is still byte-identical, so
+a true match would be recognised. Its GRADIENT just does not point at
+aligndiff's metric here, and a body one word short can score better -- the same
+trap as ranking parks on the positionwise count, from the other direction.
+
+So never pass a winner onward on the strength of that line:
+
+    uv run python3 tools/decomp/permcheck.py FUNC <unit copy> nonmatchings/FUNC/output-N-1
+    uv run python3 tools/decomp/aligndiff.py <unit copy>.permwin.c FUNC --strict
+
+permcheck prints a statement-level diff against the base so a semantic break is
+visible. If the winner measures worse, say so and discard it.
+
 JOBS ARE A MACHINE-WIDE BUDGET OF 20, not a per-run setting. This script
 counts the jobs every other running permuter already holds and clamps
 `--jobs` to what is left, because the jobs are what compete for the machine
