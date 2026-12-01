@@ -207,7 +207,203 @@
    `0x1F800000' and `0x1F80001C' are PLAIN CONSTANTS, not symbols: splat's
    `%hi(D_1F80001C)' / `%lo(D_1F800004)' renderings are its lui/addiu pairing
    heuristic, and the giveaway is that it calls the giv's own `addiu $s3, $s3,
-   4' increment a `%lo'. Do not declare an extern for them. */
+   4' increment a `%lo'. Do not declare an extern for them.    *** UPDATE, batch 46, agent a70c14: 262 words / 96 rows (was 261/101). ***
+
+   PHASE B's STORE ADDRESS IS NOW WORD-EXACT AND UNREDUCED. Two lines: a
+   pointer local for the i term, with the j term added at the MEM.
+
+       b2 = (u32 *)(i * 4 + 0x1F800000);
+       *(u32 *)((u8 *)b2 + j * 64) = w0 + (w0 << 8) + (w0 << 16);
+
+   Phase B then emits the target's `sll i*4 / lui / addu / addu j*64' with NO
+   giv at all: the `lui' at word 16 matches and the spurious `move s4,s1' copy
+   of j*64 is gone. 261 -> 262 words, 101 -> 96 rows. The SAME two-step in
+   PHASE C is WORSE (254/97) -- `c' has four uses there, so it is reduced and
+   combined.
+
+   STILL FOUR WORDS SHORT, ALL IN PHASE C, and they are two facts:
+     (1) the j-level giv `j*64 + 0x1F800000' is still REDUCED ($s5, +64 per
+         outer iteration) where the target recomputes `sll $fp, $s2, 6' per
+         outer iteration and adds it per INNER iteration, `addu $v1,$fp,$s3'.
+         Worth 1 word.
+     (2) the inner bound `15 - m' is HOISTED OUT OF THE OUTER LOOP here (one
+         `move s6,v1') where the target recomputes it per outer iteration
+         (`addiu $v0,0xF' / `subu $s7,$v0,$s1', off `i' not `m') and SPILLS
+         the outer bound to sp+0x428 -- which is the 8 extra frame bytes,
+         0x458 against 0x450. Worth 3 words.
+   Re-measured ON THIS BODY, these phase C spellings are all exactly 262/96,
+   fold canonicalising them to one thing: `(i*4+C) + j*64',
+   `(u32 *)(i*4+C) + j*16', and `jj = j*64;' hoisted to its own statement.
+   `c[j*16]'-style indexing and a b/c two-step both measure 254/97.
+
+   *** WORD-EXACT, batch 46 agent a70c14: 266/266 words, 45 rows. ***
+   devsweep found the last four words, on a body with phase B's store address
+   already un-reduced. TWO DUPLICATED ARMS, both with a DEFINITELY-ASSIGNED
+   condition (gate 2 checked: `m' is assigned by the if/else immediately above
+   the loops, `j' is the enclosing for-init), so neither rests on UB:
+       if (m) { *(u32 *)(g->unk_00 + 0x8D0) = (u32)t + 0x24; } else { same }
+       if (j) { c = (u32 *)(j * 64 + (i * 4 + 0x1F800000)); }  else { same }
+   262/96 -> 266/45. refsweep on the same body reached 266/92 with three
+   cancelled pairs instead (i++/-- in phase B, w0++/--, g++/-- before `dm'),
+   so there are at least two independent routes to word-exactness.
+
+   *** 266/266 WORDS, 18 ROWS -- plain C, no devices. agent a70c14. ***
+   This supersedes the devsweep body below in the same session. Three changes
+   from the 261/101 park, each measured alone:
+
+     1. PHASE B's store through a pointer local for the i term, j added at the
+        MEM:  b2 = (u32 *)(i * 4 + 0x1F800000);
+              *(u32 *)((u8 *)b2 + j * 64) = ...;
+        Nothing is strength-reduced in phase B then, which is what the target
+        does.  261/101 -> 262/96.
+     2. PHASE C's grid pointer becomes a BIV, not a giv: `b' is initialised in
+        the OUTER loop body and `b++' is the last statement of the inner body,
+        and the j term is a named outer-body local `jj':
+              jj = j * 64;
+              b = (u32 *)(m * 4 + 0x1F800000);
+              for (i = m; i < 15 - m; i++) { ... c = (u32 *)((u8 *)b + jj);
+                                             ... b++; }
+        THIS IS THE WHOLE REMAINING FAULT OF THE OLD PARK. As a giv, `c's
+        add_val absorbs j*64, so one register carries i*4 + j*64 + base and
+        the target's per-iteration `addu $v1, $fp, $s3' disappears; as a biv,
+        `c = b + jj' is a giv with mult 1 and benefit 2, which loop.c prices
+        at 0 after `benefit -= add_cost * biv_count' (loop.c:3961) and leaves
+        alone -- so the add is emitted. It also restores the per-outer-
+        iteration `sll $fp, $s2, 6' and the `15 - i' bound recomputation, and
+        the SIX rematerialisations of &D_80083160 (which are PRESSURE-driven:
+        drop one long-lived value and gcc keeps the global in a callee-saved
+        register and the body loses ten words).
+     3. Nothing else. The park's old `vtx'/DVECTOR and address-spelling table
+        still holds.
+
+   WHAT IS LEFT, 18 rows / 4 register, 1 immediate, 1 opcode, 12 position:
+     * phase B, 4 rows: the first `sw $v0, 0x420($sp)' (the pre-division w0,
+       which is address-taken so it is a real store) sits at word 89 here and
+       at word 95 -- the `bgez' delay slot -- in the target, with `addiu
+       $v1,$v1,0x1F' moving the other way. Scheduling, not spelling.
+     * phase C, the rest: `i = m' and `b's initialisation (`sll m*4 / lui /
+       addu') are HOISTED OUT of the outer loop here (words 131-134) and are
+       in the outer BODY in the target (133, 138-140), because `m * 4' is
+       outer-loop-invariant. Writing it as `i = m; b = (u32 *)(i * 4 + ...);
+       for (; i < 15 - m; i++)' stops the hoist but costs a word: 265/21.
+       A `m++; m--;' in the outer body is 268/95. The testable claim for the
+       next agent: make b's initialiser read a value that is SET in the outer
+       loop without adding a word.
+
+   *** BEST: 266/266 WORDS, 15 ROWS (the body below). agent a70c14. ***
+   = the 266/18 body plus ONE redundant guard around the whole phase C inner
+   loop:  if (m < 15 - m) { ... }
+   It is a TAUTOLOGY inside the outer loop (m <= j < 15 - m there, so
+   m < 15 - m holds) and therefore costs nothing and reads nothing
+   uninitialised -- but it IS a device, and the device-free body is the same
+   thing without it at 266/18. 18 -> 15 rows; it is what makes the inner
+   loop's entry guard the loop's FIRST insn, which dbr then steals into the
+   outer back branch's delay slot (`addiu $t0,$zero,1' at target word 209)
+   exactly as the target does.
+   ALL FOUR SWEEPS ARE EMPTY on the 266/18 body (refsweep, devsweep,
+   stmtsweep, widthsweep, two rounds each); partsweep says no two locals hold
+   the same expression.
+
+   *** BEST: 266/266 WORDS, 13 ROWS (the body below). agent a70c14. ***
+   = the 266/15 body with the phase B multiply's operands SWAPPED:
+       w0 = (0x20 - *(s16 *)(q + 0x48)) * w0 / 32;
+   That alone is 15 -> 13 rows. It fixes `mflo' -- the target puts the product
+   in $v1 and keeps w0's pre-division value in $v0 (so that value is still
+   live and its `sw ... 0x420($sp)' can sit in the `bgez' delay slot); with
+   the operands the other way round the product takes $v0 and the store has
+   to happen before the `mult'. The cost is one register row, `mult $v1,$v0'
+   against the target's `mult $v0,$v1'.
+   A third local for the multiplier (`w1 = 0x20 - ...; w0 = w0 * w1 / 32;')
+   is 267/17; hoisting the `lh' into `k' first is 266/20; an (s32) cast on the
+   multiplier is 266/15.
+
+   *** BEST: 266/266 WORDS, 7 ROWS -- 0 register, 0 opcode, 1 immediate,
+       6 position, 0 branch displacement. ONE fault left. agent a70c14. ***
+
+   TWO MORE CHANGES ON TOP OF THE 266/13 BODY, both worth reading:
+
+   (a) THE MULTIPLIER'S READ MUST BE AN ARRAY REF, NOT A CAST-AND-ADD:
+           w0 = w0 * (0x20 - ((s16 *)q)[0x24]) / 32;
+       not `*(s16 *)(q + 0x48)'. 13 -> 7 rows, and it closed the WHOLE phase B
+       residue (the `sw $v0,0x420($sp)' position, the `mult' operand order and
+       the `mflo' register, five rows, which three different spellings of the
+       multiply had failed to move).
+       WHY: `w0' is address-taken, so `w0 = <big expr>;' is a real store to
+       sp+0x420, and the next statement LOADS from q+0x48. A plain
+       `*(s16 *)(q + 0x48)' is not MEM_IN_STRUCT_P, so sched.c must assume the
+       store and the load may alias and cannot reorder them -- the store is
+       pinned BEFORE the load, which kills w0's register at the `mult' and
+       forces `mflo $v0'. An ARRAY_REF sets MEM_IN_STRUCT_P, the
+       fixed-scalar-versus-varying-struct rule says no alias, and sched1 then
+       sinks the store past the `mflo' exactly as the target does -- where dbr
+       puts it in the `bgez' delay slot.
+       Only the MULTIPLIER's read needs to change: converting all three reads
+       of q+0x48 is 8 rows, converting only the multiplier's is 7.
+   (b) With (a) in place the multiply goes back to the NATURAL operand order
+       `w0 * (0x20 - ...)', which is what gives `mult $v0,$v1'. (The swapped
+       order from the 266/13 body is 8 rows once (a) is in.)
+   (c) `c = (u32 *)(jj + (u32)b)' rather than `(u32 *)((u8 *)b + jj)' -- the
+       target's `addu $v1, $fp, $s3' has jj as rs. Worth 1 row.
+
+   THE ONE REMAINING FAULT, and it is a cse canonicalisation, not allocation:
+   `b's initialiser compiles to `sll $v0, $s5, 2' -- it reads $s5 = m -- and so
+   has no dependence on `i = m' and sched1 floats it to the TOP of the outer
+   loop body (words 133, 135, 136, with `move s1,s5' at 137). The target reads
+   $s1 = i (`sll $v0, $s1, 2' at word 138) and therefore emits it LAST, after
+   `i = m' (133), jj (134), j*4 (135) and the bound (136, 137).
+   cse1's make_regs_eqv (cse.c) picks ONE canonical register for the {m, i}
+   class and it picks m; note that the inner loop's BOUND insn in the same
+   block reads $s1, so the two sites are decided at different times (the bound
+   is hoisted out of the inner loop and re-canonicalised by cse2, after
+   `i = m').
+   MEASURED AND REJECTED against this body: writing the initialiser
+   `(u32 *)(i * 4 + ...)' with `i = m;' split out of the for head (identical
+   code, cse rewrites i to m); `i++; i--;' immediately after `i = m' (13 on
+   the previous body, identical); `(u32 *)0x1F800000 + m' and
+   `&((u32 *)0x1F800000)[m]' (identical); `b' as a reduced giv inside the
+   inner loop instead of a biv (255/60); dropping `jj' (256/50);
+   `m++; m--;' in the outer body (270/48).
+   ALL FOUR SWEEPS ARE EMPTY ON THIS BODY -- refsweep, devsweep (680
+   candidates a round), stmtsweep and widthsweep all return `final 7 rows,
+   266/266 words'; partsweep says no two locals hold the same expression.
+   They were also run, and were also empty, on the 266/18, 266/15 and 266/13
+   bodies on the way here.
+
+   THE TESTABLE CLAIM FOR THE NEXT AGENT, and it is a loop.c claim now, not a
+   cse one. The target's `sll $v0, $s1, 2' reads the BIV REGISTER, which is
+   what loop.c's own giv initialisation emits (emit_iv_add_mult with
+   bl->initial_value in the inner preheader, i.e. LAST in the outer body, with
+   the `addiu $s3, $s3, 4' at the loop end). So in the ROM `b' is very likely a
+   REDUCED GIV, not the source-level biv it is here -- which also explains why
+   the initialiser reads $s1 and why it sits last. The blocker is that as a
+   giv, `c = jj + b' is derived from it (simplify_giv_expr's GENERAL_INDUCT
+   case adds b's benefit and returns the combined expression), so the
+   per-iteration `addu $v1, $fp, $s3' folds away and the body loses words --
+   measured: `b' as an unconditional giv inside the inner loop is 255/60,
+   and dropping `c' as well is 263/90.
+   The lever to try is loop.c:5016 -- `if (GET_CODE (p) == CODE_LABEL &&
+   ! giv->always_computable) giv->cant_derive = 1' -- which makes a
+   CONDITIONALLY SET giv underivable, so `b' would still be reduced while
+   `c = jj + b' stops being a giv. A duplicated arm around `b's assignment
+   inside the inner loop is the obvious way in and all four conditions I tried
+   come out ONE WORD SHORT, so the shape is close but something else then
+   collapses: `if (j)' 265/35, `if (m)' 265/25, `if (t)' 265/35,
+   `if (jj)' 265/30 (all with the outer-body `b' init and the `b++' removed).
+   The 265/25 row is the one to pick apart.
+   Also measured and rejected on this body: the inner bound as a shared `e'
+   computed before the outer loop (266/23) or in the outer body (264/42);
+   `i++; i--;' before `return 0;' and at the end of the outer body (both
+   identical at 266/7); a cancelled pair on `i' between `i = m' and the
+   initialiser (identical); `(u32 *)0x1F800000 + m' and
+   `&((u32 *)0x1F800000)[m]' for the initialiser (both identical).
+
+*/
+
+
+
+
+
+
 s32 func_s70_80024C14(u8 *p)
 {
     Unk80083160 *g = &D_80083160;
@@ -216,6 +412,9 @@ s32 func_s70_80024C14(u8 *p)
     POLY_G4 *t;
     u32 *dm;
     u32 *c;
+    u32 *b;
+    s32 jj;
+    u32 *b2;
     s32 i;
     s32 j;
     s32 k;
@@ -245,13 +444,14 @@ s32 func_s70_80024C14(u8 *p)
                 sv[1] = sv[1] - *(u16 *)(q + 0x6);
                 w0 = (func_800644B8((func_80064710((s16)sv[0] * (s16)sv[0] +
                                                    (s16)sv[1] * (s16)sv[1]) >>
-                                    2) *
-                                       100 -
-                                   (*(s16 *)(q + 0x48) << 8)) >>
+                                     2) *
+                                        100 -
+                                    (*(s16 *)(q + 0x48) << 8)) >>
                       7) +
                      0x20;
-                w0 = w0 * (0x20 - *(s16 *)(q + 0x48)) / 32;
-                *(u32 *)(j * 64 + (i * 4 + 0x1F800000)) = w0 + (w0 << 8) + (w0 << 16);
+                w0 = w0 * (0x20 - ((s16 *)q)[0x24]) / 32;
+                b2 = (u32 *)(i * 4 + 0x1F800000);
+                *(u32 *)((u8 *)b2 + j * 64) = w0 + (w0 << 8) + (w0 << 16);
             }
         }
         if (*(s16 *)(q + 0x48) < 7)
@@ -264,22 +464,28 @@ s32 func_s70_80024C14(u8 *p)
         }
         for (j = m; j < 15 - m; j++)
         {
-            for (i = m; i < 15 - m; i++)
+            if (m < 15 - m)
             {
-                t = (POLY_G4 *)*(u32 *)(g->unk_00 + 0x8D0);
-                *(u32 *)(g->unk_00 + 0x8D0) = (u32)t + 0x24;
-                c = (u32 *)(j * 64 + (i * 4 + 0x1F800000));
-                *(u32 *)&t->r0 = c[0];
-                *(u32 *)&t->r1 = c[0x10];
-                *(u32 *)&t->r2 = c[1];
-                *(u32 *)&t->r3 = c[0x11];
-                SetPolyG4(t);
-                SetSemiTrans((u8 *)t, 1);
-                *(u32 *)&t->x0 = vtx[i][j];
-                *(u32 *)&t->x1 = vtx[i][j + 1];
-                *(u32 *)&t->x2 = vtx[i + 1][j];
-                *(u32 *)&t->x3 = vtx[i + 1][j + 1];
-                addPrim((u32 *)(g->unk_00 + 0xB0), t);
+                jj = j * 64;
+                b = (u32 *)(m * 4 + 0x1F800000);
+                for (i = m; i < 15 - m; i++)
+                {
+                    t = (POLY_G4 *)*(u32 *)(g->unk_00 + 0x8D0);
+                    *(u32 *)(g->unk_00 + 0x8D0) = (u32)t + 0x24;
+                    c = (u32 *)(jj + (u32)b);
+                    *(u32 *)&t->r0 = c[0];
+                    *(u32 *)&t->r1 = c[0x10];
+                    *(u32 *)&t->r2 = c[1];
+                    *(u32 *)&t->r3 = c[0x11];
+                    SetPolyG4(t);
+                    SetSemiTrans((u8 *)t, 1);
+                    *(u32 *)&t->x0 = vtx[i][j];
+                    *(u32 *)&t->x1 = vtx[i][j + 1];
+                    *(u32 *)&t->x2 = vtx[i + 1][j];
+                    *(u32 *)&t->x3 = vtx[i + 1][j + 1];
+                    addPrim((u32 *)(g->unk_00 + 0xB0), t);
+                    b++;
+                }
             }
         }
         dm = (u32 *)*(u32 *)(g->unk_00 + 0x8D0);
