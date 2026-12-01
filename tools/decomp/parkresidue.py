@@ -162,6 +162,23 @@ def decls_of(path):
     end = s.find("*/")
     header = s[:end] if end > 0 else s
     m = DECL_RE.search(header)
+    if m is None:
+        # FALL BACK TO THE WHOLE FILE FOR AN EXPLICIT BLOCK. Keying on the
+        # FIRST `*/' assumes the park has exactly one leading comment, and a
+        # second one is a reasonable thing to write -- a dispatcher ruling
+        # above the park's own header, say. When that happened on
+        # func_s65_8002458C on 2026-11-30 the DECLARATIONS block fell outside
+        # `header', every declaration was silently dropped, and the park went
+        # from measuring 873/11 to `SKIP ... undeclared' -- while `parkcheck'
+        # still reported 0 bad. A park that cannot be measured is invisible to
+        # the queue, so this failure costs a function rather than a warning.
+        #
+        # The DECLARATIONS / END DECLARATIONS markers are unambiguous wherever
+        # they sit, so when the header does not carry them, look in the whole
+        # file before giving up. The prose-harvest fallback below still reads
+        # only `header', because a declaration-SHAPED line outside the header
+        # is as likely to be body code as a declaration.
+        m = DECL_RE.search(s)
     region = m.group(1) if m else header
     explicit = m is not None
     out = []

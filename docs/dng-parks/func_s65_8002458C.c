@@ -1,13 +1,55 @@
-/* func_s65_8002458C -- PARK.  WHAT IS KEPT, AND WHAT THE BODY BELOW MEASURES:
+/* DISPATCHER RULING 2026-11-30: NO MORE AGENTS ON THIS PARK. PERMUTER ONLY.
+
+   NINE agents have now visited it. The last three each paid for themselves in
+   DIAGNOSIS and none moved a row: the residue has been 873/873 at 11 aligned
+   differences (2 register / 0 immediate / 5 opcode / 4 position) across ~150
+   measured cells, with every canary reading 873/11.
+
+   What the ninth visit established, and it is why hand work stops here: the
+   five OPCODE rows are now a CLOSED DERIVATION on the literal-constant axis,
+   not an unexplored one. Items 39, 45 and 50 all read the SCHED1 trace; the
+   emitted order is decided by SCHED2, where `reload_completed == 1' makes
+   `birthing_insn_p' return 0, so sched2 has NO boosts at all and
+   `rank_for_schedule' is priority-first. priority(ori) is 1 because a split
+   CONST_INT's `lui' has no producer, while the competing `andi' is 3 because
+   its operand is a LOAD. No spelling of a literal constant can put a load in
+   the `ori's producer chain, so it can never reach pick 2. The genuine
+   two-pseudo split was built for real -- an instruction-free asm tie defeats
+   the fold and emits exactly the shape item 50 asked for -- and it measures
+   874/19 with the delay slot still a nop. The assigned open question was
+   closed by refuting its premise.
+
+   THE ONE REMAINING AXIS IS NARROW AND IS STATED AS AN INEQUALITY: a condition
+   read in the ternary arm that is NOT volatile, so reorg's backward scan
+   passes it, but is NOT hoisted into the colour dominator, so the arm keeps
+   its ninth insn and the body stays at 873 words. Dropping the `volatile'
+   alone reaches the delay slot immediately and costs a word every one of the
+   nine ways tried. That is a real opening and it is worth 1 opcode row per
+   arm, so it has to come for free.
+
+   FOR THE PERMUTER, in priority order: the parked 873/11; item 41's 873/14
+   (0 position rows); the new 873/17 separate-condition-locals cell (3 opcode
+   rows, a residue shape this park has never had); and item 41 + K C V at
+   873/46 (0 opcode rows). Queued behind the two b31f searches.
+
+   ===================================================================
+ func_s65_8002458C -- PARK.  WHAT IS KEPT, AND WHAT THE BODY BELOW MEASURES:
    873 built words against 873 target, 11 ALIGNED DIFFERENCES
    (tools/decomp/aligndiff.py; ovlverify: 12 differing masked), agent a334,
    2026-11-30.  Partition 2 register-only / 0 immediate / 5 opcode /
    4 position.  STATE 2's COLOUR BLOCK IS NOW AT 3 ROWS and its delay slot,
    its flat arm and its whole instruction order are the target's; state 3's
-   block is unchanged at 8 rows.  Read the SEVENTH AGENT section at the end
-   FIRST -- it is the only section with a working model of this residue, and it
-   supersedes items 32 and 34's "no spelling can reach it" and the fifth and
-   sixth agents' conclusions about which arm decides the delay slot.
+   block is unchanged at 8 rows.  Read the EIGHTH AGENT section at the end
+   FIRST, then the SEVENTH.  The eighth measures EVERY ONE OF THE THREE FAULT
+   CLASSES IN THE 11 ROWS CLOSED INDIVIDUALLY -- the `ori' into the ternary
+   branch's delay slot (item 45, which REFUTES item 42), both register rows
+   (item 46, which refutes their reading as an allocation fault), and zero
+   opcode rows composed with item 41 -- and the reason the park is still at 11
+   is that the three do not compose.  Item 50 is the arithmetic that says why,
+   and item 51 names the one spelling this park has never had.  The seventh
+   section remains the record of how the body got to 11 and supersedes items 32
+   and 34's "no spelling can reach it" and the fifth and sixth agents'
+   conclusions about which arm decides the delay slot.
 
    THE ONE-LINE CHANGE THAT DID IT: move the colour store *(u32 *)(c + 0xC) =
    cv; OUT of the join and INTO BOTH ARMS of STATE 2's block (item 37).  The
@@ -1592,6 +1634,657 @@
    measured on that standalone with the parked body interleaved as a CANARY --
    all canaries read 873/16 before item 37 and 873/11 after, so no number here
    is a parallelism artefact.  csrc/ is unmodified.  NOT a landing.
+
+   ================  EIGHTH AGENT, agent-eb4ec0bd, 2026-11-30.  873 / 11.  ================
+
+   FIGURE UNCHANGED: 873 built words against 873 target, 11 aligned differences
+   (ovlverify: 12 differing masked), partition 2 register-only / 0 immediate /
+   5 opcode / 4 position, 11 independent and 0 branch displacements.  THE BODY
+   BELOW IS UNCHANGED from a334's and I moved no rows.  Reproduced twice --
+   `parksplice.py' into the real unit and a `tools/decomp/onefunc.py' standalone
+   -- 873/11 both ways, partition bit-identical.
+
+   WHAT THIS SESSION ADDS, in order of worth.  **EVERY ONE OF THE THREE FAULT
+   CLASSES IN THE 11 ROWS IS NOW INDIVIDUALLY CLOSABLE FROM C, AND THE REASON
+   THE PARK IS STILL AT 11 IS THAT THEY DO NOT COMPOSE.**  That is a different
+   kind of residue from "three mechanisms, all shut", which is what items 38-42
+   leave, and two of those three closures contradict this park's own text.
+
+     1. ITEM 42 IS REFUTED.  The colour constant's `ori' CAN be put in the
+        ternary branch's delay slot from C, in either block (item 45).
+     2. THE TWO REGISTER ROWS ARE A STATEMENT-POSITION FAULT, NOT AN ALLOCATION
+        ONE.  `c' emitted LAST in a flat arm closes one of them, and both flat
+        arms closes both (item 46).  Item 32's and the second agent's reading of
+        that row as caller-saved-name allocation is wrong.
+     3. AND ITEM 42's NAMED BLOCKER IS THE WRONG FIELD: `resource_conflicts_p'
+        short-circuits on `memory' as well as on `volatil', so ANY of the arm's
+        four memory references between the `ori' and the branch kills the scan,
+        not only the two volatile ones (item 45).  That makes the requirement
+        stateable as a pick position, which is what made it findable.
+     4. ITEM 38's EQ/NE ASYMMETRY IS FORCED BY THE RANGE STRUCTURE and no
+        spelling of either gate can reach it (item 47).  All four of
+        `mostly_true_jump''s other escapes are shut BY READING (item 48).
+     5. A CORRECTION TO THIS PROJECT'S sched1 MODEL: `adjust_priority's boost
+        value is not a constant (item 49).
+     6. AND THE ARITHMETIC THAT SAYS THE TARGET'S ARM ORDER CANNOT BE PRODUCED
+        IN ONE PIECE (item 50), which is why the three closures fight.
+
+   45. THE `ori' REACHES THE TERNARY BRANCH'S DELAY SLOT.  ITEM 42 SAYS
+       "Getting the `ori' adjacent to the branch is a sched1 question, and item
+       39 is the proof that it is shut."  **MEASURED OPEN.**
+
+       THE LEVER: give the ternary CONDITION its own local and put that
+       statement BEFORE the `+0x98' volatile read in the arm.  Orders are
+       written K (`k3 = *(volatile u16 *)(p + 0x20) & 1;'), C (`c = ...'),
+       V (the `+0x98' read), with `cv = (k3 != 0) ? 0x709070 : 0x80E080;' last:
+
+           the body below, as parked                 873 / 11   2/0/5/4
+           S3 ternary arm, order K C V               873 / 14   2/0/4/8
+           S3 ternary arm, order C K V               873 / 14   2/0/4/8  (same)
+           S3 ternary arm, order K V C               873 / 30  13/0/3/14
+           S3 ternary arm, order C V K (K last)      873 / 11   BIT-INERT
+           S3 ternary arm, order V K C               873 / 11   BIT-INERT
+           S3 ternary arm, order V C K               873 / 11   BIT-INERT
+           S2 ternary arm, order K C V               873 / 14   2/0/4/8
+           S2 ternary arm, order C K V               873 / 14   2/0/4/8  (same)
+           S2 ternary arm, order K V C               873 / 30  13/0/3/14
+           S2 ternary arm, orders C V K / V K C / V C K
+                                                     873 / 11   BIT-INERT
+           BOTH ternary arms, order K C V            873 / 35   2/0/1/32
+           BOTH ternary arms, order C K V            873 / 35   2/0/1/32
+       In the K C V cell STATE 3's two `ori'-against-`nop' rows (524 and 530)
+       are GONE -- the row dump shows no 524/530 pair -- and at BOTH arms the
+       opcode count falls from 5 to **1**.  Composed with item 41's `dp' basin
+       it reaches **ZERO opcode rows** (item 51's table).  So the `ori' position
+       is a solved problem; it is only expensive.
+       **THE RULE: K BEFORE V OPENS IT, V BEFORE K IS BIT-INERT.**  Three of the
+       six orders are bit-identical to the park, which is the useful half: that
+       axis is settled and no further cell on it is worth a compile.
+
+       **WHY IT WORKS, AND IT IS NOT THE VOLATILE FLAG.**  `fill_simple_delay_
+       slots' scans BACKWARD from the branch and `resource_conflicts_p' (reorg.c)
+       begins
+           if ((res1->cc && res2->cc) || (res1->memory && res2->memory)
+               || ... || res1->volatil || res2->volatil) return 1;
+       Item 42 names only `volatil'.  **The `memory' clause is enough on its
+       own**: `mark_referenced_resources' sets `needed.memory' for ANY MEM, so
+       the arm's `lw %lo', `lw -0x14' and both `lhu's each poison every earlier
+       trial.  The requirement is therefore not "no volatile in between" but
+       **the `ori' must be emitted after ALL FOUR of the arm's memory
+       references** -- i.e. its insn must be sched1 pick 2 or 3, the only two
+       positions with nothing but the `andi' (a cc conflict the scan skips)
+       between it and the branch.  Moving the condition read earlier in source
+       is what gets it there.  (The intervening loads are independently rejected
+       by mips.md's `define_delay' for `type "branch"', which wants
+       `dslot == no'; item 42 has that part right.)
+
+   46. THE TWO REGISTER ROWS ARE `c''s POSITION IN THE FLAT ARM.  Rows
+       `R 150' and `R 538/537' -- the discarded `+0x98' read's destination, $v0
+       ours against the target's $v1 -- have been read as allocation since the
+       second agent ("caller-saved names only, no word delta, no instruction
+       moved").  They are a statement position.  Flat-arm orders, C / V / Y
+       (`cv = 0x80E080;'), the store kept where the park has it:
+
+           the body below, as parked (C V Y)          873 / 11   2/0/5/4
+           S2 flat arm, order V Y C                   873 / 12   1/0/5/6  <-- one
+           S2 flat arm, order Y V C                   873 / 12   1/0/5/6     reg
+                                                                            row
+                                                                            GONE
+           S2 flat arm, order C Y V                   873 / 11   BIT-INERT
+           S3 flat arm, order C Y V                   873 / 11   BIT-INERT
+           S3 flat arm, order Y C V                   873 / 11   BIT-INERT
+           S3 flat arm, order Y V C                   874 / 20   1/6/4/9
+           S3 flat arm, order V Y C                   874 / 20   1/6/4/9
+           S3 flat arm, order V C Y                   874 / 20   1/6/4/9
+           BOTH flat arms, order V Y C                874 / 21   ZERO reg / 6 / 4 / 11
+           BOTH flat arms, order Y V C                874 / 21   ZERO reg / 6 / 4 / 11
+           S2 flat V Y C + S3 flat C Y V              873 / 12   1/0/5/6
+       **`c' LAST IN THE FLAT ARM IS THE WHOLE LEVER** and it is free in state 2
+       (+2 position for -1 register) and costs a word in state 3.  At both arms
+       the register class is EMPTY.  So the flat arm's register row is not a
+       conflict problem and nothing about caller-saved preference is doing the
+       work.
+
+   47. ITEM 38's bnez/beqz ASYMMETRY IS FORCED BY THE RANGE STRUCTURE, SO THE
+       GATE IS NOT A LEVER AND NEVER COULD BE.  Item 38 establishes that the
+       opcode decides which thread `dbr' fills from; the sixth agent's 875/45
+       and the fifth agent's reading both say inverting is worse.  Here is WHY
+       the two blocks differ, which closes the question rather than pricing it.
+
+       `slti' only ever tests "less than", and gcc branches to the ELSE arm on
+       the negation of the source condition.  **In state 2 the TERNARY arm is
+       the UPPER subrange** (x in [5,9), inner source `x >= 5'), so the `slti'
+       computes the FLAT arm's predicate and the branch to the flat arm is taken
+       when it is TRUE -> `bnez' -> NE -> fill from the TARGET thread, which IS
+       the flat arm.  **In state 3 the TERNARY arm is the LOWER subrange**
+       (x in [7,0xD), inner source `x < 0xD'), so the `slti' computes the
+       TERNARY arm's predicate and the branch to the flat arm is taken when it
+       is FALSE -> `beqz' -> EQ -> fill from the FALL-THROUGH thread, which is
+       the ternary arm.  No spelling moves which subrange the ternary arm is:
+       `x <= 0xC', `0xC >= x' and `!(x >= 0xD)' all canonicalise to the same
+       `slti 0xD' and the same `beqz'.  Confirmed off the listing: 0x80024794
+       `slti $v0, $v1, 0x9' / 0x8002479C `slti $v0, $v1, 0x5' / 0x800247A0
+       `bnez' against 0x80024DA0 `slti $v0, $v1, 0x7' / 0x80024DA8
+       `slti $v0, $v1, 0xD' / 0x80024DAC `beqz'.
+
+   48. ALL FOUR OF `mostly_true_jump''s OTHER ESCAPES ARE SHUT, READ OFF
+       reorg.c RATHER THAN SWEPT.  Item 38 checks only `rare_destination' and
+       `__builtin_expect'.  There are four, and they are the only way the
+       EQ verdict could be flipped:
+         * `rare_destination' -- confirmed shut, as item 38 says: it returns 0
+           on hitting a CODE_LABEL, and both threads do (the flat arm reaches
+           the join label, the ternary arm reaches its own conditional jump,
+           which is not a `simplejump_p' and so also returns 0).  `switch
+           (rare_fallthrough - rare_dest)' therefore `break's to the EQ/NE rule.
+         * `LABEL_OUTSIDE_LOOP_P' on either arm of the IF_THEN_ELSE -> returns
+           **-1**, which is the WRONG DIRECTION (still fills from the
+           fall-through).  Useless even if reachable.
+         * NOTE_INSN_LOOP_BEG in the notes immediately preceding the target
+           label -> returns 2, which is the direction wanted.  Shut: the insn
+           before the flat arm's label is the BARRIER after the ternary arm's
+           `j', and that loop scans only over consecutive NOTEs.
+         * NOTE_INSN_LOOP_VTOP at `NEXT_INSN (target_label)' -> returns 1, also
+           the direction wanted.  Shut for TWO independent reasons.  First, that
+           loop (reorg.c:1407-1410) is written
+           `for (insn = NEXT_INSN (target_label); insn && GET_CODE (insn) ==
+           NOTE; insn = PREV_INSN (insn))' -- NEXT then PREV, so it oscillates
+           and examines exactly ONE insn.  Second, **NOTE_INSN_LOOP_VTOP is
+           emitted from exactly one place in the whole compiler**,
+           `jump.c:2516' inside `jump_optimize''s loop inversion, so no C
+           construct can put one at the head of an arm.  That retires the
+           obvious "wrap the flat arm in a loop note to flip the prediction"
+           idea, which the park's 36(c) do-while table measures BIT-INERT
+           without saying why.
+       So `condjump_expect_p' really is the only flip, item 38's note on it
+       stands, and I did not measure it either.
+
+   49. `adjust_priority''s BOOST VALUE IS NOT THE CONSTANT LAUNCH_PRIORITY --
+       A CORRECTION TO THE MODEL, NOT TO ANY MEASUREMENT.  Item 32 and
+       docs/matching-levers.md say a birthing insn is "raised to LAUNCH_PRIORITY
+       = 0x7f000001 (sched.c:189)".  `adjust_priority' in fact does
+       `int max = max_priority; if (max > INSN_PRIORITY (prev))
+       INSN_PRIORITY (prev) = max;' and `max_priority' is a FILE-STATIC set per
+       launch at sched.c:2621 to `MAX (INSN_PRIORITY (ready[0]),
+       INSN_PRIORITY (insn))'.  It equals 0x7f000001 only because
+       `schedule_block' (sched.c:3998) temporarily assigns
+       `INSN_PRIORITY (insn) = LAUNCH_PRIORITY' immediately before calling
+       `schedule_insn' and restores DONE_PRIORITY after.  The effect is the
+       same -- the boost is unconditional, never capped by the ready head --
+       which is why no measurement in this park changes.  Record it so the next
+       agent does not go looking for a block whose ready head caps the boost;
+       there is none.
+
+   50. WHY THE TARGET'S TERNARY-ARM ORDER CANNOT BE PRODUCED IN ONE PIECE.
+       This is the arithmetic behind "the three closures do not compose", and it
+       supersedes item 39's "the pair is ALWAYS PICKED CONSECUTIVELY" -- which
+       is false in this park's own build (`lw %lo' sits between the two halves,
+       emitted words 136 and 137 of state 2) while its conclusion survives for
+       a stronger reason.
+
+       Using sched.py's rule, `priority = 1 + (LOADS strictly upstream in the
+       longest producer chain)', and the `.sched' figures item 39 quotes, the
+       ternary arm's nine insns are
+           lui %hi      boosted        lw %lo      boosted
+           lhu 0x20     boosted        andi        boosted
+           lw -0x14     priority 2     lhu 0x98    priority 2
+           constHI      priority 1     LO          priority 1     beq
+       (the mapping is item 39's own trace T-9..T-1 = 2249 322 325 2250 334 337
+       327 339 341 read against the emitted stream).  The TARGET's arm is
+       `lui %hi / constHI / lw %lo / nop / lhu 0x98 / lhu 0x20 / lw -0x14 /
+       andi / beq / ori', i.e. pre-reorg picks beq, LO, andi, lw-0x14, lhu 0x20,
+       lhu 0x98, lw %lo, constHI, lui %hi.  So **LO must be pick 2 and constHI
+       pick 8** -- the pair must STRADDLE all five of the block's priority-2 and
+       boosted insns.
+
+       It cannot, because the two halves have EXACTLY EQUAL priority: they write
+       the same pseudo (mips.md's `const_int' split uses `match_dup 0' for both,
+       which item 34's `.rtl' reading confirms), LO's only dependence
+       predecessor is HI, and `insn_cost' of a move is 1, so
+       `priority(LO) = priority(HI) + 1 - 1 = priority(HI)'.  And
+       `rank_for_schedule' compares INSN_PRIORITY FIRST.  Therefore:
+         * leave the pair at priority 1 and BOTH lose picks 2-5 to the
+           priority-2 and boosted insns -- the parked body, constHI emitted
+           first and LO at word 4 of the arm;
+         * raise the pair above 2 (the only route being to make `cv'
+           single-set, which boosts both) and BOTH win picks 2-3 -- the fifth
+           agent's 876/32 and item 37's 876/32, constHI emitted at word 7.
+       There is no setting in which one half is early and the other late.
+       **The target's arm therefore requires the two halves to write DIFFERENT
+       pseudos** -- a single-set one for the `lui' (boosted, and with the higher
+       LUID it then beats the arm's own `lui %hi' on `rank_for_schedule''s LUID
+       tie-break, which is also exactly what state 3's displacement group needs)
+       and `cv' for the `ori'.  The ROM cannot tell the two forms apart, because
+       `combine_regs' ties the donor into `cv''s quantity and both print
+       `ori $a0, $a0, 0xE080'.
+
+       **AND THAT SHAPE WAS MEASURED, FOR THE FIRST TIME IN THIS PARK.**  Write
+       the high half as its own single-set local -- `ch1 = 0x800000;' then
+       `cv = (cond) ? 0x709070 : (ch1 | 0xE080);':
+           S3 ternary arm only                        874 / 26   2/6/5/13
+           S3 both arms (ch1 / ch2)                   874 / 26   2/6/5/13
+           all four arms (ch1..ch4)                   873 / 29   2/6/7/14
+       gcc does NOT fold it -- the cells move, so the two-pseudo form is really
+       built -- but it backfires for a reason worth recording: **once the ELSE
+       value is not a literal constant, `jump.c:927' hoists the THEN arm
+       instead**, the inner ternary branch inverts (`bnez' for `beqz', visible
+       as six immediate rows and `lui a0,0x70' where the target has
+       `lui $a0, 0x80'), and the whole arm relocates.  So the shape item 50 says
+       is needed is reachable and its cost is the hoist inversion.  **A spelling
+       that gives the `lui' its own single-set pseudo WITHOUT making the else
+       value a non-constant is the one thing this park has never had, and it is
+       the single most specific open question left.**
+
+   51. CELLS I MEASURED (parked body as a CANARY every three to six cells; all
+       nine canaries read 873 / 11, so no number here is a parallelism
+       artefact).  Beyond items 45, 46 and 50:
+
+       | spelling                                              | words | rows |
+       |-------------------------------------------------------|-------|------|
+       | the body below, as parked                             |  873  |  11  |
+       | S3 ternary arm: `cv = 0x80E080;' then                 |  873  |  11  |
+       |   `if (cond) cv = 0x709070;' (BIT-INERT on THIS body) |       |      |
+       | S3 ternary arm only: `o2 = (u8 *)D_800814A8;' for the |  873  |  11  |
+       |   `-0x14' deref -- BIT-INERT (36(e) at a granularity  |       |      |
+       |   it never tried: one arm of one block)               |       |      |
+       | S3 ternary arm only: `o2' for BOTH `D' references     |  873  |  11  |
+       |   -- BIT-INERT                                        |       |      |
+       | S3 flat arm only: `+0x98' read before `c'             |  874  |  20  |
+       | S3 ternary arm only: `+0x98' read AFTER `cv'          |  874  |  25  |
+       | item 41's cell reproduced EXACTLY (`dp' in S3's       |  873  |  14  |
+       |   dominator + the store in S3's two arms)             | 10/0/4/0     |
+       | item 41's cell + order K C V on both ternary arms     |  873  |  46  |
+       |                                                       | 18 reg / 0 / ZERO opcode / 28 |
+       | item 41's cell + order C K V on both ternary arms     |  873  |  46  |
+       | item 41's cell + order K V C on both ternary arms     |  873  |  46  |
+       | both flat arms V Y C + both ternary arms K C V        |  874  |  45  |
+       |                                                       | ZERO reg / 6 / ZERO opcode / 39 |
+       | S2 flat V Y C + S2 ternary K C V                      |  873  |  15  |
+       | S3 ternary K V C, condition through the existing `k'  |  873  |  39  |
+       | S3 ternary C K V, condition through the existing `k'  |  873  |  39  |
+       | S3 ternary K V C, condition through `k2'              |  873  |  39  |
+       | S3 ternary C K V, condition through `k2'              |  873  |  28  |
+       **THE TWO CELLS WITH AN EMPTY FAULT CLASS ARE THE RESULT.**  `item 41 +
+       K C V' has ZERO opcode rows and `both flat V Y C + both ternary K C V'
+       has ZERO register AND ZERO opcode rows.  Neither is a landing -- the rows
+       reappear as position -- but between them they prove that nothing in the
+       11 is individually hard, and that is the first time this park can say so.
+       **Reusing an existing dead local for the condition is far worse than a
+       fresh one** (39 and 28 against 14): `k' and `k2' are live elsewhere, the
+       merge lengthens them and the register wall rotates.
+
+   NEW NAMED NEXT STEP, in the order I would take it.
+     1. **GIVE THE PERMUTER THIS BODY, AND IMPORT THREE OTHERS WITH IT**: the
+        parked 873/11, item 41's 873/14 (0 position rows), and
+        `item 41 + K C V on both ternary arms' at 873/46 with **0 opcode rows
+        and 0 position-free structure in state 3**.  The last one is a residue
+        of a kind this park has never produced -- 18 register / 28 position and
+        no opcode fault at all -- and the permuter's object diff is at its best
+        on register residues.
+     2. THE ONE SPECIFIC OPEN QUESTION, from item 50: a spelling that gives the
+        colour constant's `lui' half its own SINGLE-SET pseudo while keeping the
+        ternary's ELSE value a literal constant, so `jump.c:927' still hoists
+        the else arm.  Everything measured so far buys the first by giving up
+        the second.  Ideas not tried: the THEN value split instead (inert by
+        inspection -- it is not the hoisted one), and a `cv' whose else value is
+        a literal while a separate single-set local is `| 'ed in only on the
+        then path.
+     3. Not worth a compile: the gate senses (item 47 closes them by
+        derivation, on top of the sixth agent's 875/45); any loop-note or
+        prediction device (item 48); the `o2'/loaded-value axis (36(e), item 43
+        and my two one-arm cells all inert); the three V-before-K ternary-arm
+        orders and the two C-before-V flat-arm orders (item 45/46, bit-inert);
+        and anything that re-prices the colour statement's own shape (items 32,
+        36, 39 and now 50 have exhausted it four independent ways).
+
+   WHAT THIS SWEEP HELD CONSTANT.  Facts 1-32 and items 23-44 are untouched in
+   every cell except where a cell's own row says otherwise.  `e', `k2', `o',
+   `h', state 3's `+0x60' block, state 4's tail, state 1's C-A-B order, the
+   three `0xFF' store positions, both volatile reads' VOLATILITY, the ternary's
+   condition expression and the store's placement in state 2's two arms are
+   byte-identical in all 44 cells.  I varied ONLY (45) the order of the three
+   statements inside a ternary arm and whether the condition is a named local,
+   (46) the order of the three statements inside a flat arm, (50) whether the
+   colour constant's high half is its own local, and the compositions of those
+   with item 41's `dp'.  I changed NO prototype, NO arity, NO alias, NO declared
+   width and NO shared struct field; `func_s65_800243E4_3', `D_80083780p' and
+   `func_8003DF74''s signature are carried unchanged.  I added no typedef.  The
+   `k3', `ch1'..`ch4', `o2' and `dp' locals exist only in cells, not in the
+   parked body.
+
+   ASSUMPTIONS AND WHAT I HAVE NOT ESTABLISHED.  Facts 1-32 and items 23-44 are
+   taken on trust except where named above.  What I have ESTABLISHED from the
+   compiler's own source: `resource_conflicts_p''s `memory' clause (item 45);
+   `mostly_true_jump''s four escapes and NOTE_INSN_LOOP_VTOP's single emission
+   site, by grepping every .c in scratch/gcc-src/cdk-gcc-b18 (item 48);
+   `adjust_priority'/`schedule_block''s max_priority handoff at sched.c:2585,
+   2621 and 3998 (item 49); and `rank_for_schedule''s priority-first ordering
+   with the LUID tie-break preferring the HIGHER LUID, read at sched.c:2429
+   (item 50).  What I have ESTABLISHED by MEASUREMENT: items 45, 46, 50 and 51,
+   all on the `onefunc.py' standalone with canaries, with the best cells and the
+   parked body re-measured on the real unit copy.
+   **NOT ESTABLISHED, and each is a real gap:**
+     * I did NOT read a `.sched' dump for the K C V cell, so I have the
+       mechanism of item 45 from reorg.c plus the row dumps, not from the pick
+       trace.  Which pick LO reaches in that cell is unknown; item 45 says it
+       must be 2 or 3 and I did not confirm which.
+     * I did NOT establish why `c' LAST in the flat arm moves the discarded
+       read's destination register (item 46).  I have the measurement and the
+       refutation of the allocation reading, not the cause.
+     * I did NOT measure `__builtin_expect' (item 48), and I agree with item
+       38 that it should not be measured before everything else is exhausted.
+     * The composition failures in item 51 are measured, not explained.  Why
+       `item 41 + K C V' pays 28 position rows for 4 opcode rows is open.
+
+   OWNS jtbl_s65_80024048 -- unchanged by this run.  The body is BYTE-IDENTICAL
+   to a334's/h406's/h340's, I added, removed, reordered and re-gated no arm, and
+   no cell I kept touched a switch arm, so h321's, h406's and a334's
+   standalone-compile reading (`.word $L28 / $L29 / $L33 / $L54 / $L72', strictly
+   ascending emitted-address order, matching the listing's 0x800245F0 <
+   0x80024674 < 0x8002478C < 0x80024D98 < 0x8002512C) stands and was NOT re-run
+   by me.  It MUST be re-run before this body is ever landed.
+
+   GATE (agent-eb4ec0bd, 2026-11-30).  `parksplice.py' into the private copy
+   reported "873 words, 11 aligned differences" on the splice itself;
+   `aligndiff.py --breakdown' on that copy: 873/873, 11 rows, partition 2/0/5/4,
+   11 independent / 0 branch displacement.  `ovlverify.py' over all FIVE
+   definitions in that copy, named literally on the command line, exit status
+   read directly: func_s65_8002405C 42/0, func_s65_80024104 184/0,
+   func_s65_800243E4 67/0, func_s65_800244F0 39/0 and func_s65_8002458C
+   873 words / 12 differing (masked); exit 0, no refusal, no stub line, no
+   traceback.  `declcheck.py s65 --src <copy>': 1 unit, 0 warnings, 0 that
+   failed to compile standalone.  The `onefunc.py' standalone reproduces 873/11
+   and the partition exactly.  `csrc/ovl_dng_s65.c', include/ and splat/ are
+   unmodified -- I never edited csrc/ at all and worked only in a private copy.
+   (`git status --short csrc/' DID show `csrc/ovl_dng_s23.c' modified late in my
+   run; that is another session's landing, not mine, and nothing in it touches
+   this unit.)  NOT a landing.
+   **ONE NEW CHECK, AND IT READS FAIL FOR A REASON WORTH WRITING DOWN:**
+   `seqcheck.py <copy> func_s65_8002458C' prints
+   `raw=143 relocdump=134 masked_words=124 on_function=12 arith=FAIL seq=FAIL',
+   with "first mismatch at 2: target `HI16 jtbl_s65_80024048' candidate
+   `HI16 .rodata'" and "length target 124 candidate 134".  That first mismatch
+   is the FUNCTION'S OWN JUMP TABLE: a table owner compiled from source emits
+   its table under a local `.rodata' label, not under the listing's named
+   `jtbl_' symbol, so `seq' cannot pass on ANY body in this family.  The usable
+   figure is the GAP, and `raw - relocdump' is **9** against 11 aligned rows --
+   fully accounted for, so nothing is hidden behind the mask.  NOT ESTABLISHED:
+   whether `seqcheck' is meaningful at all on a jump-table owner.  I could not
+   build a control, because the four landed siblings in this unit no longer have
+   listings (`make' deletes a landed function's nonmatchings) and `seqcheck'
+   needs one.
+   **AND ONE TOOLING NOTE FOR WHOEVER LANDS THIS:** `parksplice.py' strips the
+   leading indentation from the park's `DECLARATIONS' typedef when it writes the
+   unit copy, so `clang-format --dry-run' on a freshly spliced copy reports
+   violations at the `UnkDngS65Pt' members (`u8 pad_00[0x2];' at column 1).  The
+   PARK FILE's own typedef is correctly indented and the body is clang-format
+   clean; the violation is the splice's, not this candidate's.  Re-indent after
+   splicing rather than reformatting the park.
+
+   ================  NINTH AGENT, agent-s65b, 2026-11-30.  873 / 11.  ================
+
+   FIGURE UNCHANGED: 873 / 873 words, 11 aligned differences, partition 2
+   register / 0 immediate / 5 opcode / 4 position.  THE BODY BELOW IS UNCHANGED
+   and I moved no rows.  Reproduced twice -- `parksplice.py' into a private unit
+   copy ("873 words, 11 aligned differences") and an `onefunc.py' standalone
+   (873/11, partition bit-identical).  ~60 new cells, the parked body interleaved
+   as a canary every three to six cells; all 22 canaries read 873 / 11, so no
+   number below is a parallelism artefact.  NOT a landing.
+
+   **I WAS SENT AT ITEM 50's OPEN QUESTION -- "a spelling that gives the `lui'
+   its own single-set pseudo WHILE KEEPING THE ELSE VALUE A LITERAL".  THAT
+   QUESTION IS NOW CLOSED, AND IT IS CLOSED BY REFUTING ITS PREMISE.  ITEM 50's
+   TWO-PSEUDO FORM WAS NEVER BUILT IN ANY CELL THIS PARK EVER MEASURED, AND WHEN
+   I DID BUILD IT THE `ori' DID NOT MOVE.**  Read 52 and 53 before spending a
+   compile on anything in items 32-50 about the colour statement's shape.
+
+   52. **gcc FOLDS `ch | 0xE080' AND ITEM 50's 874/26 CELLS ARE THE ARM SWAP,
+       NOT A PSEUDO SPLIT.**  Item 50 says "gcc does NOT fold it -- the cells
+       move, so the two-pseudo form is really built".  The cells move for a
+       different reason, and the five cells below are the proof: every one of
+       them keeps the ternary's ELSE value a literal and asks for the high half
+       in its own local, and every one is **BIT-INERT at 873 / 11, partition
+       2/0/5/4** -- i.e. cse folds the `or' back into one CONST_INT and the
+       emitted stream is byte-identical to the parked body.
+
+           S2t `chi = 0x800000; t1 = chi | 0xE080; cv = t1;
+                if (cond) cv = 0x709070;'                   873 / 11  BIT-INERT
+           ... same with `chi++; chi--;' (chi multi-set)     873 / 11  BIT-INERT
+           ... same with `chi = 0x800000;' written twice     873 / 11  BIT-INERT
+           S2t `chi = 0x800000; cv = chi | 0xE080;
+                if (cond) cv = 0x709070;'                   873 / 11  BIT-INERT
+           S2t `cv = 0x80E080; if (cond) cv = 0x709070;'     873 / 11  BIT-INERT
+           S3t `cl = 0x700000; cv = cond ? (cl | 0x9070)
+                                        : 0x80E080;'        873 / 11  BIT-INERT
+           S3t BOTH arms through locals (`cl | 0x9070' and
+               `ch | 0xE080', else still inside the ternary) 873 / 11  BIT-INERT
+
+       **AND HERE IS WHAT ITEM 50's 874/26 CELL ACTUALLY MEASURED.**  All five
+       of these read **874 / 26, partition 2/6/5/13** -- the same cell item 50
+       reports for `ch1 = 0x800000; cv = cond ? 0x709070 : (ch1 | 0xE080);':
+
+           S2t/S3t `cvE = 0x80E080; cv = cond ? 0x709070 : cvE;'
+               -- NO `or' AT ALL, NO SECOND PSEUDO, just a REG else value
+           S3t `cv = cond ? 0x709070 : cvE' with cvE = `cv | 0xE080',
+               `ch|0xE080', `ch+0xE080', or `ch' mangled by `|=1; ^=1;'
+           S3t **`cv = ((...) == 0) ? 0x80E080 : 0x709070;'** -- BOTH ARMS
+               LITERAL, condition inverted, arms swapped
+
+       The last one is decisive: it contains no local, no `or' and no second
+       pseudo, and it measures item 50's cell exactly.  **So 874/26 is the
+       jump.c ARM SWAP and nothing else**, and item 50's "the cells move, so the
+       two-pseudo form is really built" is false.  (In state 2 the same family
+       reads 872 / 20, 2/6/7/5, uniformly across all eight spellings.)
+
+       **THE ARM RULE, WHICH IS ABSOLUTE AND ONE-SIDED:** jump.c hoists the
+       ELSE arm, and only when the else value is a CONST_INT.  Make the else
+       value anything else -- a REG, or the other literal with the condition
+       inverted -- and the THEN arm is hoisted instead, `lui $a0, 0x70' lands
+       where the target has `lui $a0, 0x80', and six immediate rows appear.
+       **Inverting the condition does NOT buy the swap back**, because the
+       hoisted arm is always the else arm when it is eligible; I measured both
+       senses with the non-literal in each position (4 cells, all 874/26 or
+       872/20).  So `0x80E080' can only be the unconditional half while it is
+       written as a bare literal in the ELSE position.  That axis is now closed
+       by measurement in both directions and is not worth another compile.
+
+   53. **THE TWO-PSEUDO FORM, GENUINELY BUILT, DOES NOT MOVE THE `ori'.**  An
+       instruction-free `__asm__' register tie defeats cse's fold (forest's
+       2026-11-30 ruling makes an asm with no instruction ordinary C, so this
+       was measurable as a landing candidate, not only as a probe):
+
+           S2t `chi = 0x800000;
+                __asm__("" : "=r"(chi) : "0"(chi));
+                cv = chi | 0xE080; if (cond) cv = 0x709070;'   874 / 19  4/5/5/5
+           ... same with an intermediate `t1 = chi | 0xE080; cv = t1;'
+                                                               874 / 19  4/5/5/5
+           ... same, ternary form with the else still literal  874 / 19  4/5/5/5
+           ... ternary form with the else = t1 (REG)           875 / 26  6/5/7/8
+           `__asm__("" : "=r"(cv) : "0"(cv), "r"(c));' after
+                the parked ternary                             874 / 20  2/6/5/7
+           a bare `__asm__("");' before the parked ternary      874 / 23  4/5/3/11
+           `chi = 0x800000;
+            __asm__("" : "=r"(chi) : "0"(chi), "r"(c));
+            cv = chi | 0xE080; if (cond) cv = 0x709070;'       873 / 16  5/0/5/6
+
+       The tie DOES build the two pseudos -- `ori $a0, $v0, 0xe080' against a
+       separate `lui $v0, 0x80' in the 874/19 dump, which is the shape item 50
+       asks for -- **and the `ori' stays at block position 4 and the delay slot
+       stays a `nop'.  Five opcode rows, unchanged.**  It also duplicates the
+       `lui %hi', which is where the extra word comes from.  The last cell is
+       the only 873-word member of the family and it is 5 rows worse than
+       parked.  **Item 50's mechanism is therefore wrong on its own terms**, and
+       54 says what the mechanism actually is.
+
+   54. **THE REAL CAUSE, OFF THE sched2 DUMP -- AND ITEMS 39, 45 AND 50 ALL READ
+       THE WRONG PASS.**  `sched.py <file> FUNC --sched1' is the pass items 39
+       and 50 quote; **the emitted order is decided by sched2** (`sched.py'
+       with NO `--sched1'), which runs after reload, where `reload_completed`
+       == 1 makes `birthing_insn_p' return 0 and `adjust_priority' a no-op, so
+       **there are no boosts at all in the pass that matters.**  State 2's
+       ternary-arm block, read off `sched.py' without `--sched1' (basic block
+       11, parked body):
+
+           2252  lui $a0, 0x80   priority 1      334  lhu 0x98  (V) priority 2
+           322   lui %hi         priority 1      337  lhu 0x20  (K) priority 2
+           325   lw %lo          priority 1      327  lw -0x14  (C) priority 2
+           2253  ori $a0, 0xE080 priority 1      339  andi          priority 3
+                                                 341  beqz          (jump)
+           ready list at T-2: 327 (2) 2253 (1) 339 (3), now 339 327 2253
+           picks T-1..T-9: 341 339 327 337 334 2253 325 322 2252
+
+       `rank_for_schedule' compares INSN_PRIORITY first, so that pick order is
+       FORCED and the `ori' is emitted 4th in the block, right after `lw %lo'.
+       The priorities are not free either:
+         * priority(ori) = priority(lui) + insn_cost - 1 = **1**, because the
+           `lui' has no producer at all and `insn_cost' of the lui->ori
+           dependence is 1.  Nothing about one pseudo or two changes this --
+           which is exactly why item 53's genuine split measures 5 opcode rows.
+         * priority(andi) = priority(K) + 2 - 1 = **3**, because K is a load.
+           So `andi' >= 2 in every spelling and the `ori' at 1 can never be
+           pick 2.  To reach pick 2 the `ori' needs a PRODUCER CHAIN WITH A LOAD
+           IN IT, and a split CONST_INT has no producer.
+       **That is the honest form of item 50's "it cannot".**  The target's own
+       pick order must be 341, ori, andi, C, K, V, lw%lo, lui -- so the target's
+       `ori' is pick 2 -- and no priority assignment reachable from a literal
+       constant puts it there.
+
+   55. **AND THE DELAY SLOT IS BLOCKED BY THE *CONDITION* READ'S VOLATILITY --
+       ITEM 45 NAMED THE RIGHT CLAUSE ON THE WRONG OPERAND.**  With the `ori' at
+       block position 4, `fill_simple_delay_slots' scans backward from the
+       `beqz' over `andi', `lw -0x14', `lhu 0x20' and `lhu 0x98'.  Item 45 says
+       the `memory' clause of `resource_conflicts_p' is what stops it.  It is
+       not: the `ori' SETS a register and sets no memory, so `res1->memory &&
+       res2->memory' is false.  What fires is **`res1->volatil'**, and BOTH
+       intervening halfword loads are volatile -- the discarded `+0x98' read and
+       **the ternary's own condition read `*(volatile u16 *)(p + 0x20)'**.
+
+       **MEASURED, AND IT IS THE FIRST TIME THIS PARK HAS VARIED A VOLATILE
+       QUALIFIER** (every previous sweep states that both reads' volatility was
+       held constant).  Drop `volatile' from the CONDITION read alone and the
+       `ori' reaches the delay slot immediately -- state 2's 137/143
+       `ori'-against-`nop' pair is GONE from the row dump:
+
+           S2t condition read non-volatile                    872 / 21  5/5/4/7
+           S3t condition read non-volatile                    872 / 23  5/7/4/7
+           both ternary arms non-volatile                     871 / 42  20/9/3/10
+           S2t non-volatile through a `k3' local, order C V K 872 / 21  5/5/4/7
+           S2t non-volatile + `do { } while (0)' round it     872 / 26  8/5/4/9
+           S2t non-volatile + `c++; c--;' after               872 / 21  5/5/4/7
+           S2t non-volatile read spelled `*(u16 *)((u8 *)p + 0x20)'
+                                                              872 / 21  5/5/4/7
+           S2t non-volatile, V moved AFTER the ternary        872 / 26  3/6/4/13
+           S2t non-volatile, order V T C (c last)             873 / 20  3/1/6/10
+
+       **THE WHOLE FAMILY IS A WORD SHORT, AND ALWAYS FOR THE SAME REASON:**
+       the non-volatile read is MOVED OUT OF THE ARM into the colour
+       dominator -- it appears at word 129 (0x80024790) as `lhu $a1, 0x20($s2)',
+       filling the load-delay `nop' the target has after `lh $v1, 0x20($s2)' --
+       so the arm loses its ninth insn and the dominator loses its nop.  Six
+       different attempts to pin it inside the arm (a named local, a
+       `do {} while (0)', a cancelled pair, a recast address, a statement
+       reorder) are all 872 and all hoist it anyway.  The one cell that keeps
+       873 words (order V T C) pays 6 opcode rows.
+
+   56. NEW CELLS ON AXES THE PARK HAD ONLY PARTLY MEASURED.
+
+       | spelling                                              | words | rows |
+       |-------------------------------------------------------|-------|------|
+       | item 45 reproduced: S2t K C V                         |  873  |  14  |
+       |   (2/0/4/8 -- matches item 45 exactly)                |       |      |
+       | item 45 reproduced: S3t K C V                         |  873  |  14  |
+       | both ternary arms K C V, **SHARED** `k3'              |  873  |  35  |
+       |   (2/0/1/32 -- matches item 45's "BOTH" row)          |       |      |
+       | both ternary arms K C V, **SEPARATE** `k3a'/`k3b'     |  873  |  17  |
+       |   (2/0/3/12)  <-- item 45 only ever measured SHARED   |       |      |
+       | S2t K C V + S2 flat V Y C                             |  873  |  15  |
+       | S2t K C V + S2 flat Y V C                             |  873  |  15  |
+       | S3t K C V + S3 flat C Y V                             |  873  |  14  |
+       | both t K C V (sep) + both flat V Y C                  |  874  |  27  |
+       | both t K C V (sep) + S2 flat V Y C                    |  873  |  18  |
+       | parked + S2 flat V Y C only                           |  873  |  12  |
+       | parked + both flat V Y C                              |  874  |  21  |
+       | **S3's store DUPLICATED into both arms, no `dp'**     |  874  |  17  |
+       |   (2/7/5/3 -- only THREE position rows, but a word    |       |      |
+       |    long and 7 immediate; item 41's `dp' is what makes |       |      |
+       |    that basin word-exact at 873/14)                   |       |      |
+       | that + S3t K C V                                      |  874  |  20  |
+       | that + both t K C V (sep)                             |  874  |  23  |
+       **SEPARATE CONDITION LOCALS BEAT A SHARED ONE BY 18 ROWS** (873/17
+       against 873/35) and that cell is the best two-arm opcode result this park
+       has at 873 words: 3 opcode rows against the parked body's 5.  It is still
+       6 rows worse than parked.  Nothing composes: every pairing of items 45,
+       46 and 41 pays more position rows than it saves.
+
+   WHAT I HELD CONSTANT.  Facts 1-32 and items 23-51 are untouched in every cell
+   except where a cell's row says otherwise.  I varied ONLY the colour
+   statement's shape (52, 53), the condition read's VOLATILITY (55), the
+   ternary/flat arm statement orders and condition locals (56), and whether
+   state 3's store sits in its two arms.  I changed NO prototype, NO arity, NO
+   alias, NO declared width and NO shared struct field; I added no typedef.  The
+   `chi', `ch', `cl', `t1', `cvE', `k3', `k3a', `k3b' locals exist only in
+   cells, not in the parked body.  I did NOT re-run the five sweeps (items 36
+   and 51 record all five empty on this body) and I did NOT run the permuter.
+
+   WHAT I ESTABLISHED FROM THE COMPILER'S OWN SOURCE: `priority' at sched.c:1455
+   is a maximum over LOG_LINKS **producers** of `priority(prod) + insn_cost - 1',
+   floor 1, so priority counts the longest producer chain and a load contributes
+   +1; `rank_for_schedule' (sched.c) compares INSN_PRIORITY, then the
+   dependence class relative to `last_scheduled_insn', then prefers the HIGHER
+   INSN_LUID; `adjust_priority' boosts only a PRODUCER being made ready, and
+   only when `reload_completed == 0', so **sched2 has no boosts** and
+   `max_priority' is LAUNCH_PRIORITY only because `schedule_block' (sched.c:3998)
+   assigns it temporarily, which confirms item 49 and makes it irrelevant to the
+   pass that decides the order.  WHAT I ESTABLISHED BY MEASUREMENT: items 52,
+   53, 55, 56, all on the `onefunc.py' standalone with canaries.
+   **NOT ESTABLISHED, and each is a real gap:**
+     * WHICH PASS moves the non-volatile condition read out of the arm into the
+       dominator (item 55).  I have the measurement and the destination word,
+       not the pass.  It is not sched (different basic block) and there is no
+       loop here.
+     * Whether the target's `ori' really is sched2 pick 2.  Item 54's claim that
+       it must be is read off the target's instruction order plus the pick rule,
+       not off a dump of the target.
+     * I did not read a sched2 dump of state 3's block, only state 2's.
+
+   NEW NAMED NEXT STEP, and it replaces item 50's question, which is closed.
+     1. **THE ONE SPECIFIC OPEN QUESTION IS NOW ITEM 55's:** a spelling in which
+        the arm's condition read is NOT volatile -- so that reorg's backward
+        scan can pass it and reach the `ori' -- but is NOT hoisted into the
+        colour dominator, so the arm keeps its ninth insn and the body stays at
+        873 words.  Nine cells say the read is hoisted whatever you wrap it in.
+        Something that makes the value unavailable in the dominator is what is
+        wanted; a `volatile' WRITE somewhere between, or a read whose address
+        the compiler cannot prove equal to the gate's, are the two ideas I did
+        not get to.  Note the trade is worth 1 opcode row per arm, so it has to
+        come for free to be worth anything.
+     2. Item 54 makes the priority axis a closed derivation rather than a sweep:
+        the `ori' needs a LOAD in its producer chain to outrank the `andi'.  A
+        colour value that is genuinely loaded rather than materialised is the
+        only shape that gives it one, and this function's is a literal.  Do not
+        spend compiles looking for a priority lever on a CONST_INT split.
+     3. Hand the permuter the parked body, item 41's 873/14 (0 position rows),
+        the 873/17 `both ternary arms K C V with SEPARATE locals' cell (item 56,
+        3 opcode rows, which is a residue shape this park has not had), and
+        `item 41 + K C V' at 873/46 (0 opcode rows).
+     4. Not worth a compile: everything items 32, 36, 39, 50, 52 and 53 cover
+        about the colour statement's shape -- six independent closures now; the
+        gate senses (item 47); any loop-note or prediction device (item 48); the
+        three V-before-K ternary-arm orders and the two C-before-V flat-arm
+        orders (items 45/46); the shared-condition-local form of "both ternary
+        arms" (item 56 dominates it by 18 rows).
+
+   GATE (agent-s65b, 2026-11-30).  `parksplice.py' into
+   /tmp/claude-1000/agent-s65b/ovl_dng_s65.c reported "873 words, 11 aligned
+   differences"; `aligndiff.py --breakdown' on the `onefunc.py' standalone built
+   from that copy: 873/873, 11 rows, partition 2/0/5/4, 11 independent / 0 branch
+   displacement.  22 of 22 canaries read 873/11.  `csrc/' is unmodified -- I
+   never edited it and worked only in a private copy with its own
+   `AZURE_SCRATCH' and `TMPDIR'.  The body below is BYTE-IDENTICAL to
+   eb4ec0bd's/a334's/h406's/h340's, I touched no switch arm, so the
+   `.word $L28/$L29/$L33/$L54/$L72' jump-table ordering reading stands unchanged
+   and un-re-run; it MUST be re-run before this body is ever landed.  NOT a
+   landing.
+
 
 DECLARATIONS
 typedef struct UnkDngS65Pt

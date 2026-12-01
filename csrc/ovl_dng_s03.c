@@ -2,6 +2,12 @@
 
 s32 rand(void);
 
+/* func_s03_80024020 takes this function's ADDRESS at its line 130, and the
+   definition is below, so the unit needs the forward declaration once both
+   land. Without it the spliced park reports `func_s03_800245B4' used prior to
+   declaration and cannot be measured at all. */
+void func_s03_800245B4(u8 *p);
+
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_s03", func_s03_80024020);
 
 /* 282 words, 0 differing. THE WHOLE 113-ROW REGISTER RESIDUE THIS PARK
