@@ -990,6 +990,58 @@ big wins there (173 rows, and the one that closed the last word) both came
 from a run started AFTER a change that re-ordered the allocnos. So re-run it
 when the register assignment has moved, not when a spelling has.
 
+**AND THE SAME RULE RETIRES A PARK'S OWN TABLE OF WHAT DOES NOT WORK. A
+SPELLING MEASURED AND REJECTED AGAINST AN OLDER BODY HAS NOT BEEN MEASURED
+AGAINST YOURS.** `func_b31f_801730AC' carried a table of three pointer-local
+spellings for its case-9 table read, each measured and each worse than the row
+it bought -- 849/27, 849/26, and 849/19 for a fresh local -- with the note
+"ITS NEGATIVE FOR CASE 9 IS CONFIRMED on the word-exact body". All three were
+measured against a 13-row body. After one unrelated change (the counter lever
+below) moved the allocation in four blocks, the third spelling measured
+**849/0 and landed the function**. Nothing about the spelling changed; what
+changed was everything it interacts with. So when a change moves the
+allocation, the park's REJECTED list is as stale as its sweep numbers -- re-run
+the two or three cheapest entries before you believe them. They are one splice
+each.
+
+**A COUNTER'S `+= 1' GOES ON EITHER SIDE OF THE CALL IN ITS LOOP, AND WHICH
+SIDE IS A PLACEMENT LEVER WORTH TWO ROWS A SITE.** In
+    i = 0; do { i += 1; f(a, b, c); } while (i < N);
+the increment sits between the instructions that compute `f's arguments. On
+`func_b31f_801730AC' that split an `andi $v0,$v0,0xFF' from the
+`ori $a3,$v0,0x80' that consumes it, and sched emitted the `lh' for another
+argument in between -- one displaced word, TWO aligndiff rows, at each of the
+loop's four copies. Moving `i += 1' BELOW the call closed all eight rows.
+  THE PRECONDITION IS CHEAP TO CHECK AND YOU MUST CHECK IT: the counter must
+  appear in NO argument of the call and be read nowhere else in the body of
+  the loop. Then the call count, the arguments and the counter's exit value
+  are all unchanged and the swap is pure placement. If the counter IS read in
+  the loop, this is a semantic change and not this lever.
+  Four identical copies all wanted the same side here, but do not assume it:
+  measure each site. They are independent one-line edits.
+
+**A JUMP TABLE AT A 4-MOD-8 RODATA OFFSET MEASURES 0 AND STILL WILL NOT
+LAND.** gcc writes `.align 3' before every jump table (`final.c:1518',
+BIGGEST_ALIGNMENT 64). If the image puts the table at an offset 4 mod 8, those
+four pad bytes are not in it, and the unit's `.rodata' comes out four bytes
+long. `aligndiff', `ovlverify' AND `landgate' all report 0 -- the padding is
+not an instruction and is not in any function's word range -- while
+`make containers' says `size differs by +0x10'. `func_b31f_801730AC' owns
+`jtbl_b31f_8016A8B4' and needed `tools/decomp/jtbl_align.py' wired in as an
+ASFILTER for its object. YOU CANNOT SEE THIS AND YOU ARE NOT EXPECTED TO: it
+is the dispatcher's `linkcheck.sh' that decides. Report your 0 and say which
+tables the function owns; do not conclude from three passing checks that a
+landing is safe.
+
+**TWO TOOL FACTS WORTH ONE LINE EACH.** `--strict' is `aligndiff's flag, not
+`ovlverify's -- `ovlverify's unmasked mode is `--raw', and passing `--strict'
+to it is an argparse error that an `|| true' pipeline will swallow into
+silence. And NEVER put a test label into a path you hand a tool: `aligndiff'
+builds through a shell, so a scratch directory named for the candidate it is
+measuring (`ga-V1 q, (q+i*2)[1]') reports `NO placement compiles', which reads
+as "your C is invalid" and is really "your directory name has a space in it".
+Slugify the label, or keep it out of the path.
+
 **`refsweep's RANKING KEY INVERTS ON A BODY THAT IS NOT WORD-EXACT.** Its key
 is `(abs(words - target), rows)', so it prefers ANY word-exact candidate to a
 non-word-exact one regardless of rows. On `func_s62_80024DAC' at 1131 words it
