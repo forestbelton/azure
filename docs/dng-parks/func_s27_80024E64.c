@@ -1,10 +1,15 @@
 /* PARK: func_s27_80024E64, csrc/ovl_dng_s27.c, agent-h40, 2026-11-23.
 
-   TARGET 650 words. BEST BUILT 644 words, 152 ALIGNED DIFFERENCES
-   (tools/decomp/aligndiff.py; ovlverify reports 436 unaligned on the same
-   body, which is the same body with the stream shifted). 1 member, 650 words
-   (tools/decomp/dngfam.py), so no replication value -- it is worth its own
-   650 words.
+   TARGET 650 words. LIVE BODY IS NOW **WORD-EXACT**: 650 words, 139 ALIGNED
+   DIFFERENCES (tools/decomp/aligndiff.py; ovlverify reports 305 masked on the
+   same body, which is the same body with words transposed inside three arms).
+   1 member, 650 words (tools/decomp/dngfam.py), so no replication value -- it
+   is worth its own 650 words.
+
+   THE SIX-WORD GAP IS CLOSED AND ITS CAUSE IS SETTLED -- SEE THE
+   CROSS-JUMPING PASS, 2026-12-01, AT THE BOTTOM. The 139 rows are the first
+   row count this park has ever had that MEANS anything, because every earlier
+   figure was taken six words short. Rank from 139, not from 152 or 145.
 
    THE FUNCTION OWNS jtbl_s27_80024028, TEN ENTRIES, one per case 0..9, and
    case 0 FALLS THROUGH into case 1. Entries, in order:
@@ -106,11 +111,20 @@
        d = A - B; if (d < 0) { d = -d; } out[n] = d;
 
    put the difference in $v1 where the target puts it in $v0, and `r' (the
-   actor record) in $a1 where the target puts it in $a2. The six words of
-   shortfall are all downstream of that: two of the arms' tails become
-   cross-jumpable in this body and are not in the target, because
-   cross-jumping needs two IDENTICAL insns and only matching registers give
-   it them (jump.c's find_cross_jump is called with minimum 2).
+   actor record) in $a1 where the target puts it in $a2. THAT PART STILL
+   HOLDS on the word-exact body -- 16 of the 139 rows are the $a1/$a2 swap on
+   `r' alone, and the $v0/$v1 swap on `d' is the rest of the aligned-at-0
+   cluster.
+
+   WHAT DOES NOT HOLD IS THE NEXT SENTENCE, WHICH THIS PARK CARRIED FOR A
+   WEEK. It read: "The six words of shortfall are all downstream of that: two
+   of the arms' tails become cross-jumpable in this body and are not in the
+   target, because cross-jumping needs two IDENTICAL insns and only matching
+   registers give it them." It IS cross-jumping -- that half was right, and
+   proved -- but only one of the two cross-jumps is about registers. The other
+   three words are a **sched1 reorder with no register in it**, and because
+   the claim bundled them the park spent its passes on the allocation instead
+   of on the schedule. See the 2026-12-01 section.
 
    THE ARITHMETIC, FROM THE `-da' DUMP. probe.c.greg says `d' is pseudo 90,
    allocated to hard reg 3 ($v1), and `;; 90 conflicts: ... 2 29' -- it
@@ -194,6 +208,167 @@
    DIFFERENTLY -- R-rows alone prefer the 0,1,3 combination, which the real
    figure scores at 151 against the 145 that R-rows rank lower. I ranked this
    sweep the wrong way round before noticing.
+
+   CROSS-JUMPING PASS, 2026-12-01: THE SIX WORDS ARE TWO CROSS-JUMPS, ONE OF
+   THEM A SCHED1 REORDER, AND THE BODY IS NOW WORD-EXACT AT 650/139.
+
+   THE LIVE BODY IS THE 2026-11-23 abs() BODY PLUS ONE INSTRUCTION-FREE
+   `__asm__("")' AT THE END OF THE `else' ARM of the 0x40000 test that writes
+   b+0x16. Two changes from what was parked:
+
+     abs() on delta blocks 0 and 1          644/650, 152 -> 644/650, 145
+     + __asm__("") at the end of that else  644/650, 145 -> 650/650, 139
+
+   The abs() change is the 2026-11-23 sweep's own BEST, which had never been
+   applied -- `parkresidue' still read 152 on 2026-12-01. It reproduced at 145
+   first try. It is worth no words; it is only a row win.
+
+   WHERE THE SIX WORDS WENT, READ OFF THE STREAM. Walk the aligndiff rows and
+   take (target index - built index) at each: it is 0 up to built 234, +6 by
+   built 247, and the rest of the body only wobbles (+9, +13, +10, +8) and
+   comes back to +6. ALL SIX WORDS ARE IN ONE WINDOW, built 234..247 against
+   target 234..253 -- the 0x40000 if/else that writes b+0x16 and the three
+   stores that follow it. Target 20 words, this body 14. Split:
+
+     arm1 (the -0x10 arm)   target 9 words,  built 6   -- 3 words
+     arm2 + shared tail     target 8 words,  built 8   -- 0
+     the  p+0xA/p+0x10/p+0x16 tail
+                            target 3 words,  built 0   -- 3 words
+
+   CROSS-JUMP (A), WORTH 3. The built arm1 ends `j +0x3c8' and 0x3c8 is arm2's
+   `lh $v1, 0x12($s3)', so arm1 and arm2 SHARE
+   [lh p+0x12, subu, div, mflo, sh b+0x16] and arm1 pays a `j'+delay to get
+   there. The target shares nothing: its two arms differ at the divide,
+   `div $zero, $v0, $a0' in arm1 against `div $zero, $v0, $v1' in arm2,
+   because the target puts p+0x12 in $a0 and the subtrahend in $v1 in arm1 and
+   swaps them in arm2. THIS one is the register exchange, as the park said.
+
+   CROSS-JUMP (B), ALSO WORTH 3, AND IT IS NOT ABOUT REGISTERS AT ALL. The
+   locked-on tail is `p+0xA = p+0xA + 1; p+0x10 = 0; p+0x16 = 0;'. From the
+   `-da' dumps of this body (dump.sh, AZURE_SCRATCH set; insn uids are this
+   body's), `.regmove' -- the last dump before sched1 -- has it in SOURCE
+   order:
+
+     insn 650  (set (reg:HI 301) (mem:HI (plus (reg/v:SI 80) (const_int 10))))
+     insn 652  (set (reg:SI 302) (plus (subreg:SI (reg:HI 301) 0) (const_int 1)))
+     insn 654  (set (mem:HI (plus (reg 80) (const_int 10))) (subreg:HI (reg 302) 0))
+     insn 657  (set (mem:HI (plus (reg 80) (const_int 16))) (const_int 0))
+     insn 660  (set (mem:HI (plus (reg 80) (const_int 22))) (const_int 0))
+
+   and `.sched' -- immediately after sched1 -- has 657 and 660 HOISTED above
+   652 and 654, into the load delay of insn 650:
+
+     650, 657, 660, 652, 654
+
+   That reordered five-insn sequence is BYTE-IDENTICAL to case 8's tail
+   (`p+0x10 = 0; p+0x16 = 0; p+0xA = p+0xA + 1;', which sched1 reorders the
+   other way to put its load first), so jump2's find_cross_jump matches all
+   five and the locked-on tail collapses to a single `j' with 0 own words.
+   The target's locked-on tail instead matches only THREE -- the three stores
+   -- against case 9's `.Ls27_80025848' block (`p+0xA = 7; p+0x10 = 0;
+   p+0x16 = 0;'), stops at `addiu $v0,$v0,0x1' vs `addiu $v0,$zero,0x7', and
+   keeps `lhu $v0,0xA($s3)' / `j' / `addiu $v0,$v0,0x1' = 3 own words.
+   So the target's sched1 did NOT make that hoist and this body's did. There
+   is no register in either insn 657 or insn 660: both store `(const_int 0)'.
+   THIS IS A SCHEDULE FAULT WEARING A CROSS-JUMP'S CLOTHES, and no amount of
+   allocation work can reach it.
+
+   WHY `__asm__("")' IS THE RIGHT PROBE AND WHY IT LANDS. jump.c:2676-2681:
+
+     ... its own comment says: do not allow old-style asm or volatile
+     extended asms to be accepted for cross jumping purposes, because an asm
+     may be emitting an assembler pseudo-op and the STATIC order matters ...
+     if (GET_CODE (p1) == ASM_INPUT || GET_CODE (p2) == ASM_INPUT || ...)
+       lose = 1;
+
+   An operand-less `__asm__("")' is an ASM_INPUT, emits no instruction, and
+   sets `lose' at whatever point in the backward walk it sits -- so it is an
+   EXACT, PLACEABLE cross-jump blocker, and it is also a sched1 barrier.
+   jump_optimize is called with cross_jump nonzero at exactly ONE place,
+   toplev.c:3690 (jump2), after both allocators; the other five calls pass 0.
+   Minimum is 1 for a simplejump (jump.c:2188) and 2 for a conditional
+   (:2151), so a single matching insn is enough to merge an unconditional arm.
+
+   THE SWEEP, ALL ON THIS BODY, ALL abs()-ON-0-AND-1. `armN' names an
+   `__asm__("")' placed in the 0x40000 if/else; `tail' names one placed among
+   the three p+ stores; `ord' names a source reordering of those stores.
+
+     abs on 0,1, nothing else (the 11-23 best)        644 w, 145
+     asm at end of the `else' arm   <-- LIVE BODY     650 w, 139
+     asm at end of the `if' arm                       650 w, 149
+     asm after the p+0xA store in the tail            650 w, 141
+     asm after the p+0x10 store in the tail           650 w, 141
+     asm before the p+0xA store (split via `h')       649 w, 144
+     asm at the very end of the tail                  651 w, 146
+     asm at both arm ends                             652 w, 146
+     asm in `if' arm AND asm in the tail              656 w, 148
+     asm before the p+0xA store, no split             646 w, 143
+     `aa' updated IN PLACE (two statements)           643 w, 145
+     in place + asm at end of `else'                  649 w, 140
+     in place + asm at end of `if'                    649 w, 146
+     tail stores reordered 0x16,0x10,0xA (no asm)     648 w, 143
+     tail stores reordered 0xA,0x16,0x10 (no asm)     648 w, 143
+     tail stores reordered 0x16,0xA,0x10 (no asm)     648 w, 143
+     tail stores reordered 0x10,0x16,0xA (no asm)     644 w, 145
+     tail stores reordered 0x10,0xA,0x16 (no asm)     644 w, 145
+     asm at end of `else' + in place + split tail     652 w, 141
+     asm at end of `else' + split tail (no asm)       650 w, 139
+     asm at end of `else' + tail reorders             651-652 w, 140-143
+
+   THE LIVE BODY IS WORD-EXACT BY COMPENSATION, NOT BY SHAPE, AND THE NEXT
+   AGENT SHOULD KNOW IT. With the asm at the end of the `else' arm the window
+   is arm1 10 / arm2 10 / tail 0 = 20, against the target's 9 / 8 / 3 = 20.
+   The three shape faults left in that window, each priced:
+
+     arm1 carries ONE EXTRA `nop' (`lh $v0,0xA($s6)' / nop /
+     `addiu $a0,$v0,-16'). The target has no nop because it updates the
+     subtrahend IN PLACE -- `addiu $v1,$v1,-0x10' -- which lets the three
+     loads bunch and fill each other's delays. Spelling `aa' as two
+     statements (`aa = *(s16 *)((u8 *)b + 0xA); aa -= 0x10;') REPRODUCES THE
+     TARGET'S ARM1 PREFIX EXACTLY (lh b+0xA, lh r+0xA, lh p+0x12, in-place
+     addiu) and costs the word: 650 -> 649. It is the right spelling waiting
+     for the other two faults to be fixed; keep it in mind, do not re-measure
+     it alone.
+
+     arm2 carries its own `j' + an unfilled delay, 2 words, because the tail
+     has no code of its own to fall into. In the target arm2 falls through.
+
+     the tail has 0 own words instead of 3.
+
+   So the shape-correct body is: in-place `aa' (arm1 -> 9) + a blocked (A)
+   (arm1 and arm2 unmerged) + a tail that cross-jumps EXACTLY THREE with case
+   9 (tail -> 3, arm2 -> 8, falls through). 9+8+3 = 20. Everything but the
+   last clause is in hand.
+
+   WHY THE EXACTLY-THREE TAIL RESISTED, AND IT IS A CONCRETE NEXT LEVER.
+   Putting the `__asm__("")' between the add and the store (`h = p+0xA + 1;
+   asm; p+0xA = h;') DOES stop the sched1 hoist -- the dump order comes back
+   to source order -- and it SHOULD leave the walk matching exactly the three
+   stores. It matches only TWO: 649 w, 144, tail = [lhu, nop, addiu, j, sh].
+   The third insn does not match because this body's `p+0xA' store is
+   `(set (mem:HI ...) (subreg:HI (reg:SI 302) 0))' while case 9's `p+0xA = 7'
+   store is `(set (mem:HI ...) (reg:HI 624))'. In the TARGET those two match,
+   so the target's two stores have the same RTX form. THAT is the question to
+   take next: what spelling of either site makes the increment's store and
+   the `= 7' store the same shape to rtx_renumbered_equal_p? Candidates not
+   yet measured: `*(u16 *)(p + 0xA) += 1' and friends at the increment site,
+   and giving case 9's `7' an SImode origin so it stores a subreg too (case 9
+   currently MATCHES the target, so price any change there against the whole
+   body, not just this window).
+
+   TWO THINGS THAT ARE NOW RULED OUT FOR THE TAIL. The three stores cannot be
+   made to alias the p+0xA load from C: gcc 2.7.2's memrefs_conflict_p takes
+   the same base pseudo with constant offsets 10, 16 and 22 and sizes 2, and
+   `c >= 0 && xsize > c' is false for every pair, so no anti-dependence is
+   ever created and sched1 is always free to hoist. And source reordering of
+   the three stores buys 4 of the 6 words with no asm at all (648 w, 143) but
+   cannot buy the shape, because whichever order you write, sched1 puts the
+   load first and the result is case 8's sequence again.
+
+   THE JUMP TABLE IS UNCHANGED. `$L183' in the generated `.s' is still ten
+   `.word's behind `.align 3' in `.rdata', same ten labels in the same order
+   as `jtbl_s27_80024028', case 0 and case 1 distinct with case 0 falling
+   through. Nothing in this pass adds rodata, so its offset cannot have moved.
 
    DECLARATIONS
    u8 *func_8003DE58(u8 *, UnkSlot *, s16 *, s16);
@@ -299,18 +474,8 @@ void func_s27_80024E64(u8 *p, UnkVec *b, u8 *c)
         if (*(u8 **)(q + 0x60) != NULL)
         {
             r = *(u8 **)(*(u8 **)(q + 0x60) - 0x18);
-            d = *(s16 *)((u8 *)b + 0x2) - *(s16 *)(r + 0x2);
-            if (d < 0)
-            {
-                d = -d;
-            }
-            out[0] = d;
-            d = *(s16 *)((u8 *)b + 0x6) - *(s16 *)(r + 0x6);
-            if (d < 0)
-            {
-                d = -d;
-            }
-            out[1] = d;
+            out[0] = abs(*(s16 *)((u8 *)b + 0x2) - *(s16 *)(r + 0x2));
+            out[1] = abs(*(s16 *)((u8 *)b + 0x6) - *(s16 *)(r + 0x6));
             if ((*(u32 *)(*(u8 **)(q + 0x60) + 0x1C) & 0x40000) != 0)
             {
                 aa = *(s16 *)((u8 *)b + 0xA) - 0x10;
@@ -352,6 +517,7 @@ void func_s27_80024E64(u8 *p, UnkVec *b, u8 *c)
             {
                 *(s16 *)((u8 *)b + 0x16) =
                     (*(s16 *)(r + 0xA) - *(s16 *)((u8 *)b + 0xA)) / *(s16 *)(p + 0x12);
+                __asm__("");
             }
             *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
             *(s16 *)(p + 0x10) = 0;
