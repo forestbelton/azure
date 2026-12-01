@@ -332,6 +332,40 @@ def drop_known(decls, unit, func="", quiet=False):
     return ("\n".join(kept) if dropped else decls), dropped
 
 
+def header_closes_early(park):
+    """Line of the nested `/*' that ends the park's header comment early.
+
+    A park file is one big `/* ... */' prose header followed by the body, and
+    an author who writes a C example containing a comment -- or any literal
+    `/*' in the prose -- closes the header AT THAT POINT, because C comments do
+    not nest.  Every line of prose after it is then handed to cc1 as CODE, and
+    cc1 reports whatever that prose happens to look like: on 2026-12-01 it was
+    `unterminated character constant' on a line of English, at a line number
+    inside the header.
+
+    That diagnostic is unrecognisable, and this tool used to answer it with
+    "the park needs its DECLARATIONS block repaired", which names a part of the
+    file that is BLAMELESS.  The agent that hit it had to find the real cause
+    by bisecting its own header.  So check for the nested opener and say so.
+
+    Returns the 1-based line number of the offending `/*', or None.
+    """
+    try:
+        text = open(park, encoding="utf-8", errors="replace").read()
+    except OSError:
+        return None
+    start = text.find("/*")
+    if start < 0:
+        return None
+    close = text.find("*/", start + 2)
+    if close < 0:
+        return None
+    inner = text.find("/*", start + 2)
+    if inner < 0 or inner > close:
+        return None
+    return text.count("\n", 0, inner) + 1
+
+
 def main():
     if len([a for a in sys.argv[1:] if not a.startswith("--")]) != 2:
         print(__doc__)
@@ -577,8 +611,17 @@ def main():
         last = "\n  ".join(head + (["  ..."] if rest and len(tail) > 10 else [])
                            + rest)[:1400] if tail else "did not compile"
     print("%s: NO placement compiles. Last error:\n  %s" % (func, last))
-    print("The park needs its DECLARATIONS block repaired before it can be "
-          "measured; see docs/dungeon-parks/README.md.")
+    nested = header_closes_early(park)
+    if nested is not None:
+        print("CAUSE: the park's header comment CLOSES EARLY. There is a "
+              "nested `/*' at line %d, and C comments do not nest, so every "
+              "line of prose after it is compiled as CODE -- which is why the "
+              "diagnostic above points inside the header and reads like "
+              "nonsense. Remove or respell that `/*'; the DECLARATIONS block "
+              "is not the problem." % nested)
+    else:
+        print("The park needs its DECLARATIONS block repaired before it can "
+              "be measured; see docs/dungeon-parks/README.md.")
     return 1
 
 
