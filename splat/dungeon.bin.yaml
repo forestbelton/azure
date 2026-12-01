@@ -318,7 +318,17 @@ segments:
     exclusive_ram_id: dng_low
     symbol_name_format: lo16_$VRAM
     subsegments:
+      # 0x2a3000 holds two compiler-emitted jump tables, 0x34 apart. cc1psx
+      # gives every jump table `.align 3' (final.c:1518, BIGGEST_ALIGNMENT 64)
+      # and for the 4.1 units that is CORRECT -- see docs/owning-data.md SS9.3.
+      # So the two tables cannot both come from this unit's .rodata: the second
+      # would land at offset 0x38, four bytes late. The first table therefore
+      # stays asm-provided as raw words (which is why func_lo16_8001D4AC must
+      # stay an INCLUDE_ASM), and the second comes from C at offset 0 of its own
+      # window, where the `.align 3' emits no padding. The output section is
+      # SUBALIGN(4), so ld places that window at 0x80016034 without re-aligning.
       - [0x2a3000, data]
+      - [0x2a3034, .rodata, ovl_dng_lo16]
       - [0x2a307c, c, ovl_dng_lo16]
       - [0x2ac584, data]
   - [0x2ac590, bin]

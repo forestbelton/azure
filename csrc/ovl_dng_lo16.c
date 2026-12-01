@@ -3590,7 +3590,65 @@ s32 func_lo16_8001E660(u8 *a, u8 *b, s32 c, s32 d)
     return 0;
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_8001E824);
+void func_lo16_8001E824(u8 *p)
+{
+    s32 f;
+    s32 g;
+    s32 h;
+    s32 t;
+    u32 r;
+
+    h = 0;
+    g = f = 0;
+    switch (p[1])
+    {
+    case 1:
+        break;
+    case 4:
+        g = 1;
+        if (p[0] != 0x11)
+        {
+            g = (func_800A6D30() & 7) | 4;
+        }
+        f = -0x80;
+        break;
+    case 15:
+        if (p[0] == 9)
+        {
+            f |= 0x40;
+        }
+    case 17:
+        if ((func_800A6D30() & 3) == 0)
+        {
+            t = (func_800A6D30() & 3) - 1;
+            if (t < 0)
+            {
+                f |= 0x40;
+            }
+            g = t;
+        }
+    case 16:
+        h = f | -0x80;
+        f = h;
+        if ((func_800A6D30() & 7) == 0)
+        {
+            g = -1;
+            f = h | 0x40;
+        }
+        break;
+    case 18:
+        r = func_800A6D30();
+        g = r % 0x28 + 0x3C;
+        break;
+    }
+    p[2] = g;
+    p[3] = f;
+    /* Dead store, deleted by flow, emits nothing: it is a reference to `h'
+       after the last reference to `f', which stops cse making `f' the
+       canonical register of the f/h quantity.  Without it this body is
+       79 words / 23 aligned differences.  See the header. */
+    t = h;
+}
 
 /* 10 words, 0 differing.  Here the ascending subscript IS right: with one
    `sw' and a 4-byte stride loop.c reverses the loop and reduces the subscript,

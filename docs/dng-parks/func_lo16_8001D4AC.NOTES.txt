@@ -155,3 +155,55 @@
    END DECLARATIONS
 */
 INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_8001D4AC);
+
+================================================================================
+RESOLVED 2026-11-30 BY A BUILD. THE ORDERING ABOVE IS SUPERSEDED.
+================================================================================
+
+func_lo16_8001E824 LANDED (82/82) and its table now comes from C at
+0x80016034, with all four containers byte-identical. What that settles:
+
+1. THE TWO TABLES CANNOT SHARE ONE UNIT'S .rodata. Measured on a compile
+   carrying both bodies: cc1psx emits `.rdata' + `.align 3' before EVERY jump
+   table, the second included, so the second table lands at offset 0x38 and the
+   section comes out 0x80 against the ROM's 0x7C. The ROM has them adjacent at
+   0x80016000 and 0x80016034. Reversing definition order does not help -- the
+   13-word table is at the LOWER address and .rodata is emitted in definition
+   order.
+
+2. BUT A 4-MOD-8 WINDOW IS FINE, WHICH WAS THE OPEN QUESTION. The claim that
+   "each object's .rodata is 8-aligned at link time, so the second table
+   re-aligns to 0x38 anyway" is FALSE for this project. splat's generated
+   output sections carry SUBALIGN(4) (build/dungeon.bin.ld), which overrides
+   the input sections' alignment. docs/owning-data.md SS9.3 has the same
+   precedent from the other direction: a table at offset 0 of its own window,
+   placed at 0x8040007C, built byte-identical. PROVEN HERE BY `make containers',
+   not derived.
+
+3. SO THE ROUTE TAKEN FOR E824 WAS THE CHEAP ONE: table 1 stays asm-provided as
+   raw words, table 2 comes from C at offset 0 of its own window. That costs
+   nothing and needs no carve -- AND IT IS WHY THIS BODY CANNOT LAND YET.
+   func_lo16_8001D4AC owning table 1 from C would duplicate it.
+
+WHAT THIS BODY NEEDS, AND IT IS NOW A KNOWN-GOOD PATH RATHER THAN AN OPEN
+QUESTION: carve ovl_dng_lo16 into two translation units at the func_lo16_8001E824
+boundary (vram 0x8001E824 = rom 0x2ab824), each owning one table at offset 0 of
+its own .rodata window:
+
+      - [0x2a3000, .rodata, ovl_dng_lo16]     # table 1, this body's
+      - [0x2a3034, .rodata, ovl_dng_lo16b]    # table 2, E824's
+      - [0x2a307c, c, ovl_dng_lo16]           # text up to 0x8001E824
+      - [0x2ab824, c, ovl_dng_lo16b]          # text from 0x8001E824
+      - [0x2ac584, data]
+
+Both subsegments stay inside the ovl_dng_lo16 SEGMENT, so symbol_name_format
+`lo16_$VRAM' and exclusive_ram_id `dng_low' are shared and no function is
+renamed. The C file splits at the E824 body with the declaration preamble
+duplicated. The unit's object currently has NO .rodata section at all
+(`objdump -h' shows .text only), so neither half inherits a stray constant.
+
+COST: one C split (~470 lines move), ~40 listings change directory, one
+`splat split' + `make containers'. VALUE: this body, already verified at 75/75.
+Its prototype change is still outstanding and still needed -- func_lo16_8001CFB8
+gains a second unused parameter, two lines, single caller, measured safe at
+79/79.
