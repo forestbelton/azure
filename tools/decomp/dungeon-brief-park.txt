@@ -957,6 +957,43 @@ none of them a sweep:
   `addu $a0,$fp,$zero' four times for one call. Moving a statement below the
   call made the join block start with the argument setup. 3 rows.
 
+**GATE EVERY SWEEP'S FIND, NOT JUST devsweep's.** This brief has long warned
+that `devsweep' proposes duplicated arms whose condition reads an
+unassigned local. The gate is not specific to `devsweep': ANY sweep can
+propose a program this function is not.
+  * **`stmtsweep' proposed a statement position BEFORE THE FIRST `case'
+    LABEL** on `func_s62_80024DAC' -- between `switch (...) {' and `case 0:',
+    which is unreachable in C, so the local it assigns is never assigned and
+    a later read of it is undefined. It scored 311 alone and 296 stacked,
+    both of a different program. It was rejected by hand; the tool does not
+    gate it.
+  * On `func_s62_80024DAC' ALL THREE `devsweep' finds were that UB class, and
+    when the same device was placed on a definitely-assigned condition it was
+    a 21-row REGRESSION at one site and inert at the other. So every row
+    `devsweep' offered there came from the uninitialised read itself.
+  So: read every find as C before you price it, and ask what is assigned on
+  every path that reaches it. A find you cannot justify as C is not a find.
+
+**`refsweep's RANKING KEY INVERTS ON A BODY THAT IS NOT WORD-EXACT.** Its key
+is `(abs(words - target), rows)', so it prefers ANY word-exact candidate to a
+non-word-exact one regardless of rows. On `func_s62_80024DAC' at 1131 words it
+preferred a 1130-word candidate at **463 rows** over the 1131-word base at
+**321**, and would have taken that as round 0's best and swept two more rounds
+from it. On a word-exact body the key is correct. **Get to word-exact before
+you trust `refsweep's ranking**, which is the same ordering rule as the rest
+of this brief, now with a tool-level reason.
+
+**DO NOT RUN TWO SWEEPS OF THE SAME TOOL ON THE SAME FUNCTION AT ONCE.**
+`refsweep' keys its scratch directory on TOOL plus FUNCTION only -- not on the
+`--body' file -- so two concurrent runs with different `--body' arguments
+share one directory and contaminate each other's numbers. Give each run its
+own `AZURE_SCRATCH', or run them one at a time.
+
+**AND DO NOT `pkill -f' A PATTERN THAT MATCHES YOUR OWN COMMAND LINE.** An
+agent ran `pkill -f 'refsweep.py func_s62_80024DAC'' and killed its own shell,
+because the shell's command line contained the pattern. Match on something
+narrower, or collect the pids and kill them by number.
+
 **KNOW WHAT stmtsweep CANNOT SEE, BECAUSE THE RESIDUE KEEPS LIVING THERE.** It
 skips any statement containing a call, a deref, `[' or `->' -- so it never
 moves a store and never hoists out of a call argument -- and it does not
