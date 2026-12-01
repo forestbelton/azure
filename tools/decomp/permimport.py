@@ -273,12 +273,56 @@ def main():
         unit_src = os.path.join(PROJ, "csrc", unit + ".c")
         if os.path.exists(unit_src):
             utxt = io.open(unit_src, encoding="utf-8", errors="replace").read()
-            declared = "\n".join(pre + decls)
+            # THIS DEDUP SET LOOKED FOR common.h UNDER csrc/, WHERE IT DOES
+            # NOT EXIST -- it lives in include/. So `declared' never contained
+            # common.h (nor anything common.h includes, e.g. structs.h), every
+            # symbol declared there read as undeclared, and the two loops below
+            # re-synthesised a prototype from the unit for each one. Where the
+            # synthesised signature differed from the header's, base.c died
+            # with "conflicting types for ..." and permrun reported `base=?'.
+            # Four symbols on func_b31f_801730AC on 2026-12-01. Resolve each
+            # header in include/ THEN csrc/, and follow its own includes.
+            def _hdr_text(name, seen=None, depth=0):
+                if seen is None:
+                    seen = set()
+                if name in seen or depth > 3:
+                    return ""
+                seen.add(name)
+                for base in ("include", "csrc"):
+                    hp = os.path.join(PROJ, base, name)
+                    if os.path.exists(hp):
+                        t = io.open(hp, encoding="utf-8",
+                                    errors="replace").read()
+                        for inc in re.findall(r'#\s*include\s*"([^"]+)"', t):
+                            t += "\n" + _hdr_text(inc, seen, depth + 1)
+                        return t
+                return ""
+
+            hdr = ""
             for h in ("common.h", "ovl_dungeon_decls.h"):
-                hp = os.path.join(PROJ, "csrc", h)
-                if ('"%s"' % h) in declared and os.path.exists(hp):
-                    declared += "\n" + io.open(
-                        hp, encoding="utf-8", errors="replace").read()
+                if ('"%s"' % h) in "\n".join(pre):
+                    hdr += "\n" + _hdr_text(h)
+
+            # AND DROP A PARK DECLARATION THE HEADERS ALREADY MAKE. parksplice
+            # does this and warns -- a park's prototype goes stale when the
+            # callee lands with a different signature (func_b31f_80171A10
+            # landed with `u32' where its park said `s16'). permimport kept
+            # both, so base.c saw two incompatible declarations. The two tools
+            # must agree, so do what parksplice does.
+            kept = []
+            for dl in decls:
+                m = re.search(r"\b(func_(?:[A-Za-z][A-Za-z0-9]*_)?"
+                              r"[0-9A-Fa-f]{8})\s*\(", dl)
+                if m is None:
+                    m = re.search(r"\b(D_(?:[a-z0-9]+_)?[0-9A-Fa-f]{8})\b", dl)
+                if m is not None and re.search(
+                        r"(?m)^[^\n]*\b" + m.group(1) + r"\b[^\n]*[;)]", hdr):
+                    print("permimport: dropping the park's decl for %s -- "
+                          "the headers already declare it" % m.group(1))
+                    continue
+                kept.append(dl)
+            decls = kept
+            declared = "\n".join(pre + decls) + "\n" + hdr
             body_txt = raw[cut:]
             # THE NAME PATTERN HAS TO ALLOW A CARVED TAG. It was
             # `func_[0-9A-Fa-f]{8}' -- written before DUNGEON.BIN was carved,
@@ -337,10 +381,63 @@ def main():
                                 + r"\b(?:\[[^\]]*\])?)\s*=", utxt)
                 if dm2:
                     decls.append("extern " + " ".join(dm2.group(1).split()) + ";")
+            # AND THE SAME FOR A TYPEDEF THE UNIT DEFINES AT FILE SCOPE, which
+            # neither loop above covers. A park body routinely uses a struct
+            # typedef the UNIT declares at its head, and the park does NOT
+            # repeat it in its DECLARATIONS block -- correctly, because
+            # parksplice would then emit a duplicate into the unit. Several
+            # parks say so in prose ("already in the unit, needs no
+            # declaration"). The permuter compiles the park ALONE, so the type
+            # is undeclared and base.c dies with "Syntax error in base.c /
+            # before: t", which permrun reports as `base=?' -- again
+            # indistinguishable from the park being broken. Cost one setup on
+            # func_b31f_801730AC (UnkDngB31fName32) on 2026-12-01; the same
+            # shape is waiting in func_b27_80174BEC (UnkDngB27Name12).
+            for tname in sorted(set(re.findall(
+                    r"\b(Unk[A-Za-z0-9_]+)\b", body_txt))):
+                if re.search(r"\b" + tname + r"\b", declared):
+                    continue
+                tm = re.search(
+                    r"(?m)^typedef\s+(?:struct|union|enum)\b[^{;]*\{.*?\}\s*"
+                    + tname + r"\s*;", utxt, re.S)
+                if tm:
+                    decls.append(tm.group(0))
+                    continue
+                tm2 = re.search(
+                    r"(?m)^typedef\b[^;{]*\b" + tname + r"\s*;", utxt)
+                if tm2:
+                    decls.append(tm2.group(0))
         synth = os.path.join(d, "permsrc.c")
         with io.open(synth, "w", encoding="utf-8") as f:
             f.write("\n".join(pre + [""] + decls + ["", raw[cut:]]))
         park = synth
+
+    # WHY A PARK CAN STILL PRODUCE `base=?' WITH "conflicting types", AND
+    # WHERE THE REMAINING DEFECT IS. Diagnosed on func_b31f_801730AC,
+    # 2026-12-01, and NOT fixed here:
+    #
+    #   The park's declarations reach the output by TWO routes. The ones
+    #   `parkresidue.decls_of' parses come through `decls' and the dedup above
+    #   now covers them. But a park that puts declarations between its header
+    #   comment and its body has them carried VERBATIM by `raw[cut:]' -- the
+    #   deliberate slice that preserves a park's own typedefs -- and nothing
+    #   filters that text at all. So a park prototype that has gone stale
+    #   (func_b31f_80171A10 landed with `u32' where its park said `s16') lands
+    #   in base.c beside the header's correct one and cc1psx refuses both.
+    #   `parksplice' drops the stale one and warns; this tool does not, and the
+    #   two are supposed to agree.
+    #
+    #   The workaround used on 2026-12-01 was to dedupe the GENERATED files by
+    #   hand: in base.c, which is PREPROCESSED and therefore contains the
+    #   header's declaration AND the park's, keep the FIRST occurrence of each
+    #   symbol and drop later ones. Do not drop every matching line -- base.c
+    #   holds both, and dropping both leaves the symbol undeclared.
+    #
+    #   AND WHEN WRITING THAT FILTER, REQUIRE A TYPE TOKEN BEFORE THE SYMBOL.
+    #   A rule of "ends in `;' and contains the name" also matches a CALL SITE:
+    #   `func_800419EC(6, 0xC);'. Two call sites were deleted that way and
+    #   base.c then COMPILED CLEANLY -- a clean build of a different program,
+    #   which is the most expensive shape of mistake in this project.
 
     # ALWAYS run the source through permsafe first.  decomp-permuter parses
     # base.c with pycparser, which cannot parse an `__asm__` operand holding a
