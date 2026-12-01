@@ -1,4 +1,6 @@
-/* DISPATCHER RULING 2026-11-30: NO MORE AGENTS ON THIS PARK. PERMUTER ONLY.
+/* DISPATCHER RULING, REVISED 2026-12-01: NO MORE AGENTS AND NO LONGER
+   "PERMUTER ONLY" -- THE PERMUTER HAS NOW BEEN RUN AND IS A NEGATIVE TOO.
+   (The 2026-11-30 ruling said PERMUTER ONLY; see the revision below it.)
 
    NINE agents have now visited it. The last three each paid for themselves in
    DIAGNOSIS and none moved a row: the residue has been 873/873 at 11 aligned
@@ -27,10 +29,41 @@
    nine ways tried. That is a real opening and it is worth 1 opcode row per
    arm, so it has to come for free.
 
-   FOR THE PERMUTER, in priority order: the parked 873/11; item 41's 873/14
-   (0 position rows); the new 873/17 separate-condition-locals cell (3 opcode
-   rows, a residue shape this park has never had); and item 41 + K C V at
-   873/46 (0 opcode rows). Queued behind the two b31f searches.
+   THE PERMUTER WAS RUN ON THE PARKED 873/11 AND IT IS A NEGATIVE
+   (2026-12-01, dispatcher).  permimport had never actually scaffolded this
+   function: it reported `base=?', which this project reads as a FAILED run,
+   and that failure is why the ninth visit ended in a permuter-only ruling
+   rather than a measurement.  Two defects in permimport caused it, both now
+   fixed -- it appended `#include "ovl_dungeon_decls.h"' to a unit that does
+   not include it, which put a conflicting `extern u8 D_80082E80[]' in scope,
+   and its declaration-drop loop then deleted this park's own
+   `extern UnkSlot D_80082E80;' override.  With those fixed the base compiles
+   and scores base=685.
+   A three-minute screen reported best=645, and the candidate measures
+   **874 WORDS AGAINST 873**.  One word long, so it has not been measured at
+   all: the gap inflates every aligndiff bucket and its row count is not
+   comparable to 11.  The permuter's objective has no length term, so a
+   candidate that buys its score by changing the length means the gradient is
+   pulling the wrong way, and a forty-minute run pulls the same way for longer.
+   The same screen rejected b05's whole batch (six candidates, 353-354 against
+   352) and b27's (two WORD-EXACT candidates that still measured 22 rows
+   against a base of 20).
+
+   SO BOTH ROUTES OUT OF THIS PARK ARE NOW MEASURED SHUT, and that is the
+   status to carry forward rather than a queue entry.  Hand work: nine visits,
+   ~150 cells, every one of the three fault classes closed individually and
+   the reason they do not compose derived in item 50.  Permuter: screened,
+   length-wrong.  The park is NOT closed on the merits -- the one remaining
+   axis below is a real opening, stated as an inequality -- but nothing on the
+   current tool list reaches it, and 11 rows on an 873-word body is the worst
+   ratio of any park in the directory.  **Do not spend a tenth visit or a long
+   search on it without a NEW mechanism first.**  If anyone does come back:
+   the other three cells the ninth visit wanted screened are item 41's 873/14
+   (0 position rows), the 873/17 separate-condition-locals cell (3 opcode
+   rows, a residue shape this park has never had), and item 41 + K C V at
+   873/46 (0 opcode rows).  Screen each in three minutes and read the WORD
+   COUNT FIRST; equal length is necessary and not sufficient, so read the rows
+   too before committing anything longer.
 
    ===================================================================
  func_s65_8002458C -- PARK.  WHAT IS KEPT, AND WHAT THE BODY BELOW MEASURES:
