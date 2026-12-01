@@ -817,6 +817,46 @@ it did not have to be recoverable.
 A park that reproduces from committed `csrc/` is a landing. A body that only
 exists in your working copy is a transcript.
 
+## LOCALISING A MISSING WORD: TWO COMMANDS, NOT A READ-THROUGH
+
+A park that is not word-exact has not been measured yet (see the sections
+above), so finding the missing word is the first job. `aligndiff's position
+rows will not tell you where it is -- on `func_lo16_800165B8' they were 60 rows
+of noise. Two cheap derivations localise it instead:
+
+**1. An opcode-major histogram of both streams.** Count each mnemonic in the
+candidate and in the target and subtract. On that park it read
+`addiu +2 / addu -5 / lbu +2 / sra -1' -- four localised faults netting -2, and
+the `sra -1' pointed straight at a missing sign extension (a cast on a call
+argument, worth the word and 4 rows).
+
+**2. Pair the `jal' indices of the two streams and print the running delta.**
+`(0, 0, -1, -1, +1, +1, 0, -2, -2, ...)` brackets each fault between two calls,
+which turns a 398-word diff into four 15-word regions you can actually read.
+Calls are the one landmark both streams must agree on.
+
+Three derivations from the same park, each worth rows on the first compile and
+none of them a sweep:
+
+* **THE TARGET'S STORE ORDER IS THE SOURCE ORDER.** Stores sched cannot
+  disambiguate keep their order in the stream, so reading `sh'/`sw' order off
+  the listing and writing the statements that way is a DERIVATION. 8 rows.
+* **`fold' reassociates `a + CONST + b' so the constant attaches to the LAST
+  operand, and parentheses do not stop it** -- only a separate statement does.
+  7 rows.
+* **The delay-slot filler is a statement-order lever.** reorg's
+  `fill_slots_from_thread' COPIES the join block's first insn into each branch
+  slot when the label is not owned, which is how a target gets the same
+  `addu $a0,$fp,$zero' four times for one call. Moving a statement below the
+  call made the join block start with the argument setup. 3 rows.
+
+**AND RE-RUN THE SWEEPS AFTER EVERY CHANGE THAT LANDS, including one that makes
+the body WORSE on its own.** On that park a constant-address spelling is one
+word SHORTER, so alone it reads 397/53 -- a regression on the only metric that
+counts. Re-running `refsweep' ON THAT 397-WORD BODY found the cancelled pair
+that buys the word back, giving 398/52. Three of its seven changes came from a
+sweep re-run after an earlier change landed.
+
 ## ONCE THE INSTRUCTION STREAM IS BYTE-EXACT, EVERY LIVE LENGTH IS PINNED
 
 **Do not chase a live-length inequality on a word-exact body whose stream is
