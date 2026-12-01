@@ -233,7 +233,23 @@ def main():
         # parser here silently found nothing in the third form -- which reads
         # as a missing symbol in the park rather than a missing parse.
         import parkresidue as _pr
-        decls = [l for l in _pr.decls_of(park).split("\n") if l.strip()]
+        # `decls_of' IS ONLY HALF OF IT, AND THE HALF IT MISSES IS THE TYPED
+        # OVERRIDES. parksplice:373 uses `decls_of(park) + preamble_of(park,
+        # func)'; permimport used `decls_of' alone, which reads the park's
+        # HEADER-COMMENT block only. A park whose declarations sit in the
+        # block immediately before the body (func_s65_8002458C: line 2299 of
+        # 2752) loses exactly those, and what goes missing is systematic --
+        # the SCALAR-typed externs. Of that park's declarations the array
+        # forms (`extern u8 D_80025330[];') all arrived and the two scalars,
+        # `extern UnkSlot D_80082E80;' and `extern u16 D_80082E94;', did not.
+        # Those two are the ones that exist to override the tree-wide
+        # `extern u8 D_80082E80[];' with a struct type, so base.c died on
+        # "request for member `unk_08' in something not a structure" -- which
+        # permrun reports as `base=?', indistinguishable from park rot. The
+        # two tools must agree, so take both halves as parksplice does.
+        decls = [l for l in (_pr.decls_of(park)
+                             + _pr.preamble_of(park, func)).split("\n")
+                 if l.strip()]
         # MATCH THE DEFINITION, NOT A FORWARD DECLARATION OF THE SAME NAME --
         # and ask the parser, do not pattern-match for it.
         #
@@ -260,9 +276,30 @@ def main():
         # definition drops it and the base fails on an undeclared type.
         close = raw.rfind("*/", 0, defn_start)
         cut = raw.index("\n", close) + 1 if close >= 0 else defn_start
-        pre = ['#include "common.h"']
-        if os.path.exists(os.path.join(PROJ, "csrc", "ovl_dungeon_decls.h")):
-            pre.append('#include "ovl_dungeon_decls.h"')
+        # MIRROR THE UNIT'S OWN INCLUDES. DO NOT ADD A HEADER THE UNIT DOES
+        # NOT INCLUDE -- the point of base.c is to compile the body in the
+        # SAME declaration environment the real build gives it, and an extra
+        # header is a different program.
+        #
+        # This used to append `ovl_dungeon_decls.h' whenever the file existed.
+        # csrc/ovl_dng_s65.c includes ONLY common.h, and that header carries
+        # `extern u8 D_80082E80[];' (:391) -- a tree-wide incomplete array.
+        # func_s65_8002458C's park overrides it with `extern UnkSlot
+        # D_80082E80;' so the body can read `D_80082E80.unk_08', which is
+        # worth five rows in each of two arms. Adding the header did two
+        # things, both wrong: it put the array declaration in scope, and it
+        # made the drop loop below delete the park's override as "already
+        # declared". base.c then failed with "request for member `unk_08' in
+        # something not a structure or union", which permrun reports as
+        # `base=?' -- indistinguishable from park rot, and the park was ruled
+        # permuter-only on the strength of it.
+        _usrc = os.path.join(PROJ, "csrc", unit + ".c")
+        _utext = (io.open(_usrc, encoding="utf-8", errors="replace").read()
+                  if os.path.exists(_usrc) else "")
+        pre = ['#include "%s"' % i for i in
+               re.findall(r'(?m)^\s*#\s*include\s*"([^"]+)"', _utext)]
+        if not pre:
+            pre = ['#include "common.h"']
         # PROTOTYPES FOR SAME-UNIT CALLEES. A park body can MENTION a
         # function that nothing declares -- `n->unk_10 = (u32)func_800B14FC;'
         # is an address-taken use and a hard error, not a warning. The unit's
@@ -309,8 +346,30 @@ def main():
             # landed with `u32' where its park said `s16'). permimport kept
             # both, so base.c saw two incompatible declarations. The two tools
             # must agree, so do what parksplice does.
+            # NEVER DROP A DECLARATION THAT CARRIES AN `__asm__' ALIAS. Its
+            # whole purpose is to declare a symbol DIFFERENTLY from whatever
+            # else declares it, so "the headers already declare it" is the
+            # reason it exists, not a reason to drop it -- and the test below
+            # gets the symbol wrong on exactly these lines. In
+            #     extern UnkDngS65Pt D_80083780p __asm__("D_80083780");
+            # the declared identifier is `D_80083780p', which no header
+            # declares. But the `D_' pattern does not match it (the trailing
+            # `p' defeats the `\b') and DOES match inside the __asm__ string,
+            # where `D_80083780' is followed by a quote -- so the loop
+            # extracted the ALIAS TARGET, found the tree-wide
+            # `extern u8 D_80083780[]', and dropped the one line that must be
+            # kept. func_s65_8002458C needs that alias to read the symbol as a
+            # scalar-declared struct instead of an incomplete array (the
+            # park's fact 2, worth five rows in each of two arms); without it
+            # base.c dies with "`D_80083780p' undeclared" and permrun reports
+            # `base=?'. The function alias on the line above it survived only
+            # by accident: `func_s65_800243E4_3' does not fit the `func_' plus
+            # eight-hex-plus-paren shape either.
             kept = []
             for dl in decls:
+                if "__asm__" in dl:
+                    kept.append(dl)
+                    continue
                 m = re.search(r"\b(func_(?:[A-Za-z][A-Za-z0-9]*_)?"
                               r"[0-9A-Fa-f]{8})\s*\(", dl)
                 if m is None:

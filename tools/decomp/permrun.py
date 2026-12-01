@@ -55,6 +55,24 @@ counts the jobs every other running permuter already holds and clamps
 `--jobs` to what is left, because the jobs are what compete for the machine
 the user is also using. If the budget is already spent, it refuses rather
 than queueing -- run ONE search at a time.
+
+SCREEN EVERY CANDIDATE BY WORD COUNT BEFORE ANYTHING ELSE, AND BEFORE
+COMMITTING A LONG RUN. The permuter's objective is not aligned rows and has
+NO LENGTH TERM, so it will happily walk to a longer body. Measured 2026-12-01:
+
+  func_b31f_801730AC  base 270 -> 210, winner EQUAL length, 9 -> 7 rows, and
+                      generalising it by hand to the loop's other three copies
+                      landed the function.
+  func_b05_80174228   base 705 -> 395 in two minutes -- and ALL SIX candidates
+                      were 353 or 354 words against 352. Not one word-exact.
+  func_s65_8002458C   base 685 -> 645 -- 874 words against 873.
+
+So the protocol is a THREE-MINUTE run, then `permcheck' plus `aligndiff' on
+each output, and read the WORD COUNT first: a candidate that is not word-exact
+has not been measured at all (the gap inflates every aligndiff bucket), and if
+the whole batch is long the objective is pulling the wrong way and a 40-minute
+run will too. Three minutes decides what forty would have. Only when an
+EQUAL-LENGTH candidate appears is the long run worth starting.
 """
 import datetime
 import io
