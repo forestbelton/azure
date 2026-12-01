@@ -52,3 +52,14 @@ SortIncludes: Never
 # line; the trailing-comma removal is the part that matters and it needs no
 # option at all.
 BreakBeforeCloseBracketBracedList: true
+
+# ONE FILE FIGHTS THIS, AND IT IS GENERATED: include/include_asm.h.
+# `splat split' rewrites it (see the commit that took splat 0.50.1's generated
+# includes), and splat's own output is not clang-format clean -- it aligns the
+# macro's backslash continuations, which this style with `ColumnLimit: 0' does
+# not. So after any `splat split' that file comes back dirty and has to be
+# re-formatted or restored. Measured on 2026-11-30: the lo16 carve ran
+# `splat split' and silently reverted it. Nothing breaks either way -- a
+# backslash continuation works aligned or not, and the containers build
+# identically -- so this is a cosmetic re-run, not a correctness issue. Check it
+# after a split rather than wondering why the tree stopped being clean.
