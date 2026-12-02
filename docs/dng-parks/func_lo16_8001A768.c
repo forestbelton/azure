@@ -10,6 +10,158 @@
    visit on it; the route is closed by the backend, not by this body.
 
    =====================================================================
+   STATE 2026-12-02 (agent a768e, FIFTH visit): 280/280 WORD-EXACT,
+   6 ALIGNED ROWS, UNCHANGED.  GROUP D IS STILL CLOSED, BUT THE FOURTH
+   VISIT'S PROOF WAS INCOMPLETE *AND* ITS CONCLUSION ABOUT THE TARGET
+   WAS WRONG.  Baseline re-verified FIRST and LAST from a pristine
+   splice of committed csrc/ovl_dng_lo16.c: aligndiff 280/280 words /
+   6 rows, ovlverify 280 target / 280 candidate / 6 differing (masked).
+   I STILL RECOMMEND RECORDING 6 AS FINAL -- but for a different
+   reason, and the fourth visit's two readings below are RETIRED.
+   =====================================================================
+
+   WHAT THE FOURTH VISIT GOT WRONG, BOTH MEASURED THIS VISIT.
+
+   (i) "Extra references on `e' can only RAISE a priority that is
+       already rank 0 of 46, so they cannot change which register pass 0
+       hands it."  FALSE, and it is the reason this visit happened.  A
+       reference also lengthens the LIVE RANGE, and `allocno_compare'
+       divides by it.  ONE instruction-free pure input placed deep in
+       the pre-call region takes `e' from 12 refs / 5 insns (72000,
+       RANK 0) to 15 refs / 35 insns (12857, RANK 11) and moves it OFF
+       $v1.  The park's own "NOT RE-MEASURED, deliberately" note was
+       the error; the direction was inverted.
+   (ii) "`e' is an ORDINARY global allocno ... No spill story needed."
+       FALSE.  **IN THE TARGET `e' HAS NO HARD REGISTER AT ALL**, and
+       the compiler's own messages prove it -- see THE SPILL READING
+       below.  The 280/69 seven-clobber measurement the fourth visit
+       rested on does not say what it was read as saying.
+
+   -------------------------------------------------------------------
+   THE ORDER LEVER: REAL, MEASURED, AND BOUNDED.  `regs_someone_prefers'
+   is NOT the only asymmetric mechanism -- ALLOCATION ORDER is a second
+   one, because global.c:1197-1201 adds `best_reg' to
+   `hard_reg_conflicts[j]' of every allocno j conflicting with the one
+   just assigned, and global.c:940 ORs `hard_reg_conflicts' into `used1'
+   -- the set PASS 1 COPIES BACK (:964), not the set it discards.  So it
+   works in BOTH passes and it is not bounded at one bit.  It is still
+   not enough, and here is the whole ladder.
+   -------------------------------------------------------------------
+
+   IDENTITIES ON THIS BODY (re-derive them, they move): `e' 110,
+   q0 105, q1 106, q2 107, q3 108, `t' 111, `tx' 112, `ty' 113,
+   D_8006CCD8 base 234, D_8006CCE8 base 253.  The priority formula
+   reproduces the printed 46-allocno order position for position.
+   Baseline dispositions: 110 $v1, 105 $a2, 106 $a1, 107 $a0,
+   108 $lo then $t0, 112 $a2, 113 $a0, 234 $a3, 253 $fp.  ALL OF
+   105/106/107/112/113/234/253 ALREADY SIT ON THEIR TARGET REGISTERS.
+
+   Every cell from a pristine splice, standalone `onefunc', baseline
+   canary 280/280 / 6 rows re-confirmed around the batch.  `e's rank is
+   printed because the mechanism is "did it become late enough":
+
+     device                                  words/rows rank refs/len/pri   e
+    park body                                   280/ 6     0   12/  5/72000 $v1
+    4 cancelled pairs EACH on q0,q1,q2          280/15     3   12/  5/72000 $v1
+    asm(""::"r"(e)) after `ty = e+q2+q3;'       280/ 6     0   15/  6/75000 $v1
+      "        after `g = gb + par*4;'          280/17     7   15/ 27/16666 $a1
+      "        after `c = map[idx];'            280/13    11   15/ 34/13235 $a2
+      "        before `if (c > 0 && ...)'       280/13    11   15/ 35/12857 $a2
+      that + 1 cancelled pair on q0,q1,tx       280/16    13   15/ 35/12857 $a3
+      that-1pair + clobber "$6","$7"            280/22    11   15/ 35/12857 $t0
+      that-1pair + clobber "$6","$7","$8"       280/60    11   15/ 35/12857 $t1
+      that-1pair + clobber "$6".."$9"           280/56    11   15/ 35/12857 $t2
+    asm after `g[i] = 1;'   (CROSSES 1 CALL)    282/51    12   15/ 43/10465 $s2
+    asm before the inner `cnt++' (1 CALL)       282/51    12   15/ 43/10465 $s2
+    asm at `found:' after `p[0] = dir2;'        283/46    15   13/ 41/ 9512 $s3
+    asm before `if (cnt >= 3)'    (UB READ)     283/25    26   13/152/ 2565 $fp
+    asm before the `recurse' return (UB READ)   282/22    26   13/154/ 2532 $fp
+    both of those two                           283/28    25   14/155/ 2709 $s7
+    `e = 0;' at the top + the `cnt >= 3' read   284/30    25   14/138/ 3043 $s7
+
+   ORDER CAN NEVER BLOCK $v1, AND THAT IS MEASURED, NOT ARGUED.  Four
+   cancelled pairs each on q0/q1/q2 put all three AHEAD of `e' (ranks
+   0,1,2 against `e's 3) and `e' STILL TOOK $v1 -- 280/15.  The reason
+   is in the conflict lines: 105 and 106 hard-conflict {2,3,4} and 107
+   hard-conflicts {2,3}, so NONE of q0/q1/q2 can ever hold $v1 however
+   early it runs; 108 holds $lo at global-alloc time (reload moves it
+   to a GR afterwards, far too late to block anything); and the other
+   seventeen conflictors cross calls.  **NO CONFLICTOR OF `e' CAN HOLD
+   $v1, so :1197 can never put bit 3 into `e's conflict set.**  Order
+   supplies {4,5,6} for free and {7} only from 234, whose priority is
+   1764 -- below any priority `e' can reach without crossing a call.
+
+   -------------------------------------------------------------------
+   THE SPILL READING, AND IT IS THE COMPILER'S OWN MESSAGE.  READ THIS
+   BEFORE EVER TRYING TO PUT `e' IN $t2 AGAIN.
+   -------------------------------------------------------------------
+
+   The 280/56 cell above is the one that matters: `e' IS IN $t2 there,
+   and q0,q1,q2,q3,t,tx,ty AND the D_8006CCE8 base are ALL on their
+   target registers -- `mflo $v1' and `addu $a0,$v0,$v1' at words 180
+   and 181 MATCH THE TARGET.  Yet it is 56 rows, and FORTY of them are
+   one fault: every `$t2' in the function became `$t4'.
+
+       park body `.greg':   Spilling reg 10.   Register 108 now in 8.
+       280/56 cell `.greg': Spilling reg 12.   Register 108 now in 3.
+
+   Reload takes the LOWEST UNOCCUPIED general register as its spill
+   register.  In the park body that is $t2, and the park ALREADY
+   MATCHES the target at the ~40 words that use it (`lhu $t2,0x30($sp)',
+   `lw $t2,0x78($sp)' and so on).  **PUT ANY ALLOCNO IN $t2 AND THE
+   FUNCTION LOSES ITS SPILL REGISTER.**  The target therefore has
+   NOTHING allocated to $t2 -- so its `lhu $t2,0x20($sp)' at 174 and
+   `lhu $t2,0x28($sp)' at 177 ARE RELOADS, and `e' has no hard register
+   in the target at all.  That single reading explains ALL SIX ROWS at
+   once: `e' spilled, so reload materialises each of its two sets in
+   $t2 (its spill register, exactly as for the other 42 uses), and 108's
+   `$lo' retry then finds $v1 free and prints `mflo $v1'.
+   The fourth visit had the 280/69 measurement and read it as "the
+   target's register IS reachable".  It is reachable and it is WRONG:
+   the register is reachable only by making it unavailable to reload.
+
+   -------------------------------------------------------------------
+   AND THE SPILL IS OUT OF REACH TOO, which is what closes group D for
+   good rather than for this allocation.
+   -------------------------------------------------------------------
+
+   `e' spills only if `find_reg' finds nothing.  With no call crossed
+   `used1' starts from `fixed_reg_set', so about twenty-five registers
+   would have to be blocked -- not available.  CROSSING A CALL narrows
+   the candidate set to the nine callee-saved {$s0..$s7,$fp} and all
+   nine are `e's conflictors, so `e' spills IFF all nine are allocated
+   before it, i.e. iff `e's priority drops below 253's 1818.  The
+   LOWEST priority reachable is 2532 (13 refs / 154 insns -- the whole
+   post-loop tail), and the ladder shows the cost: every cell that
+   extends `e' past the inner loop is 282-284 words, because holding
+   the value to the tail costs words the target does not spend.  The
+   two cells that get closest (2565 and 2532) also read an
+   UNINITIALISED `e' -- the same UB class as devsweep's rejected find --
+   and they still land in $fp, one register short of nothing.
+   THE ONE REMAINING ASYMMETRIC MOVE IS INERT ON THIS COMPILER:
+   blocking $fp with an instruction-free clobber so that 253 takes it
+   AFTER `e'.  `::: "fp"', `::: "$fp"' and `::: "$30"' all COMPILE --
+   so the name decodes, and `::: "s8"' is rejected as unknown, which is
+   the control -- but NONE of the three records a conflict bit for
+   register 30.  The control that shows the position is fine:
+   `::: "$24"' at the same point puts 24 into 253's conflict line.  So
+   register 30 cannot be taken away from an allocno by an asm here;
+   I did not establish why and did not need to.
+
+   SO THE EXTENDED CLOSURE, COVERING BOTH ASYMMETRIC MECHANISMS:
+     * `regs_someone_prefers' (pass 0 only): at most one bit, by the
+       fourth visit's count over `prune_preferences'.  Moot now.
+     * ALLOCATION ORDER (:1197, both passes): supplies {4,5,6} free,
+       {7} only from an allocno `e' can never outrank, and {3} NEVER.
+       Measured: the best it reaches is $a3, and every rung is a
+       regression (15, 17, 13, 16 rows).
+     * AND THE DESTINATION IS WRONG ANYWAY: $t2 must stay EMPTY for
+       reload, so no allocno may hold it.  `e' must be SPILLED, and a
+       spill costs 2-4 words in every spelling that can produce one.
+   **GROUP D IS CLOSED.  6 ROWS IS THE FLOOR, AND NOT ONLY FOR THIS
+   ALLOCATION.**  No code change by agent a768e.
+
+   =====================================================================
    STATE 2026-12-01 (agent a768d, FOURTH visit): 280/280 WORD-EXACT,
    6 ALIGNED ROWS, UNCHANGED.  GROUP D -- THE LAST 6 ROWS -- IS NOW
    CLOSED BY PROOF, and the proof is a COUNTING argument over
@@ -68,7 +220,10 @@
          with the q-cluster scattered to $t3/$t4/$t5/$s0 instead.
 
    So the target's register IS reachable, and ONLY by blocking all
-   seven.  The seven split in two, and the second group is impossible:
+   seven.  **AND REACHING IT IS A 40-ROW MISTAKE -- SEE THE SPILL
+   READING AT THE TOP OF THIS FILE.  $t2 IS RELOAD'S SPILL REGISTER AND
+   MUST STAY EMPTY.**  The seven split in two, and the second group is
+   impossible:
 
    (1) $v1, $t0, $t1 ARE blockable by a hard conflict, and harmlessly:
        nothing overlapping `e' wants $t0 or $t1.  The 280/61 row is the
@@ -84,7 +239,11 @@
 
    THE ONLY ASYMMETRIC MECHANISM IS `regs_someone_prefers' -- it is
    consulted in pass 0 only and it steers nobody but `e' -- AND IT CAN
-   SUPPLY AT MOST ONE OF THE FOUR.  `prune_preferences' (global.c:836)
+   SUPPLY AT MOST ONE OF THE FOUR.  **WRONG: ALLOCATION ORDER IS A
+   SECOND ONE AND IT IS NOT BOUNDED AT ONE BIT (global.c:1197-1201,
+   effective in BOTH passes).  The count below is correct and it is not
+   the whole story -- read the fifth visit's ladder at the top.**
+   `prune_preferences' (global.c:836)
    builds it as the union of `hard_reg_full_preferences' over `e's
    LOWER-PRIORITY CONFLICTING allocnos, after pruning each one with
 
@@ -145,6 +304,12 @@
    280/69 measurement settles it the other way: `e' is an ORDINARY
    global allocno and blocking its first seven candidate registers puts
    it in $t2 and makes those exact words match.  No spill story needed.
+   **READING (i) IS RIGHT AFTER ALL AND THIS PARAGRAPH IS RETIRED.  The
+   fifth visit measured `Spilling reg 10' -> `Spilling reg 12' the
+   moment an allocno takes $t2, and the target spends $t2 as its spill
+   register at ~40 words this park already matches.  `e' IS SPILLED IN
+   THE TARGET.  See the top of this file; the spill is also out of
+   reach, so the conclusion does not change.**
 
    =====================================================================
    STATE 2026-12-01 (agent a768c, third visit): WORD-EXACT, 280/280
@@ -443,7 +608,12 @@
    WHAT TO TRY NEXT, IN ORDER
    ---------------------------------------------------------------------
 
-     1. NOTHING IS LEFT.  GROUP D IS CLOSED BY PROOF (top of this file)
+     1. NOTHING IS LEFT -- now for TWO independent reasons, and the
+        second one is the fifth visit's (top of this file): $t2 must stay
+        EMPTY because it is reload's spill register, so `e' has to be
+        SPILLED rather than allocated, and a spill needs a live range
+        ~30x the target's, which costs 2-4 words in every spelling.
+        GROUP D IS CLOSED BY PROOF (top of this file)
         and the park is FINAL at 280/280 words, 6 aligned rows.  Route
         (a) -- `regs_someone_prefers' -- was the last live question and
         it is now answered both ways: pass 0 IS where $v1 is chosen so
@@ -475,7 +645,16 @@
         refsweep found the `d' pair at 12 -> 6 in round 0.)
         So the brief's rule applies: when every sweep is empty on a
         word-exact body, what is left is not something a sweep varies.
-     3. DO NOT re-measure: the cross-block carriers for `d >> 1'
+     3. DO NOT re-measure (fifth visit's additions first): the asm pure
+        input on `e' at ANY of its six positions (280/6, 280/17, 280/13,
+        280/13, 282/51, 282/51, 283/46, 283/25, 282/22), cancelled pairs
+        on q0/q1/q2 at any count (280/15 and `e' still in $v1),
+        order-plus-clobber combinations (280/22, 280/60, 280/56),
+        `e = 0;' at the top with a post-loop read (284/30), a four-input
+        pure input on D_8006CCD8 itself (286, 293, 302 words -- the
+        operand does NOT cse onto the hoisted base, it materialises a
+        fresh address), or any clobber of $fp (INERT, no conflict bit).
+        Then: the cross-block carriers for `d >> 1'
         (281/17, 282/24), the copy chains, the asm ties, the dead-output
         asm, the `pp = p' split, cancelled pairs on q3 at any count or
         position (re-measured INERT at 2 and 4 pairs on the 6-row body),
@@ -702,6 +881,12 @@
        references on `e' can only RAISE a priority that is already rank
        0 of 46, so they cannot change which register pass 0 hands it --
        which is the only thing group D is about.
+       **THIS IS THE ONE WRONG SENTENCE IN THIS PARK AND IT COST A
+       VISIT.  A reference lengthens the LIVE RANGE as well, and
+       allocno_compare DIVIDES by it.  Re-measured by the fifth visit at
+       SIX positions: the pure input drops `e' to rank 11 (12857) or
+       rank 26 (2565) depending on where it sits, and moves `e' off $v1
+       every time.  Read the ladder at the top of this file.**
 
    PROVENANCE.  The body's skeleton was written by a sub-agent killed
    mid-run by an API limit and recovered by agent h181 in batch 35 on
@@ -712,6 +897,13 @@
    agent a768d the same day: it re-verified 280/6 from a pristine splice
    and CLOSED GROUP D BY PROOF, so 6 rows is the floor for this
    allocation and the park is final unless the body itself changes.
+   No code change by agent a768e on 2026-12-02 either: it re-verified
+   280/6 from a pristine splice before and after, MEASURED the order
+   lever a768d had dismissed (seventeen cells, every one a regression),
+   and replaced a768d's "e is an ordinary allocno in $t2" reading with
+   `e' IS SPILLED IN THE TARGET -- from the compiler's own
+   `Spilling reg 10' / `Spilling reg 12' pair.  6 rows is now the floor
+   for the FUNCTION, not just for this allocation.
 
    DECLARATIONS
    extern s32 D_8001F664;
