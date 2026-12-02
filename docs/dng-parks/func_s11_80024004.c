@@ -1,4 +1,24 @@
 /* PARK: func_s11_80024004, csrc/ovl_dng_s11.c, agent-h263, 2026-11-26.
+
+   DISPATCHER, 2026-12-01: THE PERMUTER IS A NEGATIVE ON THIS BODY, AND IT IS
+   THE CLEAREST CASE YET FOR SCREENING ON WORDS AS WELL AS SCORE.  permimport
+   --source from a pristine splice of the 502/13 body, then permrun --minutes 3
+   --jobs 6:
+
+       base=720  best=345  rate=51.9/s  9334 iterations  4 finds
+
+   The score improved 52%, which looks like a strong hit.  Measured, all four
+   are useless:
+
+       output-345-1   503 words (ONE LONG)   17 rows   <- best SCORE
+       output-580-1   504 words              27 rows
+       output-600-1   504 words              29 rows
+       output-715-1   502 words              13 rows   <- exactly the base
+
+   So the only word-exact candidate IS the base, and the permuter bought its
+   rows by spending a word.  base is a real number, so the run was valid, and
+   permrun's protocol is that three minutes decides what forty would -- no long
+   run was started.  Do not re-run the permuter here without a new mechanism.
    UPDATED agent-s11park2, 2026-12-01 (3rd visit today): 502/502 words, 13 rows.
    (was 502/57 this morning; 502/140 before that; 481/227 originally.)
 
