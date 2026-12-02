@@ -1354,6 +1354,17 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
         {
             do
             {
+                /* Cancelled pair, 1 ROW: 400 -> 399, word-exact.  refsweep's
+                   round-0 find on this body (38 names, 10056 insertion
+                   points), hand-verified from a pristine splice.  It sits
+                   INSIDE both do-while(0) wrappers, so it is at loop_depth
+                   2 and flow.c:2128 weights its references by that depth --
+                   which is the whole point of the position.  SAFE: `h0' is
+                   s32 and `h0 = ha << 16;' is the unconditional statement
+                   above this block, and `ha' is a narrowed value so
+                   `h0 <= 0x7FFF0000' and the increment cannot overflow. */
+                h0++;
+                h0--;
                 a.unk_00 = p1->unk_00 + (u16)ox1 + (u16)D_8006CCD8[dir];
             } while (0);
         } while (0);
