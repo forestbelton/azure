@@ -1,18 +1,333 @@
 /* func_lo16_800165B8 -- ovl_dng_lo16, 398 target words.
-   WORD-EXACT, **34 aligned differences** (was 50 for two visits).
-   Worked by agent lo16-65b8 (2026-11-30), lo16-65b8-b, lo16-65b8-c and
-   lo16-65b8-d (all 2026-12-01).
+   WORD-EXACT, **19 aligned differences** (was 34, was 50 for two visits).
+   Worked by agent lo16-65b8 (2026-11-30), lo16-65b8-b, lo16-65b8-c,
+   lo16-65b8-d and lo16-65b8-e (all 2026-12-01).
 
    MEASURED, in a PRISTINE copy of committed csrc/ + parksplice of THIS park:
 
-       built 398 words, target 398 words, 34 aligned differences
+       built 398 words, target 398 words, 19 aligned differences
 
-   Remaining 34, as clusters:
+   Remaining 19, as clusters:
      (A)  5 rows  28/29/30 + 40   the missing `addu $fp,$v0,$zero' copy of `m'
      n    1 row   131             the `n++; n--;' word (`addiu s7,s5,-32')
      (C)  6 rows  50/51 65/66 67 70/72 (+94/96 122/124 derivative)
-     (E) 22 rows  296..353        the tail block's schedule
+     (E)  7 rows  298..350        `g''s address: 2 misplaced words + its
+                                  register + 3 alignment rows
    (B) and (D) ARE CLOSED.  (D) was 9 rows and (B) 4.
+
+   ==========================================================================
+   AGENT lo16-65b8-e, 2026-12-01.  34 -> 19.  THREE CHANGES, ALL THREE PURE
+   STATEMENT ORDER OR THE REMOVAL OF A DEVICE THE PARK HAD JUST ADDED.
+
+   BASELINE CONFIRMED FIRST: `git show HEAD:csrc/ovl_dng_lo16.c' + parksplice
+   of the park as it stood = 398 words / 34 rows, and `onefunc.py' reproduced
+   398/34 at 0.13 s a candidate.  csrc/, include/ and splat/ untouched.  Every
+   number below was measured with a canary interleaved (every 8 probes, every
+   40-200 sweep candidates); every canary read its base, except one 3-way
+   parallel sweep whose canary returned no output at all -- that run was
+   discarded and the whole family re-run serially.
+
+   *** A PARALLELISM HAZARD THAT IS NOT THE ONE THE BRIEF WARNS ABOUT, AND IT
+       IS SILENT IF YOUR HARNESS SWALLOWS IT.  Two of MY OWN concurrent
+       `aligndiff' sweeps, each with its own per-candidate `AZURE_SCRATCH' and
+       `TMPDIR' (so none of the known collisions apply), produced NO OUTPUT AT
+       ALL for **about 6% of candidates** -- 71 of the first 1200 in one run,
+       68 in the other.  The SAME candidates measure fine serially: I re-ran
+       one of the failures by hand and it read 398/68.  Run ONE at a time and
+       the rate is **0 in 1000**, and 0 across all 15576 serial candidates.
+       The machine was also carrying three other agents' sweeps throughout
+       (`func_lo16_8001AC4C', `func_s27_80024E64', `func_s11_80024004', one of
+       them `--jobs 4'), so the budget that matters is MACHINE-WIDE and your
+       own two processes can be the ones that tip it.
+       The failure is not a wrong number, it is a MISSING number, and a sweep
+       that writes `if result is None: continue' turns it into a 6% hole in
+       its own coverage and still prints "DONE".  **Make every sweep you write
+       PRINT a missing measurement**, and count them before you believe an
+       empty sweep.  `mv2.py' had exactly that silent `continue' and its first
+       two runs were discarded and re-run for it. ***
+
+   ----- THE ONE THING TO TAKE AWAY: NO SWEEP IN THE TOOLBOX MOVES A STORE,
+   ----- AND THIS BODY IS ALMOST ENTIRELY STORES.  ALL THREE CHANGES CAME
+   ----- FROM A HAND RELOCATION SWEEP OVER THE TAIL BLOCK'S STATEMENTS.
+   `stmtsweep' reports "2 movable assignment(s)" here out of ~24 tail-block
+   statements, because its model only moves `name = <expr>;' and skips
+   anything carrying a call, a deref, `[' or `->'.  A 304-candidate hand sweep
+   -- every tail-block statement taken out and re-inserted at every other
+   position, with a dependency table for `b', `g', `k' and the glued pairs --
+   found 7 rows on its first round, 1 more on its third, and the second round
+   found the device removal that was worth another 7.  All five tool sweeps
+   were EMPTY at 34 and are EMPTY again at 19.  The implementation is at
+   `.agentwork/lo16-65b8-e/mv.py' and `mv2.py' if it is still there.
+
+   ----- CHANGE 15.  `D_800DCE60[3] = ...' MOVED UP, ABOVE `D_800DCE60[2]'
+   ----- AND `D_800DCE60[1]'.  34 -> 27.  SEVEN ROWS FOR ONE LINE.
+   The four D_800DCE60 stores now read [0], [3], [2], [1].  Independent
+   addresses, so every permutation is one program; the only earlier evidence
+   was "55: `D_800DCE60[3] = ...' moved up after `[0]'  398/56", a REGRESSION
+   measured on the 398/55 body, and it is the exact change that is now worth
+   7 rows.  That entry is the cleanest example on this park of the brief's
+   rule: a rejected spelling measured against an older body has not been
+   measured against yours.
+
+   ----- CHANGE 16.  `g++; g--;' IS DELETED.  27 -> 20.  THE PARK'S BIGGEST
+   ----- SINGLE DEVICE BECAME ITS BIGGEST SINGLE COST IN TWO CHANGES.
+   Removing the pair is WORD-NEUTRAL (398) and worth 7 rows.  Its price over
+   this park's history, every figure measured:
+     base 46   remove `g++; g--;'   398/60   (a 14-row cost)
+     base 35   remove                398/46   (an 11-row cost)
+     base 27   remove                398/20   (a 7-row GAIN)
+   Change 14 (the pair re-sited to just above `D_800DCE60[0] = k;') was worth
+   a row at base 35 and is worth MINUS SEVEN once change 15 lands.  The two
+   changes are 1 statement apart in the body.  Re-price a device after every
+   change that touches its neighbourhood, not just after one that moves the
+   allocation.
+
+   ----- CHANGE 17.  `*(s8 *)(q + 0x42) = 0;' MOVED BACK ABOVE
+   ----- `*(s8 *)(q + 0x41) = 0;'.  20 -> 19.  CHANGE 9 IS NOW REVERTED AND
+   ----- THE SOURCE AGREES WITH THE LISTING AGAIN.
+   Change 9 moved this store DOWN below `*(u32 *)(p + 0xE0)' for a row at
+   base 52, and the old header recorded honestly that it made the source
+   disagree with `sb $zero,0x42($s3)' at 0x80016AD0 and that "the row it saves
+   is difflib re-aligning, not a fault closed".  At base 20 the target's own
+   order is a row BETTER, and the body now emits the two `sb's in the
+   listing's order.  Two positions tie at 19 (above `x++;' and above
+   `*(s8 *)(q + 0x41) = 0;'); the one in the body is the one the listing
+   witnesses.
+
+   ----- (E) IS NOW 7 ROWS AND ITS CAUSE IS A SINGLE sched1 TIE-BREAK CHAIN.
+   The 19-row diff localises it completely.  Every register in the body except
+   `g' matches the target, and every tail-block instruction except two is in
+   the target's position:
+     target 300/302  `lui $t0,%hi(D_80083160)' / `addiu $t0,$t0,%lo'
+     cand   324/331  `lui $a2,%hi(D_80083160)' / `addiu $s2,$a2,%lo'
+   plus two register rows (`sh $v1,0xC4($t0)' at 340 and `lhu $v0,0xC6($t0)'
+   at 350, both at the SAME positions in both streams) and three alignment
+   rows.  The two consumers are position-exact; only the address pair is late.
+
+   *** THE MECHANISM IS `adjust_priority' / `birthing_insn_p', AND I
+       CONFIRMED IT IN THE READY LIST RATHER THAN INFERRING IT.  The `.sched'
+       ready-list trace for the 19-row body:
+         T-46: 926 (4) 924 (4) 807 (7f000001)            -> 807
+         T-47: 926 (4) 924 (4) 806 (7f000001) 856 (7f..) -> 856
+         T-48: 806 (7f..) 926 (4) 924 (4) 855 (7f..)     -> 855
+         T-49: ... 850 (7f..) 853 (7f..)                 -> 853
+         T-50: 850 847                                   -> 850
+         T-51: 847 849                                   -> 849
+         T-52: 847 806 926 924                           -> 847
+         T-53: 806 (7f000001) 926 (4) 924 (4)            -> 806
+       807 is `(set (reg/v:SI 86) (lo_sum (reg 308) D_80083160))' -- reg 86 is
+       `g' -- and 806 is its `high'.  BOTH carry LAUNCH_PRIORITY 0x7f000001,
+       which `adjust_priority' (sched.c:2583) grants when `birthing_insn_p'
+       holds: a SET of a REG that is live at that point with
+       `reg_n_sets[regno] == 1'.  sched runs BACKWARD, so a boosted insn is
+       chosen as soon as it is ready and therefore emitted LATE.  806 loses
+       only to boosted insns with a HIGHER `INSN_LUID' (rank_for_schedule's
+       tie-break), which here are the `k = D_800DD264[...]' chain (847, 849,
+       850, 855, 856), and runs out of competitors at T-53 -- emitted at
+       block position 22.  The target's is at block position 3, i.e. it has to
+       lose about 37 tie-breaks, not 7. ***
+
+   THE OBVIOUS FIX FIRES AND IS A REGRESSION, MEASURED 28 WAYS.  Giving `g' a
+   second set kills the boost: with `__asm__("" : "=r"(g) : "0"(g));' after
+   `g = (u8 *)&D_80083160;' the ready list reads `807 (1)' instead of
+   `807 (7f000001)' and `.lreg' reports reg 86 with 6 refs instead of 8 -- the
+   mechanism is not in doubt -- and 807 then loses 9 tie-breaks instead of 1
+   and the score gets WORSE.  The tie at each of eight positions, alone and
+   with each compensation pair removed:
+     after `g = ...'                   399/29   + no n pair 398/46
+     before `k = ...'                  399/29   + no n pair 398/46
+     after `*(s16 *)(g + 0xC4) = k;'   398/30   + no n pair 397/47
+     before the `g + 0xC6' read        398/30   + no n pair 397/47
+     after the `g + 0xC6' read         398/28   + no n pair 397/45
+     before the func_8009FB34 line     398/28   + no n pair 397/45
+     after `D_80082A3B = -0x24;'       398/28   + no n pair 397/45
+     inside BOTH final-`if' arms       398/19   (byte-identical: the set is
+                                        dead there and does not survive)
+   and a REAL dead second set (`g++;' with no cancelling `g--;', which
+   flow does not delete and which costs a word) is 399/29 at two positions,
+   398/46 with the n pair removed.  Two ties at once: 398/30.
+   With the final-`if' device ALSO removed, so `g' crosses no call and is a
+   two-set global allocno: tie after the 0xC4 store 398/34, after the 0xC6
+   read 398/29, after `D_80082A3B' 398/29, after `g = ...' 399/36, both ties
+   398/34, plus `g' set before the i-loop 398/33.  NONE reaches 19 and NONE
+   puts `g' in `$t0'.  So: the unboost is the right mechanism for the
+   POSITION and it does not deliver the position, because the ready list runs
+   dry instead of handing 807 thirty more competitors.  **What (E) needs is
+   more boosted, higher-LUID insns ready between T-53 and T-70** -- i.e. a
+   tail block whose later address computations become ready later -- and that
+   is a statement-order question the 304-candidate sweep did not reach,
+   because it only moves one statement at a time.
+
+   ----- THE DEVICE'S PRICE AT 19, AND THE COMPENSATION PAIRS' PRICE AT 19.
+     final-`if' device removed                      398/29  (worth 10 rows)
+     device condition `if (g)' -> `if (b)'          398/29  (so it is still
+       the `g' REFERENCE doing the work, not the duplicated arm)
+     device removed + `g' set before the i-loop     398/24
+     device removed + that + `g' pair in the i-loop 398/31
+     remove `n++; n--;'                             397/36
+     remove `x++; x--;'                             397/43
+     both `g' memory refs rewritten as `mem/s'      398/19  (inert, as at 35)
+   The two compensation words are unchanged from the previous visit's
+   finding: the `x' pair's is `lbu $2,16($sp)' at the top of the tail block
+   and the `n' pair's is `addiu s7,s5,-32'; the two target words we lack are
+   (A)'s `addu $fp,$v0,$zero' and (C)'s second `addu $a0,$fp,$zero'.  So (A)
+   and (C) are still a matched pair and still cost 17 or 25 rows to attempt
+   one at a time.
+
+   ----- (A): SIX MORE SPELLINGS, ALL INERT, AND THE REASON IS NOW NAMED.
+   The target computes `&D_80083780' into `$v0', COPIES it to `$fp' and
+   copies THAT to `$a0'; we combine the `lo_sum' straight into `$s8' and copy
+   once.  Every attempt to keep the copy alive by giving the address a SECOND
+   USE is byte-inert at 398/19:
+     `n->unk_08 = (UnkVec *)D_80083780;' (symbol at the store)   398/19
+     `func_8003DB4C((int *)D_80083780, 6);' (symbol at the call) 398/19
+     both of those together                                      398/19
+     `q = (u8 *)D_80083780; m = (UnkVec *)q; n->unk_08 = ...q;'   398/19
+     the same through `p'                                        398/19
+     a redundant `m = (UnkVec *)D_80083780;' after the call       398/19
+     n pair removed + symbol at the store                         397/36
+   **`&D_80083780' IS A CONSTANT, so cse1 propagates it into every use and
+   re-materialises it; a second USE can never create a register copy of it.**
+   That is why this whole family is inert and why it should not be swept
+   again.  (A) needs either a basic-block boundary between the `lo_sum' and
+   the copy -- nothing instruction-free survives jump1, see agent -d -- or an
+   explanation of the copy that is not "the value is needed twice".
+
+   ----- (C): `mostly_true_jump' IS NO LONGER THE QUESTION.  READ THIS BEFORE
+   ----- SPENDING ANYTHING ON (C).
+   `mostly_true_jump' (reorg.c) begins with
+     if (... LABEL_OUTSIDE_LOOP_P (the branch's label) ...) return -1;
+   and all three `break' branches are the same shape -- forward conditional
+   jumps out of the same `for (;;)' -- so whatever `mostly_true_jump' returns,
+   it returns THE SAME VALUE for break 2 and break 3.  (The first clause above
+   should fire and give -1 for all three; the argument does not depend on it.)
+   `fill_eager_delay_slots' with `prediction <= 0' then does
+       if (own_fallthrough) try the FALL-THROUGH thread first;
+       if (delay_list == 0) try the TARGET thread;
+   and with `prediction > 0' the other order.  Our break 2 took its
+   fall-through and our break 3 did not, from the same prediction, so the
+   discriminator is **`own_thread_p (NEXT_INSN (insn), NULL_RTX, 1)'** or a
+   refusal inside `fill_slots_from_thread' -- NOT the prediction.  The
+   previous visit's "(C) reduces to `mostly_true_jump' for break 2 against
+   break 3" is therefore unreachable as stated, and the hand-trace it
+   recommends is of the wrong function.
+   AND THE PRE-REORG STREAM ANSWERS IT.  From the `.sched2' dump of the
+   398/19 body (which is what `dbr' runs on):
+     jump_insn 138  break 1  -> `(label_ref/s 357)'  fall-through insn 147,
+                                 `(set (reg 4 a0) (const_int 5001))'
+     jump_insn 153  break 2  -> `(label_ref/s 357)'  fall-through insn 161,
+                                 `(set (reg 2 v0) (high D_8008146C))'
+     jump_insn 169  break 3  -> `(label_ref/s 357)'  fall-through insn 188,
+                                 `(set (reg 6 a2) (const_int -1024))'
+     code_label 357 ... insn 374 `(set (reg 4 a0) (reg/v 30 $fp))'
+                        insn 383 `(set (reg/v 17 s1) (const_int 7))'
+   Four facts fall straight out of that, and three of them retire guesses:
+   * **All three breaks jump to the SAME label**, so `insn_at_target',
+     `own_target' and `opposite_needed' are IDENTICAL for all three.
+   * **`label_ref/s' IS `LABEL_OUTSIDE_LOOP_P'** (it is `in_struct' on a
+     LABEL_REF), so `mostly_true_jump's first clause fires and the prediction
+     really is -1 for all three.  Confirmed, not assumed.
+   * **All three OWN their fall-through**: between each branch and its trial
+     the dump holds only NOTE_INSN_DELETED, no CODE_LABEL, so
+     `own_thread_p (..., allow_fallthrough = 1)' returns 1 for all three.
+   * **`move $a0,$fp' is insn 374, the join block's FIRST insn**, and reorg
+     MOVED it out of the join into break 1's slot (own target thread) and
+     copied it for the others.  That is where that slot insn comes from in
+     both streams.
+   So every input to the decision is the same for the three branches except
+   ONE: the hard register the trial insn SETS -- `$a0', `$v0', `$a2'.  (C) is
+   therefore exactly ONE test, `! insn_sets_resource_p (trial,
+   &opposite_needed, 1)' in `fill_slots_from_thread', where `opposite_needed'
+   is `mark_target_live_regs' at label 357.  Our break 1 and break 3 are
+   REFUSED (the argument registers `$a0'/`$a2' are in that set, because the
+   join block's `func_800A2B04' call uses them) and our break 2 is ALLOWED
+   (`$v0' is not).  **The target refuses break 2 too, so in the ROM `$v0' is
+   live into the join block and in our body it is not.**  That is the whole of
+   (C), it is one resource question, and it is what to spell against.
+   What will NOT work, and why, so it is not re-tried: reordering the three
+   tests so that break 2's fall-through sets an argument register changes
+   which side effects run (func_80033BC0 is called conditionally), and the
+   five condition spellings in the -d section are all byte-identical because
+   they do not change which register test 3's first insn writes.
+   AND READ THE PRE-REORG STREAM, NOT THE LISTING, FOR THE THREADS: the slot
+   insn the target uses at breaks 1 and 2 (`addu $a0,$fp,$zero') is NOT the
+   first insn of either `.Llo16_800167D8' or `.Llo16_800167DC' in the FINAL
+   stream -- reorg MOVED it out of the join block into the slots -- so the
+   "which thread did this slot come from" reading has to be done on the
+   stream reorg saw, which is the `.dbr' dump's input.  The previous visit's
+   break-by-break table is a reading of the output.
+
+   ----- WHAT I RULED OUT, SO IT IS NOT SWEPT AGAIN.
+   * **THE CROSS-VALUE MERGE LEVER HAS NOTHING TO BUY HERE, AND THE DIFF
+     PROVES IT BEFORE ANY MEASUREMENT.** The 19-row diff contains exactly ONE
+     register disagreement in the whole body (`g': `$s2' against `$t0'), so
+     every other local is already in the register the target keeps it in.  I
+     built the target's name-to-hard-register map anyway: `$s7'=n, `$fp'=m,
+     `$s6'=r, `$s5'=p, `$s3'=q, `$s1'=i AND b, `$s0'=d plus two compiler
+     temps, `$t0'=g plus two compiler temps, `$s4'/`$s2' temps only.  The only
+     group of two or more NAMED locals is `i' and `b', and the allocator
+     ALREADY shares `$s1' between them in our body without being asked.
+     Measured anyway, five merges, all regressions:
+       `b' merged into `i' (one s32 name for both)   400/41
+       `k' merged into `v'                           399/37
+       `k' merged into `d'                           398/31
+       `v' merged into `d'                           399/23
+       `xx' merged into `c'                          398/30
+     Legality was audited by hand first: each merged name's first appearance
+     in its new role is a WRITE on every path (`i' is dead after the
+     2-iteration loop, `v' and `d' never overlap, `k' is written after both).
+   * The `update_equiv_regs' / REG_EQUIV doubling lever (local-alloc.c:1094)
+     does NOT apply to this function at all: it takes no parameters, and the
+     doubling is gated on a note `assign_parms' attaches to a parameter's
+     initialising insn.
+   * **STATEMENT RELOCATION IS NOW EXHAUSTED ON THE 398/19 BODY**, 15576
+     candidates, every run SERIAL, every run reporting 0 missing measurements
+     and a base-19 canary:
+       304   single relocations, every tail-block statement to every other
+             position, with a dependency table for `b', `g', `k' and the
+             glued pairs
+       5039  ALL permutations of the run `D_800DCE60[0] = k;' ..
+             `D_800E4938[2] = 0;'
+       5039  ALL permutations of the run `*(u16 *)(p + 0xA2) |= 0x10;' ..
+             `*(u32 *)(p + 0xE0) = 0x2C808080;'
+       1428  pairs of relocations over that first run plus
+             `D_80083460h[1] |= 2;' (8 statements)
+       3735  pairs of relocations over the ten-store run before
+             `func_80094988' (its 90 singles were empty too)
+       18, 18, 3  the `p+0x94'/`p+0x118'/`q+0x2A', the
+             `D_800E3540'/`D_80081484'/`D_80081470' and the
+             `p[0x9A]'/`q+0x1C' runs, fully permuted
+       96, 96  the `x' and `n' cancelled pairs REMOVED and re-inserted at
+             every statement boundary in the function
+     A full permutation subsumes every single, pair and triple relocation
+     inside its run, so the two 7-statement runs are CLOSED, not sampled.
+     Statements containing a call were pinned and never moved across: moving
+     a store across a call is a semantic change and this sweep does not make
+     one, which is why the runs stop where they do.
+   * **THE `x' PAIR RE-SITE SWEEP FOUND 398/18 AND IT IS UNDEFINED BEHAVIOUR.
+     DO NOT LAND IT.** `x++; x--;' placed before the
+     `m = (UnkVec *)D_80083780;' INSIDE the
+     `do { } while (func_800A4E2C(&x, &y) < 0)' measures 398/18, and on the
+     first iteration `x' has not been written yet -- `func_800A4E2C' is what
+     writes it, on the line below.  This is a DIFFERENT site from the 398/33
+     UB find the -d section records (that one is the top-level `m = ...',
+     above the `if'), same variable and same class, and a hand sweep found it
+     again.  **18 is not a floor and says nothing about what safe C can reach
+     here.**  The valid `x' sites all TIE at 19: before
+     `b = (u8 *)0x80010000;' (the body's own), before
+     `g = (u8 *)&D_80083160;' and before `*(u16 *)(p + 0xA2) |= 0x10;'.  The
+     `n' pair ties at 19 at its own site and before
+     `y = D_80082E60.unk_12;'.  Removal costs: `x' 397/43, `n' 397/36.
+   * All five tool sweeps, re-run on the 398/19 body, every one reporting
+     base 19: refsweep 19 names / 2774 insertion points "no cancelled pair
+     helps"; devsweep 103 statements x 19 names = 2060 per round "no wrapper
+     helps"; stmtsweep "2 movable assignment(s)", "no safe move helps";
+     widthsweep "no width change helps"; partsweep "no partition helps".
+
+   ==========================================================================
+   NOTE ON EVERY NUMBER BELOW THIS LINE: it was measured on the 398/34,
+   398/35, 398/44, 398/46 or 398/50 body, all of which are three to five
+   changes old.  Treat each as a direction, not a price.
 
    ==========================================================================
    AGENT lo16-65b8-d, 2026-12-01.  50 -> 34.  FIVE CHANGES, AND BOTH BIG ONES
@@ -260,7 +575,10 @@
    this agent must not make; and measured here they are inert (r24/r26) or a
    regression (r2c, 39), so there is no reason to make them for THIS function. ***
 
-   ----- CHANGE 14.  THE `g++; g--;' PAIR MOVES TO JUST ABOVE
+   ----- CHANGE 14.  [REVERTED BY AGENT -e's CHANGE 16: the `g++; g--;' pair
+   ----- is GONE.  At base 27 removing it is word-neutral and worth 7 rows,
+   ----- so this change went from +1 to -7 once change 15 landed one
+   ----- statement away from it.]  THE `g++; g--;' PAIR MOVES TO JUST ABOVE
    ----- `D_800DCE60[0] = k;'.  35 -> 34.  AND IT RETIRES THE PARK'S
    ----- "POSITION-INSENSITIVE" CLAIM FOR THE THIRD TIME.
    The park had 306 whole-group relocations of `g = ...; g++; g--;' measured
@@ -374,7 +692,12 @@
    3 under every spelling of test 3 that compiles to the same code, so the
    lever is not in the source text of the tests.
 
-   ----- (E), 22 rows, UNMOVED.  The MEM_IN_STRUCT_P lever does NOT reach it:
+   ----- (E), 22 rows, UNMOVED.  [SUPERSEDED by agent -e: (E) is 7 rows and
+   ----- its 22-row statement "hangs on finding a block boundary inside the
+   ----- tail block" is NOT how it moved -- three statement-order changes and
+   ----- deleting the `g' pair took it to 7 with no new block at all.  The
+   ----- sched1 reading below is still correct for the body it was taken on.]
+   The MEM_IN_STRUCT_P lever does NOT reach it:
    the tail block's pinned load pair (`lbu $a0,0x24($s6)' / `lbu $a1,0x25($s6)'
    at target 330/332, candidate 339/340) has the same shape as (D)'s, but
    every combination of tail-block store conversions is inert at 35 or costs
@@ -479,7 +802,9 @@
       0x2C808080;'.  52 -> 51.  `r' has a SYMBOL base and `p' a pointer base,
       so init_alias_analysis disambiguates them and the target's own stream
       puts `sw $v1,0xC($s6)' BETWEEN the `lhu' and the `sh' of the p+0xA2 RMW.
-   9. `*(s8 *)(q + 0x42) = 0;' MOVED DOWN below `*(u32 *)(p + 0xE0) = ...'.
+   9. [REVERTED BY AGENT -e's CHANGE 17 -- at base 20 the listing's own order
+      is a row better.]
+      `*(s8 *)(q + 0x42) = 0;' MOVED DOWN below `*(u32 *)(p + 0xE0) = ...'.
       52 -> 51 alone, 50 paired with 8.  Re-measured TWICE as a 2-row cost to
       revert (398/52 at base 50, 398/48 at base 46), so it stays -- but it
       makes the source DISAGREE with `sb $zero,0x42($s3)' at 0x80016AD0 and
@@ -565,7 +890,50 @@
    threshold question is moot for this body: the dump shows all four refused.
 
    ==========================================================================
-   NEXT AGENT, IN ORDER (agent lo16-65b8-d).
+   NEXT AGENT, IN ORDER (agent lo16-65b8-e, the CURRENT list).
+
+   WHAT IS CLOSED -- DO NOT SPEND IT AGAIN:
+     * (B) and (D).  Both are in the body.
+     * The free-doubling carrier space (8 sets, all byte-identical) and the
+       MEM_IN_STRUCT_P conversion of every OTHER site (11 groups).
+     * (A)'s "give the address a second use" family: 6 more spellings this
+       visit, all byte-inert, and the reason is structural -- `&D_80083780'
+       is a CONSTANT, so cse1 re-materialises it and no second use can ever
+       force a register copy.  Do not sweep it again.
+     * The cross-value merge lever: the 19-row diff has exactly one register
+       disagreement in the body, so there is nothing to merge.  Five merges
+       measured, all regressions.
+     * `update_equiv_regs' / REG_EQUIV doubling: inapplicable, no parameters.
+     * The second-set-on-`g' family (28 measurements, the ready-list trace
+       confirming the boost dies), and the final-`if' device's own price (10
+       rows), and all three compensation pairs' prices, all at base 19.
+     * All five tool sweeps at base 19, and ~6400 hand statement relocations
+       and relocation pairs at base 19.
+
+     1. (E), 7 rows.  Fully localised: `lui'/`addiu' for `g''s address at
+        block positions 22 and 29 instead of 3 and 5, and `g' in `$s2'
+        instead of `$t0'.  The cause is `adjust_priority's LAUNCH_PRIORITY
+        boost plus `rank_for_schedule's INSN_LUID tie-break (trace above).
+        The one axis not reached: a tail-block statement order that leaves
+        MORE boosted, higher-LUID insns ready between T-53 and T-70.  Single
+        and paired relocations are exhausted; what is not is a three-way or
+        whole-group permutation of the `k = D_800DD264[...]' chain against
+        the D_800DCE60/D_800E4938 stores.  Do NOT re-try the second set --
+        it fires and it is a regression, 28 ways.
+     2. (C), 6 rows, and the previous visit named the WRONG function.  The
+        prediction is -1 for all three breaks (LABEL_OUTSIDE_LOOP_P), so the
+        discriminator is `own_thread_p' on break 2's fall-through, not
+        `mostly_true_jump'.  Start there.  It adds a word and the cheapest
+        pair to give back now costs 17 rows, so (C) and (A) have to be
+        attempted together or not at all.
+     3. (A), 5 rows.  Lowest value and the family above is closed.
+     4. Re-run the five tool sweeps after ANY change: this visit's three
+        changes were each worth 7, 7 and 1 rows, and two of them were
+        REJECTED ENTRIES in this park's own table measured on an older body.
+
+   ==========================================================================
+   NEXT AGENT, IN ORDER (agent lo16-65b8-d -- SUPERSEDED, kept for its
+   derivations; its row counts are from the 398/34 body).
 
    WHAT IS CLOSED -- DO NOT SPEND IT AGAIN:
      * (B) and (D).  Both are in the body.
@@ -790,18 +1158,16 @@ void func_lo16_800165B8(void)
     *(u16 *)(p + 0xA2) |= 0x10;
     *(s32 *)(q + 0x14) |= 0x4000;
     *(UnkDngLo16Name13 *)(q + 0x34) = *(UnkDngLo16Name13 *)0x8001020C;
+    *(s8 *)(q + 0x42) = 0;
     *(s8 *)(q + 0x41) = 0;
     *(u32 *)(p + 0xDC) = 0x2C808080;
     *(u32 *)(p + 0xE0) = 0x2C808080;
-    *(s8 *)(q + 0x42) = 0;
     k = D_800DD264[(s16)(*(u16 *)(b + 0x20A2))];
     *(s16 *)(g + 0xC4) = k;
-    g++;
-    g--;
     D_800DCE60[0] = k;
+    D_800DCE60[3] = D_800DD26C[(s16)(*(u16 *)(b + 0x20A0))];
     D_800DCE60[2] = 0;
     D_800DCE60[1] = *(u16 *)(g + 0xC6);
-    D_800DCE60[3] = D_800DD26C[(s16)(*(u16 *)(b + 0x20A0))];
     D_800E4938[0] = 0;
     D_800E4938[1] = (s32)n;
     D_800E4938[2] = 0;
