@@ -3626,6 +3626,59 @@
    *** use is +1 word at ZERO rows, so three of them land back at 774 words and
    *** 99 rows, worse than 85.  RECORDED SO THE ARITHMETIC IS NOT REDONE.
 
+   ## THE PAYER IS REAL AND NO PAYEE IN THIS PARK CONVERTS IT
+   ## (dispatcher, 2026-12-02, run 2 harvested and two axes swept on it)
+
+   RUN 2's 42 FINDS, ALL SCREENED ON (words, rows): NO WORD-EXACT CELL BEATS
+   85 -- the best 774 cells are two ties at 774/85.  The run's entire value is
+   one payer.
+
+   *** THE PAYER: 773 words / 83 ROWS.  One word SHORT and TWO ROWS BETTER
+   *** than the live body.  Every earlier payer here cost rows or at best broke
+   *** even (the `nv' hoist is -1 word at ZERO rows), so a payer that BUYS rows
+   *** is new to this park.  Body and the permuter's own diff are preserved at
+   ***   docs/dng-parks/bodies/func_lo16_80019AF8_payer_773_83.unit.c
+   ***   docs/dng-parks/bodies/func_lo16_80019AF8_payer_773_83.diff.txt
+   *** Two atoms: `D_8001F664 = 2;' wrapped in an instruction-free
+   *** do-while(0), and `nr = *cc;' hoisted above the identical-armed `if (y)'
+   *** with `*cc = (*cc) - 1;' becoming `*cc = nr - 1;'.  LEGAL: `nr' is
+   *** already dead across that window because the ORIGINAL clobbers it two
+   *** lines later with `nr = *cn;'; the if/else arms are identical and write
+   *** only `rn'; nothing writes `*cc' between the hoist and its use.
+
+   AND TWO PAYEE AXES SWEPT ON THAT BASE, BOTH NEGATIVE, BOTH WITH THE CANARY
+   HELD AT 773/83 THROUGHOUT:
+
+   * CANCELLED PAIRS -- 19 scalar locals x 16 sampled anchors, COVERAGE 304 of
+     304 measured, 0 did not compile.  Best word-exact cell 774 / 85, a TIE
+     with the live body (`dd' at one anchor), then 86, 87, 87, 87, 88...
+     **The cheapest pair recovers the word and eats EXACTLY the two rows the
+     payer bought.**  That is this park's standing rule measured one more time:
+     a cancelled pair always costs rows, so it can never be the payee for a
+     row-buying payer.
+
+   * VALUE-PRESERVING CASTS -- every `name = RHS;' assignment to an `s16'
+     local, rewritten `name = (s16)(RHS);'.  That class is semantics-neutral
+     because the store already truncates.  9 s16 locals, 15 sites, COVERAGE 15
+     of 15, and **ALL FIFTEEN ARE EXACTLY INERT at 773/83** -- one distinct
+     outcome across the whole sweep.
+
+   *** AND THAT INERTNESS IDENTIFIES THE PAYING CLASS, WHICH I HAD WRONG.  The
+   *** cast that took 102 -> 101 is on `nxt', and `nxt' IS NOT AN `s16' LOCAL
+   *** -- so that cast TRUNCATES rather than preserving, and that is why it
+   *** changed codegen at all.  The free-word payee is therefore a TRUNCATING
+   *** cast on a wider local, legal only where the value provably fits, which
+   *** is exactly the class whose sweep floors are "systematically illegal"
+   *** (they truncate a pointer or the -1 sentinel).  A value-preserving cast
+   *** buys nothing.  SO THE NEXT PAYEE MUST BE FOUND SITE BY SITE WITH A
+   *** LEGALITY ARGUMENT, NOT BY A SWEEP.
+
+   WHAT WOULD CLOSE IT: a +1-word payee costing FEWER THAN TWO ROWS, composed
+   with the 773/83 payer, lands 774 / <85.  Known payees: a truncating cast at
+   a use is +1 word at ZERO rows (one is already spent in the live body); a
+   cancelled pair is +1 word at +2 rows and therefore exactly breaks even.
+   A SECOND truncating cast, legality-proved, is the shape of the next win.
+
    *** WHERE VISIT 10 SHOULD START.  The live body is 774/89 ON THE UNIT AS
    IT STANDS AFTER COMMIT 6de4cb1d; if another sibling lands in `ovl_dng_lo16'
    first, re-measure the committed body from a pristine splice before trusting
