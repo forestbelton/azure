@@ -1,13 +1,16 @@
 /* func_lo16_800165B8 -- ovl_dng_lo16, 398 target words.
    WORD-EXACT, **7 aligned differences** (was 19, was 34, was 50).
+   **ALL SIX CLUSTERS ARE NOW CLOSED ON A MECHANISM.  7 IS FINAL UNLESS THE
+   loop.c HOIST IS REFUSED, WHICH IS PRICED AT -61.**
    Worked by agent lo16-65b8 (2026-11-30), lo16-65b8-b, lo16-65b8-c,
    lo16-65b8-d, lo16-65b8-e, lo16-65b8-f, lo16-65b8-g, lo16-65b8-h
-   (all 2026-12-01) and lo16-65b8-i (2026-12-02).
+   (all 2026-12-01), lo16-65b8-i and lo16-65b8-j (2026-12-02).
    **(A), (C) AND THE 40/41 TRANSPOSITION ARE ALL CLOSED BY AGENT -i, EACH ON A
-   NAMED COMPILER GATE AND EACH AT ZERO NET WORDS: 19 -> 17 -> 9 -> 7.  THE
-   ONLY CLUSTER LEFT IS (E), 7 ROWS, WHICH -h PRICED AT -61 BY ITS ONE KNOWN
-   ROUTE.  ALL THREE OF -i's CLOSURES CAME OUT OF GATES THIS PARK HAD WRITTEN
-   OFF -- READ -i's SECTION BEFORE BELIEVING ANY "CLOSED" HEADER BELOW IT.**
+   NAMED COMPILER GATE AND EACH AT ZERO NET WORDS: 19 -> 17 -> 9 -> 7.  (E),
+   THE LAST CLUSTER, IS CLOSED BY AGENT -j ON TWO MEASURED MECHANISMS -- ITS
+   POSITION IS DEPENDENCE-FORCED (NOT PRIORITY-CHOSEN) AND ITS REGISTER IS THE
+   FUNCTION'S SPILL REGISTER.  READ -j's AND -i's SECTIONS BEFORE BELIEVING ANY
+   "CLOSED" HEADER BELOW THEM.**
 
    MEASURED, in a PRISTINE copy of committed csrc/ + parksplice of THIS park:
 
@@ -23,12 +26,170 @@
    Remaining 7, all one cluster:
      (E)  7 rows  299/300/302 + 324/331 + 340/350
                   `g''s address: 2 misplaced words + its register + 3
-                  alignment rows.  -h priced the only known route at -61.
+                  alignment rows.  -h priced the only known route at -61 and
+                  -j closed the cluster on two further mechanisms.
+   **AND THE BYTE-LEVEL RESIDUE IS SIX WORDS, NOT SEVEN ROWS.**  Candidate word
+   300 is `lui $s1,0x8001' from `b = (u8 *)0x80010000' and target word 299 is
+   `lui $s1,%hi(D_800120A2)'; BOTH ASSEMBLE TO 0x3C118001 (the target listing
+   reads `80016A64 0180113C'), so they are the same word and `aligndiff' can
+   only miss them because it masks the `%hi'.  The 299/300/302 triple is
+   therefore a 2-WORD DISPLACEMENT ARTIFACT of `g''s pair being absent at
+   300/302, not three independent faults.  What actually differs in bytes:
+   `g''s `lui'/`addiu' at candidate 324/331 instead of target 300/302, and the
+   two uses `sh $v1,0xC4' / `lhu $v0,0xC6' off $s2 instead of $t0.
    (A), (B), (C), (D), the `n' row and the 40/41 transposition ARE CLOSED.
    (A) was 5 rows (3 of its own plus the 40/41 pair, which was a separate
    fault), (C) 6 rows as counted at base 19 and 8 as counted at base 17,
    (D) 9 and (B) 4.
 
+   ==========================================================================
+   AGENT lo16-65b8-j, 2026-12-02.  STILL 7.  NO CHANGE TO THE BODY.
+   **(E) CLOSED, AND WITH IT THE WHOLE PARK.  TWO MECHANISMS, BOTH READ OFF
+   DUMPS AND BOTH CONTRADICTING A STANDING CLAIM OF THIS PARK:
+     1. (E)'s POSITION AND REGISTER ARE ONE FAULT -- but the arrow runs
+        REGISTER -> POSITION only in the sense that both follow from `g''s
+        ALLOCATION CLASS, and the position in sched1 is DEPENDENCE-FORCED, not
+        priority-chosen.  `adjust_priority' is NOT the lever and cannot be.
+     2. THE TARGET'S REGISTER FOR `g' IS THIS FUNCTION'S SPILL REGISTER, and
+        the candidate ALREADY MATCHES the target at all 12 words where that
+        register appears.  Allocating `g' into it costs those 12 words.**
+   ~90 measurements, ALL SERIAL, 9 canaries, every canary read 398/7 (or its
+   own base 17 where the sweep ran on the device-removed body).
+   Baseline re-confirmed FIRST from a pristine `git show HEAD:csrc/
+   ovl_dng_lo16.c' + parksplice of this park: 398 words, 7 aligned rows, and
+   `ovlverify' 398/398/35 masked.  Final body re-verified the same way.
+   csrc/, include/, splat/ and tools/ untouched.  No sweep tool was re-run:
+   the body did not change, so -i's ten empty verdicts still scope to it.
+
+   ----- FIRST, THE THREE ALLOCATION CLASSES `g' CAN HAVE, ALL MEASURED ON
+   ----- THIS BODY, WITH `.lreg'/`.greg' SCOPED TO THIS FUNCTION'S SECTION.
+   `g' is `reg/v:SI 87' (`.rtl' insn 798 = `high D_80083160' into temp 306,
+   insn 799 = `lo_sum' into 87).  Three bodies, three classes, three registers
+   AND THREE DIFFERENT POSITIONS -- which is the dispatcher's "is it one
+   fault" question answered YES by measurement:
+
+     body                         .lreg on reg 87           reg  pair at   rows
+     A  park (device, `g' set in
+        the tail block)           4 refs/94 insns, X3 calls  $s2  324/331   7
+     A' device removed            3 refs/24 insns, BLOCK 22
+                                  (no calls clause)          $a2  323/--   17
+     B  `g' set above the i-loop,
+        device removed            3 refs/100 insns, NO calls $t0  281/282  12
+     B' `g' set above the i-loop,
+        device KEPT               4 refs/170 insns, X3 calls $s2  281/282   8
+
+   `;; Register 87 in 6' in A''s `.greg' is local-alloc giving it $a2; A and B'
+   send it to global alloc (`;; 19 regs to allocate' contains 87) and it comes
+   out $s2; B is the only one that reaches $t0, and it does so through
+   `global.c:927' -- `allocno_calls_crossed == 0' makes `used1' the FIXED set
+   rather than `call_used_reg_set'.  **B' AT 398/8 IS NEW AND IS THE SECOND-
+   BEST BODY THIS PARK HAS EVER HAD**: one row worse than the park, with `g''s
+   pair moved out of the tail block entirely.
+
+   ----- SECOND: THE POSITION IS FORCED BY THE DEPENDENCE GRAPH.  THE BOOST
+   ----- AXIS IS RETIRED ON A MECHANISM, NOT ON A SCORE.
+   -i reported that killing `birthing_insn_p's boost does not move the pair.
+   That is right and here is WHY, which -i did not have.  In the park's own
+   `.sched' trace (tail block, 70 cycles, T-70 is block position 0):
+
+     ;; insn[ 799]: priority =    1, ref_count =    3
+     ;; ready list at T-46: 918 (3) 916 (3) 799 (7f000001), now 799 918 916
+
+   insn 851 is `sh k,196(g)' -- `g''s FIRST use, priority 5 -- and it is
+   scheduled at T-45, i.e. block position 25.  **799 becomes ready only when
+   851 is placed, and it is placed immediately before it.**  Now the control:
+   `i' re-used as `g''s carrier (`i = (s32)&D_80083160;' and `i + 0xC4' /
+   `i + 0xC6'), which gives that `lo_sum' dest a name with FIVE sets, so
+   `reg_n_sets != 1' and `birthing_insn_p' returns 0.  In THAT body's trace:
+
+     ;; insn[ 799]: priority =    1, ref_count =    3
+     ;; ready list at T-48: 799 (1), now 799          <- NO 7f000001.  BOOST
+                                                         IS DEAD, AND 799 IS
+                                                         THE ONLY READY INSN.
+
+   **At the cycle 799 becomes ready the ready list is EMPTY of alternatives, so
+   the scheduler must take it whatever its priority is.**  Measured 398/41
+   (the 41 are `i''s register rows all over the body, not (E)) and the pair
+   still lands at 324/332.  A second, independent unboosting carrier -- `v'
+   re-used the same way -- reads 399/20 and ALSO leaves the pair at 325/333.
+   So no priority, LUID or `adjust_priority' manipulation can move it: the
+   position is a dependence fact.
+
+   AND THE ARITHMETIC OF WHAT WOULD BE NEEDED, FROM THE SAME TRACE.  To take
+   `g' off $a2, local-alloc must see its range OVERLAP the 0x8001020C block
+   copy's address quantity, whose `find_free_reg' range is half-open and ends
+   at block position 12 (`la $6,0x8001020C' .. `lb $v0,12($6)').  799 sits at
+   position 22-24.  Even a fully unboosted 799 can only lose to 916/918
+   (priority 3, placed at positions 13 and 14), so its floor is position 15 --
+   **three positions short of 12, and that is the whole gap.**
+
+   ----- THIRD: $t0 IS THE SPILL REGISTER AND THE CANDIDATE ALREADY MATCHES
+   ----- THE TARGET EVERYWHERE IT APPEARS.  THIS IS WHY B IS A REGRESSION AND
+   ----- IT IS A SHARPER REASON THAN -g's "6 rows for 2".
+   `.greg', scoped to this function, on the three bodies:
+     A  (`g' in $s2)   `Spilling reg 8.'  x2     <- $t0
+     A' (`g' in $a2)   `Spilling reg 8.'  x2     <- $t0
+     B  (`g' in $t0)   `Spilling reg 9.'  x2     <- $t1
+   `order_regs_for_reload' (reload1.c:3925) offers reload the call-used hard
+   regs with `hard_reg_n_uses[i].uses == 0' FIRST and in ascending number, so
+   any pseudo in reg 8 evicts reg 8 from that group and reg 9 is next.  The two
+   reloads are the rematerialisations of D_800DD078's and D_800DD0A8's
+   addresses, hoisted out of the do-while by `loop.c' -- and those twelve words
+   (184/185/186 and 193/195/197) ALREADY MATCH THE TARGET BYTE FOR BYTE in $t0.
+   So B trades (E)'s 4 closable rows for 6 rows in code that was already right,
+   plus 3 because `g''s pair is then emitted in the PRE-i-LOOP block instead of
+   the tail block.  398/12, measured on this body.
+   **The reading to keep: the register the target uses for `g' is the register
+   this candidate SPILLS INTO, and every word the candidate emits in it is
+   already correct.  Stop trying to allocate into it.**  The target reaches $t0
+   for BOTH only because the ROM did not hoist those two addresses at all (-g's
+   and -h's reading), and refusing the hoist is -h's -61.
+
+   ----- WHAT -j MEASURED AND REJECTED, ALL SERIAL, ALL WITH CANARIES.
+   * **THE DEVICE'S CONDITION, ALL 16 SAFE NAMES.**  `if (g)' is UNIQUELY good
+     and the 10 rows it buys ARE `g''s free reference:
+       g 398/7 | k 398/15 | b,m,n,p,r,x,y 398/17 (= device removed) |
+       i 398/42 | q 398/65 | c 399/20 | m2 399/26 | yy 400/49 | xx 400/52 |
+       v 406/29
+     (`d', `t', `ex', `ey' are not safely assigned there and were not measured;
+     `x'/`y' are address-taken.)
+   * **THE DEVICE MOVED to every one of the 27 statements at or after `g''s
+     set**, with the final call left bare.  `func_800A6C00();' -- where it is --
+     is the ONLY placement at 398/7.  Next best 398/17 (inert), then 398/20,
+     398/27, 398/30; 14 of the 27 cost a word.  So the device cannot be used to
+     lengthen `g''s range upward: every early placement is inert or worse.
+   * **A SECOND SET ON `g' BY DUPLICATION IS BYTE-INERT, 14 PLACEMENTS.**
+     `g = (u8 *)&D_80083160;' duplicated above `r->unk_14 |= 0x8000;', above
+     the i-loop, above `func_80096088', above `D_800E3D18 = ...', above
+     `func_80094988', above `i = 7;' and inside the i-loop body: ALL 398/7 with
+     the device and ALL 398/17 without it.  The value is identical so cse
+     deletes the redundant set and `reg_n_sets' stays 1.  **Only a CROSS-VALUE
+     merge gives `g' a real second set**, and the two that work (`i', `v') are
+     the unboosting controls above.
+   * **CANCELLED PAIRS AFTER `g''s LAST USE**, 4 positions x 3 spellings
+     (`g++;g--;', `g--;g++;', `g+=2;g-=2;'): 398/16 with the device at all 12,
+     398/17 (byte-inert, combine deletes them) without it at all 12.
+
+   ----- WHAT IS CLOSED BY THIS VISIT -- DO NOT SPEND IT AGAIN.
+     * **(E), AND THEREFORE THE PARK.**  Its position is dependence-forced
+       (trace above, with an unboosted control), its register is the spill
+       register (three `.greg' bodies), and its only $t0 route is 398/12.
+     * The `adjust_priority' / `birthing_insn_p' / LUID axis on (E), for good.
+     * Duplicated-set second sets: byte-inert, 14 placements.
+     * The device's condition name (16) and the device's position (27).
+     * Cancelled pairs on `g' after its last use (12).
+
+   NEXT AGENT, IN ORDER (agent lo16-65b8-j, the CURRENT list).
+     1. NOTHING.  **BANK 398 WORDS AT 7 ROWS.**  Five of the six clusters were
+        closed by earlier visits on named compiler gates; (E) is now closed on
+        two more.  The only unexhausted thing in the whole park is -h's hoist
+        refusal, measured from two independent carriers at -61 rows, and it is
+        not a judgement call -- it is 61 rows.
+     2. If anyone reopens it, reopen THAT and nothing else: the question is
+        whether the ROM's {D_800E3D80}-only hoist set and the target's four
+        callee-saved registers can be true of one compile.  -h showed they
+        cannot be of any body it measured.  That is a compiler-flags question,
+        not a spelling question.
    ==========================================================================
    AGENT lo16-65b8-i, 2026-12-02.  19 -> **7**.  WORD-EXACT THROUGHOUT.
    THREE CLUSTERS CLOSED, ALL THREE ON A LINE OF COMPILER SOURCE, ALL THREE IN
@@ -325,7 +486,8 @@
    (17 or 7), so none was contaminated.  Every row this visit bought came from
    a dump plus three lines of compiler source; not one came from a sweep.
 
-   NEXT AGENT, IN ORDER (agent lo16-65b8-i, the CURRENT list).
+   NEXT AGENT, IN ORDER (agent lo16-65b8-i -- SUPERSEDED BY -j's LIST ABOVE,
+   which closed the (E) item below on two mechanisms).
 
    WHAT IS CLOSED -- DO NOT SPEND IT AGAIN:
      * (A), (B), (C), (D), the `n' row and the 40/41 transposition.  All in
