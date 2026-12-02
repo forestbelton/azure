@@ -1,4 +1,19 @@
-/* ***** ELEVENTH VISIT, 2026-12-01 (agent-s65k).  READ THE ELEVENTH AGENT
+/* ***** CURRENT FIGURE: 873 / 873 WORDS, **10 ALIGNED DIFFERENCES**, partition
+   5 register / 0 immediate / 3 opcode / 2 position; ovlverify 12 differing
+   masked.  THE BODY BELOW IS NEW (agent-s65k, 2026-12-01, eleventh visit, from
+   a PERMUTER find) AND SUPERSEDES THE 873/11 BODY SEVEN VISITS SHARED.  Every
+   "873 / 11" in the prose below refers to THAT OLD BODY.  Read item 71 first,
+   then 66-70, then the tenth visit's 57-65. *****
+
+   WHAT CHANGED, in one place.  State 2's then arm and state 3's colour block;
+   nothing else in the function moved, and the five locals `c', `e', `k2', `o',
+   `h' plus two new ones (`s32 k3; u32 *dp;') are the whole declaration delta.
+   State 3 now carries item 41's `dp' AND route 3's raw-condition-local tie;
+   state 2 carries the same local with the tie moved INSIDE the `if' and the
+   constant pair left unfed, which is the permuter's contribution (item 71).
+   The one row gained over the old body is in STATE 3.
+
+   ***** ELEVENTH VISIT, 2026-12-01 (agent-s65k).  READ THE ELEVENTH AGENT
    SECTION (items 66-70) FIRST, THEN THE TENTH (57-65).  THE TENTH VISIT'S
    ROUTE 3 IS NOW MEASURED TO ITS FLOOR AND CLOSED BY DERIVATION; ITS ROUTE 1
    IS THE ONLY ROUTE THAT CAN REPRODUCE THE TARGET'S ARM, AND ITEM 68 SAYS WHY
@@ -3131,37 +3146,211 @@
         position**, not the tenth visit's 873/13.  Both delay slots are filled,
         both `high's are placed as the target places them, and the residue is
         five register rows plus one derived three-row fault per block.
+        **DONE, AND IT PAID: SEE ITEM 71.  The park is now 873 / 10.**
      4. Before that, run the four sweeps ON ITEM 66's BODY: every recorded
         sweep negative in this park belongs to the parked body.
+        **DONE on the 873/10 body: see item 72.**
      5. Not worth a compile: naming the discarded read; feeding a tie from the
         loaded global; the declared width of the condition local; anything
         about the colour statement's own SHAPE (now nine independent closures);
         plus everything item 65 lists.
 
-   OWNS jtbl_s65_80024048 -- unchanged by this run.  The body below is
-   BYTE-IDENTICAL to s65j's/s65b's/eb4ec0bd's/a334's/h406's/h340's; I added,
-   removed, reordered and re-gated no arm, and no cell I measured was kept, so
-   the standalone-compile reading of the table (`.word $L28 / $L29 / $L33 /
-   $L54 / $L72', strictly ascending emitted-address order) stands and was NOT
-   re-run.  It MUST be re-run before this body, or item 66's, is ever landed.
+   ---------------------------------------------------------------------------
+   THE PERMUTER RUN, AND THE ROW IT FOUND.  873 / 10.
+   ---------------------------------------------------------------------------
 
-   GATE (agent-s65k, 2026-12-01).  `parksplice.py func_s65_8002458C' into a
-   private copy of committed `csrc/ovl_dng_s65.c' reported "873 words, 11
-   aligned differences" (22 declaration lines, placement 1 of 1);
-   `aligndiff.py <copy> func_s65_8002458C --breakdown': 873/873, 11 rows,
-   partition 2/0/5/4, 11 independent / 0 branch displacement.  `ovlverify.py'
-   over all FIVE definitions in that copy, named literally (exit 0):
+   71. **THE PERMUTER WAS RUN ON ITEM 66's CELL AND IT MOVED A ROW -- THE FIRST
+       ROW THIS BODY HAS MOVED SINCE THE SEVENTH VISIT.**  The body above IS the
+       find, reconstructed in house style and re-measured.
+
+       THE RUN, figures verbatim from `nonmatchings/permlog.tsv':
+           permimport --source <item 66's cell, the whole unit copy>
+             -> "permsafe: 0 gte operand(s) hoisted", scaffolded clean
+           permrun --minutes 3 --jobs 6
+             -> 3m, 4654 iterations, **base=545, best=345**, rate=25.8/s,
+                found = output-345-1, output-405-1, **output-405-2**,
+                        output-445-1, output-450-1, output-470-1
+       `base=545' is a REAL base, not `?', so the run is a measurement.  Note
+       this base is NOT comparable to the 2026-12-01 dispatcher screen's
+       `base=685': that one imported the 873/11 park, this one imported item
+       66's cell, and permuter scores are only valid against their own base.
+
+       GATE 1, MEASURE IT (`measure_finds.py func_s65_8002458C 6'; the park
+       baseline it printed was the OLD 873/11 body):
+           output-345-1   871 words   18 rows    <- best SCORE, one word short
+           output-405-1   871 words   27 rows
+           **output-405-2  873 words   10 rows**  <- the only improvement
+           output-445-1   873 words   15 rows
+           output-450-1   873 words   16 rows
+           output-470-1   874 words   20 rows
+       **The best-scoring find is a word short and 18 rows; the find that pays
+       scored FOURTH.**  That is the two-condition screening rule doing its job
+       in both directions at once -- score ordering and row ordering disagree
+       completely here, and three of the four word-exact finds are worse than
+       the base they came from.
+
+       GATE 2, READ WHAT IT MEANS.  The find's ONE change from item 66's cell is
+       in state 2's then arm: **the tie moves INSIDE the `if', ahead of
+       `cv = 0x709070;', and `cv |= 0xE080;' is left unfed.**
+           c = *(u8 **)(D_800814A8 - 0x14);
+           *(volatile u16 *)(D_800814A8 + 0x98);
+           k3 = *(volatile u16 *)(p + 0x20);
+           cv = 0x800000;
+           cv |= 0xE080;
+           if ((k3 & 1) != 0)
+           {
+               __asm__("" : "=r"(cv) : "0"(cv), "r"(k3));
+               cv = 0x709070;
+           }
+           *(u32 *)(c + 0xC) = cv;
+       Semantics: `cv' is 0x80E080, becomes 0x709070 when the bit is set, and is
+       stored -- IDENTICAL to the ternary the park carried for ten visits.  The
+       tie reads `cv' and `k3', both assigned on the only path that reaches it,
+       so the brief's gate-2 rule is satisfied; its OUTPUT `cv' is then
+       overwritten, which is the one thing to notice (see below).  Both volatile
+       reads are present exactly once, unconditionally within the arm, in the
+       parked order.  No uninitialised read, no conditional volatile read made
+       unconditional, no store/read-back, nothing moved past its initialising
+       store.  State 3 is item 66's cell unchanged.
+
+       GATE 3, SPLIT IT -- and the split is the interesting part, because **the
+       permuter's change is INERT ON ITS OWN AND BIT-INERT AT THAT**:
+           old parked body                              873 / 11   2/0/5/4
+           item 66's cell (`dp' + k3 tie in both)       873 / 11   5/0/2/4
+           **the find = item 66 with S2's tie moved in  873 / 10   5/0/3/2**
+           S2's change ALONE on the old parked body     873 / 11   2/0/5/4
+             -- **partition BIT-IDENTICAL to parked.**  With no tie between
+                them `cv = 0x800000; cv |= 0xE080;' is folded back into one
+                CONST_INT (item 52/61's fold) and the tie, whose only output is
+                immediately overwritten, is DELETED (item 69's rule).  So state
+                2 reverts exactly to the parked shape and the change is worth
+                nothing by itself.
+           S2's change + the k3 tie in S3, NO `dp'       873 / 11   2/0/3/6
+           the find's S2 shape in BOTH arms + `dp'       873 / 14  10/0/4/0
+       **So the row is a three-way coincidence: it needs `dp' in state 3, route
+       3's tie in state 3, and state 2 REVERTED to the parked shape by a device
+       that compiles to nothing.**  Changes that only pay together, for the
+       third time on this park (items 30, 66, 71).
+
+       WHAT THE 10 ROWS ARE, priced from the 873-word body:
+         * 3 rows, state 2 (target words 137, 143, 150): the parked body's own
+           state-2 residue, unchanged -- `ori' against `nop' at 137, `nop'
+           against `ori' at 143, and the `lhu 0x98' register row at 150.  State
+           2's delay slot is NOT filled in this body; item 66's cell fills it
+           and pays four rows elsewhere for it.
+         * 7 rows, state 3 (521, 522, 522/523, 523/524, 527, 534, 537): route
+           3's shape -- the `lui 0x80' one word early, the `lui' against the
+           target's `nop', the inserted `andi 0xffff', and four register rows.
+           Item 67 derives why those three cannot be removed.
+       The old body's state 3 was EIGHT rows, so the whole gain is there.
+
+       FOR THE RECORD, THE TRADE THE PARK NOW MAKES.  Item 66's cell fills BOTH
+       delay slots (2 opcode rows) and this body fills only state 3's (3 opcode
+       rows), but this body is one row better overall and FOUR rows better on
+       ovlverify's positionwise count (12 against 16, the old body's 12).  If a
+       later visit closes state 2 by route 1, item 66's cell is the body to put
+       it on, not this one.
+
+   72. THE FIVE SWEEPS, RE-RUN ON THE 873/10 BODY -- because items 35/44/51's
+       five empty sweeps belong to the OLD body and a sweep's negative is scoped
+       to the body it was swept on.  Each sweep's own reported base was checked
+       against the measured 10 rows before its result was believed, which is the
+       contamination test the brief requires.
+           partsweep   base 10 rows, 873/873; final 10 rows -- "no partition
+                       helps".  Standalone agreement checked by the tool itself
+                       ("standalone agrees (10 rows, 873 words) -- sweeping
+                       there").
+           refsweep    base 10, final 10 -- "no cancelled pair helps"
+           devsweep    base 10, final 10 -- "no wrapper helps".  It reports
+                       "295 statement(s), 17 name(s) -> 5310 candidates per
+                       round", so this is a wide negative, not a thin one.
+                       **It also reports "0 device(s) already in the body",
+                       i.e. devsweep does NOT see the two instruction-free
+                       `__asm__' ties as devices** -- worth knowing before
+                       reading any future devsweep result on this body.
+           stmtsweep   base 10, final 10 -- "no safe move helps", over
+                       "8 movable assignment(s)"
+           widthsweep  base 10, final 10 -- "no width change helps"
+       **ALL FIVE EMPTY, and every one of the five printed its own base as 10
+       rows / 873 words**, matching the measured figure, so none of the five is
+       contaminated.  Three of them also printed "standalone agrees (10 rows,
+       873 words) -- sweeping there".  So items 35/44/51's finding survives the
+       body change: the sweep space is closed on the 873/10 body as well, and
+       the empty results are now scoped to THIS body rather than the old one.
+
+   WHAT THE NEXT VISIT SHOULD DO, FROM THE 873/10 BODY.
+     * **State 2 is the whole opening and it is worth 3 rows.**  Its residue is
+       the ORIGINAL three rows this park has carried since the seventh visit
+       (137, 143, 150) and item 68 says exactly what is wrong: the first MEM
+       after the `ori' is the volatile `lhu 0x98', so reorg will not lift the
+       `ori' into the slot.  Route 1 -- a non-volatile, live, position-pinned
+       `+0x98' read -- is the only fix that does not trade rows elsewhere, and
+       its one open question is the read's POSITION (item 69).
+     * **If route 1 is solved, put it on ITEM 66's CELL, not on this body.**
+       Item 66's cell already fills state 2's slot and differs only in paying
+       four rows elsewhere for it; if state 2's slot comes free, that cell's S2
+       spelling becomes redundant and this body's S2 becomes the right base.
+       Measure both.
+     * State 3's 7 rows are closed by derivation (item 67) except for four
+       register rows, which is what a permuter is for -- but note this run
+       already screened state 3: the find it returned changed only state 2.
+     * A SECOND permuter run on THIS body is worth three minutes and no more.
+       Import it fresh (`permimport --source' a copy carrying it): permuter
+       scores are only valid against their own base, and this base is not the
+       545 recorded in item 71.
+
+   OWNS jtbl_s65_80024048 -- **RE-SETTLED BY COMPILING, because this body
+   changes statements inside switch arms 2 AND 3.**  A standalone
+   `tools/cdkgcc -O2 -G0 -Iinclude -Ipsyq/include -Icsrc -S' emits
+   `.rdata / .align 3 / .word $L28 / $L29 / $L33 / $L53 / $L70', and those five
+   labels occur in the emitted text at lines 526, 565, 666, 1175 and 1524 --
+   STRICTLY ASCENDING emitted-address order, which is what the listing's table
+   is (0x800245F0 < 0x80024674 < 0x8002478C < 0x80024D98 < 0x8002512C).  5 words
+   = 5 cases + 0 pad, 5 distinct targets, case 0 falling through into case 1, no
+   default among the entries.  (The label NUMBERS differ from h321's/h406's
+   `$L54/$L72' because the arms' statement count changed; the ORDER is what the
+   check is about.)  It must be re-run again if any arm's contents change.
+
+   GATE (agent-s65k, 2026-12-01), covering BOTH halves of this visit.
+
+   FIRST HALF, against the OLD 873/11 body.  `parksplice.py' into a private copy
+   of committed `csrc/ovl_dng_s65.c' reported "873 words, 11 aligned
+   differences" (22 declaration lines, placement 1 of 1); `aligndiff
+   --breakdown' 873/873, 11 rows, partition 2/0/5/4, 11 independent / 0 branch
+   displacement; `ovlverify' over all FIVE definitions, named literally (exit
+   0): func_s65_8002405C 42/42 0 differing, func_s65_80024104 184/184 0,
+   func_s65_800243E4 67/67 0, func_s65_800244F0 39/39 0, func_s65_8002458C
+   873 words / 12 differing masked.  The same five with item 66's cell: four
+   siblings 0 differing, func_s65_8002458C 873 / 16 masked, aligndiff 873/11
+   5/0/2/4.  The `onefunc.py' standalone reproduced 873/11 and the partition
+   exactly, and item 66's four headline cells measured identically on the
+   standalone and on the real unit copy.
+
+   SECOND HALF, against the BODY NOW IN THIS FILE (the permuter find).  Item
+   66's cell was rebuilt from a FRESH pristine splice at the new HEAD and
+   re-measured 873/11 5/0/2/4 before import.  After writing the find into this
+   park, `parksplice.py func_s65_8002458C' into a private copy of committed
+   `csrc/ovl_dng_s65.c' reports **"873 words, 10 aligned differences"**;
+   `aligndiff --breakdown' 873/873, **10 rows, partition 5 register / 0
+   immediate / 3 opcode / 2 position, 10 independent / 0 branch displacement**.
+   `ovlverify' over all FIVE definitions in a copy carrying it (exit 0):
    func_s65_8002405C 42/42 0 differing, func_s65_80024104 184/184 0,
    func_s65_800243E4 67/67 0, func_s65_800244F0 39/39 0, and
-   func_s65_8002458C 873 words / 12 differing (masked).  The same five in a
-   copy carrying item 66's cell: the four siblings all 0 differing,
-   func_s65_8002458C 873 words / 16 differing (masked), aligndiff 873/11
-   5/0/2/4.  The `onefunc.py' standalone reproduces 873/11 and the partition
-   exactly, and item 66's four headline cells measure identically on the
-   standalone and on the real unit copy.  `csrc/', `include/' and `splat/' are
-   unmodified -- `git status --short' over all three is empty, I never edited
-   csrc/ and worked only in a private copy under `.agentwork/s65k/' with its own
-   `AZURE_SCRATCH' and `TMPDIR'.  I ran no build and no sweep.  NOT a landing.
+   func_s65_8002458C 873 words / **12 differing (masked)** -- the same
+   positionwise count as the old body, so this is an improvement on BOTH
+   metrics.  Jump table re-settled by compiling (see OWNS, above).
+   `clang-format -style=file:.clang-format' on the spliced unit copy makes NO
+   replacements.  `parkcheck.py': 10 parks checked, 0 bad.
+
+   `csrc/', `include/' and `splat/' are unmodified -- `git status --short' over
+   all three is empty, I never edited csrc/ and worked only in private copies
+   under `.agentwork/s65k/' with their own `AZURE_SCRATCH' and `TMPDIR'.  I ran
+   no build.  I ran the permuter ONCE (3 minutes, 6 jobs, after the dispatcher
+   asked for it) and the five sweeps ONCE, serially, after the permuter had
+   finished -- never a sweep and a permuter on this park at the same time, and
+   never two sweeps of one tool at once.  All five sweeps ran to completion
+   (`rc=0' each) and are recorded in item 72; nothing was left running.
+   **NOT a landing: 10 rows, not 0.**
 
 
 DECLARATIONS
@@ -3203,6 +3392,8 @@ void func_s65_8002458C(u8 *p, UnkVec *v, UnkSlot *s)
     s32 cv;
     s32 k;
     s32 k2;
+    s32 k3;
+    u32 *dp;
     s32 arr[2];
     SVECTOR a;
     SVECTOR w;
@@ -3267,7 +3458,14 @@ void func_s65_8002458C(u8 *p, UnkVec *v, UnkSlot *s)
             {
                 c = *(u8 **)(D_800814A8 - 0x14);
                 *(volatile u16 *)(D_800814A8 + 0x98);
-                cv = ((*(volatile u16 *)(p + 0x20) & 1) != 0) ? 0x709070 : 0x80E080;
+                k3 = *(volatile u16 *)(p + 0x20);
+                cv = 0x800000;
+                cv |= 0xE080;
+                if ((k3 & 1) != 0)
+                {
+                    __asm__("" : "=r"(cv) : "0"(cv), "r"(k3));
+                    cv = 0x709070;
+                }
                 *(u32 *)(c + 0xC) = cv;
             }
             else
@@ -3449,19 +3647,28 @@ void func_s65_8002458C(u8 *p, UnkVec *v, UnkSlot *s)
     case 3:
         if (*(s16 *)(p + 0x20) >= 7)
         {
+            dp = &D_800814A8;
             if (*(s16 *)(p + 0x20) < 0xD)
             {
-                c = *(u8 **)(D_800814A8 - 0x14);
-                *(volatile u16 *)(D_800814A8 + 0x98);
-                cv = ((*(volatile u16 *)(p + 0x20) & 1) != 0) ? 0x709070 : 0x80E080;
+                c = *(u8 **)(*dp - 0x14);
+                *(volatile u16 *)(*dp + 0x98);
+                k3 = *(volatile u16 *)(p + 0x20);
+                cv = 0x800000;
+                __asm__("" : "=r"(cv) : "0"(cv), "r"(k3));
+                cv |= 0xE080;
+                if ((k3 & 1) != 0)
+                {
+                    cv = 0x709070;
+                }
+                *(u32 *)(c + 0xC) = cv;
             }
             else
             {
-                c = *(u8 **)(D_800814A8 - 0x14);
-                *(volatile u16 *)(D_800814A8 + 0x98);
+                c = *(u8 **)(*dp - 0x14);
+                *(volatile u16 *)(*dp + 0x98);
                 cv = 0x80E080;
+                *(u32 *)(c + 0xC) = cv;
             }
-            *(u32 *)(c + 0xC) = cv;
         }
         if (*(s16 *)(p + 0x20) >= 0xD)
         {
