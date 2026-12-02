@@ -21,8 +21,8 @@
 
        length == 0
        || reg_mentioned_p (mips_load_reg,  pattern)
-       || reg_mentioned_p (mips_load_reg2, pattern)   /* DImode pair */
-       || reg_mentioned_p (mips_load_reg3, pattern)   /* MD_REG_FIRST   */
+       || reg_mentioned_p (mips_load_reg2, pattern)   -- DImode pair
+       || reg_mentioned_p (mips_load_reg3, pattern)   -- MD_REG_FIRST
        || reg_mentioned_p (mips_load_reg4, pattern)
 
    and otherwise takes the `else' branch and counts `dslots_load_filled++'.
