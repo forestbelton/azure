@@ -1745,7 +1745,7 @@ resort, flag every one". It is now split on a line that is easy to apply:
   ask WHICH PASS CHOSE before chasing `regs_someone_prefers`.** `global.c:907`
   builds `used1` from `allocno_calls_crossed == 0 ? fixed_reg_set :
   call_used_reg_set`; pass 0 then ORs `COMPL(regs_used_so_far)` and
-  `regs_someone_prefers[allocno]` -- but at `:966` **pass 1 does
+  `regs_someone_prefers[allocno]` -- but at `:964` **pass 1 does
   `COPY_HARD_REG_SET (used, used1)`**, throwing both away, and pass 1 runs only
   if pass 0 found nothing. **So the prefers set can only explain a choice pass 0
   actually made.** If pass 0 found nothing and pass 1 picked, the prefers set is
@@ -1877,3 +1877,81 @@ which it fails.
   is certainly true.
 * **Landings are the metric.** Rows and landings in your report; mechanism only
   where it is load-bearing.
+
+================================================================================
+2026-12-02 -- FROM TWO LANDINGS AND FOUR CLOSURES
+================================================================================
+
+* **`regs_used_so_far` IS SEEDED WITH EVERY CALL-USED REGISTER, SO PASS 0's
+  FRESHNESS TERM EXCLUDES NO CALLER-SAVED REGISTER AT ALL.** `global.c:353-355`
+  (the `#else` branch -- MIPS defines no `LEAF_REGISTERS`, checked) does
+  `if (regs_ever_live[i] || call_used_regs[i]) SET_HARD_REG_BIT
+  (regs_used_so_far, i);` with the comment "We consider registers that do not
+  have to be saved over calls as if they were already used since there is no
+  cost in using them." So `IOR_COMPL_HARD_REG_SET (used, regs_used_so_far)` at
+  `:955` bites **only on untouched callee-saved registers**. **"A free $a1 was
+  skipped because pass 0 avoids fresh registers" IS NOT A POSSIBLE STORY** --
+  $a1 was never fresh in pass 0's sense. I briefed two agents with that story
+  in one night and both refuted it from the dump. `:359-361` also marks every
+  already-renumbered pseudo's hard reg, so **local-alloc's choices feed pass
+  0's used set** -- which is a real asymmetric mechanism, unlike freshness.
+
+* **A THIRD ARGUMENT IS THE ONLY C SPELLING THAT PRODUCES A HARD-REGISTER RTL
+  COPY.** When the target has a `(set (reg:SI <argreg>) (reg <p>))` and you
+  need one, every plain-C copy is inert: cse's `canon_reg` replaces the copy's
+  destination with `qty_first_reg`, which is the source itself. `expand_call`'s
+  argument setup is the exception -- its destination is a HARD register, which
+  cse cannot fold away. Declare the extra parameter on an `__asm__`-aliased
+  prototype in the unit's declarations block; the callee's own DEFINITION stays
+  as it is and keeps matching, with the argument dead in it, which is exactly
+  what an old-style non-prototype definition in the original TU looks like.
+  **Landed: it bought 2 rows and the last of them, and the copy went into a
+  delay slot at ZERO word cost** (first insn of the fall-through, non-trapping;
+  a `lw` cannot go there -- `may_trap_p`). Verify with landgate's body count,
+  which re-checks every function in the unit, and with `linkcheck`.
+
+* **ONE NAME SHARED ACROSS MUTUALLY EXCLUSIVE ARMS IS A PARTITION CHANGE NO
+  SWEEP PROPOSES.** If the target holds two different values in one register
+  and they are live in arms that cannot both execute, merging them into one
+  name makes the merged allocno take that register STRUCTURALLY. `partsweep`
+  never proposes it -- by design it does not merge sites holding different
+  values. Landed twice today: 6 rows on one body, and the mirror (SPLITTING a
+  name that had two sets, so `local-alloc.c:470-474` disqualified it for
+  `reg_n_deaths != 1` and `global_alloc` got one quantity spanning both loops)
+  closed 42 rows on another. **Ask of every residual register row: does the
+  target share this register across arms, or split it across loops?**
+
+* **A DEVICE'S VALUE CAN BE CONTINGENT ON ANOTHER DEVICE YOU ARE ABOUT TO
+  REMOVE -- RE-PRICE AFTER THE REMOVAL, NOT BEFORE.** A full 2048-subset
+  lattice gave one atom a marginal of **+0**, which reads as "delete it". With
+  a second atom also removed it is worth a row: the inertness was a property of
+  the PAIR. Caught only by rebuilding the base after the first removal and
+  getting 549 where 548 was predicted. This is the third direction the
+  stale-table rule pays in, after rejected rows and empty sweeps.
+
+* **AN aligndiff `+`/`-` ROW IS NOT AN INSTRUCTION COUNT, AND THIS HAS NOW
+  BEEN MISREAD TWICE AT TWO DIFFERENT SCALES.** A `+` row means *no target
+  counterpart at that alignment* -- when the stream is shifted by a word, one
+  of two IDENTICAL instances pairs against nothing and looks like a third. A
+  whole visit was dispatched on "there is a third `addiu ...,0x20`"; the
+  decoded-word count is 10 in the candidate, 10 in the target, and 10 in every
+  one of ~165 variants. **Count from the 32-bit word before you believe any
+  row.** The rule already in this brief ("+/- rows cannot classify a word gap")
+  is the same rule one level up; it applies to a word-exact body too.
+
+* **THE PERMUTER'S SCORE HAS NOW INVERTED THE CORRECT RANKING FIVE TIMES.** On
+  one body the find worth adopting ranked THIRTEENTH of 22 (`6335` against the
+  best `5945`) because the best-scoring find was ONE WORD SHORT. Its metric is
+  an object diff that does not know about words. **Screen on length AND rows,
+  never on score** -- and when several finds are the same idea at different
+  strengths, the strength that matters is usually the CARRIER, not the
+  sub-expression: a fresh one-set name was word-exact where reusing a dead name
+  cost a word.
+
+* **CHANGES THAT ONLY PAY TOGETHER, with a measured example on each side in
+  one body:** two hoists each word-exact alone (774/176, 774/178) are one word
+  SHORT as a pair, because the second fills a load-shadow `nop`; and a third
+  change is one word LONG alone (775/180) and gives back exactly that word.
+  All three composed are 774/155. **No word count and no row count on any one
+  of them predicts the composition.** When a change is inert or WORSE alone,
+  that is evidence for a pair, not against the change.
