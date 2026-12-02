@@ -524,6 +524,19 @@ void func_lo16_800163F4(void)
 extern u8 D_80083498[];
 extern u8 D_80045340[];
 extern u8 D_80082E80[];
+typedef struct UnkDngLo16Walk
+{
+    s16 unk_00;
+    u16 unk_02;
+    u8 pad_04[0x2];
+    u16 unk_06;
+} UnkDngLo16Walk;
+void func_lo16_800177D8_h(s16, s16, s16, s16) __asm__("func_lo16_800177D8");
+u32 func_800A07D0u(s32, s32, s32, s32) __asm__("func_800A07D0");
+void func_800A6D60(s32);
+void func_lo16_8001CCEC(s16 d, s16 *ox, s16 *oy, s16 *p);
+s32 func_lo16_8001CE14(s16 a, s16 b, s16 c);
+s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags);
 extern s32 D_8001F664;
 extern s8 D_8001F66C[];
 s32 func_lo16_8001ABC8(s16 x, s16 y);
@@ -2969,7 +2982,418 @@ s32 func_lo16_8001ABC8(s16 x, s16 y)
     return 0;
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_8001AC4C);
+s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
+{
+    UnkDngLo16Walk a;
+    UnkDngLo16Walk b;
+    UnkDngLo16Walk cc;
+    s16 ox1;
+    s16 oy1;
+    s16 ox2;
+    s16 oy2;
+    s16 dx;
+    s16 dy;
+    s32 h0;
+    s32 hs;
+    s32 h1;
+    UnkDngRoom2970 *p2;
+    UnkDungeonCell *c1;
+    UnkDungeonCell *c2;
+    /* `ex', `ey' ABOVE `k': the target's slots run ex 0x68, ey 0x6C, k 0x70,
+       p1 0x78.  With `k' declared first the three slots come out in the
+       other order and every `p1' reload is four bytes off (6 rows). */
+    s32 ex;
+    s32 ey;
+    s16 k;
+    s16 w;
+    s32 by;
+    /* `bx' IS A NAME OF ITS OWN: the first grid block's base x, $s2 in the
+       target.  The neighbour cell and the whole second block are NOT new
+       names: they are the walk's own `cx' / `cy' ($s4 / $s3), reused between
+       the two loops.  The park's `nx' / `ny' were those two all along, and
+       its 2026-12-02d merge of `bx' into `cx' was the wrong direction. */
+    s32 bx;
+    UnkDngRoom2970 *p1;
+    s16 cnt;
+    /* `sv' IS THE SAVED DIRECTION AND `d' IS THE RUNNING ONE.  The target
+       keeps the parameter's own HImode pseudo in $s7 through both loops and
+       spills a LATER-NUMBERED s16 (slot 0x88, above `p1' at 0x78 and `cnt' at
+       0x80) that it reloads into $s7 after loop 1 and again before loop 2.
+       Declared here, directly below `cnt', because spill slots are handed
+       out in pseudo-number order and the slot order is how this was read. */
+    s16 sv;
+    s32 cx;
+    s32 cy;
+    s32 tx;
+    s32 ty;
+    s16 i;
+    s32 hb;
+    s32 t;
+    s32 tx2;
+    s32 ty2;
+    s32 kt;
+    UnkDngLo16Grid *g;
+    /* `ax', `ay': the start cell of BOTH loops, 16 bits wide.  Block-local
+       sums the target holds in $a0 / $a1 (loop 1) and $a1 / $a2 (loop 2).
+       As part of `cx' / `by' they took callee-saved registers and pushed
+       `d' onto the stack; as `s32' they add in the other operand order,
+       which is what the park's `sx' / `sy' / `sxn' wrappers and its
+       store-and-read-back split were repairing. */
+    s16 ax;
+    s16 ay;
+    u16 *pz;
+    /* `ha': room 1's floor height.  A temporary in $a2 in the target, not
+       the grid `ny'.  `h1' stays `s32', is merged with nothing, and is still
+       the object `&h1' names. */
+    s32 ha;
+    g = (UnkDngLo16Grid *)D_8008333C;
+    p1 = &D_800E2970_s[r1];
+    p2 = &D_800E2970_s[r2];
+    cnt = 0;
+    func_lo16_8001CCEC(d, &ox1, &oy1, (s16 *)p1);
+    func_lo16_8001CCEC((e + 4) & 6, &ox2, &oy2, (s16 *)p2);
+    /* Saved once, below the two calls and above the first branch -- the
+       target's `sh $s2, 0x88($sp)' sits in the function's first block. */
+    sv = d;
+    if (p1->unk_0A != 0)
+    {
+        func_lo16_800177D8_h(r1, p1->unk_00 + (u16)ox1, p1->unk_02 + (u16)oy1, 0);
+    }
+    if (p2->unk_0A != 0)
+    {
+        func_lo16_800177D8_h(r2, p2->unk_00 + (u16)ox2, p2->unk_02 + (u16)oy2, 0);
+    }
+    func_800A6D60(1);
+    ax = p1->unk_00 + (u16)ox1;
+    a.unk_00 = ax;
+    ay = p1->unk_02 + (u16)oy1;
+    a.unk_02 = ay;
+    a.unk_06 = d;
+    if (p1->unk_0A != 0)
+    {
+        a.unk_00 = ax + (u16)D_8006CCD8[d];
+        a.unk_02 = ay + (u16)D_8006CCE8[d];
+    }
+    cx = (s16)(r1 % *(s32 *)D_8001F660) + D_8006CCD8[d];
+    cy = (s16)(r1 / *(s32 *)D_8001F660) + D_8006CCE8[d];
+    tx = r2 % *(s32 *)D_8001F660;
+    ty = r2 / *(s32 *)D_8001F660;
+    while (1)
+    {
+        if (cx == (s16)tx && cy == (s16)ty)
+        {
+            if (D_800E2970_s[r2].unk_0A != 0)
+            {
+                b.unk_00 = p2->unk_00 + (u16)ox2;
+                b.unk_02 = p2->unk_02 + (u16)oy2;
+            }
+            else
+            {
+                b.unk_00 = p2->unk_00;
+                b.unk_02 = p2->unk_02;
+            }
+            b.unk_00 -= (u16)D_8006CCD8[e];
+            b.unk_02 -= (u16)D_8006CCE8[e];
+            cnt += func_lo16_8001C06C(&a, &b, 1, &dx, &dy);
+            a.unk_00 += (u16)D_8006CCD8[(d + 2) & 7];
+            a.unk_02 += (u16)D_8006CCE8[(d + 2) & 7];
+            b.unk_00 += (u16)D_8006CCD8[(e + 2) & 7];
+            b.unk_02 += (u16)D_8006CCE8[(e + 2) & 7];
+            dx -= (u16)D_8006CCD8[d];
+            dy -= (u16)D_8006CCE8[d];
+            func_lo16_8001C06C(&a, &b, 0, &dx, &dy);
+            break;
+        }
+        i = (s16)(cy * *(s32 *)D_8001F660 + cx);
+        flags[i] = 2;
+        b.unk_00 = D_800E2970_s[i].unk_00;
+        b.unk_02 = D_800E2970_s[i].unk_02;
+        cnt += func_lo16_8001C06C(&a, &b, 1, &dx, &dy);
+        cc = a;
+        cc.unk_00 += (u16)D_8006CCD8[(d + 2) & 7];
+        cc.unk_02 += (u16)D_8006CCE8[(d + 2) & 7];
+        dx -= (u16)D_8006CCD8[d];
+        dy -= (u16)D_8006CCE8[d];
+        func_lo16_8001C06C(&cc, &b, 0, &dx, &dy);
+        a.unk_00 = b.unk_00;
+        a.unk_02 = b.unk_02;
+        if (D_8006CCD8[d] != 0)
+        {
+            if (cx == (s16)tx)
+            {
+                a.unk_06 = (func_800A07D0u((s16)cx, (s16)cy, cx, (s16)ty) >> 9) & 6;
+            }
+        }
+        else if (cy == (s16)ty)
+        {
+            a.unk_06 = (func_800A07D0u((s16)cx, (s16)cy, (s16)tx, cy) >> 9) & 6;
+        }
+        /* THE STEP READS `a.unk_06' SIGNED AND COMES BEFORE `d = a.unk_06;'.
+           Target: `lh $v1, 0x26($sp)' then `lhu $s7, 0x26($sp)' -- two loads.
+           MEASURED: with `d = a.unk_06;' first the two collapse into one
+           load and a move, 46 rows worse; the cast on the park's
+           `u16 unk_06' and an `s16 unk_06' typedef without the cast measure
+           the same.  Why the order keeps both loads was not traced. */
+        cx += D_8006CCD8[(s16)a.unk_06];
+        cy += D_8006CCE8[(s16)a.unk_06];
+        d = a.unk_06;
+    }
+    /* Restore the direction loop 1 walked off with.  Everything from here to
+       loop 2 reads `d'; none of it may read `sv' or a copy -- every copy
+       device the park carried here (`dd', and three more found on
+       2026-12-02h) was standing in for this one statement. */
+    d = sv;
+    k = (d + 4) & 7;
+    bx = p1->unk_00 + ox1;
+    by = p1->unk_02 + oy1;
+    c1 = (UnkDungeonCell *)(((by << g->unk_14) + bx) * 6 + (s32)D_800EA000_s);
+    c2 = (UnkDungeonCell *)((((by + D_8006CCE8[k]) << g->unk_14) + bx + D_8006CCD8[k]) * 6 +
+                            (s32)D_800EA000_s);
+    ex = p2->unk_00 + ox2;
+    ey = p2->unk_02 + oy2;
+    if (func_lo16_8001CE14(c1->unk_00, 0xF, 0x12) != 0)
+    {
+        c1->unk_00 = (c2->unk_04 >> 1) + d / 2 * 5 + 0x4F;
+        c1->unk_02 = c2->unk_02 - ((c2->unk_04 & 1) << 5);
+        if (func_lo16_8001CE14(c2->unk_00, 0x63, 0x67) != 0)
+        {
+            c1->unk_02 += 0x60;
+        }
+    }
+    if (func_lo16_8001CE14(c2->unk_00, 0x13, 0x1C) != 0)
+    {
+        c2->unk_00 = c2->unk_04 + d / 2 * 10 + 0x27;
+    }
+    else if (func_lo16_8001CE14(c2->unk_00, 0x63, 0x67) != 0)
+    {
+        c2->unk_00 = c2->unk_04 + d / 2 * 10 + 0x27;
+        c2->unk_02 += 0x60;
+    }
+    cx = bx + D_8006CCD8[(d + 2) & 7];
+    cy = by + D_8006CCE8[(d + 2) & 7];
+    c1 = (UnkDungeonCell *)(((cy << g->unk_14) + cx) * 6 + (s32)D_800EA000_s);
+    c2 = (UnkDungeonCell *)((((cy + D_8006CCE8[k]) << g->unk_14) + cx + D_8006CCD8[k]) * 6 +
+                            (s32)D_800EA000_s);
+    if (func_lo16_8001CE14(c1->unk_00, 0xF, 0x12) != 0)
+    {
+        c1->unk_00 = (c2->unk_04 >> 1) + d / 2 * 5 + 0x4F;
+        c1->unk_02 = c2->unk_02 - ((c2->unk_04 & 1) << 5);
+        if (func_lo16_8001CE14(c2->unk_00, 0x63, 0x67) != 0)
+        {
+            c1->unk_02 += 0x60;
+        }
+    }
+    if (func_lo16_8001CE14(c2->unk_00, 0x13, 0x1C) != 0)
+    {
+        c2->unk_00 = c2->unk_04 + d / 2 * 10 + 0x27;
+    }
+    else if (func_lo16_8001CE14(c2->unk_00, 0x63, 0x67) != 0)
+    {
+        c2->unk_00 = c2->unk_04 + d / 2 * 10 + 0x27;
+        c2->unk_02 += 0x60;
+    }
+    if (D_800E2970_s[r2].unk_0A != 0)
+    {
+        k = e;
+        /* The target copies the two spilled sums into $s4 / $s3 here and
+           adds the `k' step to them IN PLACE before `c2'. */
+        cx = ex;
+        cy = ey;
+        c1 = (UnkDungeonCell *)(((cy << g->unk_14) + cx) * 6 + (s32)D_800EA000_s);
+        cx += D_8006CCD8[k];
+        cy += D_8006CCE8[k];
+        c2 = (UnkDungeonCell *)(((cy << g->unk_14) + cx) * 6 + (s32)D_800EA000_s);
+        w = (e + 4) & 6;
+        if (func_lo16_8001CE14(c1->unk_00, 0xF, 0x12) != 0)
+        {
+            c1->unk_00 = (c2->unk_04 >> 1) + w / 2 * 5 + 0x4F;
+            c1->unk_02 = c2->unk_02 - ((c2->unk_04 & 1) << 5);
+            if (func_lo16_8001CE14(c2->unk_00, 0x63, 0x67) != 0)
+            {
+                c1->unk_02 += 0x60;
+            }
+        }
+        if (func_lo16_8001CE14(c2->unk_00, 0x13, 0x1C) != 0)
+        {
+            c2->unk_00 = c2->unk_04 + w / 2 * 10 + 0x27;
+        }
+        else if (func_lo16_8001CE14(c2->unk_00, 0x63, 0x67) != 0)
+        {
+            c2->unk_00 = c2->unk_04 + d / 2 * 10 + 0x27;
+            c2->unk_02 += 0x60;
+        }
+        cx = ex + D_8006CCD8[(w - 2) & 7];
+        cy = ey + D_8006CCE8[(w - 2) & 7];
+        c1 = (UnkDungeonCell *)(((cy << g->unk_14) + cx) * 6 + (s32)D_800EA000_s);
+        c2 = (UnkDungeonCell *)((((cy + D_8006CCE8[k]) << g->unk_14) + cx +
+                                 D_8006CCD8[k]) *
+                                    6 +
+                                (s32)D_800EA000_s);
+        if (func_lo16_8001CE14(c1->unk_00, 0xF, 0x12) != 0)
+        {
+            c1->unk_00 = (c2->unk_04 >> 1) + w / 2 * 5 + 0x4F;
+            c1->unk_02 = c2->unk_02 - ((c2->unk_04 & 1) << 5);
+            if (func_lo16_8001CE14(c2->unk_00, 0x63, 0x67) != 0)
+            {
+                c1->unk_02 += 0x60;
+            }
+        }
+        if (func_lo16_8001CE14(c2->unk_00, 0x13, 0x1C) != 0)
+        {
+            c2->unk_00 = c2->unk_04 + w / 2 * 10 + 0x27;
+        }
+        else if (func_lo16_8001CE14(c2->unk_00, 0x63, 0x67) != 0)
+        {
+            c2->unk_00 = c2->unk_04 + d / 2 * 10 + 0x27;
+            c2->unk_02 += 0x60;
+        }
+    }
+    func_800A6D60(0);
+    /* The second restore.  `d' already equals `sv' here; the target reloads
+       it anyway (`lhu $s7, 0x88($sp)'), which is what an explicit statement
+       compiles to and a propagated copy does not. */
+    d = sv;
+    if (D_800E2970_s[r1].unk_0A != 0)
+    {
+        ha = (s16)D_800EA000_s[((p1->unk_02 + oy1) << g->unk_14) + p1->unk_00 + ox1].unk_02;
+    }
+    else
+    {
+        ha = (s16)D_800EA000_s[(p1->unk_02 << g->unk_14) + p1->unk_00].unk_02;
+    }
+    if (D_800E2970_s[r2].unk_0A != 0)
+    {
+        hb = (s16)D_800EA000_s[((p2->unk_02 + oy2) << g->unk_14) + p2->unk_00 + ox2].unk_02;
+    }
+    else
+    {
+        hb = (s16)D_800EA000_s[(p2->unk_02 << g->unk_14) + p2->unk_00].unk_02;
+    }
+    if (cnt == 0)
+    {
+        cnt = 1;
+    }
+    /* `abs', NOT THE TERNARY.  `t = hb - ha; t = t < 0 ? -t : t;' compiles
+       to ONE register (subu $a0 / bgez $a0 / negu $a0) in every spelling
+       measured -- `if' form, second result name, fifteen names for the
+       difference.  `abs(hb - ha)' leaves the difference in $v0, copies it
+       to $a0 in the branch's delay slot and negates $a0: the target's three
+       instructions and the last three rows of this function.  MEASURED;
+       the mechanism was not traced in a dump. */
+    t = abs(hb - ha);
+    kt = (t + 31) / 32;
+    if (cnt < kt)
+    {
+        return 1;
+    }
+    hs = (t << 16) / cnt;
+    if (hb < ha)
+    {
+        hs = -hs;
+    }
+    h1 = ha << 16;
+    h0 = ha << 16;
+    /* DEVICE, KEPT, UNEXPLAINED: `p1->unk_00' read through `pz'.  MEASURED:
+       without it the two `h' stores above are emitted BELOW these loads and
+       fill a load-delay `nop' the target has -- 1287 / 14.  READ, NOT
+       TRACED: a load through an unnamed pointer conflicts with the stores
+       for the scheduler and a load through `p1' does not.  A second
+       `p1 = &D_800E2970_s[r1];' is 1289 / 76. */
+    pz = &p1->unk_00;
+    ax = *pz + (u16)ox1;
+    a.unk_00 = ax;
+    ay = p1->unk_02 + (u16)oy1;
+    a.unk_02 = ay;
+    a.unk_06 = d;
+    if (D_800E2970_s[r1].unk_0A != 0)
+    {
+        a.unk_00 = ax + (u16)D_8006CCD8[d];
+        a.unk_02 = ay + (u16)D_8006CCE8[d];
+    }
+    cx = (s16)(r1 % *(s32 *)D_8001F660) + D_8006CCD8[d];
+    cy = (s16)(r1 / *(s32 *)D_8001F660) + D_8006CCE8[d];
+    tx2 = r2 % *(s32 *)D_8001F660;
+    ty2 = r2 / *(s32 *)D_8001F660;
+    while (1)
+    {
+        if (cx == (s16)tx2 && cy == (s16)ty2)
+        {
+            if (D_800E2970_s[r2].unk_0A != 0)
+            {
+                b.unk_00 = p2->unk_00 + (u16)ox2;
+                b.unk_02 = p2->unk_02 + (u16)oy2;
+            }
+            else
+            {
+                b.unk_00 = p2->unk_00;
+                b.unk_02 = p2->unk_02;
+            }
+            b.unk_00 -= (u16)D_8006CCD8[e];
+            b.unk_02 -= (u16)D_8006CCE8[e];
+            /* `(s16)' ON ALL FOUR CALLS: the target has `sll $v0, $v0, 16'
+               in front of each `bltz', i.e. its prototype returns s16.  The
+               unit declares `s32', so the cast spells it here.  VALUE-
+               IDENTICAL: the callee returns -1 or its own `s16 n'. */
+            if ((s16)func_lo16_8001C5E4(&a, &b, 1, &dx, &dy, &h0, &hs) < 0)
+            {
+                return 1;
+            }
+            a.unk_00 += (u16)D_8006CCD8[(d + 2) & 7];
+            a.unk_02 += (u16)D_8006CCE8[(d + 2) & 7];
+            b.unk_00 += (u16)D_8006CCD8[(e + 2) & 7];
+            b.unk_02 += (u16)D_8006CCE8[(e + 2) & 7];
+            dx -= (u16)D_8006CCD8[d];
+            dy -= (u16)D_8006CCE8[d];
+            if ((s16)func_lo16_8001C5E4(&a, &b, 0, &dx, &dy, &h1, &hs) < 0)
+            {
+                return 1;
+            }
+            /* DEVICE, KEPT, UNEXPLAINED: an empty `do / while (0)' in front
+               of the `break'.  Without it the `return 1' / `return 0' tail
+               is laid out the other way round: 1289 / 4.  `return 0;' here
+               and a `goto' were measured on the 3-row body: 1283 / 333 and
+               1289 / 7. */
+            do
+            {
+            } while (0);
+            break;
+        }
+        i = (s16)(cy * *(s32 *)D_8001F660 + cx);
+        flags[i] = 2;
+        b.unk_00 = D_800E2970_s[i].unk_00;
+        b.unk_02 = D_800E2970_s[i].unk_02;
+        if ((s16)func_lo16_8001C5E4(&a, &b, 1, &dx, &dy, &h0, &hs) < 0)
+        {
+            return 1;
+        }
+        cc = a;
+        cc.unk_00 += (u16)D_8006CCD8[(d + 2) & 7];
+        cc.unk_02 += (u16)D_8006CCE8[(d + 2) & 7];
+        dx -= (u16)D_8006CCD8[d];
+        dy -= (u16)D_8006CCE8[d];
+        if ((s16)func_lo16_8001C5E4(&cc, &b, 0, &dx, &dy, &h1, &hs) < 0)
+        {
+            return 1;
+        }
+        a.unk_00 = b.unk_00;
+        a.unk_02 = b.unk_02;
+        if (D_8006CCD8[d] != 0)
+        {
+            if (cx == (s16)tx2)
+            {
+                a.unk_06 = (func_800A07D0u((s16)cx, (s16)cy, cx, (s16)ty2) >> 9) & 6;
+            }
+        }
+        else if (cy == (s16)ty2)
+        {
+            a.unk_06 = (func_800A07D0u((s16)cx, (s16)cy, (s16)tx2, cy) >> 9) & 6;
+        }
+        cx += D_8006CCD8[(s16)a.unk_06];
+        cy += D_8006CCE8[(s16)a.unk_06];
+        d = a.unk_06;
+    }
+    return 0;
+}
 
 s16 func_800A07D0(s16, s16, s16, s16);
 s16 func_lo16_8001C06C(s16 *p, s16 *q, s16 f, s16 *ox, s16 *oy);

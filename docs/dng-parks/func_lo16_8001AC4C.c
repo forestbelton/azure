@@ -1,7 +1,196 @@
 /* func_lo16_8001AC4C -- ovl_dng_lo16, 1288 target words (listing directive
-   0x1420).  WORD-EXACT.  NOT LANDED: 196 aligned rows remain.
+   0x1420).  1288 / 1288 WORDS, 0 ALIGNED ROWS, 0 DIFFERING.
+   NOT LANDED: it has not been through `landgate' or `linkcheck', and the
+   dispatcher takes it there.  DO NOT DELETE THIS PARK.
 
-       built 1288 words, target 1288 words, 196 aligned differences
+       built 1288 words, target 1288 words, 0 aligned differences
+       ovlverify: target 1288 words, candidate 1288 words, 0 differing
+
+   Measured from a pristine `git show HEAD:csrc/ovl_dng_lo16.c' +
+   `parksplice' and on the preamble + body standalone; both read 0.
+
+   *** THIS TOP BLOCK IS THE CURRENT STATE AND MUST BE UPDATED WITH THE BODY.
+   A row count further down the header is the PROVENANCE OF THE VISIT THAT
+   WROTE IT and is correct in its own place; this one is a claim about the
+   body as it stands.  If they disagree, this one is wrong. ***
+
+   2026-12-02h: 196 -> 0 BY READING THE TARGET'S SPILL SLOTS, NOT BY
+   SWEEPING.  Census exact on all six symbols, 53 `lui' against 53, and the
+   `D_8008333C' shape is now THE TARGET'S: 8 x 3w against 8 x 3w, the shape
+   debt this park carried since 2026-12-02e is gone.  Opcode histogram
+   IDENTICAL to the target's (L1 distance 0; it was 18 on the 196 body).
+
+   THE BODY BELOW IS A DIFFERENT PROGRAM SHAPE FROM EVERYTHING UNDER THIS
+   SECTION.  Every table, device price and "closed" verdict further down was
+   measured on the old shape -- `dir' as the running direction, `d' read
+   through copies, `bx' merged into `cx', the floor height merged into `ny'
+   -- and NONE OF IT TRANSFERS.  Read the sections below as history.
+
+   ## HOW IT WAS FOUND: SLOT ORDER IS PSEUDO ORDER
+
+   reload hands out spill slots in ascending pseudo number, so the ORDER of
+   the target's slots is the declaration order of its spilled locals, and
+   WHICH names are spilled says which names the target has.  Read off the
+   listing:
+
+       0x50 e (param)   0x58 r1 (param)   0x60 r2 (param)
+       0x68 ex   0x6C ey   0x70 k   0x78 p1   0x80 cnt
+       0x88 an s16 that receives `d' in the first block and is reloaded
+            into $s7 after loop 1 and again before loop 2
+
+   The 196 body had FOUR halfword slots at 0x50..0x68 with `d' ITSELF in the
+   first one: its parameter was spilled, and every `dd = d' style copy this
+   park accumulated (E4, C1, and three more this visit found by sweep before
+   the cause was read) was a partial repair of that.  THE TARGET NEVER
+   SPILLS `d'.  It walks loop 1 ON THE PARAMETER and restores it from a
+   saved copy.  That one fact is 147 -> 110.
+
+   ## THE CHANGES, IN THE ORDER THEY WERE MEASURED
+
+   Starting from the 196 body, a re-priced device lattice and a copy-device
+   sweep took it to 147 (see "THE SWEEP PHASE" below -- superseded, kept for
+   its gates).  Then, each read off the listing and measured alone:
+
+       ax / ay    loop 1's start cell split out of `cx' / `by'
+                  (`d' moves from the stack to $s4)        147 -> 1285 / 155
+       d <-> dir  `sv = d;' in the first block, loop 1 walks `d',
+                  `d = sv;' after loop 1 and before loop 2, every
+                  `dd' / copy of `d' and `dir' / `dir2' deleted   1290 / 110
+       ex, ey     declared above `k' (slot order)                 1290 / 104
+       cleanup    `(s16)' on the four `func_lo16_8001C5E4' tests (+4 words
+                  the target has), `ha' split out of `ny', the `r1' copy
+                  and four inert pairs / wrappers removed         1293 / 86
+       block 2    `nx = ex; ny = ey;' at the top of the second grid
+                  block, and its two `D_8008333C' sites through `g'
+                                                                  1295 / 71
+       bx         first block's base x is its own name; `nx' IS `cx'
+                                                                  1288 / 28
+       strip      two more inert devices, `g2', six unused locals 1288 / 28
+       in place   block 2 steps `cx' / `ny' by `k' IN PLACE and builds
+                  `c2' from the stepped pair                      1288 / 14
+       16 bits    `ax', `ay' are `s16'                            1288 / 12
+       cy         `ny' IS `cy', exactly as `nx' is `cx'; the `if (ny)'
+                  duplicated-arm device DELETED with it           1288 / 5
+       step       loop tails: the two steps read `(s16)a.unk_06' and
+                  come BEFORE `d = a.unk_06;'                     1288 / 3
+       abs        `t = abs(hb - ha);' for the ternary             1288 / 0
+       tidy       with `abs' in, loop 2's start cell is `s16' and the
+                  `sx' / `sy' / `sxn' wrappers, the store-and-read-back
+                  split and the embedded assignments all go; it reuses
+                  `ax' / `ay'                                     1288 / 0
+
+   `bx' ALONE IS -7 WORDS AND -43 ROWS.  The body sat SEVEN WORDS LONG for
+   four steps and came back word-exact on the last one, so a word count that
+   drifts while the structure is being corrected is not a reason to stop.
+
+   THE `if (ny)' DEVICE WAS A NAME, NOT A REFERENCE COUNT.  Removing it
+   read 1288 / 176 on the 28 body and no single pair, wrapper or copy out of
+   6135 generated cells (6057 measured) replaced it.  What it did was keep `ny' live across
+   the block's calls so it took a callee-saved register; otherwise `ny' took
+   $t2 and reload moved to $t3 on 163 rows.  The walk's `cy' crosses calls
+   by itself.  A device nothing can replace is asking which variable it is.
+
+   ## THE LAST THREE ROWS WERE `abs'
+
+       row 912   subu a0, a1, a2       target  subu $v0, $a1, $a2
+       row 915   bgez a0               target  bgez $v0
+       row 916   addiu v0, a0, 31      target  addu $a0, $v0, $zero
+
+   `t = hb - ha; t = t < 0 ? -t : t;' is one register in every spelling:
+   the `if' form, a second name for the result, the folded macro form,
+   fifteen existing names for the difference (a longer-lived name DOES
+   leave the test on the operand, but then negates the operand too and
+   sits in $s4 / $a3), six for the result.  `t = abs(hb - ha);' is the
+   target's three instructions.  The project already declares `abs'
+   (include/structs.h) and `__builtin_abs' measures the same.
+
+   ## TWO DEVICES ARE STILL IN A BYTE-EXACT BODY
+
+       the empty `do / while (0)' before loop 2's `break' -- removal
+           1289 / 4; on the 3-row body `return 0;' there was 1283 / 333
+           and a `goto' 1289 / 7;
+       `pz', the pointer loop 2's first read goes through -- removal
+           1287 / 14 (the two `h' stores sink below the loads and fill a
+           load-delay `nop' the target has); a second
+           `p1 = &D_800E2970_s[r1];' is 1289 / 76.
+   Both are instruction-free C and neither is explained.  Every other
+   device this park carried -- its cancelled pairs, its `do / while (0)'
+   nests, both duplicated arms, every copy of `d', `g2', `sxn', the
+   read-back split -- is gone, and the ones whose cause was found were each
+   standing in for a NAME the target has or does not have.
+
+   ## LEGALITY, CHANGE BY CHANGE
+
+   d <-> dir  `d' is an s16 by-value parameter and `&d' appears nowhere.
+              `sv' is written once, never address-taken.  ASSERTED on the
+              text: the loop-1 region of the 196 body read `d' in exactly
+              three places (`dir = d; d++; d--;') and `dir' in fifteen, so
+              renaming `dir' to `d' there changes no read; the middle
+              section read only the ORIGINAL direction and is entered
+              through `d = sv;'; loop 2 read only `dir2', initialised from
+              the original direction, and is entered through `d = sv;'.
+   ax / ay    fresh `s32' names for values that were already `int'.  The
+              `(u16)oy1' is restored on `ay': its only consumers are the two
+              16-bit `a.unk_02' stores (the park's own `CAST57' argument).
+   bx         a fresh `s32' for the first block's base x; `cx' / `cy' take
+              over `nx' / `ny'.  ASSERTED on the text: the first mention of
+              each between loop 1's exit and loop 2's re-initialisation is a
+              plain assignment to it, so loop 1's values are never read.
+              `by' is untouched and is NOT narrowed.
+   in place   `cx += D_8006CCD8[k]; cy += D_8006CCE8[k];' then
+              `c2 = ((cy << s) + cx) ...'.  ASSERTED: neither name is read
+              again before `cx = ex + ...; cy = ey + ...;' (23 lines, zero
+              reads), so the stepped values feed `c2' and nothing else.
+   16 bits    `s16 ax, ay', now the start cell of both loops: their only
+              consumers are 16-bit stores to `a.unk_00' / `a.unk_02', and
+              the low 16 bits of a sum do not depend on the width its
+              addend was held in.  Each loop assigns both before reading.
+   abs        `abs(hb - ha)' is `t = hb - ha; t = t < 0 ? -t : t;' for
+              every value; `hb' and `ha' are sign-extended 16-bit reads, so
+              the difference cannot be INT_MIN.
+   step       `d = a.unk_06;' moved below the two steps: `d' is not read
+              between.  `(s16)a.unk_06' is the same index for every value
+              below 0x8000; `a.unk_06' holds `d' or `(x >> 9) & 6'.  FOR A
+              NEGATIVE `d' THE OLD BODY INDEXED 65535 AND THIS ONE INDEXES
+              -1 -- both out of bounds, and the target's `lh' is the signed
+              one.  Flagged, not hidden.
+   ha         a fresh `s32' for the two floor-height reads; `h1 = ha << 16;'
+              and `h0 = ha << 16;' read it.  `h1' IS STILL `s32', IS MERGED
+              WITH NOTHING, AND `&h1' STILL NAMES IT.
+   block 2    `cx = ex; cy = ey;' are copies of two names that are not
+              written again.
+   (s16)      `func_lo16_8001C5E4' returns -1 or its own `s16 n'
+              (csrc/ovl_dng_lo16.c), so `(s16)r < 0' is `r < 0'.
+   No signed type becomes unsigned, no declared width narrows, nothing is
+   moved below a `return'.
+
+   ## THE PROTOTYPE IS EVIDENCE ABOUT A LANDED SIBLING
+
+   All four call sites here have `sll $v0, $v0, 16' before the `bltz'.
+   That is a caller that sees `s16 func_lo16_8001C5E4(...)'.  The unit
+   declares it `s32' and the sibling is landed with that spelling, so this
+   body casts; if the unit's prototype is ever changed to `s16' the four
+   casts go.  NOT MINE TO CHANGE -- reported.
+
+   ## THE SWEEP PHASE (196 -> 147), SUPERSEDED BUT ITS GATES ARE WORTH KEEPING
+
+   Run 4 (197 finds on the 196 body, harvested on (words, rows), 197 of 197
+   measured): six word-exact row-better cells, best 1288 / 192.  THE 192 WAS
+   REJECTED TWICE OVER -- its `do / while (0)' around loop 1's
+   `else if (cy == (s16)ty)' arm is the park's own rejected atom `C' again
+   (HI 17 against 18 on `D_8006CCE8', 52 `lui'), and its word-payer moves
+   `h1 = ny << 16;' inside `if (hb < ny)', leaving `&h1' indeterminate on
+   the other path.  A previous agent's unreported 1288 / 185 composite was
+   built on that atom and is rejected with it.  Run 5 (134 finds on a 191
+   body): NO word-exact row-better cell.
+   A THIRD GATE PAID: the opcode histogram against the target.  A cell that
+   re-added a `(u16)' through a temp was word-exact, census-exact, legal and
+   a row better, and moved `lh' 66 -> 65 against a target of 67.
+   Then the device lattice re-priced on the new body flipped sign: removing
+   `DP3' went from -1 word / +6 rows to -2 WORDS / -3 ROWS, and with the
+   words that freed the shape sites paid one by one.  All of that is
+   subsumed by the structure above -- every pair, wrapper and copy it placed
+   is gone from this body.
 
    2026-12-02g: 250 -> 196 ON THE PERMUTER, WHICH HAD NEVER BEEN RUN AT A
    CURRENT BASE ON THIS FUNCTION.  Seven value-preserving spellings and one
@@ -2187,225 +2376,74 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     UnkDngLo16Walk a;
     UnkDngLo16Walk b;
     UnkDngLo16Walk cc;
-    s32 sy;
-    s32 sx;
     s16 ox1;
     s16 oy1;
     s16 ox2;
     s16 oy2;
     s16 dx;
     s16 dy;
-    s16 dd;
     s32 h0;
     s32 hs;
     s32 h1;
     UnkDngRoom2970 *p2;
     UnkDungeonCell *c1;
     UnkDungeonCell *c2;
-    s16 dir;
-    /* DEVICE `DIRSPLIT': the SECOND loop gets its own `dir2', so `dir' has
-       ONE set per live range instead of four over the whole function.  +0
-       WORDS AND -13 ROWS (1288 / 263 -> 1288 / 250), census, shape and
-       `lui' count all byte-identical.
-       THE PARK HAD THIS AXIS CLOSED AND THE CLOSURE WAS STALE.  `.agentwork/
-       ac4cc/p3.py' measured the same split on the 546 body as `DIR 1288 /
-       555' -- NINE ROWS WORSE -- and the header concluded "the lever is NOT
-       `split every two-set name'; it is these two names specifically".  That
-       was true of the 546 body.  The allocation has moved four times since
-       (tx2/ty2, the `g' site, the cross-value merge, the addressing shape),
-       and on this body the same change is the largest single row find of the
-       visit.  RE-PRICE A SPLIT AFTER EVERY ALLOCATION MOVE.
-       THE LEGALITY IS BY INSPECTION AND IT IS THE WHOLE GATE.  The split
-       point is the SECOND `dir = d;', which is at the function's top level in
-       straight-line code immediately below `func_800A6D60(0);', so it
-       executes unconditionally and DOMINATES every later read of the name.
-       All sixteen code references from that statement to the end are
-       rewritten -- asserted by count in the edit, because `dir' also appears
-       in the comments below and a blind rename corrupts them.  Nothing above
-       that statement reads `dir2' and nothing below it reads `dir'.
-       THE REST OF THE AXIS IS MEASURED AND NEGATIVE: all 31 top-level
-       assignment split points of all 34 locals on this body, COVERAGE 31 of
-       31, 0 MISSING, canary every 32 -- `cx'/`cy' split at the loop-1
-       preheader is -3 words / +25 rows, `i' is exactly inert, a THIRD `dir'
-       range cut at loop 1's `dir = a.unk_06;' is -6 words / +29 rows, and
-       everything else is 0 words and 0 to +38 rows. */
-    s16 dir2;
+    /* `ex', `ey' ABOVE `k': the target's slots run ex 0x68, ey 0x6C, k 0x70,
+       p1 0x78.  With `k' declared first the three slots come out in the
+       other order and every `p1' reload is four bytes off (6 rows). */
+    s32 ex;
+    s32 ey;
     s16 k;
     s16 w;
     s32 by;
-    s32 nx;
-    /* THE CROSS-VALUE MERGE: `s32 bx' AND `s32 ha' ARE GONE, THEIR LIVE
-       RANGES NOW LIVE IN `cx' AND `ny', AND WITH THE `DP2' PAIR REMOVED AS
-       THE WORD-PAYER THAT IS 283 -> 276 ROWS, WORD-EXACT AND CENSUS-EXACT.
-       **NO SWEEP IN tools/decomp VARIES THIS AXIS**: partsweep joins sites
-       holding the SAME value and a merge joins sites holding DIFFERENT ones.
-
-       WHY IT PAYS, AND IT IS THE MECHANISM THE BRIEF PREDICTS.  `ha' was
-       the only allocno in this function that CROSSED NO CALL AT ALL and
-       still won a hard register, so local-alloc gave it the caller-saved
-       `$a3' for seven references.  Merging it into a quantity that crosses
-       seven calls (`ny') or eight (`cx') flips the merged quantity's `used1'
-       from `fixed_reg_set' to `call_used_reg_set' (global.c:919-923), its
-       candidate set becomes the nine callee-saved registers, and the whole
-       `$a3' allocno DISAPPEARS -- 24 register locals become 23 and `ha's
-       references move into the existing `$s3'/`$s4' quantity.
-       **A REGISTER-SHARING SCAN CANNOT PROPOSE THIS MERGE**, which is why no
-       earlier visit found it: `ha' shares a hard register with nothing, and
-       its partner is chosen by CALL COUNT, not by register.
-
-       THE LEGALITY IS BY INSPECTION AND IT IS THE WHOLE GATE -- an illegal
-       merge still compiles and can measure BETTER.  Both merges join live
-       ranges that are DISJOINT AND SEQUENTIAL, and no range is cut by either
-       `while (1)' back edge:
-
-         `cx' = old `bx' then old `cx'.  bx's first range is the three
-           references between `dir = d;' and the `cx = (s16)(r1 % ...)'
-           below it; loop 1 then owns `cx' and leaves it dead at the `break';
-           bx's second range is `cx = p1->unk_00 + ox1;' down to
-           `nx = cx + D_8006CCD8[(d + 2) & 7];', all of it after loop 1 and
-           before loop 2's unconditional `cx = (s16)(r1 % ...)' re-assignment.
-           Four intervals, strictly ordered, no overlap.
-         `ny' = old `ny' then old `ha'.  ny's last reference is the second
-           `c2 = ...' inside the `if (D_800E2970_s[r2].unk_0A != 0)' block,
-           which closes before `func_800A6D60(0);'.  ha's only writes are the
-           two arms below that -- both arms assign, so the merged name is
-           defined on every path -- and its reads are `t = hb - ny;',
-           `if (hb < ny)' and the two `<< 16's.  Nothing reads ny after the
-           height is stored and nothing reads the height before it is.
-
-       AND THE PROHIBITION ON NARROWING `bx' NOW ATTACHES TO `cx': the
-       declaration is `s32 cx;' and must stay s32.  `cx = p1->unk_00 + ox1;'
-       is the old range B -- the un-truncated 32-bit grid index that can be
-       -1, because `func_lo16_8001CCEC' is landed byte-exact at
-       csrc/ovl_dng_lo16.c:2888 and its `case 4:' arm writes `*ox = -1'.  A
-       `u16' there makes a write about 393K bytes past D_800EA000.
-
-       THE AXIS IS CLOSED, TWO-SIDEDLY, 2525 CELLS AND 0 MISSING.  Round 1 on
-       the 283 body, all 426 ordered same-type pairs: exactly two word-exact
-       improvements, `ny'~`ha' and `cx'~`ha', both 281, and they DO NOT STACK
-       (the triple `cx'+`ny'+`ha' is 1287 / 286).  Round 2 on 281, 392 pairs:
-       a fixed point, plus a 1287 / 276 cell one word SHORT.  Round 3 on both
-       one-word-short bodies, 360 pairs each: the merge axis holds no
-       word-payer.  The payer came from removing `DP2' (+1 word, 0 rows),
-       which the park had recorded as a pure -1-word atom.  Round 4 on this
-       body, 360 pairs: a fixed point.  Then 552 two-sided compositions, every
-       name-disjoint (-k word, +k word) merge pair for k = 1 and 2 plus every
-       -2-word merge against both `DPd' removals: MINIMUM 281 ROWS, five
-       WORSE than this body.  Canary between every batch, final canary
-       1288 / 276 OK.
-
-       WHICH NAME SURVIVES IS FREE AND SO IS THE SLOT.  All four survivor
-       choices for the two groups measure 1288 / 276, as do all three for the
-       alternative route `ny'+`ha'+`by' (also 1288 / 276 -- a second, equally
-       legal way to the same cell, where `ny = by + ...' becomes a
-       self-increment).  A cosmetic rename of both to `gx'/`gy' is also
-       1288 / 276, so the names here are the sweep's and carry no claim.
-       And the merged declarations are FLAT: all 34 slots for `ny' and all 34
-       for `cx' read 1288 / 276, while `cnt' still spans 276..319 and `p1'
-       276..319 over the same 34 slots and both are already at their optimum.
-       So the closed declaration-order axis is still at a fixed point here --
-       verified, not assumed. */
-    s32 ny;
-    s32 ex;
-    s32 ey;
-    /* DECLARATION ORDER IS 14 ROWS ON THIS BODY, WORD-EXACT, AND PURE C.
-       `UnkDngRoom2970 *p1' and `s16 cnt' belong HERE, immediately after
-       `s32 ey' -- not up in the pointer group and the counter group where
-       they read naturally.  300 -> 292 on `cnt', 292 -> 286 on `p1'.
-       Reordering uninitialised block-scope declarations cannot change what
-       the function computes, so there is nothing to gate.
-
-       WHY IT IS A LEVER HERE.  `alter_reg' assigns stack slots walking the
-       pseudos in order, and `allocno_compare' (global.c:587) breaks a tie
-       on the allocno INDEX -- and the index order is the order the pseudos
-       are created, i.e. THIS LIST.  The brief's precondition is "check
-       there IS a spill before sweeping it"; this body has ELEVEN spill
-       slots, so it was amply met and nobody had swept it.
-
-       **NO TOOL IN tools/decomp PERMUTES DECLARATIONS**, and the park had
-       never recorded a round of it.  Swept to a FIXED POINT over all 1260
-       single relocations AND all 630 transpositions, COVERAGE complete,
-       canary every 512 -- then re-swept to a fixed point again after every
-       structural change below, three times -- and re-verified
-       on THIS body, where `cnt' spans 276..319 over its 34 slots and `p1'
-       spans 276..319, both already at the optimum.
-
-       `cnt' IS A THRESHOLD, NOT A POINT: every slot from here to the end of
-       the block measures 1288 / 292, so the find is "anywhere after `ey'",
-       not "slot 26".  `p1' is a point.  The only off-word cells in the
-       whole space are `a' <-> `b' at 1276 / 548 -- TWELVE words short, and
-       that is aggregate slot order, not allocation -- and `cc' to slot 0
-       at 1290. */
+    /* `bx' IS A NAME OF ITS OWN: the first grid block's base x, $s2 in the
+       target.  The neighbour cell and the whole second block are NOT new
+       names: they are the walk's own `cx' / `cy' ($s4 / $s3), reused between
+       the two loops.  The park's `nx' / `ny' were those two all along, and
+       its 2026-12-02d merge of `bx' into `cx' was the wrong direction. */
+    s32 bx;
     UnkDngRoom2970 *p1;
     s16 cnt;
-    /* `cx' CARRIES THE OLD `bx' TOO AND MUST STAY `s32' -- see the
-       merge note above. */
+    /* `sv' IS THE SAVED DIRECTION AND `d' IS THE RUNNING ONE.  The target
+       keeps the parameter's own HImode pseudo in $s7 through both loops and
+       spills a LATER-NUMBERED s16 (slot 0x88, above `p1' at 0x78 and `cnt' at
+       0x80) that it reloads into $s7 after loop 1 and again before loop 2.
+       Declared here, directly below `cnt', because spill slots are handed
+       out in pseudo-number order and the slot order is how this was read. */
+    s16 sv;
     s32 cx;
     s32 cy;
     s32 tx;
     s32 ty;
-    /* `s16 i' not `s32 i': 22 ROWS on this body (432 against 454 with
-       BRK alone), re-priced here from the 11 it was worth on the 581 body.
-       Safe as C: `i' is assigned the already-narrowed
-       `(s16)(cy * N + cx)' and read only as an array subscript, where an
-       s16 promotes to int identically. */
     s16 i;
     s32 hb;
     s32 t;
     s32 tx2;
     s32 ty2;
     s32 kt;
-    /* THE ADDRESSING-SHAPE POINTER, 10 ROWS (266 against 276), word-exact
-       with `DP4' below, and it moves the shape TOWARD the target rather
-       than away from it.  THE ASSIGNMENT ANCHOR IS THE WHOLE DEVICE and it
-       MUST STAY IN THIS FIRST BLOCK: cse works over extended basic blocks,
-       so an assignment adjacent to the use is folded back into the load and
-       reads 8 x two-word, while from here the pseudo survives cse, gets a
-       `REG_EQUIV' of the `symbol_ref', wins no hard register, and reload
-       rematerialises `lui' / `addiu' into its own scratch at the use --
-       which is the target's `lui $t2' / `addiu $t2' / `lh 0x14($t2)' and the
-       target's `$t2'.  Moving the assignment below loop 1 (before
-       `k = (d + 4) & 7;') makes the range die inside region 27, it wins a
-       hard register, the symbol is materialised ONCE and the body reads
-       1288 / 290 with the census seven relocations from the target.
-       ONLY THE FIRST `c1'/`c2' PAIR USES IT.  All eight sites converted is
-       1299 / 250 -- the target's shape exactly, and region 27 closes at net
-       zero -- but it is ELEVEN WORDS LONG and nothing here can pay that.
-       The eight-site cell is kept at `.agentwork/ac4cshape/shape_g.c'. */
     UnkDngLo16Grid *g;
-    /* THE SECOND POINTER IS A WORD LEVER, NOT A COSMETIC SPLIT, AND THE
-       PARK'S "THE NAME COUNT IS FLAT" LINE IS RETIRED.  That line was read
-       off the ALL-EIGHT cell, where one shared name is 1299 / 250 and eight
-       separate names are 1298 / 251, and only the one-row difference was
-       noted.  The WORD difference is the lever: ONE LOCAL PER CONVERTED SITE
-       is -1 WORD AND +1 ROW at every subset size, so the two-site cell that
-       is one word long at 1289 / 262 shared is WORD-EXACT here.  Measured at
-       four sizes: g1+g7 1289/262 -> 1288/263, g1+g7+g8 1290/259 -> 1289/260,
-       g1+g5+g7 1291/256 -> 1290/257, all eight 1299/250 -> 1298/251.
-       `g2' IS NOT SHARED WITH `g' ON PURPOSE -- sharing them IS the 1289/262
-       cell.  Every other partition of three sites (three names, and all
-       three two-name groupings) reads the same 1289 / 260, so the lever is
-       "not shared", not "how many".  And the first-block assignment anchor
-       is flat: all 9 two-pointer and all 16 three-pointer combinations over
-       `p1 = ...', `cnt = 0;' and `p2 = ...' read the same, while an anchor
-       BELOW `func_800A6D60(1);' is +2 words and +6 to +8 rows -- the park's
-       "only a first-block anchor survives cse" boundary, measured from the
-       other side.
-       DO NOT SPLIT A TWO-OCCURRENCE GROUP ACROSS TWO POINTERS.  Converting
-       one of `g1's two `c1'/`c2' occurrences and leaving the other as the
-       cast reads HI 9 and 54 `lui' against the target's 8 and 53, so the
-       twelve-occurrence granularity is closed BY THE CENSUS and not by rows
-       (measured at all 8 half-groups, 1290 / 276..382).
-       Pure C: two uninitialised locals, each assigned the same constant in
-       the function's FIRST BLOCK, each read once. */
-    UnkDngLo16Grid *g2;
+    /* `ax', `ay': the start cell of BOTH loops, 16 bits wide.  Block-local
+       sums the target holds in $a0 / $a1 (loop 1) and $a1 / $a2 (loop 2).
+       As part of `cx' / `by' they took callee-saved registers and pushed
+       `d' onto the stack; as `s32' they add in the other operand order,
+       which is what the park's `sx' / `sy' / `sxn' wrappers and its
+       store-and-read-back split were repairing. */
+    s16 ax;
+    s16 ay;
+    u16 *pz;
+    /* `ha': room 1's floor height.  A temporary in $a2 in the target, not
+       the grid `ny'.  `h1' stays `s32', is merged with nothing, and is still
+       the object `&h1' names. */
+    s32 ha;
     g = (UnkDngLo16Grid *)D_8008333C;
-    g2 = (UnkDngLo16Grid *)D_8008333C;
     p1 = &D_800E2970_s[r1];
     p2 = &D_800E2970_s[r2];
     cnt = 0;
     func_lo16_8001CCEC(d, &ox1, &oy1, (s16 *)p1);
     func_lo16_8001CCEC((e + 4) & 6, &ox2, &oy2, (s16 *)p2);
+    /* Saved once, below the two calls and above the first branch -- the
+       target's `sh $s2, 0x88($sp)' sits in the function's first block. */
+    sv = d;
     if (p1->unk_0A != 0)
     {
         func_lo16_800177D8_h(r1, p1->unk_00 + (u16)ox1, p1->unk_02 + (u16)oy1, 0);
@@ -2415,43 +2453,18 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
         func_lo16_800177D8_h(r2, p2->unk_00 + (u16)ox2, p2->unk_02 + (u16)oy2, 0);
     }
     func_800A6D60(1);
-    dir = d;
-    /* DEVICE `DP4': a fourth cancelled pair on the direction parameter, and
-       the FREE word-remover this park never had -- -1 WORD AND 0 ROWS
-       (1287 / 276 on the 276 body), which is what pays for the shape
-       pointer above.  `DP3' is the only other word-remover here and it
-       costs six rows.  THE POSITION IS NOT THE DEVICE: five positions in
-       this block all read 1287 / 276 and so does every PAIR of them, and
-       doubling it at one position is inert, so the whole family is worth
-       exactly one word once.  Found by sweeping one name over all 158
-       statement positions (`.agentwork/ac4cshape/pairsw.py').
-       SAFE, the same argument as `DP3': `d' is an s16 parameter, the two
-       statements are adjacent so nothing reads it between them, the
-       arithmetic happens in int so there is no signed overflow, and the
-       narrowing back is modulo under this compiler, so the value is
-       restored for every input. */
-    d++;
-    d--;
-    a.unk_00 = (cx = p1->unk_00 + (u16)ox1);
-    /* DEVICE `CAST57': the `(u16)' is DROPPED on this one line and nowhere
-       else, 1 ROW.  VALUE-IDENTICAL: this `by' is overwritten by the uncast
-       `by = p1->unk_02 + oy1;' after loop 1 before any 32-bit use, so its
-       only consumers are the 16-bit stores `a.unk_02 = by;' and
-       `a.unk_02 = by + (u16)D_8006CCE8[dir];', and the low 16 bits of a sum
-       do not depend on how the addend was extended.  It is NOT the
-       prohibited class: no declaration narrows and no signed type becomes
-       unsigned.  THE OTHER 37 `(u16)' CASTS ARE EXACTLY INERT -- all 41
-       single drops were measured on the 286 body and 40 read 1288 / 286. */
-    by = p1->unk_02 + oy1;
-    a.unk_06 = dir;
-    a.unk_02 = by;
+    ax = p1->unk_00 + (u16)ox1;
+    a.unk_00 = ax;
+    ay = p1->unk_02 + (u16)oy1;
+    a.unk_02 = ay;
+    a.unk_06 = d;
     if (p1->unk_0A != 0)
     {
-        a.unk_00 = cx + (u16)D_8006CCD8[dir];
-        a.unk_02 = by + (u16)D_8006CCE8[dir];
+        a.unk_00 = ax + (u16)D_8006CCD8[d];
+        a.unk_02 = ay + (u16)D_8006CCE8[d];
     }
-    cx = (s16)(r1 % *(s32 *)D_8001F660) + D_8006CCD8[dir];
-    cy = (s16)(r1 / *(s32 *)D_8001F660) + D_8006CCE8[dir];
+    cx = (s16)(r1 % *(s32 *)D_8001F660) + D_8006CCD8[d];
+    cy = (s16)(r1 / *(s32 *)D_8001F660) + D_8006CCE8[d];
     tx = r2 % *(s32 *)D_8001F660;
     ty = r2 / *(s32 *)D_8001F660;
     while (1)
@@ -2471,12 +2484,12 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
             b.unk_00 -= (u16)D_8006CCD8[e];
             b.unk_02 -= (u16)D_8006CCE8[e];
             cnt += func_lo16_8001C06C(&a, &b, 1, &dx, &dy);
-            a.unk_00 += (u16)D_8006CCD8[(dir + 2) & 7];
-            a.unk_02 += (u16)D_8006CCE8[(dir + 2) & 7];
+            a.unk_00 += (u16)D_8006CCD8[(d + 2) & 7];
+            a.unk_02 += (u16)D_8006CCE8[(d + 2) & 7];
             b.unk_00 += (u16)D_8006CCD8[(e + 2) & 7];
             b.unk_02 += (u16)D_8006CCE8[(e + 2) & 7];
-            dx -= (u16)D_8006CCD8[dir];
-            dy -= (u16)D_8006CCE8[dir];
+            dx -= (u16)D_8006CCD8[d];
+            dy -= (u16)D_8006CCE8[d];
             func_lo16_8001C06C(&a, &b, 0, &dx, &dy);
             break;
         }
@@ -2486,14 +2499,14 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
         b.unk_02 = D_800E2970_s[i].unk_02;
         cnt += func_lo16_8001C06C(&a, &b, 1, &dx, &dy);
         cc = a;
-        cc.unk_00 += (u16)D_8006CCD8[(dir + 2) & 7];
-        cc.unk_02 += (u16)D_8006CCE8[(dir + 2) & 7];
-        dx -= (u16)D_8006CCD8[dir];
-        dy -= (u16)D_8006CCE8[dir];
+        cc.unk_00 += (u16)D_8006CCD8[(d + 2) & 7];
+        cc.unk_02 += (u16)D_8006CCE8[(d + 2) & 7];
+        dx -= (u16)D_8006CCD8[d];
+        dy -= (u16)D_8006CCE8[d];
         func_lo16_8001C06C(&cc, &b, 0, &dx, &dy);
         a.unk_00 = b.unk_00;
         a.unk_02 = b.unk_02;
-        if (D_8006CCD8[dir] != 0)
+        if (D_8006CCD8[d] != 0)
         {
             if (cx == (s16)tx)
             {
@@ -2504,33 +2517,26 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
         {
             a.unk_06 = (func_800A07D0u((s16)cx, (s16)cy, (s16)tx, cy) >> 9) & 6;
         }
-        dir = a.unk_06;
-        cx += D_8006CCD8[a.unk_06];
-        cy += D_8006CCE8[a.unk_06];
+        /* THE STEP READS `a.unk_06' SIGNED AND COMES BEFORE `d = a.unk_06;'.
+           Target: `lh $v1, 0x26($sp)' then `lhu $s7, 0x26($sp)' -- two loads.
+           MEASURED: with `d = a.unk_06;' first the two collapse into one
+           load and a move, 46 rows worse; the cast on the park's
+           `u16 unk_06' and an `s16 unk_06' typedef without the cast measure
+           the same.  Why the order keeps both loads was not traced. */
+        cx += D_8006CCD8[(s16)a.unk_06];
+        cy += D_8006CCE8[(s16)a.unk_06];
+        d = a.unk_06;
     }
+    /* Restore the direction loop 1 walked off with.  Everything from here to
+       loop 2 reads `d'; none of it may read `sv' or a copy -- every copy
+       device the park carried here (`dd', and three more found on
+       2026-12-02h) was standing in for this one statement. */
+    d = sv;
     k = (d + 4) & 7;
-    /* DEVICE `DP3': a cancelled pair on the direction parameter.  ITS
-       PARTNER `DP2' -- the identical pair that used to sit below
-       `dir = d;' -- IS NOW DELETED, and that deletion is the word-payer for
-       the merge above: on the one-word-short merged body it is +1 word and
-       0 rows.  The park recorded the two as "they only pay together", and
-       that was true of the body it was measured on; it is not true once the
-       merge removes the `$a3' allocno.  Re-measured here: removing THIS pair
-       as well is 1287 / 282, one word short and six rows worse, so `DP3'
-       stays -- RE-MEASURED 2026-12-02e on the shape body below, where it is
-       still -1 word and +6 rows, so it is the cheapest SECOND word if one is
-       ever wanted and `DP4' above is the first.  Doubling either pair is
-       exactly inert.
-       SAFE, unchanged: `d' is an s16 parameter, the two statements are
-       adjacent so nothing reads it between them, the arithmetic happens in
-       int so there is no signed overflow, and the narrowing back is modulo
-       under this compiler, so the value is restored for every input. */
-    d++;
-    d--;
-    cx = p1->unk_00 + ox1;
+    bx = p1->unk_00 + ox1;
     by = p1->unk_02 + oy1;
-    c1 = (UnkDungeonCell *)(((by << g->unk_14) + cx) * 6 + (s32)D_800EA000_s);
-    c2 = (UnkDungeonCell *)((((by + D_8006CCE8[k]) << g->unk_14) + cx + D_8006CCD8[k]) * 6 +
+    c1 = (UnkDungeonCell *)(((by << g->unk_14) + bx) * 6 + (s32)D_800EA000_s);
+    c2 = (UnkDungeonCell *)((((by + D_8006CCE8[k]) << g->unk_14) + bx + D_8006CCD8[k]) * 6 +
                             (s32)D_800EA000_s);
     ex = p2->unk_00 + ox2;
     ey = p2->unk_02 + oy2;
@@ -2543,56 +2549,29 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
             c1->unk_02 += 0x60;
         }
     }
-    /* DEVICE `DPd': a cancelled pair on the direction parameter, one of a
-       MATCHING PAIR -- an identical one sits before the other grid pair's
-       test and BOTH are needed.  Each is -1 word under the new KB2
-       condition and WORD-BREAKING without it, which is why neither could
-       be found except together with it.  `d' is an s16 parameter, the two
-       statements are adjacent so nothing reads it between them, the
-       arithmetic happens in int so there is no signed overflow, and the
-       narrowing back is modulo under this compiler, so the value is
-       restored for every input.  They are also the first half of the next
-       lever: a second set stops update_equiv_regs halving this
-       parameter's live length, which a callee-saved register for it needs. */
-    d++;
-    d--;
-    dd = d;
     if (func_lo16_8001CE14(c2->unk_00, 0x13, 0x1C) != 0)
     {
         c2->unk_00 = c2->unk_04 + d / 2 * 10 + 0x27;
     }
     else if (func_lo16_8001CE14(c2->unk_00, 0x63, 0x67) != 0)
     {
-        c2->unk_00 = c2->unk_04 + dd / 2 * 10 + 0x27;
+        c2->unk_00 = c2->unk_04 + d / 2 * 10 + 0x27;
         c2->unk_02 += 0x60;
     }
-    nx = cx + D_8006CCD8[(dd + 2) & 7];
-    ny = by + D_8006CCE8[(dd + 2) & 7];
-    c1 = (UnkDungeonCell *)(((ny << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + nx) * 6 + (s32)D_800EA000_s);
-    c2 = (UnkDungeonCell *)((((ny + D_8006CCE8[k]) << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + nx + D_8006CCD8[k]) * 6 +
+    cx = bx + D_8006CCD8[(d + 2) & 7];
+    cy = by + D_8006CCE8[(d + 2) & 7];
+    c1 = (UnkDungeonCell *)(((cy << g->unk_14) + cx) * 6 + (s32)D_800EA000_s);
+    c2 = (UnkDungeonCell *)((((cy + D_8006CCE8[k]) << g->unk_14) + cx + D_8006CCD8[k]) * 6 +
                             (s32)D_800EA000_s);
     if (func_lo16_8001CE14(c1->unk_00, 0xF, 0x12) != 0)
     {
-        c1->unk_00 = (c2->unk_04 >> 1) + dd / 2 * 5 + 0x4F;
+        c1->unk_00 = (c2->unk_04 >> 1) + d / 2 * 5 + 0x4F;
         c1->unk_02 = c2->unk_02 - ((c2->unk_04 & 1) << 5);
         if (func_lo16_8001CE14(c2->unk_00, 0x63, 0x67) != 0)
         {
             c1->unk_02 += 0x60;
         }
     }
-    /* DEVICE `DPd': a cancelled pair on the direction parameter, one of a
-       MATCHING PAIR -- an identical one sits before the other grid pair's
-       test and BOTH are needed.  Each is -1 word under the new KB2
-       condition and WORD-BREAKING without it, which is why neither could
-       be found except together with it.  `d' is an s16 parameter, the two
-       statements are adjacent so nothing reads it between them, the
-       arithmetic happens in int so there is no signed overflow, and the
-       narrowing back is modulo under this compiler, so the value is
-       restored for every input.  They are also the first half of the next
-       lever: a second set stops update_equiv_regs halving this
-       parameter's live length, which a callee-saved register for it needs. */
-    d++;
-    d--;
     if (func_lo16_8001CE14(c2->unk_00, 0x13, 0x1C) != 0)
     {
         c2->unk_00 = c2->unk_04 + d / 2 * 10 + 0x27;
@@ -2605,11 +2584,14 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     if (D_800E2970_s[r2].unk_0A != 0)
     {
         k = e;
-        c1 = (UnkDungeonCell *)(((ey << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + ex) * 6 + (s32)D_800EA000_s);
-        c2 = (UnkDungeonCell *)(((ex + D_8006CCD8[k]) +
-                                 ((ey + D_8006CCE8[k]) << ((UnkDngLo16Grid *)D_8008333C)->unk_14)) *
-                                    6 +
-                                (s32)D_800EA000_s);
+        /* The target copies the two spilled sums into $s4 / $s3 here and
+           adds the `k' step to them IN PLACE before `c2'. */
+        cx = ex;
+        cy = ey;
+        c1 = (UnkDungeonCell *)(((cy << g->unk_14) + cx) * 6 + (s32)D_800EA000_s);
+        cx += D_8006CCD8[k];
+        cy += D_8006CCE8[k];
+        c2 = (UnkDungeonCell *)(((cy << g->unk_14) + cx) * 6 + (s32)D_800EA000_s);
         w = (e + 4) & 6;
         if (func_lo16_8001CE14(c1->unk_00, 0xF, 0x12) != 0)
         {
@@ -2622,32 +2604,17 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
         }
         if (func_lo16_8001CE14(c2->unk_00, 0x13, 0x1C) != 0)
         {
-            /* DEVICE `ny': duplicated arm, 7 ROWS on this body (447
-               against 454).  `ny' is definitely assigned -- it is set by
-               the unconditional `ny = by + D_8006CCE8[(d + 2) & 7];' at
-               function scope above this block -- and both arms are
-               identical, so the device is the identity.  `ny' NOW ALSO
-               CARRIES THE OLD `ha' -- see the merge note on the
-               declarations -- but not yet at this point, so the condition
-               reads the same grid row it always did. */
-            if (ny)
-            {
-                c2->unk_00 = c2->unk_04 + w / 2 * 10 + 0x27;
-            }
-            else
-            {
-                c2->unk_00 = c2->unk_04 + w / 2 * 10 + 0x27;
-            }
+            c2->unk_00 = c2->unk_04 + w / 2 * 10 + 0x27;
         }
         else if (func_lo16_8001CE14(c2->unk_00, 0x63, 0x67) != 0)
         {
             c2->unk_00 = c2->unk_04 + d / 2 * 10 + 0x27;
             c2->unk_02 += 0x60;
         }
-        nx = ex + D_8006CCD8[(w - 2) & 7];
-        ny = ey + D_8006CCE8[(w - 2) & 7];
-        c1 = (UnkDungeonCell *)(((ny << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + nx) * 6 + (s32)D_800EA000_s);
-        c2 = (UnkDungeonCell *)((((ny + D_8006CCE8[k]) << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + nx +
+        cx = ex + D_8006CCD8[(w - 2) & 7];
+        cy = ey + D_8006CCE8[(w - 2) & 7];
+        c1 = (UnkDungeonCell *)(((cy << g->unk_14) + cx) * 6 + (s32)D_800EA000_s);
+        c2 = (UnkDungeonCell *)((((cy + D_8006CCE8[k]) << g->unk_14) + cx +
                                  D_8006CCD8[k]) *
                                     6 +
                                 (s32)D_800EA000_s);
@@ -2671,99 +2638,69 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
         }
     }
     func_800A6D60(0);
-    dir2 = d;
+    /* The second restore.  `d' already equals `sv' here; the target reloads
+       it anyway (`lhu $s7, 0x88($sp)'), which is what an explicit statement
+       compiles to and a propagated copy does not. */
+    d = sv;
     if (D_800E2970_s[r1].unk_0A != 0)
     {
-        ny = (s16)D_800EA000_s[((p1->unk_02 + oy1) << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + p1->unk_00 + ox1].unk_02;
+        ha = (s16)D_800EA000_s[((p1->unk_02 + oy1) << g->unk_14) + p1->unk_00 + ox1].unk_02;
     }
     else
     {
-        ny = (s16)D_800EA000_s[(p1->unk_02 << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + p1->unk_00].unk_02;
+        ha = (s16)D_800EA000_s[(p1->unk_02 << g->unk_14) + p1->unk_00].unk_02;
     }
     if (D_800E2970_s[r2].unk_0A != 0)
     {
-        hb = (s16)D_800EA000_s[((p2->unk_02 + oy2) << g2->unk_14) + p2->unk_00 + ox2].unk_02;
-        /* DEVICE `RHB': cancelled pair, 1 ROW (398 against 399), stacked on
-           the `h0' pair above.  IN THIS ARM ONLY, so it is two references to
-           `hb' on the taken-branch path and none on the other -- refsweep's
-           printed anchor was just a closing brace, and the position came from its
-           own best.c, not reconstructed.  SAFE: `hb' is s32, assigned on the
-           line above, its address is never taken, and its only other uses are
-           `t = hb - ny;' and `if (hb < ny)'.  The value arrives through an
-           `(s16)' cast, so the increment cannot overflow. */
-        hb++;
-        hb--;
+        hb = (s16)D_800EA000_s[((p2->unk_02 + oy2) << g->unk_14) + p2->unk_00 + ox2].unk_02;
     }
     else
     {
-        hb = (s16)D_800EA000_s[(p2->unk_02 << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + p2->unk_00].unk_02;
+        hb = (s16)D_800EA000_s[(p2->unk_02 << g->unk_14) + p2->unk_00].unk_02;
     }
     if (cnt == 0)
     {
         cnt = 1;
     }
-    /* DEVICE `DWT': two nested `do { } while (0)' around `t = hb - ny;',
-       1 ROW (283 against 284).  Instruction-free, and a `do { } while (0)'
-       has no condition variable, so there is nothing to gate.
-       **THE DEPTH IS THE DEVICE AND TWO IS A STRICT PEAK**, measured on this
-       body: depth 1 reads 284 (inert), depth 2 reads 283, depth 3 and
-       depth 4 read 286 -- THREE ROWS WORSE THAN NO DEVICE AT ALL.  Do not
-       "simplify" it to one wrapper and do not deepen it. */
-    do
-    {
-        do
-        {
-            t = hb - ny;
-        } while (0);
-    } while (0);
-    t = t < 0 ? -t : t;
+    /* `abs', NOT THE TERNARY.  `t = hb - ha; t = t < 0 ? -t : t;' compiles
+       to ONE register (subu $a0 / bgez $a0 / negu $a0) in every spelling
+       measured -- `if' form, second result name, fifteen names for the
+       difference.  `abs(hb - ha)' leaves the difference in $v0, copies it
+       to $a0 in the branch's delay slot and negates $a0: the target's three
+       instructions and the last three rows of this function.  MEASURED;
+       the mechanism was not traced in a dump. */
+    t = abs(hb - ha);
     kt = (t + 31) / 32;
     if (cnt < kt)
     {
         return 1;
     }
-    /* DEVICE `DWHS': two nested `do { } while (0)' around
-       `hs = (t << 16) / cnt;', 1 ROW (285 against 286), and it is additive
-       with `CAST57' (both present, 284; 16-of-16 lattice).  Instruction-free
-       and unconditional.  **DEPTH 1 IS A REGRESSION, NOT A SMALLER WIN**:
-       measured on this body, depth 1 reads 288 -- TWO ROWS WORSE than no
-       device -- while depth 2, 3 and 4 all read 285.  So the first wrapper
-       alone costs rows and the second is what pays, which is why no
-       single-wrapper sweep could find it. */
-    do
-    {
-        do
-        {
-            hs = (t << 16) / cnt;
-        } while (0);
-    } while (0);
-    if (hb < ny)
+    hs = (t << 16) / cnt;
+    if (hb < ha)
     {
         hs = -hs;
     }
-    h1 = ny << 16;
-    h0 = ny << 16;
-    a.unk_00 = (sx = p1->unk_00 + (u16)ox1);
-    a.unk_02 = (sy = p1->unk_02 + (u16)oy1);
-    a.unk_06 = dir2;
+    h1 = ha << 16;
+    h0 = ha << 16;
+    /* DEVICE, KEPT, UNEXPLAINED: `p1->unk_00' read through `pz'.  MEASURED:
+       without it the two `h' stores above are emitted BELOW these loads and
+       fill a load-delay `nop' the target has -- 1287 / 14.  READ, NOT
+       TRACED: a load through an unnamed pointer conflicts with the stores
+       for the scheduler and a load through `p1' does not.  A second
+       `p1 = &D_800E2970_s[r1];' is 1289 / 76. */
+    pz = &p1->unk_00;
+    ax = *pz + (u16)ox1;
+    a.unk_00 = ax;
+    ay = p1->unk_02 + (u16)oy1;
+    a.unk_02 = ay;
+    a.unk_06 = d;
     if (D_800E2970_s[r1].unk_0A != 0)
     {
-        /* DEVICE `D1': two nested `do { } while (0)' wrappers, 4 ROWS on
-           this body (450 against 454).  No condition variable, so there is
-           nothing to gate: a `do { } while (0)' weights every reference
-           inside it by loop_depth (flow.c:2128) and nesting two doubles it
-           again. */
-        do
-        {
-            do
-            {
-                a.unk_00 = sx + (u16)D_8006CCD8[dir2];
-            } while (0);
-        } while (0);
-        a.unk_02 = sy + (u16)D_8006CCE8[dir2];
+        a.unk_00 = ax + (u16)D_8006CCD8[d];
+        a.unk_02 = ay + (u16)D_8006CCE8[d];
     }
-    cx = (s16)(r1 % *(s32 *)D_8001F660) + D_8006CCD8[dir2];
-    cy = (s16)(r1 / *(s32 *)D_8001F660) + D_8006CCE8[dir2];
+    cx = (s16)(r1 % *(s32 *)D_8001F660) + D_8006CCD8[d];
+    cy = (s16)(r1 / *(s32 *)D_8001F660) + D_8006CCE8[d];
     tx2 = r2 % *(s32 *)D_8001F660;
     ty2 = r2 / *(s32 *)D_8001F660;
     while (1)
@@ -2778,73 +2715,58 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
             else
             {
                 b.unk_00 = p2->unk_00;
-                /* DEVICE `KB2': duplicated arm.  THE CONDITION IS NOW `nx'
-                   AND IT IS WHAT VACATES THE SPILL REGISTER -- re-swept over
-                   all 34 names on the 306 body, `nx' is UNIQUE and the old
-                   `k' is now 1285, THREE WORDS SHORT.  `nx' is definitely
-                   assigned here: unconditional before this loop, and
-                   reassigned unconditionally on its own path inside the
-                   block.  Register counts, decoded from the 32-bit word:
-                   target $t2 143 / $t3 0, the old body $t2 6 / $t3 138, this
-                   body $t2 134 / $t3 0.
-                   (Historic: as `if (k)' it was 11 rows, 387 against 398.)
-                   jump2's cross-jumping merges the two identical arms back
-                   into one copy, so it costs nothing and the word count is
-                   unchanged.  THE CONDITION IS THE DEVICE: `dir' here is
-                   inert and `cnt' is a row worse, and fourteen conditions
-                   were swept at this site.  `k' is DEFINITELY ASSIGNED here --
-                   `k = (d + 4) & 7;' is unconditional above this loop.
-                   THE SAME ARM AT THE FIRST LOOP'S IDENTICAL STATEMENT ALSO
-                   MEASURES 387, but `k' is UNINITIALISED at that point, so
-                   this site is preferred for the same number rather than
-                   traded for it; the two DO NOT stack (388). */
-                if (nx)
-                {
-                    b.unk_02 = p2->unk_02;
-                }
-                else
-                {
-                    b.unk_02 = p2->unk_02;
-                }
+                b.unk_02 = p2->unk_02;
             }
             b.unk_00 -= (u16)D_8006CCD8[e];
             b.unk_02 -= (u16)D_8006CCE8[e];
-            if (func_lo16_8001C5E4(&a, &b, 1, &dx, &dy, &h0, &hs) < 0)
+            /* `(s16)' ON ALL FOUR CALLS: the target has `sll $v0, $v0, 16'
+               in front of each `bltz', i.e. its prototype returns s16.  The
+               unit declares `s32', so the cast spells it here.  VALUE-
+               IDENTICAL: the callee returns -1 or its own `s16 n'. */
+            if ((s16)func_lo16_8001C5E4(&a, &b, 1, &dx, &dy, &h0, &hs) < 0)
             {
                 return 1;
             }
-            a.unk_00 += (u16)D_8006CCD8[(dir2 + 2) & 7];
-            a.unk_02 += (u16)D_8006CCE8[(dir2 + 2) & 7];
+            a.unk_00 += (u16)D_8006CCD8[(d + 2) & 7];
+            a.unk_02 += (u16)D_8006CCE8[(d + 2) & 7];
             b.unk_00 += (u16)D_8006CCD8[(e + 2) & 7];
             b.unk_02 += (u16)D_8006CCE8[(e + 2) & 7];
-            dx -= (u16)D_8006CCD8[dir2];
-            dy -= (u16)D_8006CCE8[dir2];
-            if (func_lo16_8001C5E4(&a, &b, 0, &dx, &dy, &h1, &hs) < 0)
+            dx -= (u16)D_8006CCD8[d];
+            dy -= (u16)D_8006CCE8[d];
+            if ((s16)func_lo16_8001C5E4(&a, &b, 0, &dx, &dy, &h1, &hs) < 0)
             {
                 return 1;
             }
+            /* DEVICE, KEPT, UNEXPLAINED: an empty `do / while (0)' in front
+               of the `break'.  Without it the `return 1' / `return 0' tail
+               is laid out the other way round: 1289 / 4.  `return 0;' here
+               and a `goto' were measured on the 3-row body: 1283 / 333 and
+               1289 / 7. */
+            do
+            {
+            } while (0);
             break;
         }
         i = (s16)(cy * *(s32 *)D_8001F660 + cx);
         flags[i] = 2;
         b.unk_00 = D_800E2970_s[i].unk_00;
         b.unk_02 = D_800E2970_s[i].unk_02;
-        if (func_lo16_8001C5E4(&a, &b, 1, &dx, &dy, &h0, &hs) < 0)
+        if ((s16)func_lo16_8001C5E4(&a, &b, 1, &dx, &dy, &h0, &hs) < 0)
         {
             return 1;
         }
         cc = a;
-        cc.unk_00 += (u16)D_8006CCD8[(dir2 + 2) & 7];
-        cc.unk_02 += (u16)D_8006CCE8[(dir2 + 2) & 7];
-        dx -= (u16)D_8006CCD8[dir2];
-        dy -= (u16)D_8006CCE8[dir2];
-        if (func_lo16_8001C5E4(&cc, &b, 0, &dx, &dy, &h1, &hs) < 0)
+        cc.unk_00 += (u16)D_8006CCD8[(d + 2) & 7];
+        cc.unk_02 += (u16)D_8006CCE8[(d + 2) & 7];
+        dx -= (u16)D_8006CCD8[d];
+        dy -= (u16)D_8006CCE8[d];
+        if ((s16)func_lo16_8001C5E4(&cc, &b, 0, &dx, &dy, &h1, &hs) < 0)
         {
             return 1;
         }
         a.unk_00 = b.unk_00;
         a.unk_02 = b.unk_02;
-        if (D_8006CCD8[dir2] != 0)
+        if (D_8006CCD8[d] != 0)
         {
             if (cx == (s16)tx2)
             {
@@ -2855,9 +2777,9 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
         {
             a.unk_06 = (func_800A07D0u((s16)cx, (s16)cy, (s16)tx2, cy) >> 9) & 6;
         }
-        dir2 = a.unk_06;
-        cx += D_8006CCD8[a.unk_06];
-        cy += D_8006CCE8[a.unk_06];
+        cx += D_8006CCD8[(s16)a.unk_06];
+        cy += D_8006CCE8[(s16)a.unk_06];
+        d = a.unk_06;
     }
     return 0;
 }
