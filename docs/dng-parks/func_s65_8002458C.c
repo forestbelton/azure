@@ -7,6 +7,34 @@
    is cell (A) WITH `dp', every "873 / 9" cell (B), "873 / 10" the eleventh
    visit's body and "873 / 11" the one before it.
 
+   ***** FIFTEENTH VISIT, 2026-12-02 (agent-s65o): THE BODY IS UNCHANGED AT
+   873 / 5, THE RELOAD AXIS IS CLOSED BY DUMP, AND STATE 3's THREE COLOUR ROWS
+   ARE NOW CLOSED BY A MEASURED CELL -- 874 WORDS WITH THE TARGET's EXACT
+   COLOUR BLOCK AND ONLY 3 INDEPENDENT ROWS.  **READ ITEMS 95-102 BEFORE
+   ITEMS 86-94.**  Four things to carry:
+     * **RELOAD DOES NOT REMATERIALISE THIS AND CANNOT** (item 95).  There is
+       no `Spilling reg' line anywhere in this function's `.greg' section,
+       reload emits no insn at all here, `reg_renumber' of the `%hi' pseudo is
+       $v0, and `update_equiv_regs' is BLOCKED by its own
+       `reg_basic_block < 0' gate.  Item 2 of the fourteenth visit's next step
+       is answered NO, with lines.
+     * **THE FOURTEENTH VISIT's MOTIVATING IMPOSSIBILITY DOES NOT EXIST**
+       (item 96).  The parked body ALREADY emits words 519/520/521 byte for
+       byte -- `slti $v0' / `beqz $v0' / `lui $v0,%hi' -- because 521 is the
+       `beqz's DELAY SLOT.  There is no row at 519, 520 or 521 and there never
+       was.  Item 88's closing sentence is wrong on the words.
+     * **THE THREE COLOUR ROWS ARE A REORG DELAY-SLOT CHOICE, NOT A SCHEDULE**
+       (items 97-99).  The target's arm is item 90's `anded + tie 2' arm with
+       reorg taking the `high' out of the fall-through thread instead of the
+       `li'.  Make cv's hard register live at the flat arm and reorg does
+       exactly that: `L_out_pos1' is 874 words, 0 opcode rows, and its words
+       515-533 are the TARGET's, byte for byte.
+     * **WHAT IS LEFT IS ONE WORD AND IT HAS A NAMED GATE** (item 100).  The
+       flat arm must keep its own `lui %hi' out of the first-active-insn slot
+       at its label, because `relax_delay_slots' (reorg.c:4118) only tests
+       `next_active_insn (target_label)' for redundancy.  The device's own
+       consumer asm sits there and blocks it.
+
    ***** FOURTEENTH VISIT, 2026-12-02 (agent-s65n): THE BODY IS UNCHANGED AND
    BOTH OF THE THIRTEENTH VISIT'S NAMED PRIZES ARE NOW CLOSED BY DERIVATION
    FROM THE SCHEDULER'S OWN TRACES.  **READ ITEMS 86-94 BEFORE ANYTHING
@@ -4321,9 +4349,9 @@
    the two FLAT arms' read order, base naming and instruction-free devices in
    items 91-93.  I changed NO prototype, NO arity, NO alias, NO declared width
    and NO struct field.  Every `__asm__' I measured is instruction-free, so no
-   asm-with-an-instruction decision is owed.  **The body below and its
-   DECLARATIONS block are byte-identical to the thirteenth visit's**, so no
-   arm's statement count moved: the jtbl note below stands unchanged and
+   asm-with-an-instruction decision is owed.  **The body below and the
+   park's declaration block are byte-identical to the thirteenth visit's**,
+   so no arm's statement count moved: the jtbl note below stands unchanged and
    `linkcheck' is not owed.
 
    NEW NAMED NEXT STEP -- AND IT IS NOT A CELL LIST.
@@ -4384,6 +4412,284 @@
    `.agentwork/s65n/' with their own `AZURE_SCRATCH' and `TMPDIR'.  I ran no
    build, no sweep and no permuter (items 82/83 closed the sweep space on this
    body and item 81 the permuter; nothing I found reopens either).
+   **NOT a landing: 5 rows, not 0.**
+
+
+   ================  FIFTEENTH AGENT, agent-s65o, 2026-12-02.  873 / 5.  ================
+
+   FIGURE: UNCHANGED.  873 / 873 words, 5 aligned differences, partition
+   2 register / 0 immediate / 1 opcode / 2 position, rows 150, 522(-), 523(X),
+   527(+), 537.  The body below is BYTE-IDENTICAL to the thirteenth and
+   fourteenth visits'.  18 cells, canary 873 / 5 with partition 2/0/1/2.
+
+   I was sent after the ONE axis items 86-94 left open -- reload.  **Reload is
+   closed, and the hypothesis that motivated it rests on a misreading of which
+   words are faulted.  The real mechanism for state 3's three rows is reorg's
+   delay-slot thread walk, and a cell now holds the target's entire colour
+   block with 0 opcode rows.**
+
+   95. **RELOAD DOES NOT REMATERIALISE THE `%hi', AND IT CANNOT.  FIVE DUMP
+       FACTS, EVERY ONE SCOPED TO THIS FUNCTION's OWN `;; Function' SECTION
+       (five definitions in the unit copy, one in the `onefunc' standalone --
+       both agree line for line).**
+         (a) `update_equiv_regs' DID run on insn 1343.  `.sched' carries
+             `(expr_list:REG_EQUAL (high:SI (symbol_ref:SI ("D_800814A8")))'
+             and `.lreg'/`.greg' carry the SAME note as **`REG_EQUIV'** (3
+             REG_EQUAL in `.combine'/`.sched', 298 REG_EQUIV in
+             `.lreg'/`.greg').  So the pass saw it and set
+             `reg_equiv_replacement'.
+         (b) It cannot DELETE it.  `.lreg' prints
+             `Register 458 used 2 times across 4 insns in block 39'.
+             `reg_n_refs == 2' passes, but `in block 39' means
+             `reg_basic_block[458] >= 0', and local-alloc.c's gate for
+             `reg_equiv_replace[regno] = 1' is
+             `reg_n_refs[regno] == 2 && reg_basic_block[regno] < 0
+              && rtx_equal_p (XEXP (note, 0), SET_SRC (set))'.  Without
+             `reg_equiv_replace' the `validate_replace_rtx' / delete /
+             move-the-init loop never runs on 458.  The compiler's own comment
+             at that gate says why: "If the register is only used in one basic
+             block, this can't succeed or combine would have done it."
+             The `across 4 insns' is itself the fingerprint of the pass --
+             `reg_live_length[regno] *= 2' doubled a live length of 2.
+         (c) Reload cannot delete it either.  `.greg's `Register dispositions'
+             line reads **`458 in 2'**, i.e. `reg_renumber[458] = $v0 >= 0', so
+             reload1.c:2062's
+             `if (reg_renumber[i] < 0 && reg_equiv_init[i] != 0 ...)
+              delete_dead_insn (reg_equiv_init[i])' does not fire.  Post-reload
+             `.greg' shows it intact and still adjacent:
+             `(insn 1343 1342 1346 (set (reg:SI 2 v0)
+               (high:SI (symbol_ref:SI ("D_800814A8")))))' then
+             `(insn 1346 1343 1362 (set (reg:SI 3 v1) (mem:SI (lo_sum:SI
+               (reg:SI 2 v0) (symbol_ref:SI ("D_800814A8"))))))'.
+         (d) **Reload emits NO insn in this function.**  The largest insn uid
+             is 2290 in `.lreg' AND in `.greg' (reload would number new insns
+             above it); the insn count falls 788 -> 759, all deletions.
+         (e) **THE A768 QUESTION: there is NO `Spilling reg N.' line in this
+             function's `.greg' section at all** (reload1.c:2389 is the only
+             place that string is printed, and `global_alloc' hands reload the
+             greg dump file).  Nothing is spilled, so no register is being
+             held open for reload and the A768 frame has no purchase here.
+             The brief's lever is sound; this body is not a case of it.
+       For completeness, the route is real in the source -- `(high (symbol_ref))'
+       IS `CONSTANT_P' (rtl.h:207 lists HIGH) and passes mips.h:2607's
+       `LEGITIMATE_CONSTANT_P', so reload1.c:670 WOULD set
+       `reg_equiv_constant[458]' if the pseudo ever went unallocated.  It needs
+       `reg_renumber < 0' on a 2-reference block-local quantity, which neither
+       allocator can fail to place.  And it would not help: reload emits an
+       input reload immediately before the insn that needs it, so the
+       rematerialised `lui' would be adjacent to the `lw %lo' exactly as the
+       scheduled one is.
+   96. **THE IMPOSSIBILITY ITEM 88 CLOSES WITH IS NOT A ROW -- THE PARKED BODY
+       ALREADY MATCHES IT.**  Read the words, not the derivation:
+           519  slti v0,v1,13        =  slti $v0, $v1, 0xD
+           520  beqz v0,.L           =  beqz $v0, .Ls65_80024DE4
+           521  lui  v0,%hi          =  lui  $v0, %hi(D_800814A8)
+       all three byte-identical, and `aligndiff's row list (150, 522, 523, 527,
+       537) has nothing at 519, 520 or 521.  **Word 521 is the `beqz's DELAY
+       SLOT**, so the `%hi' quantity is born after the branch has already read
+       the `slti's result and `find_free_reg's half-open `[birth, death)' sees
+       no overlap.  There was never an allocation to explain, and that is why
+       no reload reading was needed.  Item 88's last three sentences, and the
+       whole of the fourteenth visit's next step item 2, were built on it.
+   97. **WHAT THE THREE ROWS ACTUALLY ARE, FROM THE TWO WORD STREAMS.**  The
+       faulted words are only 522/523/527, and the flat arm's length is part of
+       the same fault:
+           parked  521 lui v0,%hi | 522 lw v1,%lo | 523 lui a0,0x80 |
+                   524 lhu 0x98   | ... | 527 andi 0xffff | 528 andi 1
+           target  521 lui $v0,%hi| 522 lui $a0    | 523 lw $v1,%lo  |
+                   524 nop        | 525 lhu 0x98   | ... | 528 andi 1
+       The parked arm fills the `lw %lo's load delay with the `lui a0' and pays
+       for it with the extra `andi 0xffff'; the target puts the `lui a0' BEFORE
+       the `lw %lo' and takes the assembler's `nop'.  The two changes are
+       exactly word-neutral together, which is why item 86's `anded' cell reads
+       872 alone.
+   98. **THE ARM ORDER IS DECIDED BY REORG, NOT BY sched1, AND ITEM 90's CELL
+       IS ONE REORG DECISION FROM THE TARGET.**  Word 521 is the delay slot,
+       filled by `fill_slots_from_thread' from the FALL-THROUGH thread (the
+       colour arm), because `mostly_true_jump' returns 0 for this gate's `EQ'
+       condition and `fill_eager_delay_slots' (reorg.c:3905) then tries the
+       fall-through first.  So the emitted 521 is whichever insn reorg lifts
+       out of the arm, and 522/523 are what is left behind IN THE ARM's OWN
+       ORDER.  Reproduced item 90's `anded + tie 2' cell exactly -- 874 / 873,
+       13 rows, 2/7/1/3 -- and read its words:
+           cell A  521 lui a0,0x80 | 522 lui v0,%hi | 523 lw v1,%lo | 524 nop
+                   flat arm 534 lui v0,%hi | 535 lw v0,%lo | 536 nop |
+                            537 lw a2,-0x14 | 538 lhu 0x98 | 539 ori | 540 sw
+           target  521 lui $v0,%hi| 522 lui $a0    | 523 lw $v1,%lo| 524 nop
+                   flat arm 534 lw $v0,%lo($v0) | 535 lui $a0 |
+                            536 lw $a2 | 537 lhu $v1,0x98 | 538 ori | 539 sw
+       **The arm order in cell A is `li, high, lw %lo' -- the `li' IS between
+       the two in the pre-reorg stream, which is what item 88 says sched1
+       cannot produce, and it does not have to: the TIE-2 BOOST puts the `li'
+       FIRST and reorg then removes it.**  Take the `high' instead and (i) the
+       arm reads `li, lw %lo, nop' -- the target's 522/523/524 -- and (ii) the
+       flat arm's own `lui %hi' becomes redundant with a delay-slot insn that
+       runs on both paths and goes away, which is the ONE word that makes 874
+       into 873.  So cell A's whole residue is a single `if' in reorg.
+   99. **THE GATE, AND THE CELL THAT PASSES IT.**  reorg.c:3533-3545 rejects a
+       thread candidate only on `insn_sets_resource_p (trial, &opposite_needed,
+       1)' or `may_trap_p' -- `set' and `needed' are empty for the FIRST
+       candidate so they cannot reject it, and MIPS defines NEITHER
+       `ANNUL_IFTRUE_SLOTS' nor `ANNUL_IFFALSE_SLOTS' so the annulling branch
+       is dead code.  After a candidate loses the walk CONTINUES, because the
+       loop condition is `(! lose || own_thread)' and `own_fallthrough' is 1
+       for an arm reached only by falling through -- so the `high' is tried
+       next and wins.  `opposite_needed' is `mark_target_live_regs (flat arm)',
+       which starts from **`basic_block_live_at_start[b]' -- the FLOW-time
+       pseudo set, with `reg_renumber' applied** -- so ANY pseudo live into the
+       flat arm's block that lands in cv's hard register rejects the `li'.
+       **MEASURED, and it is the best cell this park has had on these rows:**
+           + `s32 k4;' and `__asm__("" : "=r"(k4));' as the first statement of
+             `case 3:', `__asm__("" : : "r"(k4));' after the flat arm's
+             `c = ...' load, state 3's arm = item 90's `anded + tie 2'
+                               874 / 873, 10 rows, 3 register / 7 immediate /
+                               **0 OPCODE** / 1 position -- **3 INDEPENDENT**
+       k4 is live from the dominator, dies at the flat arm's head, shares $a0
+       with cv because cv is born later, and $a0 is therefore live at the flat
+       arm -- so the `li' loses and the `high' takes the slot.  **Words 515-533
+       are then the TARGET's, byte for byte**, including `521 lui $v0,%hi /
+       522 lui $a0,0x80 / 523 lw $v1,%lo / 524 nop'.  All three asm are
+       instruction-free.  The seven immediate rows are branch displacements of
+       the one-word gap and the independent three are 150, 534(+), 537.
+       **THE CELL IN FULL, as a diff against the body below** -- four hunks,
+       and `anded + tie 2' is just state 2's own arm spelling:
+           declarations   + `    s32 k4;' after `    s32 k3;'
+           `case 3:'      + `        __asm__("" : "=r"(k4));' as its FIRST
+                            statement, above `if (*(s16 *)(p + 0x20) >= 7)'
+           colour arm     `k3 = *(volatile u16 *)(p + 0x20) & 1;' for
+                            `k3 = *(volatile u16 *)(p + 0x20);'
+                          + `__asm__("" : "=r"(cv) : "0"(cv));' above the
+                            existing `"0"(cv), "r"(k3)' tie
+                          `if (k3 != 0)' for `if ((k3 & 1) != 0)'
+           flat arm       + `__asm__("" : : "r"(k4));' immediately after
+                            `c = *(u8 **)(D_800814A8 - 0x14);'
+  100. **THE LAST WORD, AND ITS GATE IS ALSO NAMED.**  The 874 is the flat
+       arm's own `lui %hi' at 534, which the target does not have.  It is
+       deleted by `relax_delay_slots' (reorg.c:4118):
+       `trial = next_active_insn (target_label); if (trial && ... &&
+        redundant_insn (trial, insn, 0))'.  **Only the FIRST ACTIVE INSN at the
+       label is tested**, and in the winning cell the k4 consumer asm is that
+       insn, so the `high' is never offered.  Read it straight off `.dbr':
+           L_out_pos1  (code_label 1387) (note 1389 DELETED)
+                       (insn 1397 ... (asm_operands ("") ("") 0[(reg/v:SI 4 a0)]
+                       (insn 1390 ... (set (reg:SI 2 v0) (high:SI ...)))
+           a cv-live-in cell (code_label 1385) (note 1387 DELETED)
+                       (insn 1391 ... (set (reg:SI 2 v0) (mem:SI (lo_sum:SI
+                                        (reg:SI 2 v0) (symbol_ref ...)))))
+       -- the second has no `high' at all, because there the flat arm's first
+       active insn WAS the `high' and the redundancy fired.  So the next cell
+       needs the device's consumer to sit strictly BETWEEN the flat arm's
+       `high' and cv's definition, and that is a sched1 placement problem: the
+       asm has no consumer, so it is priority (1) and FLOATS to the front of
+       the block exactly as the `li' does in item 87.  Giving it a data
+       dependence moves it the other way and costs the register:
+           consumer asm reads `k4' and `c'          873 / 7  2/0/1/4
+           consumer asm reads `k4' and `D_800814A8' 874 / 11 3/7/0/1
+       -- in both, k4 outlives cv's birth and loses $a0, and the slot goes back
+       to the `li'.  **The boundary is exactly whether k4 dies before cv is
+       born**: consumer at flat-arm statement 0, 1 or 2 gives 874 / 10 with the
+       target's colour block, and at statement 3 or 4 gives 873 / 7 with the
+       `li' back in the slot and the flat arm sharing $a0 instead.
+  101. **THE STRUCTURAL WITNESS, AND IT IS WHY STATE 2 MATCHES AND STATE 3 DOES
+       NOT.**  State 2's inner gate is `>= 5', so gcc emits `slti / bnez' -- an
+       `NE' condition -- and `mostly_true_jump' returns 1 for `NE', so
+       `fill_eager_delay_slots' fills from the TARGET thread first.  The slot
+       then takes the FLAT arm's `lui %hi', the COLOUR arm's own copy is the
+       redundant one, and state 2 emits
+           133 bnez v0 | 134 lui $v0,%hi | 135 lui $a0,0x80 | 136 lw $v1,%lo |
+           137 nop
+       byte-identical to the target -- the same ten-word shape state 3 is
+       missing.  State 3's gate is `< 0xD', `slti / beqz', an `EQ' condition,
+       `mostly_true_jump' 0, fill from the fall-through.  **The target's own
+       state 3 is a `beqz' too, so the original also filled from the
+       fall-through and its `li' was rejected -- item 99's cell is the right
+       shape and not a coincidence.**  And state 3 cannot be given state 2's
+       route: `rare_destination' is 0 on both sides (each walk reaches a
+       CODE_LABEL, and the colour arm's walk stops at its own conditional
+       jump), the loop-note tests cannot fire, and `condjump_expect_p' has no C
+       spelling -- so `prediction' is structurally 0 for this gate.
+  102. NOT WORTH A COMPILE, in addition to the fourteenth visit's list.  An
+       instruction-free self-tie on `cv' at the head of state 3's FLAT arm, at
+       two positions, on the parked body and on cell A -- all four
+       bit-identical to their bases (873 / 5 and 874 / 13), because the tie's
+       output is immediately overwritten by `cv = 0x80E080' and the insn is
+       deleted as dead.  `.greg' shows the flat arm's block going straight
+       `(code_label 1385) (note NOTE_INSN_DELETED) (note NOTE_INSN_DELETED)
+        (insn 1390 (set (reg:SI 2 v0) (high:SI ...)))'.  **A tie whose output
+       is dead cannot make a register live** -- the device needs the flat arm
+       to CONSUME an incoming value, and `cv' cannot be that value because the
+       target's own flat arm emits the constant itself (words 535 and 538).
+       Also measured and inert: making `cv' itself live into the flat arm with
+       `__asm__("" : "=r"(c) : "0"(c), "r"(cv));' -- it DOES reject the `li'
+       and DOES share the `%hi' (the only cell that has both), but cv leaves
+       $a0 and the cell reads 874 / 24, 15 register rows.
+
+  103. **ONE TOOLING NOTE, AND IT COST ME A SPLICE.**  `parkresidue.py:89'
+       locates the park's declaration block with
+       `r"^\s*DECLARATIONS\b[^\n]*\n(.*?)^\s*END DECLARATIONS\s*$"', and
+       `\s*' matches LEADING INDENTATION -- so **a prose line whose first word
+       is `DECLARATIONS' opens the block early** and every later prose line is
+       then offered to the declaration filter.  The fourteenth visit's
+       "WHAT I HELD CONSTANT" wrapped exactly that way and was harmless only
+       because nothing followed it; inserting this section after it made
+       `parksplice' emit ~40 lines of prose into the unit and die on
+       "unterminated character constant".  Both sentences are reworded now.
+       Add it to the header hazards next to the `*' + `/' rule: never let a
+       prose line BEGIN with that word.
+
+   WHAT I HELD CONSTANT.  Facts 1-32 and items 23-94 are untouched except where
+   item 95-102's own row says otherwise.  Every cell varied ONLY state 3: its
+   colour arm (the `anded' local and tie 2, i.e. item 90's spelling), its flat
+   arm's statement list, and one instruction-free asm at the head of `case 3:'.
+   State 1, state 2, state 4, state 3's `+0x60' block, the three `0xFF' store
+   positions and state 2's whole colour block are byte-identical in all of
+   them.  I changed NO prototype, NO arity, NO alias, NO declared width and NO
+   struct field.  Every `__asm__' I measured is instruction-free, so no
+   asm-with-an-instruction decision is owed.  **The body below and the
+   park's declaration block are byte-identical to the fourteenth visit's**,
+   so no arm's statement count moved: the jtbl note below stands unchanged and
+   `linkcheck' is NOT owed.
+
+   NEW NAMED NEXT STEP -- ONE WORD, ONE GATE, AND IT IS A PLACEMENT PROBLEM.
+     1. **Start from item 99's cell, not from the parked body.**  It is 874
+        words with 3 independent rows and 0 opcode rows, and its words 515-533
+        are the target's.  The parked 873 / 5 is kept below only because it is
+        word-exact.
+     2. **The whole job is to get the flat arm's own `lui %hi' to be
+        `next_active_insn (target_label)' while k4 still dies before cv is
+        born.**  The k4 consumer asm is priority (1) with no consumer of its
+        own, so sched1 floats it to the front of the flat arm's block -- item
+        87's float, in a new place.  What is NOT tried: raising that asm's
+        sched1 priority without lengthening k4 (a single-set destination for it
+        would boost it by `birthing_insn_p', which is item 88(a) run the OTHER
+        way and is the one direction that helps here), and a device whose
+        consumer is an EXISTING flat-arm insn rather than an added one.
+     3. **If item 2 lands, re-price rows 150/537 before anything else.**  Item
+        91's -1 register / +2 position per arm reproduces on the new base:
+        item 99's cell plus state 3's flat-arm read swap is 874 / 11,
+        1 register / 3 position.
+     4. Do NOT spend another visit on reload (item 95), on an allocation story
+        for words 519-521 (item 96), on `mostly_true_jump' for state 3's gate
+        (item 101), or on a `cv' tie in either flat arm (item 102).
+
+   GATE (agent-s65o, 2026-12-02).  BEFORE: `parksplice.py func_s65_8002458C'
+   into a private copy of `git show HEAD:csrc/ovl_dng_s65.c' reported
+   "873 words, 5 aligned differences", and `aligndiff --breakdown' on the
+   `onefunc' standalone built from that splice reported 873/873, 5 rows,
+   partition 2/0/1/2 with rows 150, 522(-), 523(X), 527(+), 537 -- the parked
+   figure, reproduced before anything was changed.  AFTER: the body in this
+   file is BYTE-IDENTICAL to the fourteenth visit's, so the same splice is the
+   after-measurement; `ovlverify' over all FIVE definitions in that unit copy,
+   named literally (exit 0): func_s65_8002405C 42/42 0 differing,
+   func_s65_80024104 184/184 0, func_s65_800243E4 67/67 0,
+   func_s65_800244F0 39/39 0, and func_s65_8002458C 873 words /
+   **8 differing (masked)**.  A FRESH `parksplice' of the park AS WRITTEN
+   reports "873 words, 5 aligned differences".  `clang-format
+   -style=file:.clang-format --output-replacements-xml' on that spliced copy:
+   0 replacements.  `parkcheck.py': 0 bad.  `csrc/', `include/', `splat/' and
+   `tools/' are unmodified -- I never edited them and worked only in private
+   copies under `.agentwork/s65o/' with their own `AZURE_SCRATCH' and `TMPDIR'.
+   I ran no build, no sweep and no permuter.
    **NOT a landing: 5 rows, not 0.**
 
 
