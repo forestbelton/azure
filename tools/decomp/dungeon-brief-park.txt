@@ -2792,3 +2792,59 @@ which it fails.
     before a landing is measuring a different allocation, and on these parks a
     single split has swung from +9 rows to -13 across four allocation moves.
     Send it the new figure and the two changes that produced it.
+
+* **A HARD-REG CONFLICT FROM A LOCAL-ALLOC QUANTITY IS NOT NEGOTIABLE BY ANY
+  RANKING LEVER, SO CHECK WHO ACTUALLY HOLDS THE REGISTER BEFORE REACHING FOR
+  PRIORITY.** On `func_lo16_8001AC4C` the quantity that had to move was a 0-call
+  pseudo at priority 2307 whose `hard_reg_conflicts` named all eight caller-saved
+  registers below its own. **Three of those eight were, at its turn, not held by
+  any higher-priority allocno at all** -- the global allocnos that end up there
+  rank *below* it and are not its conflictors. It still cannot have them, because
+  the exclusion is written by `global_conflicts` from hard registers live INSIDE
+  its range -- block-local scratch and hoisted call arguments and table bases --
+  not by `global.c:1197-1201` from a conflicting allocno. **No priority, rank,
+  reference count, cast, width or declaration order can move a local-alloc
+  quantity out of a register a global allocno wants: `find_reg` was never
+  choosing.** Read the holders off the compiler's `out.s` across the live range
+  before costing any re-ranking lever; if they are local-alloc quantities, the
+  whole ordering family is inapplicable by construction and the only gate left
+  is the binary calls-crossed one at `global.c:919-923`.
+
+* **A REFERENCE IS NOT ENOUGH -- IT MUST SURVIVE TO `flow`.** `x++; x--;`,
+  `x = x;` and `do { ... } while (x == 0 && 0);` were all **exactly inert** on a
+  1288-word body. The pass order is `rtl jump cse loop cse2 bp flow`, so **cse2
+  runs before flow** and folds all three; flow never records the live range the
+  device was buying. This is the sharp form of the older "a cancelled pair buys
+  a reference, not a live range" entry: to extend a range you need a reference
+  cse cannot fold, which in practice means a reference in a different basic
+  block past a call.
+
+* **BLOCK-LOCAL IS NOT A WAY TO VACATE A REGISTER.** Giving a name one copy per
+  set does remove it from `global_alloc` entirely -- the allocno disappears from
+  `;; N regs to allocate` -- and on the body above it changed nothing:
+  `local_alloc`'s own `find_free_reg` met the same eight occupied registers in
+  each block and put **both** new quantities in the same register, leaving
+  `Spilling reg 11` identical. Splitting only changes who the ascending scan
+  serves. (It remains a strong ROW lever -- see the name-split entries -- just
+  not a register-vacating one.)
+
+* **WHEN A DUPLICATED ARM EXISTS ONLY TO EXTEND A LIVE RANGE, PUT IT WHERE
+  `jump2` CAN CROSS-JUMP IT BACK.** The same mechanism cost **six words** at one
+  site and **zero** at another on the same function: at the cheap site jump2
+  merges the two identical arms back into one copy, and at the expensive site
+  the arms are not cross-jumpable. 77 rows for 6 words versus 11 rows for 0.
+  Cost a duplicated arm by whether its arms are mergeable, not by its text.
+  And the carrier matters, not the condition: swapping the condition to a name
+  that **already** crosses calls read +7 words and +199 rows, because its
+  duplicated arm is then just another reference. **The device is the
+  calls-crossed bit on a 0-call quantity.**
+
+* **`onefunc` DOES NOT COMPILE ON A PARK WHOSE DECLARATIONS INCLUDE A MULTI-LINE
+  TYPEDEF, AND THE WORKAROUND IS ONE LINE.** It keeps only the unit's top
+  declaration block, so the park's own typedef is spliced below the preamble and
+  the standalone dies with `syntax error before` the first declaration using it.
+  Any agent told "use onefunc, ~0.3 s a candidate" reads that as park rot.
+  **Prepend the park's own declaration block to the standalone** and it agrees
+  with the spliced unit exactly -- proved on `func_lo16_8001AC4C`. Worth 80x on
+  every sweep of that park; do it in your harness until the tool carries
+  multi-line typedefs itself.

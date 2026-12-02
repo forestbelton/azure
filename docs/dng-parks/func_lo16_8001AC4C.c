@@ -1366,6 +1366,107 @@
        this is the exact trap its own docstring warns about, reached from
        the other side.
 
+   ## THE ORDERING AXIS IS CLOSED, AND `find_reg' WAS NEVER CHOOSING
+   ## (2026-12-02, on the 400 body, re-based onto 250)
+
+   This closes the whole priority/rank/ordering family for this fault, with a
+   proof strictly stronger than the park's earlier one.  The park closed it
+   with "no conflictor of `nx' can hold `$t2'".  The real fact is bigger.
+
+   `nx' is pseudo 108: refs 6, live_length 52, CROSSES 0 CALLS, priority 2307,
+   allocated `$t2'.  Its `hard_reg_conflicts' name all eight caller-saved
+   registers below `$t2', and all 19 of its pseudo conflictors cross at least
+   one call and hold a callee-saved register or MEM -- NOT ONE holds a
+   caller-saved register.  What actually occupies those eight at 108's turn,
+   read off the compiler's own `out.s' across 108's live range:
+
+       $v0  scratch accumulator   block-local; NO global allocno holds $v0
+                                  anywhere in this function
+       $v1  second scratch        block-local
+       $a0  &D_8006CCE8           hoisted table base
+       $a1  the constant 0xF      hoisted call argument
+       $a2  the constant 0x12     hoisted call argument
+       $a3  &D_800EA000           hoisted base
+       $t0  &D_8006CCD8           hoisted table base
+       $t1  (...D_8008333C)->unk_14   the shift amount
+
+   THREE OF THE EIGHT -- `$a3', `$t0', `$t1' -- ARE AT 108's TURN NOT HELD BY
+   ANY HIGHER-PRIORITY ALLOCNO AT ALL.  The global allocnos that end up in them
+   rank BELOW 108 and are none of them conflictors of it (117 prio 1190 ->
+   `$a3'; 1277 prio 937 -> `$t0'; 1279 prio 405 -> `$t1'; 108 prio 2307).  108
+   still cannot have them, because the exclusion is a HARD-REG CONFLICT written
+   by `global_conflicts' from hard registers live INSIDE 108's range -- the
+   local-alloc quantities and hoisted constants above -- and not a
+   `hard_reg_conflicts' bit written from a conflicting allocno at
+   global.c:1197-1201.
+
+   SO: NO PRIORITY, RANK, REFERENCE COUNT, CAST, WIDTH OR DECLARATION ORDER CAN
+   MOVE A LOCAL-ALLOC QUANTITY OUT OF A REGISTER A GLOBAL ALLOCNO WANTS.  Every
+   lever that works by re-ranking allocnos is inapplicable to this fault by
+   construction.  That leaves exactly one gate: the binary calls-crossed one at
+   global.c:919-923.
+
+   AND THE TARGET'S OWN STREAM SAYS WHICH WAY THAT GATE GOES.  Target word 518
+   is `addu $s4, $s2, $v1' -- the target holds `nx' in `$s4', CALLEE-SAVED.  A
+   0-call allocno can never reach `$s4': `used1' starts from `fixed_reg_set'
+   and the ascending scan would need `$v0'..`$s3' all conflicting, yet the
+   target leaves `$t3'-`$t7' COMPLETELY UNUSED, 0 references each.  So in the
+   target `nx' is live across a call, which is why nothing is allocated to
+   `$t2' there and its 143 `$t2' are reloads.
+
+   Per-register histogram, decoded from the 32-bit word (one count per
+   instruction naming the register in rs/rt/rd per format).  Everything not
+   shown is within +/-6 on both bodies:
+
+       reg      target   400 body   250 body
+       $t2         143          6        136
+       $t3           0        134     absent
+
+   THE WHOLE FAULT WAS THE SPILL REGISTER.
+
+   WHY `KB2' -- THE DEVICE ALREADY IN THE BODY -- IS THIS MECHANISM AT A
+   CHEAPER SITE.  A duplicated `if (nx)' arm placed in block 2 reads 1294/323
+   on the 400 body: 77 rows for SIX WORDS, and `.greg' confirms the mechanism
+   (`Spilling reg 11' -> `Spilling reg 10'; 108 becomes refs 7, len 89, XCALL 3,
+   prio 1573, hard `$s2'; `$t3' drops to zero).  The landed KB2 arm costs ZERO
+   words because jump2 CROSS-JUMPS its two identical arms back into one copy,
+   and the block-2 arms are not cross-jumpable.  **When a duplicated arm exists
+   only to extend a live range, put it where jump2 can merge it back.**  On the
+   250 body the block-2 arm does not stack: 1289/252.
+
+   WHY `nx' WAS UNIQUE AMONG THE 34 NAMES SWEPT AT THE KB2 SITE.  Swapping the
+   condition to `ny' reads 1295/449, +7 words and +199 rows.  `ny' is the one
+   same-shape name that ALREADY crosses calls here, so its duplicated arm is
+   just a reference in a later block and it can never be the carrier.  The
+   device is the CALLS-CROSSED BIT ON A 0-CALL QUANTITY -- not the condition,
+   not the arm.
+
+   THREE DOORS CLOSED PROPERLY ON THE WAY:
+   * A REFERENCE IS NOT ENOUGH; IT MUST SURVIVE TO `flow'.  Exactly inert at
+     1288/400: `nx++; nx--;', `nx = nx;', `do { ... } while (nx == 0 && 0);'.
+     cse2 runs BEFORE flow (`rtl jump cse loop cse2 bp flow') and folds all
+     three, so flow never records the extension.  This is the sharp form of
+     "a cancelled pair buys a reference, not a live range".
+   * BLOCK-LOCAL IS NOT A WAY TO VACATE A REGISTER.  One name per set does
+     remove `nx' from `global_alloc' entirely -- the allocno disappears from
+     `;; N regs to allocate' -- and it does not help: `local_alloc''s own
+     `find_free_reg' meets the same eight occupied registers in each block and
+     puts BOTH new quantities in `$t2', so `Spilling reg 11' is unchanged.
+     Site-2 renamed 1288/417, site-1 1288/417, `ny' split 1288/419, both
+     1288/423.  It only changes who the ascending scan serves.
+   * THE REJECTED PAIR-MOVE, TAKEN APART PER THE SUBSET RULE: all six single
+     positions worse (1293/425, 1294/428, 1294/442, 1294/442, 1294/442,
+     1293/375).  And a later reference in block 3 is word-neutral at 1288/404
+     but does NOT move the spill register -- `nx' still 6 refs in `$t2' --
+     because another 0-call quantity of length 30 takes it.  Whack-a-mole.
+
+   32-cell lattice, BRK+NXD2 forced, all subsets of {I,TX,NY,EY,D1}, serial,
+   canary every 8: COVERAGE 32 of 32, 0 MISSING, final canary 1288/592.  Best
+   1293/320, 1294/323, 1293/324 -- NO WORD-EXACT CELL, so the six-word debt is
+   not payable from this park's atom set.  NXD2 on BRK alone is only 1293/448
+   (-6 rows) against -77 with the full device set: another changes-that-only-
+   pay-together case.
+
    ## THE NAMED REGISTER LEAD, RE-PRICED -- AND THE PARK'S ORIGINAL CLOSURE
    ## WAS THE CORRECT READING OF THE TARGET, NOT THE "LONG-LIVED LOCAL" ONE
 
