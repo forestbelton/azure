@@ -221,8 +221,69 @@ def main():
                             r"(\s*:\s*\d+)?\s*;$", t) \
                 or t in ("{", "}", "};") or t.startswith("}"):
             extra.append(l)
+    # AND A SECOND PASS, BECAUSE THE WALK-BACK ABOVE ASSUMES THE SPLICE SITS
+    # IMMEDIATELY BEFORE THE DEFINITION AND parksplice DOES NOT ALWAYS PUT IT
+    # THERE. On 2026-12-02 a sibling landing gave ovl_dng_lo16 the real
+    # prototypes, so one park contributed only `extern s32 D_8001F664;' and
+    # parksplice placed it at line 532 beside the unit's own prototypes --
+    # while preamble_end() stopped at 260 and the definition was near 2900, so
+    # the walk-back region never held it and every standalone for that park
+    # failed with `D_8001F664' undeclared. That is not a slow fallback: it
+    # puts all five tool sweeps on the ~25 s/candidate unit path, about 45 h
+    # for one refsweep round.
+    #
+    # So also sweep the whole text before the definition and keep file-scope
+    # declarations wherever they sit. BRACE DEPTH is what makes it safe: a
+    # line inside any function body is at depth > 0 and is never considered,
+    # so this cannot drag another function's statements in.
+    #
+    # SINGLE-LINE DECLARATIONS ONLY, DELIBERATELY. I tried extending this to
+    # collect multi-line typedef/struct blocks as well -- func_lo16_8001AC4C's
+    # standalone fails for exactly that reason, its park declaring a
+    # multi-line typedef -- and the attempt BROKE the case this pass had just
+    # fixed. Two changes, one test, and the regression was mine. If someone
+    # wants the typedef case, add it as a THIRD pass and re-run the agreement
+    # check on every park before and after.
+    seen = set(l.strip() for l in pre.split("\n")) | set(l.strip() for l in extra)
+    extra2, i, cdepth, bdepth, line = [], 0, 0, 0, ""
+    while i < len(head):
+        ch = head[i]
+        if cdepth == 0 and head.startswith("/*", i):
+            cdepth, i = 1, i + 2
+            continue
+        if cdepth and head.startswith("*/", i):
+            cdepth, i = 0, i + 2
+            continue
+        if cdepth:
+            if ch == "\n":
+                line = ""
+            i += 1
+            continue
+        if ch == "\n":
+            s = line.strip()
+            if bdepth == 0 and s and s not in seen \
+                    and not s.startswith("//") \
+                    and not s.startswith("INCLUDE_ASM") \
+                    and not s.startswith("INCLUDE_RODATA") \
+                    and (re.match(r"^extern\b", s)
+                         or re.match(r"^[A-Za-z_][\w \t*]*\**\w+\s*\(.*\)\s*;$", s)
+                         or re.match(r"^[\w]+\s*\**\s*\w+(\[[^\]]*\])?\s*;$", s)):
+                extra2.append(s)
+                seen.add(s)
+            line = ""
+        else:
+            line += ch
+            if ch == "{":
+                bdepth += 1
+            elif ch == "}":
+                bdepth = max(bdepth - 1, 0)
+        i += 1
+
     if extra:
         pre = pre + "\n\n/* carried from the park splice: */\n" + "\n".join(extra)
+    if extra2:
+        pre = pre + "\n\n/* carried from file scope below the preamble: */\n" \
+            + "\n".join(extra2)
 
     # Which callees does the preamble NOT declare?
     # Any mention, not just a call: an address-taken handler like
