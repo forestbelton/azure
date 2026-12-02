@@ -1,6 +1,323 @@
 /* PARK: func_s11_80024004, csrc/ovl_dng_s11.c, agent-h263, 2026-11-26.
 
    ===================================================================
+   VISIT 5, agent-s11v5, 2026-12-02: 502/502 WORDS, 13 ALIGNED ROWS.
+   THE FOLD CLUSTER IS NOW ONE NAMED FAULT, THREE OF THIS PARK'S OWN
+   CLAIMS ARE REFUTED, AND THE LIVE BODY HAS CHANGED SPELLING AT THE
+   SAME SCORE -- the x store's `+0x20' is now on the PRODUCT, which no
+   previous visit reached at 502 words.
+   ===================================================================
+
+   1. THE "THIRD `addiu ...,0x20'" DOES NOT EXIST, AND IT WAS THE
+   BRIEFED TASK FOR THIS VISIT. Visit 4 recorded that the 503-word
+   pinned body holds "a THIRD `addiu ...,0x20' where the target has
+   exactly two" and called that the opening. Decoded from the
+   INSTRUCTION WORD (op 9, immediate 0x20) instead of from objdump's
+   mnemonic text, the count is TEN in the parked body, TEN in the
+   target, and TEN in every one of the ~165 variants measured this
+   visit -- including every 503-, 504-, 505-, 506- and 507-word body.
+   The pin duplicates nothing.
+   WHAT WENT WRONG, because the trap is reusable: visit 4 read
+   aligndiff's `+ 170 addiu a1,t1,32' row as an extra instruction. A
+   `+' row means difflib found no TARGET counterpart AT THAT
+   ALIGNMENT. In the pinned body the two publish-block `addiu ...,0x20'
+   sit at words 170 and 188 against the target's 174 and 191, so the
+   stream is shifted by a word and one of the SAME TWO pairs against
+   nothing. **An aligndiff `+' row is a claim about alignment, not
+   about existence; count an opcode from the decoded stream before
+   calling it extra.** The park's observation that the pin's +1 word is
+   intrinsic to the extra statement stands -- the explanation offered
+   for it did not.
+
+   2. THE WHOLE BODY'S OPCODE HISTOGRAM IS IDENTICAL TO THE TARGET'S,
+   IN EVERY CLASS, NET 0. All 502 words, 29 mnemonic classes decoded
+   from the word, no class off by one: addiu 67, lw 73, sh 50, sw 47,
+   nop 37, addu 34, lhu 22, sll 19, beq 18, jal 18, lui 16, andi 15,
+   j 12, ori 9, lbu 9, mflo 8, mult 8, lh 7, sb 6, subu 6, bne 4,
+   sra 3, slti 3, bgtz 3, regimm 3, lb 2, slt 1, srl 1, jr 1.
+   Restricted to the publish block, words 158-194, both streams are 37
+   words with the same multiset (7 lw, 5 sll, 4 each of mult, mflo,
+   addu, sh, 3 addiu, 3 nop, 2 lbu, 1 jal).
+   **So the entire 13-row residue is ORDER AND REGISTER ASSIGNMENT.
+   There is no missing operation, no missing cast, no missing re-read,
+   no spill difference and no surplus or missing nop anywhere in this
+   function.** Any future spelling that changes the histogram is wrong
+   however its row count reads. `.agentwork/s11v5/hist.py' is the
+   80-line implementation; it takes a word range.
+
+   3. THE 10 FOLD ROWS ARE 1 + 9, AND THE 9 ARE ONE FAULT:
+   `li a0,768' IS EMITTED AT WORD 170 WHERE THE TARGET'S IS AT 182.
+   Everything between 170 and 192 is that one word's displacement
+   re-aligning. From the sched2 ready-list trace (`sched.py', default
+   mode, which IS sched2 -- emission is decided there, not by sched1):
+
+       insn[ 421]: priority = 1, ref_count = 1
+       ready list at T-7 ... T-30: `421 (1)' is last on every one
+
+   every other insn in that block prints priority 0xd to 0x2f (13 to
+   47), so 421 loses `rank_for_schedule's FIRST key every cycle and is
+   chosen only at T-30, when the ready list holds nothing else. T-18 is
+   word 182; at T-18 the list read `421 (1) 1291 (25)' and the reload
+   insn won outright. **This is NOT a tie, so none of the LUID,
+   potential_hazard or birthing_insn_p reasoning applies to it** -- and
+   priority 1 is correct for `(set (reg:SI 4 a0) (const_int 768))'
+   because it has NO LOG_LINKS: nothing produces $a0 and nothing in the
+   block reads $a0, so there is no anti-dependence either. That is
+   equally true of the TARGET's copy of the insn, so the target does
+   not reach 182 by priority. It reaches it because its ready list
+   bottoms out twelve words later. **The lever is therefore the
+   dependence graph of the REST of the block, never this insn.**
+   Confirmed by elimination: nothing that touches only this insn or its
+   neighbourhood moves it -- see the table in (6).
+
+   4. THE PARK'S STATED CAUSE FOR THOSE 9 ROWS IS REFUTED. Visit 4
+   wrote that the candidate's x chain is a four-insn serial dependence
+   (`addu'->`sll'->`addiu'->`addu') where the target's is three with
+   `addiu $v1,$a1,0x20' independent, and that sched1 therefore fills
+   the extra slot with `li a0,768'. Measured: the body in (5) has a
+   THREE-deep x chain with the `addiu' genuinely independent, and
+   `li a0,768' is still at 170. The pinned x-only body (502/17) has the
+   same three-deep chain and puts it at 169, i.e. EARLIER. **X-side
+   chain depth is not what places it.** What does move it is the Y
+   addend: every body whose y addend is in product form puts it at
+   183-186 (see (6)).
+
+   5. NEW, AND FREE: AN EMBEDDED ASSIGNMENT PUTS `+0x20' ON THE PRODUCT
+   AT NO WORD AND NO ROW COST. This is the live body's x store now:
+
+       *(s16 *)((u8 *)b + 0x2) =
+           ((o[0x24] + dx * h) << 6) + (m = dx * k + 0x20);
+
+   502/502 words, 13 rows -- identical score to the inline form, and
+   word 174 changes from `addiu v0,v0,32' (the ACCUMULATOR) to
+   `addiu v1,v1,32' (the PRODUCT). Five visits of inline spellings could
+   not reach that at 502 words.
+   MECHANISM: `fold's `associate:' reassociation calls `split_tree',
+   which only splits a tree whose code is PLUS or MINUS with a constant
+   operand. A MODIFY_EXPR is neither, so the constant cannot be hoisted
+   onto the accumulator -- and unlike a separate statement it adds no
+   statement boundary and no word. This is why the park's four
+   "ways to stop fold" all failed: a narrowing cast is distributed INTO
+   the PLUS by `convert_to_integer' and a COMPOUND_EXPR is hoisted OUT
+   by `fold', so in both cases fold still sees a PLUS; an assignment
+   leaves no PLUS to see.
+   THE WITNESS IS LANDED CODE, NOT A DERIVATION. csrc/ovl_dungeon.c:5436
+   and :5437 publish the SAME `D_8006CC..[] * 16 + 0x20' addend written
+   exactly this way, inside the sum. Found by grepping the OPERATOR and
+   the assignment form, `<< 6) + (', not the operands. Eight landed
+   sites use the idiom: ovl_dungeon.c:5436, :5437,
+   ovl_dungeon_8009F644.c:1424, ovl_dng_s72.c:1800, :1892, :1894,
+   ovl_dng_b34.c:371, ovl_town.c:45717. **The donor this park names,
+   func_s06_80024004, does NOT contain this expression at all and is
+   not a witness for it** -- its case 0 publishes `b->unk_0C = dx << 20'
+   and has no b+0x2 / b+0x6 sum. Read the donor before quoting it.
+   IT DOES USE THE IDIOM, THOUGH, WHICH IS THE STRONGER POINT: the
+   donor's case 3 writes all three of its `n->unk_08' stores as
+   `*(s16 *)((u8 *)n->unk_08 + 0x2) = (*(s16 *)(e + 0xC) =
+   *(u16 *)((u8 *)b + 0x2)) + (rand() % 128) - 0x40;' -- an embedded
+   assignment inside a sum, to a MEMORY lvalue, landed byte-exact. So
+   an assignment inside an addend is what this family's source looks
+   like, and it should be the FIRST thing tried the next time `fold'
+   moves a constant onto an accumulator, not the last.
+   WHAT IT BUYS AND WHAT IT DOES NOT. It buys no rows. What it buys is
+   a HONEST PARTITION: row 174 stops being an OPERATION fault and
+   becomes a REGISTER fault (`addiu v1,v1,32' against
+   `addiu $v1,$a1,0x20'), and that register fault is entirely explained
+   by the k cluster closed in visit 4 -- the target's `mflo' lands in
+   $a1 because k dies at the `sll', while this body updates k in place
+   so the `mflo' lands in $v1. So:
+
+       4 rows   the k-register cluster, CLOSED BY PROOF in visit 4:
+                R162, R164, R165 and now R174. Do not reopen.
+       9 rows   ONE fault: `li a0,768' at 170 instead of 182.
+                X170, +172, -173, +175, X183, X186, X189, -191, R192.
+
+   NOT 3 + 10. The park's "only ONE row is the addiu itself" was right
+   about the count and wrong about which rows: the addiu row is a
+   k-cluster row once the operation is correct.
+   X-store carriers, all 502 words, y store parked, measured on the
+   13-row body:
+     m 13 <- KEPT (a fresh local, ONE set, so it is block-local),
+     j 15, ax 16, ux 16, gx 16, i 16, t 19, ay 22, gy 22, uy 23.
+   `m' is the only carrier that is not a regression, and the spread
+   among word-exact carriers is 10 rows, so the carrier is the lever
+   and not the device.
+
+   6. THE Y STORE COSTS TWO WORDS IN EVERY FORM THAT MOVES `li a0,768',
+   AND THE TWO WORDS ARE TWO UNFILLABLE LOAD SHADOWS. Every y-store
+   embedded assignment reads 504 words, all eleven carriers (m, ax, ay,
+   ux, uy, gx, gy, j, t, i, k). The +2 is NOT the carrier and NOT a
+   spill: on the `k' carrier -- `(k = dy * k + 0x20)', which is properly
+   sequenced because the read is inside the assignment's own RHS, and
+   legal because k is read nowhere after the y store -- the two extra
+   words are a `nop' at 170 (the slot the target fills with `mflo $a2')
+   and a `nop' at 183 (the slot the target fills with
+   `addiu $a0,$zero,0x300'), and `li a0,768' OVERSHOOTS to 186. On the
+   fresh-`m' carrier the +2 lands instead on the D_8006CCD8 base, which
+   stops being split across the prologue -- the same artefact this park
+   already recorded for the pin.
+   So the shape IS reachable and it costs exactly two nops. Best cells:
+     x emb m, y emb k      504/22   <- best Y-product cell
+     x inline, y emb k     504/23
+     x emb m, y emb m      504/29   (one name, two sets)
+     x emb m, y emb ax     504/26   y emb i 504/26, gx 504/26
+     x emb m, y emb t      504/30   y emb j 504/32
+     x emb m, y emb uy     504/48
+   and on the x-INLINE body, y emb: m 27, ax 28, gx 28, i 28, gy 29,
+   t 32, ay 34, j 34, ux 46, uy 50 -- all 504 words.
+     `(uy = dy*k) + 0x20'  503/38   li a0 at 183 -- the CLOSEST to 182
+     y shifted term named  503/39   li a0 at 183
+     `((uy = dy*k) + 0x20)' 502/36  fold reassociates back; the addiu
+                                    returns to 174/189 and li a0 to 170
+
+   7. NEW NEGATIVES. ALL MEASURED THIS VISIT ON THE 13-ROW BODY, EACH
+   WITH AN INTERLEAVED BASELINE CANARY EVERY FOUR TO SIX CELLS (every
+   canary read 502/13; no batch was discarded). DO NOT RE-MEASURE.
+   * CONSTANT IN THE MIDDLE -- which is what the lever archive's
+     "`fold' reassociates `a + CONST + b' so the constant attaches to
+     the LAST operand" entry is actually about, and which this park had
+     never tried: it had tried const-FIRST (`+ (0x20 + dx*k)', inert)
+     and const-LAST (`+ dx*k + 0x20', 503/18) only.
+       x store only, `... << 6) + 0x20 + dx * k'   502/13 EXACTLY INERT
+       both stores                                 503/17
+       both stores, left-grouped with parentheses  503/17
+       y store only                                504/27
+       with the shift written `* 64'               503/17
+     fold normalises all of these to the same tree as the parked form.
+     The axis is closed: no inline spelling reaches the product.
+   * STORE ORDER OF THE FOUR `b' STORES, 10 of the 24 permutations,
+     each measured inline and again with the x embedded assignment.
+     The park's own order is the best one.
+       2-6-E-12  502/13 <- KEPT        6-2-E-12  502/19
+       2-6-12-E  502/22               2-E-12-6  501/40 (ONE SHORT)
+       2-E-6-12  503/41               2-12-E-6  503/43
+       E-2-12-6  503/46               E-2-6-12  504/38
+       12-E-2-6  505/40               E-12-2-6  507/42 (park's figure)
+     With the x embedded assignment, 2-E-12-6 is 502/33.
+     **So the brief's "two pointer bases -> the listing's order IS the
+     source order" rule does NOT bind here, even though all four stores
+     go through the single pointer `b' and the target EMITS them
+     0x2, 0xE, 0x12, 0x6.** sched reorders same-base stores at distinct
+     constant offsets freely. Writing the emission order costs 20 rows.
+   * OPERAND ORDER INSIDE THE SHIFTED TERM, `(o[0x24] + dx * h)' against
+     `(dx * h + o[0x24])', on each store independently, crossed with
+     all three addend forms -- 24 cells. **EXACTLY INERT in all four
+     order combinations**: the cells group perfectly by (x addend,
+     y addend) and ignore the operand order entirely. It was worth
+     measuring because the shifted term's evaluation order is what
+     decides which of the two `dy' products gets deferred, and that is
+     what leaves the nop at 170; it does not reach it.
+   * THE PIN, RE-PRICED PER STORE. The park's "503 words, ONE WORD
+     LONG, for ALL TEN carriers" was measured with BOTH stores pinned
+     and is WRONG for the x store alone:
+       x store only pinned      502/17   WORD-EXACT
+       one name, two sets       503/28   (reproduces the park)
+       two names, one set each  505/38
+       y store only pinned      506/36
+       both pins hoisted above both stores, two names   506/43
+     The x-only pin is word-exact and gets the product form, but it
+     hoists `k = k * 16' into the `lw' load shadow at 159 and leaves
+     two nops at 162-163, so it is 4 rows worse than the embedded
+     assignment for the same shape. Prefer the embedded assignment.
+   * DEVICES AIMED AT `li a0,768' DIRECTLY, on the parked body and on
+     the embedded-assignment body alike:
+       do { } while (0) around the call, depth 1 and depth 2   503/26
+         (identical; it puts `li a0,768' in its own block at 195)
+       k++/k--, h++/h--, dx++/dx--, dy++/dy--, o++/o-- immediately
+         before the call      502/13 EXACTLY INERT, li a0 still at 170
+       register tie on k before the call      502/13 inert
+       register tie on h before the call      502/13 inert
+       pure input on dx before the call       503/18, li a0 at 170
+       pure input on m after the x store      503/19, li a0 at 170
+       k++/k-- after the x store / before it  503/23
+     Nothing reaches 182 -- see the end of 8 for the complete list of
+     positions this insn has been observed at.
+
+   8. THE NEXT AXIS, narrow and stated as a requirement. The 9 rows
+   want `li a0,768' at 182. The only family that moves it at all is the
+   y addend in product form, which costs exactly two nops -- at 170,
+   which wants `mflo $a2' (dy*h), and at 183, which wants the a0 setup
+   that overshot to 186. So the question is a single one:
+
+     is there a spelling in which the y addend is in product form AND
+     dy*h is the product computed EARLY (mflo at 170) with dy*k16 the
+     one DEFERRED (mult at 173, mflo at 190), as the target has it?
+
+   In every y-product body measured, the deferral is SWAPPED: dy*k16's
+   mult lands at 168 and its mflo at 172, and dy*h is deferred to 175 /
+   191.
+   BOTH HALVES OF THAT AXIS ARE NOW MEASURED AND BOTH ARE NEGATIVE, so
+   do not re-run them.
+   * `dy * h' HOISTED INTO AN EARLIER STATEMENT, carrier uy, ux, gy, t
+     or j, placed either before the x store or between the two stores,
+     with the y addend still the `k' embedded assignment: 504 words in
+     all ten cells -- t 26, j 29, ux 40, uy 44, gy 88 -- and
+     `li a0,768' NEVER MOVES OFF 186 in any of them. The position of
+     the two statements is inert too (before and between read
+     identically, cell for cell). Hoisting the WHOLE y shifted term
+     `o[0x25] + dy * h' instead: uy 504/45, gy 504/39, same 186.
+     **So the deferral swap is not reachable by statement placement.**
+   * STORE ORDER CROSSED WITH THE Y PRODUCT FORM -- the cross the
+     brief's "changes that only pay together" lever points at, since
+     batch 6's store-order negative was scoped to a body with the y
+     addend INLINE. Eight orders, y addend `(k = dy*k + 0x20)':
+       2-6-E-12  504/22 <- still the best      2-E-12-6  504/29
+       2-6-12-E  504/31                        2-12-E-6  501/34
+       E-2-12-6  503/36                        E-2-6-12  505/37
+       E-12-2-6  503/49                        2-E-6-12  501/93
+     The park's own order is still the best under the y product form as
+     well, so the two changes do NOT pay together. Worth recording:
+     this cross is the only place `li a0,768' has ever landed BELOW
+     182 while the y addend was in product form -- E-2-6-12 puts it at
+     180 and E-2-12-6 at 174 -- so the insn is not pinned to 186 by the
+     y form; those two bodies are 505 and 503 words respectively and
+     lose elsewhere.
+   WHAT IS LEFT, and it is one question, not an axis: `li a0,768' has
+   been observed at 169, 170, 173, 174, 177, 180, 183, 184, 185, 186,
+   187, 188, 189, 190, 192, 195 and 202 across ~165 cells and NEVER at
+   182. Since its priority is 1 and it carries no LOG_LINK in either
+   stream (3 above), 182 is wherever the TARGET's ready list bottoms
+   out, and the only thing that moves that is the dependence graph of
+   the other 36 words in the block. Every source-level handle on that
+   graph that this park knows of is now priced: addend form, addend
+   carrier, operand order, store order, statement hoisting, statement
+   position, and all three instruction-free asm devices. **The next
+   reader should either find a handle none of those is, or record 13 as
+   final.** A permuter run is NOT that handle -- visit 4's run is a
+   measured negative on this body and nothing since has moved the
+   allocation.
+   ALL FIVE SWEEPS RE-RUN ON THE NEW BODY, SERIALLY, EACH WITH ITS OWN
+   `AZURE_SCRATCH' AND `TMPDIR', EACH PRINTING ITS OWN BASE SO THE RUN
+   CAN BE SEEN UNCONTAMINATED, AND EACH EXIT STATUS CHECKED. This was
+   worth doing because the embedded assignment adds the pseudo `m', so
+   every tool's candidate space is strictly larger than visit 4's:
+     widthsweep  base 13 rows 502/502, final 13 -- no width change helps
+     partsweep   base 13 rows 502/502, group `0' 5 names
+                 [ax, ay, h, i, k] / 52 partitions and group `1' 2 names
+                 [h, j] / 2 partitions, final 13 -- no partition helps.
+                 NOTE it does NOT put `m' in a group, because it groups
+                 by the EXPRESSION ASSIGNED and `m' is the only name
+                 holding `dx * k + 0x20'.
+     stmtsweep   base 13 rows 502/502, 15 movable assignment(s),
+                 final 13 -- no safe move helps
+     devsweep    base 13 rows 502/502, 1 device already in the body,
+                 139 statement(s), 24 name(s) -> 3475 candidates per
+                 round (visit 4 had 23 names / 3336), final 13 --
+                 no wrapper helps
+     refsweep    base 13 rows 502/502, 24 name(s), 5001 candidate
+                 insertion point(s) (visit 4 had 23 / 4781),
+                 final 13 -- no cancelled pair helps
+   Every sweep empty, as in visit 4, and an empty sweep still means the
+   sweeps found nothing rather than that there is nothing -- everything
+   this visit found came from reading the sched2 trace, the decoded
+   opcode histogram and a landed witness, not from a sweep.
+
+   WHAT IS CLOSED. The k cluster (visit 4's proof, now 4 rows with
+   R174 folded into it). Every inline spelling of the addend. Store
+   order. Shifted-term operand order. The pin, per store and per
+   carrier. The permuter (visit 4). All five sweeps, twice.
+
+   ===================================================================
    VISIT 4, agent-s11v4, 2026-12-01: NO CODE CHANGE -- AND THE k16 / k
    REGISTER CLUSTER IS NOW CLOSED BY A PROOF RATHER THAN BY A SWEEP.
    The body still measures 502/502 words, 13 aligned rows (ovlverify on
@@ -684,6 +1001,7 @@ void func_s11_80024004(u8 *p, UnkVec *b, u8 *c)
     s32 ay;
     s32 ux;
     s32 uy;
+    s32 m;
 
     s = *(u8 **)(p + 0x0);
     o = *(u8 **)(s - 0x14);
@@ -775,7 +1093,8 @@ void func_s11_80024004(u8 *p, UnkVec *b, u8 *c)
             break;
         }
         k = k * 16;
-        *(s16 *)((u8 *)b + 0x2) = ((o[0x24] + dx * h) << 6) + (dx * k + 0x20);
+        *(s16 *)((u8 *)b + 0x2) =
+            ((o[0x24] + dx * h) << 6) + (m = dx * k + 0x20);
         *(s16 *)((u8 *)b + 0x6) = ((o[0x25] + dy * h) << 6) + (dy * k + 0x20);
         *(s16 *)((u8 *)b + 0xE) = dx * 16;
         *(s16 *)((u8 *)b + 0x12) = dy * 16;
