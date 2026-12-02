@@ -3,6 +3,70 @@
    is closed and the body is now 5 words OVER a 842-word target.
 
    ===================================================================
+   DISPATCHER, 2026-12-01: THE +5 SURPLUS IS FOUR LOAD-SHADOW nops, AND
+   THE EXACT CONDITION THAT EMITS THEM IS BELOW. DERIVED FROM SOURCE,
+   NOT INFERRED -- and it rules out most of what you would reach for.
+   ===================================================================
+
+   Verified by hand on a pristine splice: 847/842, 192 aligned, and the
+   candidate-only word list contains EXACTLY FOUR nops (e.g. candidate word
+   607 `lw v0,4(v0)' immediately followed by 608 `nop'). The rest of the
+   candidate-only list pairs off against target-only words elsewhere -- those
+   are position moves. So four of the five surplus words are nops.
+
+   A nop here is NOT an insn any optimiser emitted. It is printed at
+   ASSEMBLY-OUTPUT time by `final_prescan_insn' (config/mips/mips.c:4498),
+   which prints `#nop' at :4514 when the PREVIOUS insn was a load
+   (`dslots_number_nops > 0') and:
+
+       length == 0
+       || reg_mentioned_p (mips_load_reg,  pattern)
+       || reg_mentioned_p (mips_load_reg2, pattern)   /* DImode pair */
+       || reg_mentioned_p (mips_load_reg3, pattern)   /* MD_REG_FIRST   */
+       || reg_mentioned_p (mips_load_reg4, pattern)
+
+   and otherwise takes the `else' branch and counts `dslots_load_filled++'.
+   cc1psx writes the text `#nop'; maspsx turns it into a real `nop'.
+
+   WHAT THAT RULES OUT, so you do not spend the visit the way two other parks
+   did:
+   * **No cast, width change or arithmetic respelling removes a nop.** The nop
+     is a function of WHICH INSN FOLLOWS A LOAD, nothing else.
+   * **No instruction-free asm can EVER fill a load shadow** -- read the
+     condition: `length == 0' is itself a trigger, so a zero-length asm makes
+     the nop print anyway. Measured independently on func_b27_80174BEC, where
+     an asm did win that ready-list position and the `.s' still carried the
+     nop. The three asm devices are useless for THIS five words. (They remain
+     useful for the 192 rows.)
+   * **reorg cannot help.** `mips.md:115-133` carries three `define_delay's
+     and only three -- branch, jump, call -- under its own comment that it
+     cannot describe load delay slots, and `reorg.c' enqueues an insn only
+     when `num_delay_slots (insn) > 0'. Neither reorg scan ever runs after a
+     load. Do not read the `.dbr' dump for this.
+
+   WHAT IS LEFT, AND IT IS ONE THING: the `else' branch. The nop disappears
+   only when the insn immediately after the load has NONZERO length and does
+   NOT mention the loaded register (nor its DImode partner, nor the MD regs).
+   The only pass that orders insns that late is **sched2**, via
+   `define_function_unit "memory" ... (eq_attr "type" "load") 2/3 0'
+   (mips.md:148-156). So this is a SCHED2 READY-LIST question, and the source
+   lever is to make an INDEPENDENT real insn available at that point -- the
+   target evidently has one and the candidate does not. Read `.sched2`, find
+   what is ready at the load's clock at each of the four sites, and ask what
+   the target has there instead.
+
+   Note the shape of candidate 607: `lw v0,4(v0)' loads into the register it
+   indexes from, so the very next use is guaranteed to mention it. A spelling
+   that gives the loaded value a DIFFERENT destination from its base, or that
+   separates the load from its first use by one independent statement, is the
+   direction -- and unlike a device it costs nothing if sched2 was already
+   able to fill the slot.
+
+   THE 192 ROWS ARE NOT YET MEANINGFUL. Close the five words first: a length
+   gap inflates every aligndiff bucket, and `refsweep''s ranking key is
+   inverted until it is gone.
+
+   ===================================================================
    THE PARK'S OWN "WHAT TO TRY NEXT" ITEM 1 IS SOLVED, AND ITS STATED
    BLOCKER IS REFUTED FROM THE GCC SOURCE. The same single change moved
    func_s11_80024004 (481/227 -> 502/140, WORD-EXACT) and
