@@ -37,6 +37,8 @@ extern s16 D_8006CCD8[];
 extern s16 D_8006CCE8[];
 extern s16 D_8006CD00[];
 extern u8 D_80082E80[];
+extern const u8 D_b05_8017087C[];
+void func_800DBA90(u8 *);
 extern u8 D_80174850[];
 void func_800DA840(u8 *, s16);
 s32 func_800A94A0(u8 *, u8 *, s32, u8 *);
@@ -2608,7 +2610,225 @@ void func_b05_801741A4(u8 *p, UnkVec *b, u8 *c)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_b05", func_b05_80174228);
+/* 352 words, 0 differing.  THE ONE SPELLING FACT: `svp = sv;' is the FIRST
+   STATEMENT OF THE SEEDING `for', not a line above the `while'.  It is the
+   identity -- `sv' is a fixed stack array, `svp' is never modified in the
+   `for', and the `for' always runs (i = 3) -- so it reads as a pointless
+   move, and it is worth five words.
+
+   `move_movables' keeps ONE budget for the whole loop: `insn_count' is
+   HALVED for every movable after a `moved_once' one, by `insn_count *= 2'
+   at loop.c:1710, and each movable must then pass
+   `threshold * savings * m->lifetime >= insn_count' at loop.c:1730.
+   threshold is `(loop_has_call ? 1 : 2) * (1 + n_non_fixed_regs)' at
+   loop.c:631 = 35 here (67 non-fixed registers; `-msoft-float' fixes the 32
+   FP regs via CONDITIONAL_REGISTER_USAGE).
+
+   ABOVE the `while', `svp = sv' is no movable at all, so the `-0xA0' store's
+   constant is the FIRST `moved_once' movable reached and sees insn_count
+   306 -> 612.  35 * 1 * 30 = 1050 >= 612 PASSES, so the constant hoists out
+   of the `while', lives across five calls, finds no free callee-saved
+   register, and reload rematerialises it inside the loop as `li $t0, -160'.
+   INSIDE the `for', `svp' is hoisted by the inner pass -- which is what sets
+   `moved_once' -- and, being first in the `for' body, it heads the hoisted
+   block and so precedes both constants in the OUTER list.  It is reached
+   first (307 -> 614), and the outer pass moves it back to immediately before
+   the `while', which is where it came from: byte-identical code, zero words.
+   The `-0xA0' then sees 1228 against 35 * 1 * 31 = 1085, FAILS, and stays
+   before the `for' as `addiu $a3, $zero, -0xA0' -- which is the target.
+
+   So a free `insn_count' doubling is available whenever a statement already
+   sitting just above the outer loop is invariant at both levels and set once
+   in the outer loop, which an initialisation usually is.  Position inside the
+   inner loop is the whole lever, since the doubling only helps movables that
+   come AFTER it in the outer list.
+
+   An `__asm__("" ::"r"(tz))' pure-input carrier closes the same five rows and
+   costs 3 words: a FRESH local is desirable at the outer level too, so it
+   hoists out of the `while', crosses the five calls and spills.  The carrier,
+   not the use, was the obstacle.  */
+s32 func_b05_80174228(u8 *p, UnkVec *vv)
+{
+    Unk80083160 *g;
+    u16 tex[4];
+    SVECTOR sv[4];
+    u8 rec[0x20];
+    u16 arr[0x18];
+    s32 xy;
+    s32 w;
+    POLY_FT4 *t;
+    UnkNode *n;
+    s32 z;
+    SVECTOR *svp;
+    u8 *e;
+    u8 *s;
+    s32 mn;
+    s32 mx;
+    s32 i;
+    s16 j;
+    s16 k;
+    s32 m;
+    s32 ax;
+    u16 ux;
+    s32 ay;
+    u16 uy;
+    u8 tv;
+    s32 tc;
+    s32 span;
+    s32 q;
+    s32 na;
+    s32 nb;
+
+    s = (u8 *)D_b05_8017087C;
+    memcpy(tex, s, 8);
+    g = &D_80083160;
+    z = 0;
+    while (1)
+    {
+        e = p;
+        w = 0x40;
+        for (i = 3; i >= 0; i--)
+        {
+            svp = sv;
+            svp[i].vx = w;
+            if (i < 2)
+            {
+                svp[i].vx = -w;
+            }
+            svp[i].vy = 0;
+            if ((i & 1) != 0)
+            {
+                svp[i].vz = -0xA0;
+            }
+            else
+            {
+                svp[i].vz = 0x10;
+            }
+        }
+        *(s16 *)(rec + 0x8) = *(s16 *)(rec + 0xA) = 0;
+        *(u8 **)rec = (u8 *)svp;
+        *(u8 **)(rec + 0x4) = (u8 *)svp;
+        *(s16 *)(rec + 0xC) = -*(u16 *)((u8 *)g + 0xC8);
+        memcpy(rec + 0x10, e, 8);
+        *(s16 *)(rec + 0x18) = 4;
+        *(s16 *)(rec + 0x1A) = 0;
+        func_800DBA90(rec);
+        mn &= 0xFFFF;
+        mn |= 0x75300000;
+        mn &= 0xFFFF0000;
+        mn |= 0x7530;
+        mx &= 0xFFFF;
+        mx |= 0x8AD00000;
+        mx &= 0xFFFF0000;
+        mx |= 0x8AD0;
+        for (i = 3; i >= 0; i--)
+        {
+            z += RotTransPers(&svp[i], &xy, (long *)&w, (long *)&w) - 8;
+            ax = *(s16 *)&xy;
+            ux = *(u16 *)&xy;
+            if ((s16)mx < ax)
+            {
+                mx &= 0xFFFF0000;
+                mx = ux | mx;
+            }
+            else if (ax < (s16)mn)
+            {
+                mn &= 0xFFFF0000;
+                mn = ux | mn;
+            }
+            ay = *(s16 *)((u8 *)&xy + 0x2);
+            uy = *(u16 *)((u8 *)&xy + 0x2);
+            if ((mx >> 16) < ay)
+            {
+                mx &= 0xFFFF;
+                mx |= uy << 16;
+            }
+            else if (ay < (mn >> 16))
+            {
+                mn &= 0xFFFF;
+                mn |= uy << 16;
+            }
+        }
+        z >>= 2;
+        arr[0xB] = *(u16 *)(e + 0xE);
+        for (i = 1; i < 0xC; i++)
+        {
+            arr[0xB - i] = arr[0xB + i] = (s16)arr[0xC - i] >> 1;
+        }
+        if ((u32)z < 0x1E0)
+        {
+            for (i = 0; i < 0x17; i++)
+            {
+                t = (POLY_FT4 *)*(u32 *)(g->unk_00 + 0x8D0);
+                *(u32 *)(g->unk_00 + 0x8D0) = (u32)t + 0x28;
+                na = (*(s16 *)&arr[i] - __builtin_abs(0xB - i)) * 2;
+                nb = (*(s16 *)(e + 0x18) << 2) + 0x5C;
+                w = na + nb;
+                if (w < 0)
+                {
+                    w = 0;
+                }
+                t->r0 = t->g0 = t->b0 = *(u8 *)&w;
+                SetPolyFT4(t);
+                SetSemiTrans((u8 *)t, 1);
+                t->tpage = GetTPage(2, 1, 0x340, 0x100);
+                k = i * (s16)tex[2] / 0x17;
+                t->u0 = t->u1 = k;
+                t->u2 = t->u3 = k + (s16)tex[2] / 0x17;
+                t->v0 = t->v2 = 0;
+                if (t)
+                {
+                    tv = *(u8 *)&tex[3];
+                }
+                else
+                {
+                    tv = *(u8 *)&tex[3];
+                }
+                t->v3 = tv;
+                tc = (u32)tv < 2;
+                m = t->v0 + 2;
+                if (!tc)
+                {
+                    m = t->v0 + t->v3;
+                }
+                t->v1 = t->v3 = m;
+                span = (s16)mx - (s16)mn;
+                q = span * i / 0x17;
+                w = q;
+                if (i < 0xB)
+                {
+                    w = q + *(s16 *)(e + 0xA);
+                    if ((span >> 1) < w)
+                    {
+                        w = span >> 1;
+                    }
+                }
+                else if (i >= 0xC)
+                {
+                    w = q - *(s16 *)(e + 0xA);
+                    if (w < (span >> 1))
+                    {
+                        w = span >> 1;
+                    }
+                }
+                j = w + mn;
+                t->x0 = t->x1 = j;
+                j += span / 0x17;
+                t->x2 = t->x3 = j;
+                t->y0 = t->y2 = arr[i] + (mn >> 16);
+                t->y1 = t->y3 = arr[i] + (mx >> 16);
+                addPrim((u32 *)(g->unk_00 + 0xB0) + z, t);
+            }
+        }
+        n = *(UnkNode **)(p - 0x8);
+        if (n == NULL)
+        {
+            break;
+        }
+        p = (u8 *)n + 0x20;
+    }
+    return 0;
+}
 
 /* 14 words, 0 differing. */
 void func_b05_801747A8(u8 *p)
