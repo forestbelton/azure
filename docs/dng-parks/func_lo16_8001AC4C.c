@@ -1,7 +1,29 @@
 /* func_lo16_8001AC4C -- ovl_dng_lo16, 1288 target words (listing directive
-   0x1420).  WORD-EXACT.  NOT LANDED: 266 aligned rows remain.
+   0x1420).  WORD-EXACT.  NOT LANDED: 250 aligned rows remain.
 
-       built 1288 words, target 1288 words, 266 aligned differences
+       built 1288 words, target 1288 words, 250 aligned differences
+
+   2026-12-02f: 266 -> 263 -> 250, on TWO stale closures of this park's own.
+   (1) THE POINTER NAME COUNT IS A WORD LEVER, not the flat axis the header
+   recorded: one local pointer PER CONVERTED SITE instead of one shared local
+   is -1 WORD AND +1 ROW at every subset size, which turns the one-word-long
+   two-site cell `g1'+`g7' (1289 / 262) into WORD-EXACT 1288 / 263.
+   (2) `DIRSPLIT' -- the second loop gets its own `dir2' -- is +0 WORDS AND
+   -13 ROWS here, giving 1288 / 250.  The park had that split closed at
+   "1288 / 555, nine rows worse" on the 546 body and concluded the lever was
+   `tx'/`ty' specifically; four allocation moves later it is the biggest
+   single find of this visit.
+   Census exact on all six symbols, 53 `lui' (opcode 0x0F) against 53, and
+   the `D_8008333C' shape 2 x 3w + 6 x 2w against the target's 8 x 3w -- two
+   materialisations the target HAS are added and none is deleted.
+   THE SITE LATTICE IS CLOSED IN BOTH NAME REGIMES ON BOTH BODIES (3066
+   cells, 0 MISSING): no word-exact cell is below 263 without `DIRSPLIT' or
+   below 250 with it, the FULL eight-site target shape is TEN words long (not
+   eleven) at 237 rows, and it is SIX ROWS WORSE than the six-site cell at
+   1295 / 231 -- so the full shape is not the prize and `g3'/`g4' cost a word
+   each for nothing.  The frontier's slope is THREE ROWS PER WORD and the
+   cheapest legal word-remover on it costs FIVE.  See the 2026-12-02f
+   section.
 
    2026-12-02e: 276 -> 266 ON ADDRESSING SHAPE, the last named gap on this
    park.  `UnkDngLo16Grid *g' is assigned IN THE FUNCTION'S FIRST BLOCK and
@@ -1172,6 +1194,216 @@
    word-payer search could not succeed.
 
    ===================================================================
+   2026-12-02f -- 266 -> 263 ON THE POINTER NAME COUNT, THEN 263 -> 250 ON
+   `DIRSPLIT'.  BOTH WERE AXES THIS PARK HAD ALREADY CLOSED
+   ===================================================================
+
+   NEITHER FIND IS A NEW MECHANISM.  Both are cells this park measured and
+   wrote off, on bodies whose allocation has since moved.  That is the
+   brief's standing rule -- a park's table is valid only for the body it was
+   measured on -- and it paid twice in one visit, in the same direction both
+   times.
+
+   ## (1) THE NAME COUNT IS A WORD LEVER, NOT A FLAT AXIS
+
+   The header recorded "THE NAME COUNT IS FLAT TOO -- 8 names, 5, 4, 2 as
+   4+4, 6+2 or 7+1 all read 1298 / 251, and only the single shared name reads
+   1299 / 250".  Read for ROWS that is "flat, and shared is one better".
+   Read for WORDS it says ONE LOCAL PER CONVERTED SITE IS A WORD CHEAPER,
+   and a word is what every site conversion needs.  It is -1 word / +1 row at
+   every subset size:
+
+       sites        one shared name     one name per site
+       g1+g7        1289 / 262          1288 / 263   <-- word-exact
+       g1+g7+g8     1290 / 259          1289 / 260
+       g1+g5+g7     1291 / 256          1290 / 257
+       g1..g8       1299 / 250          1298 / 251
+
+   PARTITION AND ANCHOR ARE BOTH FLAT INSIDE THE REGIME.  On three sites,
+   three names and all three two-name groupings read 1289 / 260 and only the
+   fully shared name reads 1290 / 259, so the lever is "not shared", not
+   "how many".  The first-block anchor is flat over `p1 = ...', `cnt = 0;'
+   and `p2 = ...' (all 9 two-pointer and all 16 three-pointer combinations),
+   and an anchor BELOW `func_800A6D60(1);' is +2 words and +6 to +8 rows --
+   the park's "only a first-block anchor survives cse" boundary measured
+   from the other side.
+
+   AND THE TWELVE-OCCURRENCE GRANULARITY IS CLOSED BY THE CENSUS.  Each of
+   the four two-occurrence groups can have ONE of its two `((UnkDngLo16Grid
+   *)D_8008333C)' rewritten and the other left as the cast.  All eight such
+   half-groups read HI 9 and 54 `lui' against the target's 8 and 53 -- the
+   pointer gets its own materialisation AND the surviving cast keeps one --
+   so they are rejected on the census before rows are looked at (1290 /
+   276..382 for the record).  The eight cse-groups are the only granularity
+   that holds HI 8.
+
+   ## (2) `DIRSPLIT': +0 WORDS AND -13 ROWS, AND THE PARK HAD IT AT +9
+
+   `.agentwork/ac4cc/p3.py' measured `dir' split per loop on the 546 body as
+   `DIR 1288 / 555', nine rows worse than that body, and the header drew the
+   conclusion "the lever is NOT `split every two-set name'; it is these two
+   names specifically, which are exactly the ones whose derived invariants
+   the target hoists and spills".  On this body the same change is
+
+       1288 / 263  ->  1288 / 250     +0 words, -13 rows
+
+   census, shape and `lui' count byte-identical.  Four allocation moves
+   happened between the two measurements (tx2/ty2, the `g' site, the
+   cross-value merge, the addressing shape), and that is the whole
+   explanation.  It composes with the site lattice uniformly: every cell of
+   the 1022-cell lattice is 13 rows better with `DIRSPLIT' than without.
+
+   THE REST OF THAT AXIS IS NOW SWEPT AND IT IS NEGATIVE.  All 31 top-level
+   assignment split points of all 34 locals on the 250 body, COVERAGE 31 of
+   31, 0 MISSING, canary every 32: `cx'/`cy' at the loop-1 preheader is -3
+   words / +25 rows, `i' is exactly inert, a THIRD `dir' range cut at loop
+   1's `dir = a.unk_06;' is -6 words / +29 rows, `cxy' together is +13 rows,
+   and everything else is 0 words and 0 to +38 rows.  Only the split at the
+   SECOND `dir = d;' pays.
+
+   ## THE SITE LATTICE IS CLOSED IN BOTH NAME REGIMES AND ON BOTH BODIES
+
+   Three full lattices, all serial, canary every 128, every one of them
+   complete:
+
+       255 subsets x shared     x DP4 x DP3, no split    1024 of 1024, 0 MISSING
+       255 subsets x per-site   x DP4 x DP3, no split    1020 of 1020, 0 MISSING
+       255 subsets x both names x DP3, DP4 in, DIRSPLIT  1022 of 1022, 0 MISSING
+
+   NO WORD-EXACT CELL IS BELOW 263 WITHOUT `DIRSPLIT' OR BELOW 250 WITH IT.
+   The gap-to-prize frontier on the `DIRSPLIT' body -- best rows at each word
+   count, DP4 in -- is
+
+       words  rows  sites                  regime
+       1287   256   g1+g7                  per-site, DP3 OUT
+       1288   250   g1+g7                  per-site   <-- THE BODY
+       1289   247   g1+g7+g8               per-site
+       1290   244   g1+g5+g7               per-site
+       1291   241   g1+g5+g7+g8            per-site
+       1292   239   g1+g6+g7+g8            per-site
+       1293   236   g1+g5+g6+g7            per-site
+       1294   233   g1+g5+g6+g7+g8         per-site
+       1295   231   g1+g2+g5+g6+g7+g8      per-site
+       1296   230   g1+g2+g5+g6+g7+g8      shared
+       1298   237   all eight              shared  (THE FULL TARGET SHAPE)
+
+   TWO EARLIER CLAIMS DIE IN THAT TABLE.  The full eight-site target shape
+   is TEN words long, not eleven, and at 237 rows it is SIX ROWS WORSE than
+   the six-site cell at 1295 / 231 -- `g3' and `g4' cost a word each and pay
+   nothing, so "the full target shape" was never the prize and the eleven-word
+   bill was a bill for the wrong cell.  And the frontier's slope is almost
+   exactly THREE ROWS PER WORD, which is the price any word-remover has to
+   beat.
+
+   ## THE WORD-REMOVERS ARE PRICED AND NONE OF THEM BEATS THREE ROWS
+
+       remover                                  words  rows (on 1289 / 247-class)
+       `DP4' family (`d' pairs, 5 positions)    -1     already IN, one word once
+       `DP3' removal                            -1     +6
+       a cancelled pair on ANY of ox1, oy1,
+         ox2, oy2, dx, dy, h0, h1, hs at the
+         last three statements of either loop   -1     +5
+       cross-value merge `t' <- `ny'            -1     +3  BUT ILLEGAL: `ny' is
+                                                        read after `t' is written
+                                                        (`if (hb < ny)', `h1 =
+                                                        ny << 16')
+       `e' cancelled pair, 100+ positions       -1..-3 +170 to +190
+       `KB2' removal                            -2     +151
+
+   The cheapest LEGAL one is +5 against a frontier that pays 3, so every
+   two-site-or-more cell stays out of reach.  SWEPT TWICE, on both
+   one-word-long bodies, 37 names x 162 statement positions each:
+
+       on 1289 / 260 (no split)  COVERAGE 5846 of 5994, 148 MISSING,
+                                 canary 1289 / 260 every 128, final OK
+                                 best word-short 1288 / 265
+       on 1289 / 247 (DIRSPLIT)  COVERAGE 5846 of 5994, 148 MISSING,
+                                 canary 1289 / 247 every 128, final OK
+                                 best word-short 1288 / 252
+
+   Each MISSING cell is an insertion that does not compile, so no candidate
+   is hidden by one.  NOT ONE word-neutral cell in either sweep has fewer
+   rows than its base -- the cancelled-pair axis holds no row find at all on
+   these bodies, only the +5 word-removers.  The merge axis: all 384 ordered
+   same-type pairs on the 250 body, COVERAGE 384 of 384, 0 MISSING -- no
+   word-exact cell improves on it and its only -1-word cell at a tolerable
+   row cost is the illegal one above.
+
+   ## THREE CLOSED AXES RE-CLOSED ON THE 250 BODY, AND ONE PROHIBITED CELL
+
+   * DECLARATION SLOTS ARE STILL A FIXED POINT.  All 1332 single relocations
+     of all 37 declarations, COVERAGE 1332 of 1332, 0 MISSING, canary every
+     128, final canary OK.  The only word-short cells are the `a'/`b'/`cc'
+     AGGREGATE reorders at 1277 with 547 to 682 rows, exactly as the header
+     records.  Nothing is word-exact below 250.
+   * ALL 44 SINGLE `(u16)' CAST DROPS: 43 exactly inert, one (+1 row) on
+     `cx = p1->unk_00 + (u16)ox1;'.  COVERAGE 44 of 44.
+   * THE DEVICE MARGINALS ARE UNCHANGED IN SIGN.  Removed one at a time from
+     the 250 body: DP3 -1 word / +6 rows, DP4 +1 / +0, DPd +2 / +5, NYARM
+     +0 / +102, RHB +0 / +1, DWT +0 / +1, DWHS +0 / +4, H0P +0 / +1, KB2
+     -2 / +151, `s16 i' -> `s32 i' +0 / +28.  No kept device has turned into
+     a cost.
+   * A PROHIBITED CELL IS LIVE AGAIN AND IS NOT TAKEN: `s32 h1' -> `s16 h1'
+     (or `u16') reads 1288 / 249, word-exact and one row better.  `&h1' is
+     passed as the `s32 *' accumulator of `func_lo16_8001C5E4', whose callee
+     does a four-byte read-modify-write and reads `acc+2', so narrowing it
+     writes past the object.  THE HEADER'S FIGURE FOR THIS WAS 1288 / 305;
+     it is 1288 / 249 now, so the next visit will meet it as an apparent
+     one-row win.  IT IS THE SAME PROHIBITION.  All 84 other single width
+     changes over the 28 width-changeable declarations are measured and none
+     is word-exact below 250.
+
+   ## THE NAMED REGISTER LEAD, RE-PRICED -- AND THE PARK'S ORIGINAL CLOSURE
+   ## WAS THE CORRECT READING OF THE TARGET, NOT THE "LONG-LIVED LOCAL" ONE
+
+   The 2026-12-02e section reopened "the callee-saved route for the direction
+   parameter" on the grounds that region 0's `sw s4,200(sp)' / `sra s4,v0,16'
+   shows the target holding the parameter in a callee-saved register for the
+   whole function rather than spilling it.  THE FULL STACK-SLOT TRACE SAYS
+   THE TARGET DOES BOTH, TO TWO DIFFERENT QUANTITIES, and the one behind the
+   `lhu' faults is the SPILLED one.  Every access to either slot, both
+   streams, on the all-eight 1299 body:
+
+       target                            candidate
+       sh  s3,80(sp)    @00BC  e         sw  v0,136(sp)  @0030  dir
+       sh  s2,136(sp)   @00CC  d         sh  s2,80(sp)   @0098  d
+       lhu s7,136(sp)   @05FC  d         lw  t2,136(sp)  @0190  dir
+       lhu t2,80(sp)    @09B8  e         lw  t2,136(sp)  @0218  dir
+       lhu t2,80(sp)    @09D8  e         lhu t2,80(sp)   x7     d
+       lhu s7,136(sp)   @0D14  d         sh  s2/s1,80(sp) x3    the `d' pairs
+       lhu t2,80(sp)    @0F94  e
+
+   So the target's allocation is {`dir' IN `$s4', `d' SPILLED and reloaded
+   TWICE into the callee-saved `$s7', `e' SPILLED and reloaded THREE times
+   into `$t2'} and this body's is {`e' IN `$s7', `dir' SPILLED and reloaded
+   twice, `d' SPILLED and reloaded SEVEN times into `$t2'}.  Both use nine
+   callee-saved registers and both frames are 0xE0.  THE DIFFERENCE IS WHICH
+   OF `dir' AND `e' GETS THE REGISTER, plus the class of `d's reload -- and
+   the park's older note ("the target's value is a SPILLED local whose reload
+   register happens to be callee-saved, which is why one reload serves
+   several calls where ours reloads after every call") is exactly right about
+   `d'.  The 2026-12-02e reading was right about `dir' and wrong to
+   generalise it.
+
+   RE-PRICED ON THE NEW BODIES.  Every C-level route at the parameter
+   measured on 1288 / 263 and on 1289 / 260:
+
+       device                                  on 263        on 260
+       `DIRSPLIT'                              1288 / 250    1289 / 247  <-- TAKEN
+       `s16 dir' -> `s32 dir'                  1284 / 402    1285 / 399
+       `s16 dh = d' at the top, 1..6 of the
+         six `d / 2' sites rewritten           1288 / 369 .. 1297 / 399
+       `s32 dh = d' at the top, same           1285 / 305 .. 1275 / 481
+       a cancelled pair on `d' (160 positions) no word-short cell, no row win
+
+   So the ROUTE that pays at the direction parameter is the LIVE-RANGE SPLIT,
+   not a narrowed copy and not another cancelled pair: an explicit `dh' copy
+   costs 100 to 230 rows at every width and every site count.  What is left
+   unreached is `e' losing `$s7' to `dir', and the only cell in this visit
+   that does anything like that is the `e' cancelled pair -- -1 to -3 words
+   at +170 rows, which is the allocation moving the wrong way.
+
+   ===================================================================
    2026-12-02e -- 276 -> 266 ON ADDRESSING SHAPE, AND THE SHAPE GAP IS
    EIGHT WORDS, NOT SEVEN.  THE TOOL THAT SAID SEVEN WAS MISCOUNTING
    ===================================================================
@@ -1567,6 +1799,33 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     UnkDungeonCell *c1;
     UnkDungeonCell *c2;
     s16 dir;
+    /* DEVICE `DIRSPLIT': the SECOND loop gets its own `dir2', so `dir' has
+       ONE set per live range instead of four over the whole function.  +0
+       WORDS AND -13 ROWS (1288 / 263 -> 1288 / 250), census, shape and
+       `lui' count all byte-identical.
+       THE PARK HAD THIS AXIS CLOSED AND THE CLOSURE WAS STALE.  `.agentwork/
+       ac4cc/p3.py' measured the same split on the 546 body as `DIR 1288 /
+       555' -- NINE ROWS WORSE -- and the header concluded "the lever is NOT
+       `split every two-set name'; it is these two names specifically".  That
+       was true of the 546 body.  The allocation has moved four times since
+       (tx2/ty2, the `g' site, the cross-value merge, the addressing shape),
+       and on this body the same change is the largest single row find of the
+       visit.  RE-PRICE A SPLIT AFTER EVERY ALLOCATION MOVE.
+       THE LEGALITY IS BY INSPECTION AND IT IS THE WHOLE GATE.  The split
+       point is the SECOND `dir = d;', which is at the function's top level in
+       straight-line code immediately below `func_800A6D60(0);', so it
+       executes unconditionally and DOMINATES every later read of the name.
+       All sixteen code references from that statement to the end are
+       rewritten -- asserted by count in the edit, because `dir' also appears
+       in the comments below and a blind rename corrupts them.  Nothing above
+       that statement reads `dir2' and nothing below it reads `dir'.
+       THE REST OF THE AXIS IS MEASURED AND NEGATIVE: all 31 top-level
+       assignment split points of all 34 locals on this body, COVERAGE 31 of
+       31, 0 MISSING, canary every 32 -- `cx'/`cy' split at the loop-1
+       preheader is -3 words / +25 rows, `i' is exactly inert, a THIRD `dir'
+       range cut at loop 1's `dir = a.unk_06;' is -6 words / +29 rows, and
+       everything else is 0 words and 0 to +38 rows. */
+    s16 dir2;
     s16 k;
     s16 w;
     s32 by;
@@ -1709,7 +1968,34 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
        zero -- but it is ELEVEN WORDS LONG and nothing here can pay that.
        The eight-site cell is kept at `.agentwork/ac4cshape/shape_g.c'. */
     UnkDngLo16Grid *g;
+    /* THE SECOND POINTER IS A WORD LEVER, NOT A COSMETIC SPLIT, AND THE
+       PARK'S "THE NAME COUNT IS FLAT" LINE IS RETIRED.  That line was read
+       off the ALL-EIGHT cell, where one shared name is 1299 / 250 and eight
+       separate names are 1298 / 251, and only the one-row difference was
+       noted.  The WORD difference is the lever: ONE LOCAL PER CONVERTED SITE
+       is -1 WORD AND +1 ROW at every subset size, so the two-site cell that
+       is one word long at 1289 / 262 shared is WORD-EXACT here.  Measured at
+       four sizes: g1+g7 1289/262 -> 1288/263, g1+g7+g8 1290/259 -> 1289/260,
+       g1+g5+g7 1291/256 -> 1290/257, all eight 1299/250 -> 1298/251.
+       `g2' IS NOT SHARED WITH `g' ON PURPOSE -- sharing them IS the 1289/262
+       cell.  Every other partition of three sites (three names, and all
+       three two-name groupings) reads the same 1289 / 260, so the lever is
+       "not shared", not "how many".  And the first-block assignment anchor
+       is flat: all 9 two-pointer and all 16 three-pointer combinations over
+       `p1 = ...', `cnt = 0;' and `p2 = ...' read the same, while an anchor
+       BELOW `func_800A6D60(1);' is +2 words and +6 to +8 rows -- the park's
+       "only a first-block anchor survives cse" boundary, measured from the
+       other side.
+       DO NOT SPLIT A TWO-OCCURRENCE GROUP ACROSS TWO POINTERS.  Converting
+       one of `g1's two `c1'/`c2' occurrences and leaving the other as the
+       cast reads HI 9 and 54 `lui' against the target's 8 and 53, so the
+       twelve-occurrence granularity is closed BY THE CENSUS and not by rows
+       (measured at all 8 half-groups, 1290 / 276..382).
+       Pure C: two uninitialised locals, each assigned the same constant in
+       the function's FIRST BLOCK, each read once. */
+    UnkDngLo16Grid *g2;
     g = (UnkDngLo16Grid *)D_8008333C;
+    g2 = (UnkDngLo16Grid *)D_8008333C;
     p1 = &D_800E2970_s[r1];
     p2 = &D_800E2970_s[r2];
     cnt = 0;
@@ -1980,7 +2266,7 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
         }
     }
     func_800A6D60(0);
-    dir = d;
+    dir2 = d;
     if (D_800E2970_s[r1].unk_0A != 0)
     {
         ny = (s16)D_800EA000_s[((p1->unk_02 + oy1) << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + p1->unk_00 + ox1].unk_02;
@@ -1991,7 +2277,7 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     }
     if (D_800E2970_s[r2].unk_0A != 0)
     {
-        hb = (s16)D_800EA000_s[((p2->unk_02 + oy2) << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + p2->unk_00 + ox2].unk_02;
+        hb = (s16)D_800EA000_s[((p2->unk_02 + oy2) << g2->unk_14) + p2->unk_00 + ox2].unk_02;
         /* DEVICE `RHB': cancelled pair, 1 ROW (398 against 399), stacked on
            the `h0' pair above.  IN THIS ARM ONLY, so it is two references to
            `hb' on the taken-branch path and none on the other -- refsweep's
@@ -2052,7 +2338,7 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     h1 = ny << 16;
     h0 = ny << 16;
     a.unk_00 = p1->unk_00 + (u16)ox1;
-    a.unk_06 = dir;
+    a.unk_06 = dir2;
     a.unk_02 = p1->unk_02 + (u16)oy1;
     if (D_800E2970_s[r1].unk_0A != 0)
     {
@@ -2076,13 +2362,13 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
                    `h0 <= 0x7FFF0000' and the increment cannot overflow. */
                 h0++;
                 h0--;
-                a.unk_00 = p1->unk_00 + (u16)ox1 + (u16)D_8006CCD8[dir];
+                a.unk_00 = p1->unk_00 + (u16)ox1 + (u16)D_8006CCD8[dir2];
             } while (0);
         } while (0);
-        a.unk_02 = p1->unk_02 + (u16)oy1 + (u16)D_8006CCE8[dir];
+        a.unk_02 = p1->unk_02 + (u16)oy1 + (u16)D_8006CCE8[dir2];
     }
-    cx = (s16)(r1 % *(s32 *)D_8001F660) + D_8006CCD8[dir];
-    cy = (s16)(r1 / *(s32 *)D_8001F660) + D_8006CCE8[dir];
+    cx = (s16)(r1 % *(s32 *)D_8001F660) + D_8006CCD8[dir2];
+    cy = (s16)(r1 / *(s32 *)D_8001F660) + D_8006CCE8[dir2];
     tx2 = r2 % *(s32 *)D_8001F660;
     ty2 = r2 / *(s32 *)D_8001F660;
     while (1)
@@ -2132,12 +2418,12 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
             {
                 return 1;
             }
-            a.unk_00 += (u16)D_8006CCD8[(dir + 2) & 7];
-            a.unk_02 += (u16)D_8006CCE8[(dir + 2) & 7];
+            a.unk_00 += (u16)D_8006CCD8[(dir2 + 2) & 7];
+            a.unk_02 += (u16)D_8006CCE8[(dir2 + 2) & 7];
             b.unk_00 += (u16)D_8006CCD8[(e + 2) & 7];
             b.unk_02 += (u16)D_8006CCE8[(e + 2) & 7];
-            dx -= (u16)D_8006CCD8[dir];
-            dy -= (u16)D_8006CCE8[dir];
+            dx -= (u16)D_8006CCD8[dir2];
+            dy -= (u16)D_8006CCE8[dir2];
             if (func_lo16_8001C5E4(&a, &b, 0, &dx, &dy, &h1, &hs) < 0)
             {
                 return 1;
@@ -2153,17 +2439,17 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
             return 1;
         }
         cc = a;
-        cc.unk_00 += (u16)D_8006CCD8[(dir + 2) & 7];
-        cc.unk_02 += (u16)D_8006CCE8[(dir + 2) & 7];
-        dx -= (u16)D_8006CCD8[dir];
-        dy -= (u16)D_8006CCE8[dir];
+        cc.unk_00 += (u16)D_8006CCD8[(dir2 + 2) & 7];
+        cc.unk_02 += (u16)D_8006CCE8[(dir2 + 2) & 7];
+        dx -= (u16)D_8006CCD8[dir2];
+        dy -= (u16)D_8006CCE8[dir2];
         if (func_lo16_8001C5E4(&cc, &b, 0, &dx, &dy, &h1, &hs) < 0)
         {
             return 1;
         }
         a.unk_00 = b.unk_00;
         a.unk_02 = b.unk_02;
-        if (D_8006CCD8[dir] != 0)
+        if (D_8006CCD8[dir2] != 0)
         {
             if (cx == (s16)tx2)
             {
@@ -2174,7 +2460,7 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
         {
             a.unk_06 = (func_800A07D0u((s16)cx, (s16)cy, (s16)tx2, cy) >> 9) & 6;
         }
-        dir = a.unk_06;
+        dir2 = a.unk_06;
         cx += D_8006CCD8[a.unk_06];
         cy += D_8006CCE8[a.unk_06];
     }
