@@ -92,6 +92,30 @@ except Exception:
 WIDTHS = ["s32", "u32", "s16", "u16", "s8", "u8"]
 
 
+def address_taken(body, name):
+    """True if `&name' appears in BODY -- i.e. narrowing `name' is unsafe.
+
+    WHY THIS GUARD EXISTS. On 2026-12-02 this tool returned `s32 h1' ->
+    `s16 h1' on func_lo16_8001AC4C at 399 rows against a 400-row base, and
+    re-verified it against the real unit, so by its own key it was a find. It
+    is a semantic break twice over:
+
+      * `&h1' is passed to a callee whose parameter is `s32 *', and that callee
+        does `*acc += *delta' -- a four-byte read-modify-write -- and reads
+        `((u16 *)acc)[1]', i.e. acc+2. Against a two-byte object that is a read
+        AND a write past the end of the local.
+      * `h1 = ha << 16' truncates to zero in 16 bits, so the accumulator loses
+        its whole integer part.
+
+    This tool edits DECLARATION TEXT ONLY; it cannot see either of those. It
+    had no address-taken check at all, which is the trap its own docstring
+    warns about for func_800ADE74, reached from the other side. A verified row
+    count is not a semantic licence, so the narrow cases are refused outright
+    rather than reported and left for a reader to catch.
+    """
+    return re.search(r"&\s*" + re.escape(name) + r"\b", body) is not None
+
+
 def main():
     # Drop flag VALUES as well as flags, so a `--body PATH' cannot leave PATH
     # sitting in the positional list, and refuse a flag this tool does not
@@ -214,6 +238,7 @@ def main():
     cur, best = fn, (rows, w)
     best_key = key(rows, w)
     applied = []
+    _skipped_addr = set()
     for rnd in range(rounds):
         # Every local declaration, as (line index, type, rest-of-line).
         lines = cur.split("\n")
@@ -222,6 +247,19 @@ def main():
             m = re.match(r"^(\s*)(s8|u8|s16|u16|s32|u32)(\s+\**[A-Za-z_]"
                          r"[A-Za-z0-9_]*(?:\[[^\]]*\])?;)$", l)
             if m:
+                # m.group(3) KEEPS ITS LEADING WHITESPACE (the declaration
+                # regex puts `\s+' inside this group), so the bare-name match
+                # must skip it -- without the `\s*' this silently matched
+                # nothing, `_nm' was None, and the guard below never ran. It
+                # looked exactly like a working guard that had nothing to skip.
+                _nm = re.match(r"\s*\**([A-Za-z_][A-Za-z0-9_]*)", m.group(3))
+                if _nm and address_taken(cur, _nm.group(1)):
+                    if _nm.group(1) not in _skipped_addr:
+                        _skipped_addr.add(_nm.group(1))
+                        print("widthsweep: SKIPPING `%s' -- its address is taken,"
+                              " so a width change is unsafe whatever it measures"
+                              % _nm.group(1))
+                    continue
                 decls.append((i, m.group(1), m.group(2), m.group(3)))
         if not decls:
             print("widthsweep: no plain scalar declarations found")
@@ -250,6 +288,13 @@ def main():
             m = re.match(r"^(\s*)((?:const\s+)?(?:s8|u8|s16|u16|s32|u32))(\s+)"
                          r"([A-Za-z_][A-Za-z0-9_]*)\s*$", seg)
             if not m:
+                continue
+            if address_taken(cur, m.group(4)):
+                if m.group(4) not in _skipped_addr:
+                    _skipped_addr.add(m.group(4))
+                    print("widthsweep: SKIPPING parameter `%s' -- its address is"
+                          " taken, so a width change is unsafe whatever it"
+                          " measures" % m.group(4))
                 continue
             for nt in WIDTHS:
                 if nt == m.group(2):
