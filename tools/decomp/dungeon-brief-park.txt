@@ -3036,3 +3036,27 @@ which it fails.
   was the **incoming stack argument** above the frame. So a spill list built from
   "has no hard register" overcounts slots, and one built from slots misses real
   spills. State which you mean.
+
+* **`permimport.py` WITHOUT `--source` CAN PRODUCE A BASE THAT DOES NOT COMPILE,
+  AND IT IS NOT `base=?`.** On `func_lo16_8001AC4C` it concatenates
+  `parkresidue.decls_of` + `preamble_of`, which **duplicates four typedefs**
+  (`UnkDungeonCell`, `UnkDngLo16Grid`, `UnkDungeonSlot`, `UnkDungeonSpotA`) and
+  still leaves one `_s` array symbol undeclared; `compile.sh` dies on
+  `redefinition of 'UnkDungeonCell'`. The existing `base=?` entry says "check
+  the venv dependency first" -- that is a **different** failure, and this one
+  reads as park rot if you do not open the compiler output. **Diagnosis: run
+  `compile.sh` by hand and read the error.** The fix is `--source` with a
+  standalone **verified at the base before scaffolding**, which on that park
+  turned `?` into a real base number. Deciding NOT to patch the tool: three of
+  the eighty-eight scripts here are build-critical and the rest are scaffolding
+  to be deleted after the last landing, so a documented trap beats a tool change
+  this late.
+
+* **AN INERT DEVICE CAN BE LOAD-BEARING; A DEVICE THAT TURNED INTO A COST IS
+  NOT.** Re-pricing six devices on a new body: three went **exactly inert**
+  (+0/+0) and were **kept**, one went from -1 row to **+0 words / -1 row -- a
+  cost** and was removed, which was worth a row by itself. The rule is the
+  park's own: inert is not evidence a device does nothing, because it may be
+  paying for a pair (measure by SUBSET), but a device measuring strictly WORSE
+  than its absence has no such defence. **Re-price every device on the body you
+  hold, and read the sign, not the memory of the sign.**
