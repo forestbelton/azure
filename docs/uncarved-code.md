@@ -117,3 +117,93 @@ found **no** code in any `data` or `rodata` segment in either image.
 `slus_006.14` — one unsplit region, 176,128 bytes, **`jr $ra`: 0, prologues: 0**.
 `main.bin` — nine unsplit regions, 2,449,276 bytes, **`jr $ra`: 0** in every one.
 Both are finished in the strong sense.
+
+---
+
+# The method for attempt #3: enumerate the READ PRIMITIVE's callers
+
+Found 2026-12-02. This is the recall driver the previous two attempts lacked,
+and it is a **closed enumeration over decompiled C**, not a search.
+
+Every disc read in this game goes through one primitive:
+
+    func_8003F6D4(nsec, dest, queue, lba)
+
+`func_800A0B94` calls it as `func_8003F6D4(w, t, D_800E58A8, n)`. So **every
+caller of `func_8003F6D4` is a loader**, and the whole codebase is decompiled,
+so the list is enumerable rather than guessable:
+
+    grep -rn "func_8003F6D4(" csrc/
+
+**22 call sites in 14 files.** Excluding the prototype declarations, the real
+load sites include at least these — and `dungeon_objects.py` used TWO of them:
+
+| file | call | status |
+|---|---|---|
+| `ovl_dungeon_8009F644.c` | `func_8003F6D4(w, t, D_800E58A8, n)` | carved (loader #1) |
+| `ovl_dungeon_800A4B88.c` | `func_8003F6D4(0xC, q, D_800E58B0, t)` | carved (loader #2) |
+| **`ovl_dng_lo16.c`** | **`func_8003F6D4(0xC, 0x80010000, buf, n * 12 + 0x399D)`** | **NOT carved** |
+| **`ovl_dng_lo16.c`** | **`func_8003F6D4(1, (s32)b, buf, n + 0x3F5E)`** | **NOT carved** |
+| `unk_154BC.c` | `func_8003F6D4(k, arg1, D_800814F0, n)` | not examined |
+| `unk_154BC.c` | `func_8003F6D4(0x11, arg1, D_800814F8, n)` | not examined |
+| `unk_19434.c` | `func_8003F6D4(0x10, 0, (s32 *)&buf, addr)` | not examined |
+| `unk_12DEC.c` | 3 sites, `(p->unk_00 & 0x7FFFFF) + (i << 11)` | generic streamer |
+
+## LBA → file offset, and it is verified
+
+dungeon.bin begins at **LBA 12310**:
+
+    file_offset = (lba - 12310) * 2048
+
+Checked against the documented anchor: the overlay load table at `0x80080C40`
+reads LBA 12636 for dungeon.bin+0xa3000, and the formula returns exactly
+`0xA3000`. The arithmetic is sound.
+
+## The third family, confirmed two independent ways
+
+`ovl_dng_lo16.c:508`, guarded by `if (D_80082E60.unk_0B >= 0x12)` with
+`n = D_80082E60.unk_0B - 0x12`:
+
+    func_8003F6D4(0xC, 0x80010000, buf, n * 12 + 0x399D);
+
+Twelve sectors — `0x6000` bytes, one banked overlay slot — loaded to
+**`0x80010000`**, at file offsets:
+
+| n | LBA | file offset |
+|---|---|---|
+| 0 | 14749 | 0x04C3800 |
+| 1 | 14761 | 0x04C9800 |
+| 2 | 14773 | 0x04CF800 |
+| 10 | 14869 | 0x04FF800 |
+
+**`codemap.py`, which knows nothing about loaders, independently reports an
+object band at `0x8001????` over file `0x029F800..0x0526000`.** The loader's
+predicted offsets fall inside it. Two methods with no shared assumptions
+agreeing is what "conclusive" should mean here.
+
+## Why this gives precision AND recall
+
+* **Recall** — the loader list is closed. Code can only come off the disc
+  through `func_8003F6D4`, every caller is visible in decompiled C, and each
+  one's LBA formula is readable. Nothing can hide behind an unknown entry
+  point, which is exactly how two loaders became "all of them".
+* **Precision** — each predicted site is then confirmed by `codemap.py`'s
+  function-start test (453/453 vs 4% for the runner-up on a known overlay) and
+  by frame pairing (97–99% on known code, 0.0% on known data). A predicted site
+  that fails those is a data read, not code.
+
+## Still to do
+
+1. Walk all 22 call sites, record each LBA formula and its `n` range, and
+   convert to file offsets. That is the complete load map.
+2. Reconcile against `codemap.py`'s 212 objects. Every codemap object should
+   have a loader; every loader site should have codemap support. **Disagreement
+   in either direction is the finding.**
+3. Only then carve. Boundaries come from the loader (`nsec` gives the exact
+   size), not from sector-granular scan hits — `0x00F1000` is mid-function,
+   which is why the scan's "first hit" is not an object start.
+4. **The 17 objects load into main RAM (`0x8008`-`0x800E`, `0x8001`-`0x8002`),
+   overlapping main.bin.** They need their own `exclusive_ram_id`;
+   `dungeon_carve.py` documents that getting this wrong produced hundreds of
+   undefined `.L` symbols via splat's cross-id fallback. Its rule is two ids,
+   one per RAM space — this needs a third.
