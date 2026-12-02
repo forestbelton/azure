@@ -2659,3 +2659,36 @@ which it fails.
   276. A positional compare is dominated by stack-slot and register
   renumbering, which is why it reads ~1200 on a 283-row body. Report both when
   they disagree rather than the flattering one, but rank on aligndiff.
+
+* **COUNT `%lo` PER SYMBOL BY THE MNEMONIC CARRYING IT, NEVER BY PAIRING EACH
+  `%hi` WITH THE NEXT `%lo` IN THE STREAM. USE `tools/decomp/shape2.py`.** The
+  older shape script paired `%hi` with the next `%lo` regardless of symbol, and
+  on `func_lo16_8001AC4C` a `lui %hi(A)` followed two insns later by
+  `addiu %lo(B)` made it book a three-word materialisation that does not
+  exist. **That one pairing error produced a whole false finding** -- "seven
+  words short on addressing shape", every `NO-LO` entry in that park's shape
+  lines, and a dispatch brief of mine whose central arithmetic (24 − 17 = 7,
+  matching a region's −7) was arithmetic over a wrong table. Counted properly
+  the park was exact on five of six symbols and the gap was EIGHT words.
+  No pairing is needed at all: `addiu %lo` is a three-word materialisation and
+  a load carrying `%lo` is a two-word one, so the carrying mnemonic says which.
+
+* **AN ADJACENT ASSIGNMENT TO A POINTER-TO-A-GLOBAL IS ALWAYS FOLDED; ONLY A
+  FIRST-BLOCK ANCHOR SURVIVES cse.** Eight per-site pointers, each assigned
+  immediately above its use, left the addressing shape **completely unchanged**
+  (1290/279, still eight folded loads) because cse works over extended basic
+  blocks. Assigned in the function's FIRST BLOCK the pseudo survives cse,
+  `update_equiv_regs` gives it a `REG_EQUIV` of the `symbol_ref`, it wins no
+  hard register, and reload cannot substitute the constant into the address --
+  so it reloads the BASE REGISTER, which is both the target's shape and the
+  target's register. **Name count is flat**: eight names, five, four and three
+  different two-way splits all measured the same, and only a single shared name
+  differed by one row. So "one pointer per site" is a wrong prediction from the
+  right mechanism -- vary the ANCHOR, not the count.
+
+* **A REGION'S LONG-STANDING GAP CAN BE AN ARTEFACT OF THE TOOL THAT MEASURED
+  IT.** That park's region 27 had read −7 for several visits and was treated as
+  its biggest structural fault. On the full-shape body it is **263 against 263
+  — net zero** — and the −7 was the miscounted shape gap all along. Before
+  building a lever for a persistent regional gap, re-derive the gap with a
+  second, independently-written counter.
