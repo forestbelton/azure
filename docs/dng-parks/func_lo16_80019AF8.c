@@ -11,7 +11,12 @@
    VISIT 3, 2026-12-01: **THE FORK IS RESOLVED, ALL FOUR WORDS ARE CLOSED,
    AND THE BODY IS WORD-EXACT WITHOUT THE COMPENSATION.**
 
-   BEST: **774 candidate words -- WORD-EXACT -- 183 ALIGNED differences**, on
+   *** SUPERSEDED BY VISIT 3b BELOW: the body is now **774/155**.  The 183
+   figure in this section is visit 3's hand-work result, which is what the
+   permuter was then run on. ***
+
+   BEST (visit 3): **774 candidate words -- WORD-EXACT -- 183 ALIGNED
+   differences**, on
    the SHAPE-HONEST (`s16 cx') line.  That is four rows better than visit 2's
    774/187 AND it no longer carries the `s32 cx' compensation, so the two
    marker copies have their `sll 16'/`sra 16' pairs back: the whole-body
@@ -39,8 +44,114 @@
    OFFSET (0xE0, and the same 26 `($sp)' displacements) and all 31 `jal's
    pair with zero offset, so nothing structural is missing.
 
-   VERIFIED FROM A PRISTINE SPLICE OF COMMITTED `csrc/' (visit 3, 2026-12-01):
-   `parksplice' -> **774 words, 183 aligned differences**; `ovlverify' ->
+   ===================================================================
+   VISIT 3b, 2026-12-01 -- THE PERMUTER ON THE 774/183 BODY: 183 -> **155**
+   ===================================================================
+
+   The 774/183 body was committed (286fbd8c) and then permuted for the first
+   time -- base=6445, best=5945, 9288 iterations, 22 finds.  **The find to
+   adopt scored THIRTEENTH of 22 by the permuter's own metric** (`output-6335-2',
+   6335 against the best 5945) because the best-scoring find is ONE WORD
+   SHORT.  That is the two-condition screening rule inverting the permuter's
+   ranking again; its own metric is an object diff and does not know about
+   words.
+
+   Four changes came out of that run, and ALL FOUR ARE IN THE LIVE BODY.
+   Measured one at a time on the committed 774/183 body, then composed, all
+   serially with the 183 body interleaved as a canary:
+
+       change                                         alone      composed
+       ------------------------------------------     ---------  --------
+       (1) drop `q = &D_800E2970_s[idx];' in the
+           CE44 double loop, bare subscript twice     774 / 173   (= `+1')
+       (2) hoist `(1 << g->unk_14) - 4' into `nn'     774 / 176   774 / 166
+       (3) hoist `(1 << g->unk_16) - 4' into `mm'     774 / 178   773 / 158
+       (4) the real `nr++' BELOW `room->unk_08 = ...' **775** / 180  774 / 155
+
+   so the four of them are 183 -> **155**, 28 rows, no words.  Reading that
+   table is the whole story of the visit:
+
+     * **(1) IS THE PERMUTER'S OWN FIND AND IT IS A NAME DELETED, NOT A DEVICE
+       ADDED.**  It is strongly positive alone (-10 rows), unlike visit 2b's
+       arm swap which was -37 alone and -29 composed; this one is -10 alone
+       and -10 composed, i.e. exactly independent of everything else.
+     * **(2) AND (3) ONLY COST A WORD TOGETHER.**  Each is word-exact alone
+       (774/176, 774/178) and the PAIR is 773 -- one SHORT -- because the
+       second hoist fills region 18's load-shadow `nop'.  Neither a word
+       count nor a row count on either one alone predicts that.
+     * **(4) IS A REGRESSION ALONE -- 775 words, one LONG -- AND IT IS
+       EXACTLY THE WORD (2)+(3) GIVE AWAY.**  So (2), (3) and (4) are ONE
+       change in three statements and there is no order in which any two of
+       them are word-exact and better.  This is the brief's "changes that only
+       pay together" with a measured example on each side in the same body.
+     * The three hand-found changes of visit 3 (`rn', the asm move, the two
+       cancelled pairs) all survive untouched; (1)..(4) are additive with
+       them.
+
+   WHAT (4) IS, MECHANICALLY: the target emits `addiu $s7,$s7,0x1' at
+   0x80019EEC -- region 11, AFTER the `jal func_800A6D30' that computes
+   `unk_08'.  Above the call the candidate's `nr++' instead lands in region
+   10's load shadow, which the target fills with a `nop'.  Moving the ONE real
+   increment below the call closes regions 10 AND 11 at once.  The two
+   cancelled `nr' pairs must STAY ABOVE the call -- moving the whole group down
+   is 774/165 against 774/155 -- so the pairs and the increment are separate
+   levers on the same name, which is worth knowing before sweeping either.
+
+   THE PER-REGION HISTOGRAM IS THE CLEANEST IT HAS EVER BEEN: nine nonzero
+   regions, down from thirteen, and they cancel in pairs.
+
+       WHOLE   +0   addiu -1  lhu -1  lw +3  nop +1  sh -1  sra -1
+       region  3   -1   addu -1       }  the `cnt[i]' giv: the target
+       region  4   +1   addiu -1  addu +1  sll +1   }  strength-reduces, the
+                                  }  candidate recomputes.  NETS ZERO.
+       region  8   -1   addu -1       the `rh' copy the target has
+       region 16   +1   sh +1         }  a `sh' placement shift.
+       region 17   -1   sh -1         }  NETS ZERO.
+       region 23   +2   addiu +1  sw +1          }  the $s6 dispute
+       region 24   -1   addiu -1  lw +2  sh -1  sw -1  }  (see below).
+       region 25   -1   addu +1  lhu -1  lw +1  sll -1  sra -1  }  NETS ZERO.
+       region 27   +1   nop +1        the `*cc' load shadow
+
+   Regions 10, 11, 14 and 18 are now CLEAN -- all four were nonzero at 183.
+
+   THE OTHER 21 FINDS, CLASSIFIED (token diff of each `source.c' against
+   `base.c' with the permuter's reformatting and its `asm' spelling folded
+   out, so these are semantic changes only).  **Four of the 22 are the SAME
+   IDEA at four different strengths** -- the `g->unk_16' hoist -- which is
+   what pointed at change (3) and at its untried twin (2):
+
+       output-5945-1   773/171   `nxt' carries `(1 << g->unk_16) - 4'
+       output-6395-1   773/180   fresh `int' carries `1 << g->unk_16'
+       output-6405-1   773/181   `rx' carries `g->unk_16'
+       output-6175-1   774/181   fresh `long' carries `1 << g->unk_16'
+
+   The strength that matters is the CARRIER, not the sub-expression: a FRESH
+   name with ONE SET is word-exact where the dead `nxt' costs a word.  On the
+   774/173 body the four variants measure
+
+       fresh `nn'  carries `(1 << g->unk_16) - 4'    774 / 168
+       fresh `nn'  carries `1 << g->unk_16'          774 / 168
+       `nxt'       carries `(1 << g->unk_16) - 4'    773 / 171
+       `nxt'       carries `1 << g->unk_16'          773 / 163
+
+   -- and NO find proposed the `g->unk_14' twin at all, which alone is
+   774/176 and is the better of the two.  So the permuter found the site and
+   hand work found the spelling and the second site.
+
+   The remaining seventeen are genuinely different routes, none adopted:
+   `nr' reused as a carrier for `y * cols' (6415-1, 774/178 -- legal, `nr' is
+   dead there, but 23 rows worse than (1)); naming `(dd + 4) & 7' (6250-1,
+   774/179); three restructurings of `*cc = *cc - 1' through a `new_var' with
+   an `if (1)' arm (6240-1, 6390-1, 6400-1); `x = i' and `y = i' cross-value
+   merges (6390-2, 6275-1); `room = &base[idx]' and `room->unk_0C = 1' moved
+   (6295-1, 6390-3); `i++' moved out of the init loop (6340-1); a chained
+   `new_var = q->unk_00 = 2' plus a write to the dead `rx' (6265-1); two empty
+   `do { } while (0)' insertions (6200-2, 6435-1); a `char' cast (6200-1); an
+   `s32 -> unsigned short' width (6335-1, 775 words); and 6425-1, which is
+   change (4) plus three unrelated moves.
+
+   VERIFIED FROM A PRISTINE SPLICE OF COMMITTED `csrc/' (visit 3b, 2026-12-01):
+   `parksplice' -> **774 words, 155 aligned differences**; `ovlverify' ->
    target 774 words, candidate 774 words; `relcand' ok (4 data symbols, 31
    calls, 0 mismatch); `parkcheck' 9 parks, 0 bad; `clang-format' no
    replacements.  The visit-2 body was re-verified from the same pristine
@@ -1154,14 +1265,17 @@
    WHERE VISIT 4 SHOULD START
    ===================================================================
 
-   **The live body is WORD-EXACT at 774/183 and carries NO compensation.  All
-   183 remaining rows are register assignment and instruction order.**
+   **The live body is WORD-EXACT at 774/155 and carries NO compensation.  All
+   155 remaining rows are register assignment and instruction order, and the
+   per-region histogram is down to NINE nonzero regions that cancel in four
+   groups (see VISIT 3b).**
 
-   Row classes on the live body: **49 X, 19 +, 21 -, 94 R** (visit 2's 774/197
-   was 48 X, 22 +, 24 -, 103 R).  `R' -- same instruction, different register
-   -- is 94 of the 183 and has moved only 109 -> 103 -> 94 across three
-   visits, which is the same reading visit 2 recorded: a register-assignment
-   CASCADE, not a permutation to undo.  There is no contiguous run of four or
+   Row classes at 774/183, one body back: 49 X, 19 +, 21 -, 94 R (visit 2's
+   774/197 was 48 X, 22 +, 24 -, 103 R).  `R' -- same instruction, different
+   register -- was 94 of the 183 and has moved only 109 -> 103 -> 94 across
+   three visits, which is the same reading visit 2 recorded: a
+   register-assignment CASCADE, not a permutation to undo.  There is no
+   contiguous run of four or
    more `-' rows anywhere in the diff, so nothing is a deleted basic block.
 
    THE ONE NAMED, PRICED STRUCTURAL FAULT LEFT IS THE $s6 DISPUTE (regions
@@ -1193,13 +1307,27 @@
         774/200 -- 14 rows WORSE -- so a reference-count change on `y' is not
         the route; what is wanted is the opposite direction.
 
-   AFTER THAT: **the 774/183 body has never been permuted** (the recorded
-   plateau is the 774/233 body's), and it is a word-exact body with a pure
-   register/order residue, which is the shape the permuter closed visit 2b's
-   29 rows on.  Re-import and run it -- that is the cheapest unfinished work
-   in the park now that `refsweep' and `widthsweep' are both complete
-   negatives on this body.  See VISIT 3's SWEEP STATUS above for exactly which
-   sweep has been run on which body.
+   AND THE TWO REMAINING SINGLE WORDS THAT DO NOT CANCEL AS A PAIR, both
+   named and both derived:
+
+     * **region 8, a missing COPY.**  The target computes `rh = ret + 5' in
+       $v0 and then COPIES it (`addu $s5, $v0, $zero' at 0x80019E08) before
+       sign-extending $v0 for the `(s16)rh < 5' test, i.e. it keeps TWO
+       pseudos where the candidate keeps one.  The obvious spelling --
+       `nb = func_800A6DA4(...) + 5; rh = nb; if ((s16)nb < 5) { rh = 5; }' --
+       is **EXACTLY INERT**, measured on both the 773/158 and the 774/166
+       bodies (combine deletes the copy).  MEASURED AND REJECTED; the copy
+       needs a reason to survive cse, not just a name.
+     * **region 27, the `*cc' load shadow.**  Still one `nop' the target
+       fills with the third insn of the `rn' chain.  Unchanged from visit 3,
+       and it cancels against region 8 in the total.
+
+   AFTER THAT: **the 774/155 body has never been permuted** -- the run that
+   produced visit 3b's four changes was on the 774/183 body, and its own base
+   (6445) is now stale.  Re-import and run it again; the park's history says
+   a permuter run pays whenever the allocation has moved, and 28 rows have
+   moved.  See VISIT 3's SWEEP STATUS above for exactly which sweep has been
+   run on which body.
 
    VISIT 2's four targets are below.  TARGET 1 IS SUPERSEDED (region 23 nets
    zero words with 24/25 -- it is a row lever, not the word) and TARGET 4 IS
@@ -1461,6 +1589,12 @@
         do-while has no condition at all; `y' is definitely assigned).
      4. ONE fresh pointer local `rn' for `&base[nxt]', not a device as such
         but kept for its position: see VISIT 3 item 1.
+     5. VISIT 3b, three more placement facts rather than devices: `nn' and
+        `mm', two fresh ONE-SET locals carrying the two `(1 << g->unk_1x) - 4'
+        values in the `nr < 2' fallback; the real `nr++' moved BELOW the
+        `room->unk_08' call; and the CE44 double loop's `q' local DELETED.
+        All four are priced in VISIT 3b in the header -- in particular the
+        `nr++' move is 775 words, a REGRESSION, on its own.
    Nothing else in the body is a device.
 
    THE ASM DEVICE: ONE bare `__asm__("")', INSTRUCTION-FREE, in the
@@ -1520,6 +1654,15 @@ s32 func_lo16_80019AF8(void)
     s32 j;
     s32 idx;
     s32 nxt;
+    /* VISIT 3b: `nn' and `mm' are the two hoist carriers in the `nr < 2'
+       fallback.  ONE SET EACH, which is the point -- `local-alloc.c:470-474'
+       only hands a pseudo to LOCAL alloc when it is block-local with one
+       death, and one name covering both hoists is not that.  A FRESH name is
+       also what keeps the body word-exact: carried by the dead `nxt' instead
+       (which is what the permuter's 773/171 find does) the same hoist is ONE
+       WORD SHORT.  See THE PERMUTER'S SECOND VISIT in the header. */
+    s32 nn;
+    s32 mm;
     s16 rx;
     s16 ry;
     s32 rw;
@@ -1625,11 +1768,24 @@ s32 func_lo16_80019AF8(void)
                         room->unk_04 = rw + 3;
                         room->unk_06 = rh - 2;
                         nr++;
-                        nr++;
                         nr--;
                         nr++;
                         nr--;
                         room->unk_08 = func_800A6D30() & 0x60;
+                        /* THE REAL `nr++' GOES BELOW THIS CALL, NOT ABOVE IT,
+                           AND IT IS THE WORD THE TWO HOISTS GIVE AWAY.  The
+                           target emits `addiu $s7,$s7,0x1' at 0x80019EEC --
+                           region 11, i.e. AFTER the `jal func_800A6D30' for
+                           `unk_08' -- and above the call the candidate's
+                           `nr++' instead fills region 10's load shadow, which
+                           the target leaves as a `nop'.  Moving it closes both
+                           regions 10 and 11.
+                           ALONE THIS IS A REGRESSION: 775 words / 180 rows on
+                           the 183 body -- ONE WORD LONG -- so it is only ever
+                           takeable with the two hoists.  The two cancelled
+                           pairs STAY ABOVE the call: moving the whole group
+                           down is 774/165 against 774/155. */
+                        nr++;
                         *pc = 2;
                         *(s32 *)cnt[idx] += 0x1010101;
                     }
@@ -1691,9 +1847,19 @@ s32 func_lo16_80019AF8(void)
         q++;
         q--;
         q->unk_02 = 2;
+        /* TWO HOISTS, AND THEY ONLY COST A WORD TOGETHER.  Each one alone is
+           WORD-EXACT (774/176 for `nn', 774/178 for `mm' on the 183 body);
+           the PAIR is 773 -- one SHORT -- because the second one fills
+           region 18's load-shadow `nop'.  That is the word the `nr++' move
+           below gives back, so the three of them are one change.
+           POSITION IS THE LEVER: here (between `q->unk_02' and `q->unk_0A')
+           is 774/166 for `nn' alone against 774/174 one statement later and
+           774/171 one statement earlier. */
+        nn = (1 << g->unk_14) - 4;
+        mm = (1 << g->unk_16) - 4;
         q->unk_0A = 1;
-        q->unk_04 = (1 << g->unk_14) - 4;
-        q->unk_06 = (1 << g->unk_16) - 4;
+        q->unk_04 = nn;
+        q->unk_06 = mm;
         q->unk_08 = func_800A6D30() & 0x60;
         func_lo16_8001CE44((s16 *)q, 0);
     }
@@ -1704,10 +1870,19 @@ s32 func_lo16_80019AF8(void)
             for (x = 0; x < *(s32 *)D_8001F660; x++)
             {
                 idx = y * *(s32 *)D_8001F660 + x;
-                q = &D_800E2970_s[idx];
-                if (q->unk_0A != 0)
+                /* THE PERMUTER'S FIND (`output-6335-2'), AND IT IS A NAME
+                   DELETED RATHER THAN A DEVICE ADDED: this loop used to run
+                   through `q = &D_800E2970_s[idx];'.  Dropping the local and
+                   taking the bare subscript TWICE is 774/183 -> 774/173.
+                   Legal because every later read of `q' is preceded by its own
+                   assignment (`q = D_800E2970_s;' in the `nr < 2' arm,
+                   `q = &base[i];' and `q = &D_800E2970_s[i];' in the two tail
+                   loops), so removing this set changes nothing observable.
+                   `partsweep' cannot find it: it enumerates PARTITIONS of the
+                   (region, local) sites and never considers deleting a site. */
+                if (D_800E2970_s[idx].unk_0A != 0)
                 {
-                    func_lo16_8001CE44((s16 *)q, idx);
+                    func_lo16_8001CE44((s16 *)&D_800E2970_s[idx], idx);
                 }
             }
         }
