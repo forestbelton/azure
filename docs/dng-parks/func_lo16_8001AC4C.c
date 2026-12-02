@@ -1,7 +1,113 @@
-/* func_lo16_8001AC4C -- ovl_dng_lo16, 1288 target words.
-   WORD-EXACT as of 2026-12-01.  NOT LANDED: 546 aligned rows remain.
+/* func_lo16_8001AC4C -- ovl_dng_lo16, 1288 target words (listing directive
+   0x1420).  WORD-EXACT.  NOT LANDED: 506 aligned rows remain.
 
-       built 1288 words, target 1288 words, 546 aligned differences
+       built 1288 words, target 1288 words, 506 aligned differences
+
+   2026-12-02: 546 -> 506, and `u16 bx' is REVERTED in the same change rather
+   than kept for its rows.  Three changes did it, and two of them only pay
+   together:
+
+       546   the 2026-12-01 body
+       504   + `tx2'/`ty2', the SECOND loop's own copies of `tx'/`ty'
+             -- but 1285 words, THREE SHORT
+       506   + `g' at ONE of the twelve grid sites (+3 words, -3 rows)
+             + the `if (bx)' duplicated arm DELETED (-4 words, it had become
+               four words and 1-2 rows)
+             + `u16 bx' -> `s32 bx' (+4 words, and the semantics -- see below)
+             = 1288 words, word-exact
+
+   Re-verified 2026-12-02 from a PRISTINE `git show HEAD:csrc/ovl_dng_lo16.c'
+   plus `parksplice' of this park: "1288 words, 506 aligned differences", and
+   `ovlverify' on that same spliced unit reads "target 1288 words, candidate
+   1288 words".  clang-format leaves the spliced unit untouched (0
+   replacements).  `parkcheck' passes after every header edit here.
+
+   ## VISIT 2026-12-02 -- THREE RESULTS SETTLED BEFORE ANYTHING ELSE, EACH OF
+   ## WHICH RETIRES A CLAIM THIS HEADER USED TO MAKE
+
+   (1) `u16 bx' IS REVERTED.  The two previous reports contradicted each other
+   and BOTH were half right, each about a DIFFERENT live range.  `bx' has two
+   disjoint ranges and only one of them is value-identical:
+
+     RANGE A, `bx = p1->unk_00 + (u16)ox1;' -- uses are `a.unk_00 = bx;' and
+       `a.unk_00 = bx + (u16)D_8006CCD8[dir];'.  Both store to the `s16' field
+       `a.unk_00', which takes ONLY THE LOW 16 BITS, and the low 16 bits of the
+       sum are identical under either declaration.  VALUE-IDENTICAL.  The
+       interim report's reasoning is correct here.
+     RANGE B, `bx = p1->unk_00 + ox1;' (NO CAST, after the first loop) -- uses
+       are the 32-bit grid index in BOTH `c1' and `c2', and
+       `nx = bx + D_8006CCD8[(d + 2) & 7];' which feeds another grid index.
+       NONE of these truncates.  `p1->unk_00' is `u16' (the unit's own typedef)
+       and `ox1' is `s16', so the sum is an `int' and the two spellings differ
+       exactly when `p1->unk_00 + ox1 < 0'.  NOT value-identical.
+
+   `ox1' CAN BE NEGATIVE, and this is a CODE fact, not a guess:
+   `func_lo16_8001CCEC' is LANDED BYTE-EXACT at csrc/ovl_dng_lo16.c:2888 and
+   its `case 4:' arm is `*ox = -1;' (its `default:' arm is `*oy = -1;').  So on
+   `d == 4' with `p1->unk_0A != 0', `ox1 == -1' and Range B is
+   `p1->unk_00 - 1'.  Whether `p1->unk_00 == 0' at the same time is a DATA
+   question that no reading of this function can settle, so the paths CANNOT
+   be shown to agree.  Three further facts all point one way:
+
+     * THE TARGET EMITS NO ZERO-EXTENSION OF `bx' AT EITHER 32-BIT USE, and a
+       `u16' local feeding a 32-bit add needs one.  0x8001B260-0x8001B288:
+         lw   $t2, 0x78($sp)      p1
+         lh   $v0, 0x38($sp)      ox1, SIGN-extended
+         lhu  $v1, 0x0($t2)       p1->unk_00, zero-extended
+         addu $s2, $v1, $v0       bx -> $s2
+         sllv $v0, $s3, $t1       by << g->unk_14
+         addu $v0, $v0, $s2       + bx     <-- $s2 raw, no andi, no sll/sra
+       and `$s2' is used raw again at 0x8001B2CC for `c2'.
+     * THE SIBLING EXPRESSION IS WITNESSED 32-BIT.  `ex = p2->unk_00 + ox2' is
+       the same shape on the other room and the target stores it with `sw' into
+       a FOUR-BYTE slot (`sw $t0, 0x68($sp)' at 0x8001B2F8).  A `u16 ex' would
+       be `sh'.
+     * ON THE DIVERGENT PATH `u16' IS A WILD STORE.  With `p1->unk_00 == 0' and
+       `ox1 == -1', `s32' gives index -1 (one cell back) and `u16' gives
+       +65535, i.e. +393210 bytes into D_800EA000 -- and `c1->unk_00 = ...' is
+       a WRITE.  So `u16' is only defensible if the path is unreachable, in
+       which case it buys no semantics and still contradicts the stream.
+
+   MEASURED COST OF REVERTING: 1288/548 on the 546 body, and FOUR WORDS on
+   the tx2/ty2 body (1285 with it, 1289 without).  Taken anyway, and the four
+   words are paid for by deleting the `if (bx)' arm instead.
+   ONE MORE WAY BACK IN WAS MEASURED AND CLOSED: split `bx' into its two live
+   ranges and put the `u16' only on range A, where it IS value-identical
+   (`u16 bxa' + `s32 bx').  Pure C, and on the tx2/ty2 body it is 1286 words /
+   509 rows -- 3 words SHORT and 3 rows WORSE.  With `g' it is 1289/506,
+   exactly the base.  On the 546 body it is 1289/559.  So the split buys
+   nothing; `u16' was never doing anything that needed range B.
+
+   (2) `ey' IS INERT ONLY WHILE `u16 bx' IS PRESENT, AND I ALMOST DELETED IT
+   ON THAT.  Removing it from the 546 cell reads 1288/546, `+0' -- so the
+   first reading was "inert, delete it".  Removing it from the SAME cell with
+   `W' also removed reads 1288/549, i.e. it is worth ONE ROW there.  The
+   inertness was a property of the pair, not of the device.  It is KEPT, and
+   on the final 506 body it is one of the three small atoms the word count
+   needs.  **A device's value can be contingent on another device you are
+   about to remove, so re-price it AFTER the removal, not before.**
+
+   (3) THE ELEVEN KEPT DEVICES WERE RE-PRICED AS A FULL LATTICE AND THE 546
+   CELL IS THE GLOBAL OPTIMUM OF IT.  `.agentwork/ac4cc/lat11.py', all 2048
+   subsets of the eleven atoms this park carries, serially, canary every 64.
+   COVERAGE: 2048 of 2048 cells measured, 0 MISSING, final canary 1288/592 OK.
+   No subset beats 546, so -- unlike the two sibling parks checked the same
+   night -- NO kept device here has turned into a cost.  Marginal value of
+   each, removed from the 546 cell:
+
+       remove I    1288/557  +11     remove PDY  1288/550  +4
+       remove NY   1287/557  +11     remove D1   1288/550  +4
+       remove PE2  1288/551   +5     remove BX   1287/549  +3
+       remove W    1288/548   +2     remove POX1 1288/547  +1
+       remove R1   1288/548   +2     remove D2   1288/547  +1
+       remove EY   1288/546   +0  <-- inert HERE only; see (2)
+
+   NOTE `NY' AND `BX' EACH SUPPLY A WORD IN THIS CELL (removing either reads
+   1287).  The word count is a function of WHICH DEVICES ARE PRESENT, not only
+   of the arithmetic -- which is why the tx/ty split below had to be measured
+   as a lattice and not stacked.  Each atom ALONE on the clean 592 body:
+   I 581, W 1287/583, NY 585, BX 1287/591, EY 592 (inert), POX1 591, PDY 588,
+   PE2 586, D1 588, D2 591, R1 592 (inert alone).
 
    Re-verified from a PRISTINE `git show HEAD:csrc/ovl_dng_lo16.c' plus
    `parksplice' of this park: "1288 words, 546 aligned differences".
@@ -27,6 +133,24 @@
      `.agentwork/ac4cb/dsweep.py'   one-name cancelled-pair sweep over every
                                     statement position, same coverage line
      `.agentwork/ac4c/an.py'        the original per-region histogram
+   Added 2026-12-02, all with a COVERAGE line and an interleaved canary:
+     `.agentwork/ac4cc/strip.py'    builds the clean 592 reference body from
+                                    this park by asserted exact-string removal
+     `.agentwork/ac4cc/lat11.py'    all 2048 subsets of the ELEVEN devices the
+                                    park carried
+     `.agentwork/ac4cc/p3.py'       the four cross-loop name splits
+     `.agentwork/ac4cc/lat12.py'    those eleven plus TX, all 4096 subsets;
+                                    its `apply()' is the body generator the
+                                    rest of these import
+     `.agentwork/ac4cc/gsite.py'    the twelve SINGLE grid sites x two
+                                    placements, with a census on every cell
+     `.agentwork/ac4cc/p4.py'       the `bx' live-range split
+     `.agentwork/ac4cc/lattx.py'    the focused 128-cell TX lattice that found
+                                    the word-exact cell
+     `.agentwork/ac4cc/win.py'      regenerates the winning cell EXPLICITLY
+     `.agentwork/ac4cc/p5.py'       the `e'-invariant single sites
+     `.agentwork/ac4cc/mkpark.py'   rewrites this park's body, anchors asserted
+     `.agentwork/ac4cc/sweeps.log'  the five sweeps on the 506 body
 
    ## NEVER PASS `--jobs' TO A SWEEP, AND RUN THEM SERIALLY
 
@@ -380,6 +504,177 @@
    QUANTITIES live across the second loop's calls, which is a structural
    difference in what that loop keeps alive.
 
+   ## WHERE THE 506 BODY STANDS, AND WHAT IS AND IS NOT MEASURED ON IT
+
+   REGION 27 IS STILL THE LARGEST SINGLE FAULT AND TX ONLY DENTED IT.
+   Re-taken on the 506 body (`.agentwork/ac4cb/reg.py'):
+
+       region 27  @836  -13 : nop-8 sw-5 lhu+3 addiu-2 lui+2 lw-2 addu+1
+                              andi-1 sll-1
+
+   `sw' went from -6 to -5, so the tx2/ty2 split bought exactly ONE of the six
+   missing spill slots; the other five and the eight nops are untouched.  The
+   40 rows TX bought are register naming and ordering across the second loop,
+   NOT the spill count.  The whole body is still word-exact BY COMPENSATION:
+   region 27 is -13 and the other fourteen faulty regions sum to +13.  Regions
+   with any fault on 506, for the next visit (the twelve not listed are CLEAN
+   in both length and histogram):
+
+       0 +2 (sh+1 sw+1)            18 -1 (addiu-1 lui+1 lw-1 nop+1 sh-1)
+       2 +0 (nop+2 addu-1 sh-1)    22 +0 (lw-1 nop+1)  SWAP
+       5 +2 (lw+2 addu+1 nop-1)    26 +3 (nop+2 lhu+1)
+       10 -2                       27 -13  <-- see above
+       11 +1 (lhu+1)               28 +1 (addiu+1 andi+1 lw-1)
+       13 +2 (lhu+1 nop+1)         29 -3
+       14 +2 (lhu+1 nop+1)         30 +1 (addiu+1 lui+1 sll-1)
+       17 +2 (lhu+1 nop+1)         31 +1 (sll+3 lw-2 nop-2 sra+2)
+                                   32 +2 (addiu+1 lh-1 lhu+1 lui+1)
+
+   THE `e'-INVARIANT SINGLE SITES ARE A CLEAN NEGATIVE, AND THAT CLOSES AN
+   AXIS.  The target spills `(s16)e' and `((e+2)&7)*2' in loop 2's preheader
+   (0xB0 and 0xB4), and the park had only ever priced naming them as a GROUP
+   (+4 words every cell).  All FOUR single uses in loop 2 and all 16 subsets
+   (`.agentwork/ac4cc/p5.py'; COVERAGE 16 of 16, 0 MISSING, canary 1288/506
+   OK) measure **1288 / 506 -- EXACTLY INERT, every cell.**  So cse already
+   folds those two invariants into the same stream whether or not C names
+   them, and naming is not the lever for region 27's remaining five slots.
+
+   SWEEP STATE ON 506 -- READ THIS BEFORE TRUSTING ANY SILENCE:
+
+       widthsweep   RUN, base confirmed 506 / 1288-1288.  "no width change
+                    helps"
+       stmtsweep    RUN, base confirmed.  5 movable assignments, "no safe move
+                    helps"
+       partsweep    RUN, base confirmed.  Three groups -- ['ty','ty2'],
+                    ['tx','tx2'], ['h0','h1'] -- 2 partitions each, "no
+                    partition helps".  NOTE this independently confirms the
+                    tx/ty SPLIT is the right partition: merging them back is
+                    what partsweep tried and rejected.
+       devsweep     **NOT RUN.**  It reported "154 statements, 39 names ->
+                    6160 candidates per round", i.e. ~36 minutes a round, and
+                    was stopped.  Its base DID confirm at 506 / 1288-1288 and
+                    it saw "4 devices already in the body".  NOTHING about it
+                    is a negative.
+       refsweep     **NOT RUN.**  Started and stopped.  Same -- no negative.
+
+   devsweep and refsweep on this body are the obvious next job, and the body
+   is word-exact so refsweep's `(abs(words-target), rows)' ranking key is
+   correct on it.  Note four other sweeps were running in this repo on
+   func_lo16_80019AF8 while the probes above were taken; every probe here
+   prints its own COVERAGE line and interleaves a canary, and all of them came
+   back complete with the canary OK, so their FINDS are sound -- but a sweep
+   negative taken under that load is "coverage not earned".
+
+   ## REGION 27's STRUCTURAL DIFFERENCE IS FOUND: `tx'/`ty' SPAN BOTH LOOPS
+   ## 2026-12-02.  1285 words / 504 ROWS -- 42 ROWS, THREE WORDS SHORT
+
+   The section below concluded that region 27 needs SIX MORE COMPETING
+   QUANTITIES LIVE ACROSS THE SECOND LOOP'S CALLS and that no spelling, cast,
+   width or cancelled pair reaches it.  Both halves of that were right.  The
+   structural difference is this:
+
+     `tx' and `ty' are each assigned ONCE BEFORE EACH LOOP and read in BOTH,
+     so each has TWO SETS.  `local-alloc.c:470-474' hands a pseudo to LOCAL
+     alloc only when `reg_basic_block >= 0 && reg_n_deaths == 1', so both are
+     disqualified and `global_alloc' gets ONE quantity spanning BOTH loops --
+     and the loop-2 invariants the target spills are priced against that
+     merged range.  Give the second loop its own `tx2'/`ty2' and there are
+     four single-set names over DISJOINT ranges instead of two long ones.
+
+       the 546 body                      1288 / 546
+       + `tx2'/`ty2' for loop 2          1285 / 504   -42 ROWS, 3 WORDS SHORT
+
+   IT IS PURE C AND THE LEGALITY IS BY INSPECTION: nothing between the two
+   loops reads `tx' or `ty' (the first loop's values are dead at its `break'),
+   the assigned expression is textually identical, and all THREE loop-2 uses
+   of each name are rewritten -- asserted by count in the probe, because
+   `(s16)tx' appears three times in that loop and not twice.
+
+   THE OTHER THREE CROSS-LOOP SPLITS OF THE SAME SHAPE ARE NEGATIVE OR INERT,
+   and they do NOT help TX (16 of 16 cells, 0 missing, canary 1288/546 OK,
+   `.agentwork/ac4cc/p3.py'):
+
+       TX   `tx'/`ty'      1285 / 504      TX+CXY        1285 / 519
+       CXY  `cx'/`cy'      1288 / 561      TX+I2         1285 / 504
+       I2   `i'            1288 / 546      TX+DIR        1285 / 510
+       DIR  `dir'          1288 / 555      TX+CXY+DIR    1285 / 525
+
+   So the lever is NOT "split every two-set name"; it is these two names
+   specifically, which are exactly the ones whose derived invariants the target
+   hoists and spills.  `cx'/`cy' are 15 rows WORSE and `dir' 9 worse.
+
+   THE THREE MISSING WORDS WERE FOUND IN THE DEVICES THEMSELVES, NOT IN THE
+   ARITHMETIC.  Two of the eleven kept devices each SUPPLY A WORD in the 546
+   cell, so the word count is a function of WHICH DEVICES ARE PRESENT.  All
+   4096 subsets of the eleven atoms plus TX (`.agentwork/ac4cc/lat12.py',
+   COVERAGE 4096 of 4096, 0 MISSING, canary 1288/592 OK):
+
+       best WORD-EXACT cell without TX      1288 / 546  (the old body)
+       best cell WITH TX                    1285 / 504  all twelve atoms
+       NO cell with TX is word-exact.       every TX cell is 1281..1289
+
+   The word-valued atoms on the TX structure, read off that cell's marginals:
+   `W' is -4 words, `PE2' -4, `NY' +3, `BX' +1 -- nothing like their values on
+   the 546 body.  So the gap closed from two directions at once:
+
+       TX, no W                         1289 / 506   ONE WORD LONG
+       + `g' at the `ha' else-arm site  1292 / 503   +3 words, -3 rows
+       + the `bx' range split           1286 / 509   -3 words, +3 rows
+       + both                           1289 / 506   they cancel EXACTLY
+       + `g', `if (bx)' arm DELETED     1288 / 506   WORD-EXACT  <-- the body
+
+   A focused 128-cell lattice over the six cheap atoms plus `g' and the split,
+   with TX on and W off (`.agentwork/ac4cc/lattx.py', COVERAGE 128 of 128, 0
+   MISSING, canary 1289/506 OK), found SIXTEEN word-exact cells, all of them
+   carrying `g' and none carrying `BX'; the best two are 506 and differ only
+   in whether `R1' is present, so `R1' is dropped.  The winning cell was
+   REGENERATED EXPLICITLY (`.agentwork/ac4cc/win.py') rather than taken from
+   the sweep's leftover working file, which is the last candidate tried.
+
+   ## THE TWELVE SINGLE-SITE ADDRESSING PLACEMENTS: ELEVEN INERT, ONE A FIND
+
+   The header below rejects every GROUP spelling of the grid pointer and says
+   the per-site placements are unmeasured.  They are measured now, all twelve,
+   at two placements each, with a relocation census on every cell
+   (`.agentwork/ac4cc/gsite.py'; COVERAGE 24 of 24 on each of three bases, 0
+   MISSING, canary OK).  The granularity rule paid: a rejected group really
+   was not evidence about its parts.
+
+       at the STATEMENT above the use, on the 1288/548 body:
+         all eight CELL-BLOCK sites        1288 / 548   EXACTLY INERT, x8
+         `ha' else arm ("ha plain")        1288 / 547   -1 ROW, word-exact
+         `hb' else arm                     1288 / 550   +2
+         `ha' / `hb' oy-arms               1289 / 552, 1289 / 553
+       at the TOP of the function:
+         all eight cell-block sites        1291 / 558..573   +3 words, +10..+25
+         `ha plain'                        1291 / 545   +3 words, -3 rows
+         on the tx2/ty2 body `ha plain' at the top is 1288 / 501 with `u16 bx'
+         and 1288 / 506 without it -- THE CELL THIS PARK NOW CARRIES
+
+   TWO THINGS THAT GENERALISE.  The eight cell-block sites are inert at the
+   statement and a 3-word, 10-to-25-row REGRESSION at the top -- so for those
+   the placement is the entire effect and the pointer is not.  And the one
+   site that pays is the only one whose use is NOT inside a `c1'/`c2' address
+   computation, which is where all four of the park's group cells were aimed.
+
+   THE CENSUS HAS MOVED SINCE THIS HEADER RECORDED IT, so do not act on the
+   table below without retaking it.  On the 548 and 506 bodies:
+
+       symbol        cand HI/LO   tgt HI/LO   delta
+       D_8006CCD8     13 / 11       8 / 8     +5 / +3   <-- THE BIG ONE NOW
+       D_8006CCE8     16 / 14      18 / 14    -2 / +0
+       D_800E2970     10 / 9        9 / 9     +1 / +0
+       D_8001F660      5 / 4        4 / 4     +1 / +0
+       D_8008333C      8 / 8        8 / 8      0 /  0   <-- EXACT, and stays
+                                                            exact under `g'
+       D_800EA000      6 / 8        6 / 8      0 /  0
+
+   D_8008333C is NO LONGER the fault the header below describes -- it is
+   exact, and the `g' cell keeps it exact, so that cell is not a shape
+   regression.  The remaining addressing fault is D_8006CCD8 at +5 HI / +3 LO,
+   which the header's `bd' section is about and which is still unclosed; note
+   its ONLY word-exact group cell was 103 rows worse.
+
    ## REGION 27 IS A SPILL COUNT, AND THE COUNT IS EXACTLY SIX
 
    Region boundaries come from the target's own `jal's: region k ends at jal k.
@@ -632,16 +927,24 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     s16 dir;
     s16 k;
     s16 w;
-    /* WIDTHSWEEP on the 555 body, 2026-12-01: `s32 bx' -> `u16 bx' is TWO
-       ROWS at 1288/1288 (553 alone, and -2 inside the best cell), verified
-       against the real unit.  NOT value-identical to `s32': where `(u16)ox1'
-       has its high bit set (ox1 < 0) the two differ by a mod-65536 wrap, and
-       `u16' is the one that wraps -- which is what this body's pervasive
-       `(u16)' casts are for.  The target gives NO width evidence either way,
-       because `bx' is never a stack object in it (see the frame map; 0x68 and
-       0x6C are ex/ey, not bx/by).  FLAGGED, not asserted: dropping it costs
-       two rows and takes the body to 548. */
-    u16 bx;
+    /* `s32' AND NOT `u16', DECIDED 2026-12-02 AND NOT A SCORE DECISION.
+       `u16 bx' was worth 2 rows on the 546 body and FOUR WORDS on this one,
+       and it is still wrong.  `bx' has two disjoint live ranges and only the
+       first is value-identical: `bx = p1->unk_00 + (u16)ox1;' feeds only
+       `a.unk_00', an `s16' field that keeps the low 16 bits, which are the
+       same under either width -- but `bx = p1->unk_00 + ox1;' below feeds an
+       UN-TRUNCATED 32-bit grid index in both `c1' and `c2' and in `nx'.
+       `p1->unk_00' is `u16' and `ox1' is `s16', so that sum is an `int' and
+       the two widths differ whenever it is negative -- which is reachable in
+       CODE, not by guess: func_lo16_8001CCEC is landed byte-exact at
+       csrc/ovl_dng_lo16.c:2888 and its `case 4:' arm is `*ox = -1;'.  The
+       target agrees: at 0x8001B260 it does `lhu'/`lh'/`addu $s2' and feeds
+       `$s2' straight into `addu $v0,$v0,$s2' with NO zero-extension, and the
+       sibling `ex = p2->unk_00 + ox2' is stored `sw' into a FOUR-byte slot at
+       0x68($sp).  Splitting the two ranges and putting the `u16' only on the
+       first (`u16 bxa') is legal and measured 3 words SHORT and 3 rows worse,
+       so it is not a way back in either. */
+    s32 bx;
     s32 by;
     s32 nx;
     s32 ny;
@@ -659,18 +962,38 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     s32 ha;
     s32 hb;
     s32 t;
+    /* `g' EXISTS FOR EXACTLY ONE OF THE TWELVE GRID SITES -- the `ha' else
+       arm below -- AND THAT IS THE WHOLE FIND.  Every GROUP spelling of this
+       pointer is negative (see the header's `g' table); the twelve SINGLE
+       sites had never been measured, and eleven of them are exactly inert at
+       the statement placement while this one is -1 row on the 548 body and
+       -3 rows here.  It is +3 WORDS, which is what pays for the tx2/ty2 split
+       below, and the relocation census stays at D_8008333C 8/8 against the
+       target's 8/8 -- no shape regression.  The assignment is the function's
+       FIRST statement: at the use site it was +1 word and 4 rows worse. */
+    UnkDngLo16Grid *g;
+    /* `tx2'/`ty2' ARE THE SECOND LOOP'S OWN COPIES OF `tx'/`ty', AND THEY ARE
+       REGION 27.  As one pair of names each is assigned once before EACH loop
+       and read in BOTH, so each has TWO SETS, `local-alloc.c:470-474'
+       disqualifies it (`reg_n_deaths != 1') and global_alloc gets ONE quantity
+       spanning both loops -- which is what the loop-2 invariants the target
+       hoists and spills are priced against.  Split, there are four single-set
+       names over DISJOINT ranges, and the body goes 546 -> 504 rows (3 words
+       short) before the `g' site pays the words back.  LEGAL BY INSPECTION:
+       nothing between the two loops reads `tx' or `ty', the assigned
+       expression is textually identical, and all THREE loop-2 uses of each are
+       rewritten (it is three, not two -- assert the count). */
+    s32 tx2;
+    s32 ty2;
 
+    g = (UnkDngLo16Grid *)D_8008333C;
     p1 = &D_800E2970_s[r1];
     p2 = &D_800E2970_s[r2];
     cnt = 0;
     func_lo16_8001CCEC(d, &ox1, &oy1, (s16 *)p1);
-    /* DEVICE `R1': cancelled pair, 2 rows alone (555 -> 553) and -2 inside
-       the best cell.  This is a SECOND `e++/--' -- the body already carries
-       one before the second loop's `ty = ...' -- and the two are independent.
-       `e' is a parameter, so always assigned; the pair restores its value
-       before the call below reads `(e + 4) & 6'. */
-    e++;
-    e--;
+    /* NO `e++/--' HERE.  refsweep's `R1' sat in this gap and was worth 2 rows
+       on the 546 body; on the tx2/ty2 body it is EXACTLY INERT (506 with and
+       without), so it is dropped rather than carried. */
     func_lo16_8001CCEC((e + 4) & 6, &ox2, &oy2, (s16 *)p2);
 
     if (p1->unk_0A != 0)
@@ -826,11 +1149,12 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
         }
         if (func_lo16_8001CE14(c2->unk_00, 0x13, 0x1C) != 0)
         {
-            /* DEVICE `ny': duplicated arm, SEVEN ROWS on the 570 body
-               (570 -> 563) at 1288/1288.  `ny' is definitely assigned --
-               `ny = by + D_8006CCE8[(d + 2) & 7];' is at function scope above
-               this block -- so both arms being identical makes this the
-               identity.  It is also the device the other two depend on. */
+            /* DEVICE `ny': duplicated arm.  Seven rows on the 570 body and
+               re-priced on the 506 body at ELEVEN rows and THREE WORDS, so it
+               is the single most valuable device here.  `ny' is definitely
+               assigned -- `ny = by + D_8006CCE8[(d + 2) & 7];' is at function
+               scope above this block -- so both arms being identical makes
+               this the identity. */
             if (ny)
             {
                 c2->unk_00 = c2->unk_04 + w / 2 * 10 + 0x27;
@@ -859,25 +1183,18 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
             c1->unk_02 = c2->unk_02 - ((c2->unk_04 & 1) << 5);
             if (func_lo16_8001CE14(c2->unk_00, 0x63, 0x67) != 0)
             {
-                /* DEVICES `bx' and `ey': nested duplicated arms, and NEITHER
-                   PAYS ALONE.  On the 570 body `bx' alone is 1287 words --
-                   ONE SHORT -- and 572 rows, two WORSE than no device; with
-                   `ny' above it is 1288/556.  `ey' alone is inert (570) and
-                   inert with `ny' (563); only on top of `ny'+`bx' is it worth
-                   the last row.  Both are definitely assigned far above
-                   (`bx = p1->unk_00 + (u16)ox1;' at the top and again after
-                   the first loop; `ey = p2->unk_02 + oy2;' above the first
-                   cell block). */
-                if (bx)
+                /* DEVICE `ey' ALONE.  THE `if (bx)' ARM THAT USED TO WRAP
+                   THIS ONE IS DELETED: on the tx2/ty2 body it is FOUR WORDS
+                   and only 1-2 rows, and dropping it is exactly what makes the
+                   word count work with `g' present (1289 - 4 + 3 = 1288).  On
+                   the old 546 body the pair read the other way round -- `bx'
+                   worth 3 rows and `ey' exactly inert -- so this is a sweep
+                   find whose sign flipped with the allocation, both ways.
+                   `ey = p2->unk_02 + oy2;' is unconditional above the first
+                   cell block, so the condition is definitely assigned. */
+                if (ey)
                 {
-                    if (ey)
-                    {
-                        c1->unk_02 += 0x60;
-                    }
-                    else
-                    {
-                        c1->unk_02 += 0x60;
-                    }
+                    c1->unk_02 += 0x60;
                 }
                 else
                 {
@@ -904,7 +1221,7 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     }
     else
     {
-        ha = (s16)D_800EA000_s[(p1->unk_02 << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + p1->unk_00].unk_02;
+        ha = (s16)D_800EA000_s[(p1->unk_02 << g->unk_14) + p1->unk_00].unk_02;
     }
     if (D_800E2970_s[r2].unk_0A != 0)
     {
@@ -920,9 +1237,10 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     }
     t = hb - ha;
     t = t < 0 ? -t : t;
-    /* DEVICE: cancelled pair, 1 row (592 -> 591).  Compiles to nothing --
-       combine folds the two addiu.  `ox1' is definitely assigned here, by
-       the first func_lo16_8001CCEC call. */
+    /* DEVICE `POX1': cancelled pair, 1 row on the clean body and re-priced
+       at 1 row here (507 without it).  Compiles to nothing -- combine folds
+       the two addiu.  `ox1' is definitely assigned here, by the first
+       func_lo16_8001CCEC call. */
     ox1++;
     ox1--;
     if (cnt < (t + 31) / 32)
@@ -950,7 +1268,8 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
            a `do { } while (0)' weights every reference inside it by
            loop_depth (flow.c:2128), and nesting two doubles that again.
            NOTE a `h0++/--' here instead (refsweep's `R2') is 1289 words --
-           ONE LONG -- whenever this wrapper is present. */
+           ONE LONG -- whenever this wrapper is present.  Re-priced on the
+           506 body: removing it is 4 rows. */
         do
         {
             do
@@ -963,32 +1282,35 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
 
     cx = (s16)(r1 % *(s32 *)D_8001F660) + D_8006CCD8[dir];
     cy = (s16)(r1 / *(s32 *)D_8001F660) + D_8006CCE8[dir];
-    tx = r2 % *(s32 *)D_8001F660;
-    /* DEVICE: cancelled pair, 6 rows (592 -> 586) on the clean body -- the
-       most valuable one there.  `e' is a parameter set exactly once, so
-       update_equiv_regs (local-alloc.c:1094) doubles its reg_live_length and
-       it loses its callee-saved register; the pair buys the second set for no
-       instructions.  THE OCCURRENCE IS THE FIND: at the FIRST loop's
-       `ty = ...' instead, this measures 1283 words -- FIVE SHORT. */
-    e++;
-    e--;
+    tx2 = r2 % *(s32 *)D_8001F660;
+    /* DEVICE `PE2': cancelled pair, 6 rows on the clean body and by far the
+       most valuable device on THIS one -- removing it is 1281 words and 552
+       rows, i.e. FOUR WORDS and 46 ROWS.  `e' is a parameter set exactly
+       once, so update_equiv_regs (local-alloc.c:1094) doubles its
+       reg_live_length and it loses its callee-saved register; the pair buys
+       the second set for no instructions.  THE OCCURRENCE IS THE FIND: at the
+       FIRST loop's `ty = ...' instead it measures 1283 words -- FIVE SHORT. */
     /* DEVICE `D2': duplicated arm on `h0', 1 row alone (555 -> 554) and -1
        inside the best cell.  THE OCCURRENCE IS THE WHOLE GATE: `h0' is
        assigned by the unconditional `h0 = ha << 16;' above, so it is
        definitely assigned HERE -- but at the FIRST loop's `ty = ...', which
        is the same statement text, `h0' has no value at all and the device
-       would be undefined behaviour.  Taken by occurrence index, asserted. */
+       would be undefined behaviour.  Taken by occurrence index, asserted.
+       Re-priced on the 506 body: 1 row, and it is one of the three atoms the
+       word count needs (507 without it). */
+    e++;
+    e--;
     if (h0)
     {
-        ty = r2 / *(s32 *)D_8001F660;
+        ty2 = r2 / *(s32 *)D_8001F660;
     }
     else
     {
-        ty = r2 / *(s32 *)D_8001F660;
+        ty2 = r2 / *(s32 *)D_8001F660;
     }
     while (1)
     {
-        if (cx == (s16)tx && cy == (s16)ty)
+        if (cx == (s16)tx2 && cy == (s16)ty2)
         {
             if (D_800E2970_s[r2].unk_0A != 0)
             {
@@ -1030,7 +1352,8 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
         /* DEVICE: cancelled pair, 4 rows (592 -> 588).  `dy' was written by
            the func_lo16_8001C5E4 call above, which the `dy -=' below already
            depends on.  THE OCCURRENCE IS THE FIND: in the FIRST loop
-           instead, this measures 600 rows -- EIGHT WORSE than no device. */
+           instead, this measures 600 rows -- EIGHT WORSE than no device.
+           Re-priced on the 506 body: 4 rows. */
         dy++;
         dy--;
         cc.unk_00 += (u16)D_8006CCD8[(dir + 2) & 7];
@@ -1045,14 +1368,14 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
         a.unk_02 = b.unk_02;
         if (D_8006CCD8[dir] != 0)
         {
-            if (cx == (s16)tx)
+            if (cx == (s16)tx2)
             {
-                a.unk_06 = (func_800A07D0u((s16)cx, (s16)cy, cx, (s16)ty) >> 9) & 6;
+                a.unk_06 = (func_800A07D0u((s16)cx, (s16)cy, cx, (s16)ty2) >> 9) & 6;
             }
         }
-        else if (cy == (s16)ty)
+        else if (cy == (s16)ty2)
         {
-            a.unk_06 = (func_800A07D0u((s16)cx, (s16)cy, (s16)tx, cy) >> 9) & 6;
+            a.unk_06 = (func_800A07D0u((s16)cx, (s16)cy, (s16)tx2, cy) >> 9) & 6;
         }
         dir = a.unk_06;
         cx += D_8006CCD8[a.unk_06];
