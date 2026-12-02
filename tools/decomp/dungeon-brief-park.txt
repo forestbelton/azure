@@ -1660,7 +1660,20 @@ resort, flag every one". It is now split on a line that is easy to apply:
   measured identically in every legal cell: references move the ORDER, not the
   CONFLICT.** The park's two visits of priority arithmetic were correct and
   were answering the wrong question. **So read `;; N conflicts:` from the dump
-  before you compute a priority** -- if the quantity you want to displace is
+  before you compute a priority** -- but note what that line CANNOT tell you:
+  `dump_conflicts` prints `hard_reg_conflicts` and `hard_reg_preferences` ONLY.
+  It never prints `hard_reg_full_preferences` or `regs_someone_prefers`, and
+  `regs_someone_prefers` is what `find_reg`'s PASS 0 actually subtracts. **A
+  conflicts line therefore cannot settle a pass-0 exclusion** (it happens to
+  suffice when `set_preference` wrote both sets in one branch, which differ only
+  for multi-register modes). And a LOCAL-ALLOC quantity appears in no
+  `;; N conflicts:` line at all, so for those the conflict question is vacuous.
+  When the arithmetic says a quantity should win and it does not, **raise it to
+  rank 0 and look**: on `func_lo16_8001A768` a quantity taken to rank 0 of 46
+  by cancelled pairs still did not get the register, because its pseudo is
+  `pref LO_REG`, `global_alloc` put it in `$lo`, and RELOAD moved it out later
+  -- by which time the register was taken. No priority work could have shown
+  that -- if the quantity you want to displace is
   conflict-bound, the ranking is irrelevant and the pass to open is
   `global.c`'s `find_reg`, not `allocno_compare`.
 * **A STORE CAN NEVER BE SCHED1-BOOSTED, so no reordering of stores reaches a
