@@ -2301,3 +2301,25 @@ which it fails.
   were enumerated and the `MEM_IN_STRUCT_P` clause was the only reachable one,
   which is what made that change FORCED rather than one option among several --
   worth doing the same enumeration before assuming a dependence can be broken.
+
+* **ANY WIDTH CHANGE TO AN ADDRESS-TAKEN LOCAL IS WRONG IN BOTH DIRECTIONS, AND
+  widthsweep NOW REFUSES THEM.** It is not merely that narrowing can truncate:
+  `&name` fixes the POINTER TYPE at the call site, so changing the local's width
+  at all makes the argument disagree with the callee's parameter unless the
+  callee changes too. The tool had no such check and returned `s32 h1` ->
+  `s16 h1` on `func_lo16_8001AC4C` at one row better, re-verified against the
+  real unit -- where `&h1` goes to an `s32 *` parameter whose callee does a
+  four-byte read-modify-write and reads `acc+2`, and where the initialiser
+  truncates to identically zero. It now prints which names it skips (ten on
+  that one function).
+
+* **AND THE AUDIT OF EXISTING WORK IS CLEAN, so do not go hunting for this bug
+  in the landed block.** `tools/decomp/narrowaudit.py` checks every landed body
+  from this session and every park body for a narrow local whose address is
+  taken. It reports ten -- `u8 x`, `u8 y`, `u16 t` in `func_lo16_800165B8`,
+  `s16 dd` in `func_lo16_80019AF8`, and `s16 ox1/oy1/ox2/oy2/dx/dy` in
+  `func_lo16_8001AC4C` -- and **every one of them is correct**, matching its
+  callee's pointer type exactly (`func_800A4E2C(u8 *, u8 *)`, a `u16 *` fourth
+  parameter, and `s16 *` parameters respectively). So the tool's refusal is
+  conservative about these ten by design: a search tool should not propose a
+  change that only a prototype inspection can clear.
