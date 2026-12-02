@@ -11,9 +11,11 @@
    VISIT 3, 2026-12-01: **THE FORK IS RESOLVED, ALL FOUR WORDS ARE CLOSED,
    AND THE BODY IS WORD-EXACT WITHOUT THE COMPENSATION.**
 
-   *** SUPERSEDED BY VISIT 3b BELOW: the body is now **774/155**.  The 183
-   figure in this section is visit 3's hand-work result, which is what the
-   permuter was then run on. ***
+   *** SUPERSEDED: the body is now **774/149** (visit 3c).  The 183 figure in
+   this section is visit 3's hand-work result, which is what the permuter was
+   then run on; visit 3b took it to 155 and visit 3c to 149.  Progress across
+   the three: 778/176 -> 774/183 -> 774/155 -> 774/149, word-exact from 183
+   on and with no compensation in any of them. ***
 
    BEST (visit 3): **774 candidate words -- WORD-EXACT -- 183 ALIGNED
    differences**, on
@@ -150,7 +152,65 @@
    `s32 -> unsigned short' width (6335-1, 775 words); and 6425-1, which is
    change (4) plus three unrelated moves.
 
-   VERIFIED FROM A PRISTINE SPLICE OF COMMITTED `csrc/' (visit 3b, 2026-12-01):
+   ===================================================================
+   VISIT 3c, 2026-12-02 -- THE SWEEPS RE-RUN ON 155: 155 -> **149**
+   ===================================================================
+
+   All five sweeps were re-run on the 774/155 body because the allocation had
+   moved 28 rows, and three of them were complete negatives while the other
+   two each found something SAFE.  Every cell below was split out and
+   re-measured by hand on 774/155 with the base interleaved as a canary;
+   neither tool's final answer was adopted as given.
+
+       change                                            alone     with the rest
+       -----------------------------------------------   --------  -------------
+       (C) `cn++; cn--;' after `cn = &cnt[nxt][...]'      774/154   -1 row
+       (D) `idx++; idx--;' after the search loop's
+           `idx = (idx + 1) % ...'                        774/154   -1 row
+       (A) `if (y)' duplicated arm around
+           `rn = &base[nxt];'                             774/153   -2 rows
+       (B) the `if (y)' arm REMOVED from `*cc = *cc - 1;'
+                                        776 words / 164 rows (!)       -2 rows
+       ------------------------------------------------------------------------
+       (A)+(B) = the arm MOVED, devsweep's answer          774/151
+       (C)+(D) = refsweep's answer                         774/153
+       all four                                  <- LIVE   774 / 149
+
+   **(B) IS THE INTERESTING ONE AND IT IS A DEVICE RELOCATED, NOT ADDED.**
+   Removing the `*cc' duplicated arm on its own is a 2-WORD, 9-ROW
+   REGRESSION -- so that device is still doing real work -- yet with the arm
+   re-placed on `rn = &base[nxt];' instead, removing it is worth a further 2
+   rows.  Having the arm at BOTH sites is 774/151, i.e. **2 rows WORSE than
+   having it only at the new site**.  So the four subsets of {A, B} read
+   155 / 153 / 164 / 149 and only the full move is right; the tool reported
+   it as two separate round finds and either one alone is the wrong answer.
+   `if (x)' at the new site instead of `if (y)' is 774/153.
+   Both cancelled pairs SATURATE AT ONE (two pairs each also measure 149).
+
+   HONEST NOTE ON THE MOVED ARM'S SHAPE: it makes gcc spell the `rn' copy as
+   `or $x, $y, $zero' where the target has `addu $x, $y, $zero' -- region 27
+   reads `addu -1 or +1' -- so one of the six rows it buys is paid back as a
+   register-move ENCODING difference.  Both are `move' aliases, it is not a
+   word, and it is the only `or' in the body.
+
+   PROCESS NOTE, because it cost a parkcheck failure here and the brief's
+   existing warning does not name this spelling: **bold markup around a
+   NUMBER breaks the header.**  Putting a star-star emphasis immediately
+   before a slash closes the comment, and putting one immediately after a
+   slash reads as an inner comment opener.  Both happened in this section.  Keep
+   scores as plain `774 / 149' inside a park header and run `parkcheck' after
+   every header edit -- it caught both.
+
+   Row classes at 774/149: **48 X, 16 +, 18 -, 67 R**.  `R' has fallen
+   109 -> 103 -> 94 -> 67 across the four visits, so for the first time the
+   register cascade is genuinely shrinking rather than being re-shuffled.
+
+   VERIFIED FROM A PRISTINE SPLICE OF COMMITTED `csrc/' (visit 3c, 2026-12-02):
+   `parksplice' -> **774 words, 149 aligned differences**; `ovlverify' ->
+   target 774 words, candidate 774 words; `relcand' ok (4 data symbols, 31
+   calls, 0 mismatch); `parkcheck' 0 bad; `clang-format' no replacements.
+
+   (Visit 3b's verification, for the record:)
    `parksplice' -> **774 words, 155 aligned differences**; `ovlverify' ->
    target 774 words, candidate 774 words; `relcand' ok (4 data symbols, 31
    calls, 0 mismatch); `parkcheck' 9 parks, 0 bad; `clang-format' no
@@ -1265,10 +1325,12 @@
    WHERE VISIT 4 SHOULD START
    ===================================================================
 
-   **The live body is WORD-EXACT at 774/155 and carries NO compensation.  All
-   155 remaining rows are register assignment and instruction order, and the
+   **The live body is WORD-EXACT at 774/149 and carries NO compensation.  All
+   149 remaining rows are register assignment and instruction order, and the
    per-region histogram is down to NINE nonzero regions that cancel in four
-   groups (see VISIT 3b).**
+   groups (see VISIT 3b).**  Its histogram at 149 is the 155 one with region
+   27 reading `addu -1  nop +1  or +1' instead of `nop +1' -- see the honest
+   note in VISIT 3c about the moved arm's register-move encoding.
 
    Row classes at 774/183, one body back: 49 X, 19 +, 21 -, 94 R (visit 2's
    774/197 was 48 X, 22 +, 24 -, 103 R).  `R' -- same instruction, different
@@ -1322,12 +1384,13 @@
        fills with the third insn of the `rn' chain.  Unchanged from visit 3,
        and it cancels against region 8 in the total.
 
-   AFTER THAT: **the 774/155 body has never been permuted** -- the run that
+   AFTER THAT: **the 774/149 body has never been permuted** -- the run that
    produced visit 3b's four changes was on the 774/183 body, and its own base
-   (6445) is now stale.  Re-import and run it again; the park's history says
-   a permuter run pays whenever the allocation has moved, and 28 rows have
-   moved.  See VISIT 3's SWEEP STATUS above for exactly which sweep has been
-   run on which body.
+   (6445) is now stale by 34 rows.  Re-import and run it again; that is the
+   cheapest unfinished work in the park, and on this park a permuter run has
+   paid on both occasions it has been tried (visit 2b's arm swap, 29 rows;
+   visit 3b's four changes, 28 rows).  See VISIT 3's SWEEP STATUS above for
+   exactly which sweep has been run on which body.
 
    VISIT 2's four targets are below.  TARGET 1 IS SUPERSEDED (region 23 nets
    zero words with 24/25 -- it is a row lever, not the word) and TARGET 4 IS
@@ -1576,17 +1639,21 @@
         `D_800EA000_s' store -- the cross-jump blocker, detailed below.  This
         is the only asm.  ITS POSITION IN THAT ARM IS WORTH A WORD; see
         VISIT 3 item 2.
-     2. SIX cancelled pairs over FIVE names: TWO `nr++; nr--;' after `nr++',
-        ONE `room++; room--;', ONE `lim++; lim--;', ONE `i++; i--;' at the top
-        of the init loop and ONE `q++; q--;' after the `do { } while (0)'.
-        Every carrier is assigned by a statement that dominates its pair --
-        `nr' and `i' in the same block above, `room' and `q' two statements or
-        fewer above, `lim' at the top of the function -- so none of them is
-        the uninitialised-read class.  Four of the five SATURATE AT ONE pair
-        and `nr' needs exactly TWO; see the saturation table below.
+     2. EIGHT cancelled pairs over SEVEN names: TWO `nr++; nr--;' after the
+        two remaining `nr' pairs' site, ONE `room++; room--;', ONE
+        `lim++; lim--;', ONE `i++; i--;' at the top of the init loop, ONE
+        `q++; q--;' after the `do { } while (0)', ONE `cn++; cn--;' after
+        `cn = &cnt[nxt][...]' and ONE `idx++; idx--;' in the first search
+        loop.  Every carrier is assigned by a statement that dominates its
+        pair -- `nr', `i' and `idx' in the same block above, `room', `q' and
+        `cn' two statements or fewer above, `lim' at the top of the function
+        -- so none of them is the uninitialised-read class.  Six of the seven
+        SATURATE AT ONE pair and `nr' needs exactly TWO; see the saturation
+        table below.
      3. ONE bare `do { q->unk_00 = 2; } while (0);' and ONE `if (y)'
-        duplicated arm on `*cc = *cc - 1;' -- plain C, both gated (the
-        do-while has no condition at all; `y' is definitely assigned).
+        duplicated arm -- on `rn = &base[nxt];' since visit 3c, NOT on
+        `*cc = *cc - 1;' -- plain C, both gated (the do-while has no
+        condition at all; `y' is definitely assigned).
      4. ONE fresh pointer local `rn' for `&base[nxt]', not a device as such
         but kept for its position: see VISIT 3 item 1.
      5. VISIT 3b, three more placement facts rather than devices: `nn' and
@@ -1899,6 +1966,12 @@ s32 func_lo16_80019AF8(void)
                     break;
                 }
                 idx = (idx + 1) % (D_8001F664 * *(s32 *)D_8001F660);
+                /* Cancelled pair, 1 row and 0 words.  GATED: `idx' is
+                   assigned on the line above AND unconditionally before this
+                   loop.  SATURATES AT ONE (two pairs also 149).  Found by
+                   `refsweep' round 1 on the 774/155 body. */
+                idx++;
+                idx--;
             }
             if (i >= D_8001F664 * *(s32 *)D_8001F660)
             {
@@ -1933,24 +2006,41 @@ s32 func_lo16_80019AF8(void)
                             return 1;
                         }
                         cn = &cnt[nxt][((dd + 4) & 7) >> 1];
-                        rn = &base[nxt];
-                        /* Duplicated-arm device, 11 rows and 0 words.  GATED:
-                           `y' is assigned by `y = idx / *(s32 *)D_8001F660;'
-                           immediately above this `do' loop, on every path
-                           that reaches here, so this is NOT the
-                           uninitialised-condition class.  Measured:
-                           `if (x)' at this site 774/235, `if (y)' on
-                           `*cn = *cn - 1;' instead 774/235, and the device at
-                           BOTH sites 775/237 -- which loses word-exactness,
-                           so one device on `*cc' is the whole lever. */
+                        /* Cancelled pair, 1 row and 0 words.  GATED: `cn' is
+                           assigned by the statement immediately above.
+                           SATURATES AT ONE (two pairs also 149).  Found by
+                           `refsweep' round 0 on the 774/155 body. */
+                        cn++;
+                        cn--;
+                        /* VISIT 3c: THE `if (y)' DUPLICATED ARM MOVED HERE
+                           FROM `*cc = *cc - 1;', AND THE MOVE IS WORTH 6
+                           ROWS -- but only as a move, which is why it took a
+                           `devsweep' re-run plus a subset split to see.
+                           GATED either way: `y = idx / *(s32 *)D_8001F660;'
+                           is executed immediately above this `do' loop on
+                           every path that reaches here.  Measured on the
+                           774/155 body:
+                             arm at `*cc' only (as it was)        774 / 155
+                             arm at BOTH sites                    774 / 151
+                             arm HERE only               <- KEPT  774 / 149
+                             arm at NEITHER site                  776 / 164
+                           so the `*cc' arm alone is worth 9 rows AND 2 words,
+                           and this site is worth 6 more than that -- while
+                           having the device at both sites is 2 rows WORSE
+                           than having it only here.  `if (x)' here instead of
+                           `if (y)' is 774/153.  (The old note said `if (x)'
+                           at the `*cc' site was 774/235 and the arm at both
+                           sites 775/237; those were measured on the 774/244
+                           body and the two-site figure no longer holds.) */
                         if (y)
                         {
-                            *cc = *cc - 1;
+                            rn = &base[nxt];
                         }
                         else
                         {
-                            *cc = *cc - 1;
+                            rn = &base[nxt];
                         }
+                        *cc = *cc - 1;
                         *cn = *cn - 1;
                         room->unk_0C = 1;
                         rn->unk_0C = 1;
