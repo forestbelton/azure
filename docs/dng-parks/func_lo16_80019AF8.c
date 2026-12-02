@@ -4,7 +4,11 @@
    VISIT 2, 2026-12-01: the 36-word gap is CLOSED AND OVERSHOT.  Read the new
    header; most of visit 1's residue table below is now stale and is marked.
 
-   BEST: **774 candidate words -- WORD-EXACT -- 233 ALIGNED differences**
+   VISIT 2b, 2026-12-01 (same day): the permuter found one more change on the
+   committed 774/233 body and it is reconstructed below in plain C.
+   774/233 -> **774/204**.
+
+   BEST: **774 candidate words -- WORD-EXACT -- 197 ALIGNED differences**
    (was 738 words / 423 rows, 36 words SHORT).  The live body below is that
    one.  THE FRAME AND THE WHOLE STACK SLOT LAYOUT NOW MATCH THE TARGET
    OFFSET FOR OFFSET (0xE0, and the same 26 `($sp)' displacements), and
@@ -12,15 +16,14 @@
    is register names and instruction order, nothing structural.
 
    The word-exactness rests on ONE TOKEN of compensation (`s32 cx'), flagged
-   at the declaration and explained under WIDTHS below.  **Revert that one
-   token to `s16 cx' and this body is 778 words / 230 rows** -- three rows
-   BETTER and four words long, re-measured on the final body.  The
-   word-exact one is live because `refsweep's and `widthsweep's ranking key
-   `(abs(words - target), rows)' is only correct on a word-exact body, which
-   is what the next visit needs; the honest-shape one is three rows closer and
-   its four words are accounted for region by region below.  The next visit
-   should probably work from the 778/230 body, close those four words for
-   real, and then this choice goes away.
+   at the declaration and explained under WIDTHS and THE FORK below.
+   **Revert that one token to `s16 cx' and this body is 778 words / 186
+   rows** -- ELEVEN rows better and four words long.  The word-exact one is
+   live because `refsweep's and `widthsweep's ranking key
+   `(abs(words - target), rows)' is only correct on a word-exact body; the
+   honest-shape one is eleven rows closer and its four words are accounted
+   for region by region below.  **Visit 3 should work from the 778/186 body
+   and close those four words**, after which the choice disappears.
 
    THE WHOLE 36-WORD GAP CLOSED IN ONE VISIT, IN SEVEN CHANGES:
 
@@ -34,16 +37,141 @@
                      (frame 0xD8 -> 0xE0, slot layout now exact, -32 rows)
        774 / 244   + bare `do { q->unk_00 = 2; } while (0);'  (-7 rows)
        774 / 233   + `if (y)' duplicated arm on `*cc = *cc - 1;' (-11 rows)
+       774 / 204   + THE `if (i > 0)' ARMS SWAPPED, condition negated (-29)
+       774 / 203   + `s16 d' instead of `s32 d'                     (-1)
+       774 / 197   + ONE cancelled `room++; room--;' pair           (-6)
 
-   SO: 36 words SHORT and 423 rows IN, WORD-EXACT AND 233 ROWS OUT -- the
-   whole word gap and 190 rows in one visit.
+   SO: 36 words SHORT and 423 rows IN, WORD-EXACT AND 197 ROWS OUT -- the
+   whole word gap and 226 rows.
+
+   THE LAST TWO BOTH CAME FROM RE-RUNNING SWEEPS AFTER THE PERMUTER'S CHANGE
+   LANDED, and both had been clean negatives one body earlier.  `refsweep's
+   `room++/--' find arrived STACKED on its uninitialised-`dd' round-0 best
+   (199 -> 198); split out onto the 203-row body it is **774/197** on its
+   own, so the UB half contributed nothing again.  TWO CANCELLED PAIRS IN ONE
+   BODY WITH OPPOSITE COUNT BEHAVIOUR: `nr' needs exactly TWO pairs (one is a
+   literal zero) and `room' SATURATES AT ONE (one, two and three pairs all
+   measure 774/197).  So "sweep the count" is not a rule, it is a
+   per-site question -- and `refsweep', which only ever inserts one pair,
+   finds the `room' lever and cannot find the `nr' one.
+
+   RE-RUNNING THE SWEEPS ON THE 204-ROW BODY PAID, WHICH IS THE BODY-SCOPING
+   RULE AGAIN.  `widthsweep' had come back with nothing safe on the 233-row
+   body; on the 204-row body it FINISHED at 203 with the single change
+   `s32 -> s16 d', and a hand re-measurement agrees exactly.  Note what the
+   stale entry actually said: visit 1 priced **`u16 d'** and **`s32 d'** as
+   identical and never tried `s16' at all, so this is an untested width
+   rather than a contradicted negative -- worth distinguishing, because the
+   two call for different amounts of suspicion.  GATE: `d' holds 0..7 only
+   (`rand() & 6', then `(d + 2) & 6' / `(dd + 2) & 7'), every use goes through
+   `(u16)d >> 1', `(s16)d' or a mask, and `dd' is already `s16', so the
+   narrowing is range-safe and witnessed.  SHAPE: it is an improvement there
+   too, not compensation -- the histogram loses the spurious `lh +1' the
+   candidate had and the target does not (774/204 reads
+   `addu +3 lh +1 lhu -2 lw +2 nop +1 sll -2 sra -3'; 774/203 reads
+   `addu +3 lhu -1 lw +2 nop +1 sll -2 sra -3').
+
+   ===================================================================
+   THE PERMUTER'S FIND, RECONSTRUCTED: ARM ORDER, NOT A DEVICE
+   ===================================================================
+
+   On the committed 774/233 body the permuter ran base=9295 -> best=7965 in
+   three minutes (7481 iterations, 52 finds) and forty more minutes found
+   nothing better.  Six finds screened to 774 words / 204 rows.  Diffing
+   `output-7965-1/source.c' against `base.c' through `cfuncs' -- the rest of
+   the textual diff is the permuter's own reformatting -- the whole semantic
+   change is ONE THING:
+
+       the two arms of `if (i > 0)' after the four-directions `do' loop are
+       EXCHANGED and the condition negated.
+
+   That is all of it.  No device, no cast, no width, no new local: the
+   all-directions-failed search becomes the THEN arm and the success path the
+   ELSE arm.  Reconstructed in house style it measures **774 words / 204
+   rows**, exactly the permuter's screened number.
+
+   TWO SPELLINGS, ONE STREAM.  `if (i <= 0)' and the permuter's own
+   `if (!(i > 0))' both read 774/204, and their `out.s' files are
+   BYTE-IDENTICAL apart from the `.file' directive -- checked, not assumed,
+   because "same score" is not "same stream" in this project.  The house
+   spelling is therefore free and is what the body carries.
+
+   ALL SIX 204-ROW FINDS ARE THE SAME CHANGE.  `output-7965-1', `-2' and `-3'
+   are byte-identical source files -- the permuter reported one find three
+   times.  `output-8105-1' differs from them by `*cn = (*cn) + -1;' against
+   `*cn = (*cn) - 1;', the same expression.  `output-8165-1' carries the arm
+   swap plus four inert-or-worse extras (a `new_var` alias for `(s16 *)q', a
+   split of `room->unk_08 = rand() & 0x60' into two statements,
+   `D_8001F668 += 1', and -- note -- `*D_8001F660' with the `(s32 *)' cast
+   DROPPED, which is a `u8' read and a different program).  `output-8135-1'
+   is the 775-word one the dispatcher already rejected: it is the arm swap
+   plus a `new_var = &D_8001F668' alias that costs the word.  So the clean
+   expression is the bare swap, and that is what is in the body.
+
+   IT IS NOT BIT-INERT, AND THE COMPOSITION IS MEASURED IN FULL.  Every cell
+   below is a serial measurement with a canary; all are 774 words except the
+   last row:
+
+       devices present                             rows
+       ---------------------------------------     ----
+       none (the 774/251 body)                      251
+       do-while                                     244
+       if (y)                                       240
+       do-while + if (y)        (committed 9495353d) 233
+       SWAP                                         214
+       SWAP + do-while                              207
+       SWAP + if (y)                                211
+       SWAP + do-while + if (y)   <-- LIVE          204
+       SWAP, on the shape-honest `s16 cx' body       201  (778 words)
+
+   Reading it: **the do-while is exactly independent -- it is -7 in all four
+   places it appears** (251->244, 240->233, 214->207, 211->204).  The swap is
+   -37 without `if (y)' and -29 with it; `if (y)' is -11 without the swap and
+   -3 with it.  So the swap and the duplicated arm OVERLAP by 8 rows (they
+   close some of the same rows) while neither is inert and neither subsumes
+   the other.  The naive sum of the three changes is -55 and the measured
+   total is -47; that 8-row gap is the overlap, not an error.
+
+   And the `s16 cx' advantage SURVIVES the swap unchanged: 230 -> 201, the
+   same -29.
+
+   ===================================================================
+   THE FORK HAS WIDENED FROM 3 ROWS TO 11, AND IT IS NOW THE DECISION
+   ===================================================================
+
+       774 words / 197 rows   `s32 cx'   <-- LIVE, word-exact, COMPENSATING
+       778 words / 186 rows   `s16 cx'   <-- shape-honest, 4 words long
+
+   One token apart.  When the swap landed the gap was 3 rows (204 vs 201); at
+   the end of this visit it is **11** (197 vs 186), because every later change
+   paid more on the honest body.  That trend is the argument for switching,
+   and it is measured rather than assumed.
+
+   AND `widthsweep' CANNOT CLOSE THE FOUR WORDS.  Run on the 778/186 body it
+   finishes by proposing `s16 -> s32 cx' and landing back on 774/197 -- i.e.
+   it rediscovers the compensation and nothing else (its other two round-0
+   candidates, `s8 -> s32 fl[0x10]' at 771/384 and `s16 -> u16 x' at 771/256,
+   are both a word SHORT and far worse).  Its key `(abs(words - target), rows)'
+   forces that: a 774-word candidate beats a 778-word one at any row count.
+   **So no width reaches word-exactness honestly, and the four words are a
+   register-pressure question** -- regions 4 and 18 (a load-shadow `nop'
+   each, a sched2 matter), region 23 (`addiu'+`sw': the target spills `&fl' to
+   0xA8 and the candidate spills `&cnt' to 0xA0), and regions 8/11/24.
+
+   MY RECOMMENDATION, and the dispatcher's call: **keep 774/197 live for now,
+   but start visit 3 on the 778/186 body.**  The word-exact one is what is
+   committed and the only one the sweeps rank correctly, so it is the right
+   thing to hold; but 186 is eleven rows closer, its four words are localised
+   region by region above, and the thing that finally removes the choice is
+   closing them, not sweeping around them.
 
    Every number above was re-measured serially with the previous body
    interleaved as a canary, and the live body re-verified by `parksplice' from
-   committed `csrc/' (774 words, 233 rows, `parkcheck' 0 bad, `relcand' ok,
-   `clang-format' no replacements).  On the shape-honest (`s16 cx') body the
-   declaration move is the same size (778/278 -> 778/248) and the two gated
-   devices bring it to 778/230.
+   committed `csrc/' (774 words, 197 rows, `parkcheck' 0 bad, `relcand' ok --
+   4 data symbols, 31 calls, 0 mismatch -- `clang-format' no replacements).
+   The shape-honest (`s16 cx') track runs 778/278 -> 778/248 (declaration
+   move) -> 778/230 (the two gated devices) -> 778/201 (the arm swap) ->
+   778/186 (`s16 d' and the `room' pair).
 
    ===================================================================
    VISIT 2 (2026-12-01) -- WHAT CLOSED THE 36 WORDS
@@ -127,8 +255,15 @@
    `addu $s7,$zero,$zero' for `nr = 0'.  Net about -7 words if `nr' gets a
    callee-saved register, which would leave about +6.
 
+   *** READ THE PSEUDO NUMBERS BELOW AS BODY-SCOPED.  The MECHANISM is
+   confirmed and the numbering is not: on the final 774/203 body `nr' is
+   pseudo **96**, not 95, and pseudo 95 is a different quantity that happens
+   to have a near-identical signature (7 refs / 511 insns, in MEMORY).  Do
+   not carry a pseudo number between bodies -- identify it from the dump each
+   time. ***
+
    WHY IT DOES NOT GET ONE, FROM THE `.lreg'/`.greg' DUMPS OF THE 787-WORD
-   BODY (so this is arithmetic, not a guess).  `nr' is pseudo 95:
+   BODY (so this is arithmetic, not a guess).  `nr' is pseudo 95 THERE:
 
        Register 95 used 7 times across 510 insns; crosses 25 calls
 
@@ -157,13 +292,51 @@
                  778 words / 286 rows   identical to the above
 
    So the lever SATURATES at two and then decays slightly, and the one-pair
-   measurement is not a weak negative -- it is a *zero*, which is what the
-   threshold arithmetic predicts (7 + 8 = 15 references gives a key of
-   3*15*10000/510 = 882, still under pseudo 524's ~1111; 7 + 16 = 23 gives
-   4*23*10000/510 = 1803, which clears it).  **This is the reason to price a
-   device at more than one copy before recording a negative for it**, and
-   `refsweep' only ever inserts one pair, so its negative on `nr' was true and
-   useless.  Position within the arm is inert; the COUNT is the whole lever.
+   measurement is not a weak negative -- it is a *zero*.  **This is the reason
+   to price a device at more than one copy before recording a negative for
+   it**, and `refsweep' only ever inserts one pair, so its negative on `nr'
+   was true and useless.  Position within the arm is inert; the COUNT is the
+   whole lever.
+
+   *** AND THE REFERENCE-COUNT-ONLY MODEL OF WHY WAS HALF WRONG.  CORRECTED
+   FROM THE `.greg'/`.lreg' OF THE FINAL BODY. ***  This park previously
+   predicted the threshold from `reg_n_refs' alone (7 -> ~15 -> ~23).  On the
+   774/203 body `nr' is pseudo 96 and the dumps say:
+
+       before (787-word body)   used  7 times across 511 insns   key   273
+       after  (two pairs)       used 34 times across 299 insns   key  5685
+
+   so the pairs do TWO things, not one: they take the weighted reference count
+   from 7 to **34** (five increment/decrement statements, each a read and a
+   write, all at loop depth 2 under `flow.c:2128's `reg_n_refs += loop_depth')
+   AND they CUT THE LIVE LENGTH from 511 to **299**, because the extra sets
+   break the range up.  The denominator halving is worth about as much as the
+   numerator, and a model that watches only the refs underestimates the
+   device by roughly 2x.  The key goes up 21x and clears the lowest
+   callee-saved holder -- pseudo 514 on the final body, `used 4 times across
+   72', key **exactly 1111**, which is the same number the 787-word body's
+   pseudo 524 gave, so that part of the old arithmetic held.
+
+   THE PRIORITY FORMULA IS VALIDATED ON THIS BODY, NOT INHERITED.  Sorting
+   `.greg's `;; 77 regs to allocate' list by
+   `floor_log2(refs) * refs * 10000 / live_length', with refs and
+   live_length read from `.lreg' (whose `dump_flow_info' runs AFTER
+   `local_alloc', so its numbers ARE `allocno_n_refs'/`allocno_live_length'),
+   reproduces the printed order with **0 violations across all 77 allocnos**.
+   Never take these from `.flow': those are pre-doubling and can order two
+   allocnos the opposite way.
+
+   THE `REG_EQUIV' PARAMETER-DOUBLING LEVER DOES NOT APPLY TO THIS FUNCTION
+   AT ALL, and that is worth writing down so nobody spends a visit on it.
+   `update_equiv_regs' doubles `reg_live_length' only for a single-set pseudo
+   carrying a `REG_EQUIV (mem <incoming arg slot>)' note, and only
+   `assign_parms' attaches that note.  `func_lo16_80019AF8' is
+   `(void)' -- it has NO parameters -- so no pseudo in it can carry the note,
+   nothing is being doubled, and the related trick (a cancelled pair REMOVING
+   the doubling by making `reg_n_sets != 1', which `local-alloc.c:1042'
+   `continue's on before the `*= 2' at `:1101') has nothing to act on here.
+   Both of this body's cancelled pairs are on `nr', a plain local, and what
+   they buy is the refs-and-live-length change measured above.
 
    With `nr' in a register regions 3 and 10 go CLEAN and region 18 falls from
    +5 to +1, exactly as the site-by-site pricing above predicted, and all 31
@@ -288,7 +461,39 @@
    target's thirteen places and there is nothing left to permute.
 
    ===================================================================
-   WHAT THE 251 ROWS ARE
+   WHAT THE 197 ROWS ARE, AND THE ARITHMETIC FOR THEM
+   ===================================================================
+
+   Row classes on the live 774/197 body: **48 X, 22 +, 24 -, 103 R.**  The
+   `+'/`-' rows have more than halved since 233 (52/43 -> 22/24), so the
+   insertion/deletion residue is genuinely going away; `R' (same instruction,
+   different register) is 103 and has barely moved (109 -> 103).  **The
+   remaining residue is a register-assignment cascade and nothing else.**
+   Histogram: `addu +2  lhu -1  lw +2  nop +2  sll -2  sra -3', and the
+   `sll -2 / sra -3' is entirely the `s32 cx' compensation (regions 14 and 17).
+
+   THE PRIORITY FORMULA IS A CALCULATION -- BUT IT PREDICTS THE ORDER, NOT
+   THE OUTCOME, AND THAT DISTINCTION IS LOAD-BEARING HERE.  Validated on this
+   body: sorting `.greg's 77 allocnos by
+   `floor_log2(refs)*refs*10000/live_length' from `.lreg's numbers reproduces
+   the printed `;; regs to allocate' order with **0 violations**.  But the
+   lowest-priority allocno that actually HOLDS a callee-saved register is
+   pseudo 514 (`used 4 times across 72', key 1111, in $s4) and **eleven
+   MEMORY allocnos outrank it** -- pseudo 183 at 5421, 247 at 4736, 81 at
+   4354, 217 at 3970, 88 at 3461, 82 at 2835, 781 at 2278, 177 at 2164, 219
+   at 1747, 798 at 1722, 594 at 1719.  They were tried FIRST and failed, and
+   514 succeeded later because its 72-insn / 1-call range is disjoint from
+   whatever holds $s4 elsewhere.
+
+   **So "raise X's key above Y's and X takes Y's register" is only valid when
+   X and Y actually compete over an overlapping range.**  That is why it
+   worked for `nr', which spans nearly the whole function and conflicts with
+   everything, and it is why a short-lived quantity will not move by reference
+   count however much weight it is given.  Before spending a visit on this
+   lever, read the conflict sets for the specific pair, not just the keys.
+
+   ===================================================================
+   WHAT THE 251 ROWS WERE (one body earlier)
    ===================================================================
 
    On the 774/251 body (one do-while before the live 774/244 one, so these
@@ -376,6 +581,75 @@
    UB, and three are the uninitialised-condition class.  That is the brief's
    gate 3 paying in both directions in one run.
 
+   ===================================================================
+   THE SWEEPS RE-RUN AGAIN ON THE 204- AND 197-ROW BODIES
+   ===================================================================
+
+   Worth recording because it is three more data points for "a sweep's price
+   is body-scoped", and because the UB basins are now a documented constant
+   of this function rather than a surprise.
+
+   On the 204-row body (the permuter's change just applied):
+   - `widthsweep' FINISHED at 203, one change, `s32 -> s16 d'.  SAFE, kept.
+     It had nothing on the 233-row body.
+   - `refsweep' round 0: `dd++/--' at 199 (UB, `dd' unassigned there) and then
+     `room++/--' before `room->unk_00 = rx + 1;' at 198, STACKED on it.
+     Split onto the 203-row body the `room' pair alone is **774/197**.  SAFE
+     -- `room' is assigned on the line above -- and kept.
+   - `devsweep' round 0: the same three `if (cc)' sites, 198/196/195.  UB,
+     rejected for the fourth time.
+
+   On the 197-row body (the live one):
+   - `widthsweep' FINISHED: **no width change helps.**  Every safe width is
+     in the body.
+   - `refsweep' best: `dd++/--' again, 192.  Still the uninitialised read,
+     still rejected -- and note it is worth 5 rows here and was worth 5 on the
+     251-row body, so unlike the others this one is NOT growing.
+   - `devsweep': `if (cn)' around `*(s32 *)D_8001F660 = 4;' (196), then
+     `if (q)' around `D_8001F668 = 0;' (194) and around `i++;' (193).
+     **ALL THREE UB**: `cn' and `q' are first assigned inside the carve loop
+     and the `nr < 2' branch respectively, hundreds of instructions after
+     these statements, which sit in the opening dimension draws and the
+     D_8001F6A8 init loop.  Rejected.
+   **HONEST CAVEAT ON THOSE LAST TWO: I STOPPED THEM part-way through ROUND
+   0** -- neither printed a `final' line -- so they are not complete negatives
+   on the 197-row body, only the best each had found when it was killed.
+   `widthsweep' DID finish there.
+   (And the reason they were stopped early is itself worth one line, because
+   it is the brief's waiter trap wearing new clothes: my wait loop,
+   `while ...; if ! ps -eo args | grep -F PAT | grep -v grep >/dev/null',
+   printed "BOTH DONE" while both were demonstrably still running, and a
+   `ps -eo pid,args' a minute later listed six live processes.  **A waiter
+   that reports completion is a measurement like any other -- check it against
+   the process list before believing it.**  Nothing was mis-measured as a
+   result, because every number in this park came from an explicit
+   `aligndiff' with a canary rather than from a sweep's log.)
+   A later round-0 candidate is exactly where the two safe devices came from
+   on an earlier body, so this is the cheapest unfinished work in the park:
+   re-run `refsweep' and `devsweep' on the live body with a longer timeout.
+
+   AND THE UB IS DOING THE WORK, PROVED RATHER THAN ASSUMED.  `devsweep's
+   best UB arm on the 197-row body is `if (q)' around `D_8001F668 = 0;' at
+   194.  Re-placing the SAME duplicated arm at the SAME statement on
+   definitely-assigned conditions instead:
+
+       if (lim)   775 words / 305 rows
+       if (qq)    775 words / 211 rows
+       if (g)     776 words / 307 rows
+
+   -- every one a regression AND a word long, where the uninitialised `q'
+   version is word-exact and -3.  So the three rows are the uninitialised
+   read, not the device, which is the brief's own finding on `func_800ADE74'
+   reproduced here.  **A duplicated arm is not generally free on this body**;
+   only the `*cc = *cc - 1;' site is, and that one is gated on `y'.
+
+   THE PATTERN IS STABLE AND IS THIS FUNCTION'S SIGNATURE: `devsweep' has
+   offered an uninitialised-condition arm as its round-0 best on every one of
+   the SIX bodies it has been run on here, cycling through `cc', `cn' and `q'
+   -- the three pointers assigned latest in the function.  Two safe devices
+   have ever come out of it (the `do-while' and `if (y)'), both found further
+   down a round, both still in the body.  **Read past round 0.**
+
    `stmtsweep': 0 movable assignments, final 286/778 -- genuinely empty.
    `partsweep': 4 expression groups (`&D_800E2970_s[idx]' over {q, rc, room},
    `0' over {i, nr}, `D_800E2970_s' over {base, q},
@@ -431,14 +705,16 @@
    WHERE VISIT 3 SHOULD START
    ===================================================================
 
-   The body is word-exact, the frame and all 26 stack displacements match, and
-   `relcand' is clean, so everything left is register assignment and
-   instruction order.  All five sweeps have now been run on the word-exact
-   body and the only things they offer are the three uninitialised-read finds
-   above.  By the brief's own rule, that is when cross-loop-boundary statement
-   PLACEMENT is the space to search by hand -- no sweep varies which loop a
-   statement sits in.  Four named, priced targets, in order of what they
-   explain:
+   The body is word-exact, the frame and all 26 stack displacements match,
+   `relcand' is clean, and the `+'/`-' residue is down to 22/24 against 103
+   register-name rows, so everything left is register assignment and
+   instruction order.  **Start on the 778/186 body (see THE FORK above), and
+   the first job there is the four words.**  All five sweeps have now been run
+   on three successive word-exact bodies and the only things they still offer
+   are the uninitialised-read basins.  By the brief's own rule, that is when
+   cross-loop-boundary statement PLACEMENT is the space to search by hand --
+   no sweep varies which loop a statement sits in.  Four named, priced
+   targets, in order of what they explain:
 
    1. **Region 23, the one remaining 2-word fault.**  The target spills `&fl'
       (`addiu $t1, $sp, 0x20' at 0x8001A2BC) to 0xA8($sp) in the
@@ -469,8 +745,12 @@
       the four real words lets it go back to `s16 cx' and the two marker
       copies get their `sll 16'/`sra 16' pairs back.
 
-   This body is a good permuter candidate now: word-exact, structurally
-   complete, and 233 rows of pure allocation cascade.
+   It was a good permuter candidate and that paid: the run on the committed
+   774/233 body is what found the arm swap (see above).  **The permuter has
+   now been spent on THIS body and plateaued** -- base=9295 -> best=7965 in
+   three minutes, and forty more minutes found nothing better -- so re-import
+   it only after a change has moved the allocation, which is the same rule as
+   for the sweeps.  The 778/186 shape-honest body has never been permuted.
 
    ===================================================================
    VISIT 1's TABLE BELOW -- STILL TRUE unless marked STALE
@@ -713,9 +993,12 @@ s32 func_lo16_80019AF8(void)
     u8 *qq;
     u8 *cc;
     u8 *cn;
-    s32 cx; /* COMPENSATION, see header -- `s16 cx' is 778 words / 230 rows */
+    s32 cx; /* COMPENSATION, see THE FORK in the header -- `s16 cx' on this
+               exact body is 778 words / 186 rows, ELEVEN rows better and four
+               words long. Revert this one token to get the honest shape. */
     s16 cy;
-    s32 d;
+    s16 d; /* NOT s32 -- 1 row.  See WIDTHS: visit 1 priced `u16' and `s32'
+              and never tried `s16'. */
     s32 lim;
     s32 nr;
     s32 i;
@@ -799,6 +1082,16 @@ s32 func_lo16_80019AF8(void)
                         D_800E2970_s[idx].unk_0A = 1;
                         func_lo16_80017668(rx - 2, ry - 2, rw + 9, rh + 4, (u16)(idx + 1));
                         room = &D_800E2970_s[idx];
+                        /* Cancelled pair, 6 rows and 0 words.  GATED: `room'
+                           is assigned by the statement immediately above, so
+                           this is not the uninitialised-read class.  Unlike
+                           the `nr' pairs this one SATURATES AT ONE -- two and
+                           three pairs both measure 774/197 as well, so the
+                           count is not a lever here.  The struct is 0x14
+                           bytes and combine folds the `addiu 0x14' against
+                           the `addiu -0x14'. */
+                        room++;
+                        room--;
                         room->unk_00 = rx + 1;
                         room->unk_02 = ry + 1;
                         room->unk_04 = rw + 3;
@@ -939,16 +1232,14 @@ s32 func_lo16_80019AF8(void)
                 i--;
                 d = (d + 2) & 6;
             } while (i > 0);
-            if (i > 0)
-            {
-                d = (dd + 2) & 7;
-                fl[idx] = fl[idx] - 1;
-                if (fl[idx] <= 0)
-                {
-                    fl[idx] = -1;
-                }
-            }
-            else
+            /* ARM ORDER IS A 29-ROW LEVER AND IT IS NOT A DEVICE.  Written the
+               other way round -- `if (i > 0)' with the `d = (dd + 2) & 7;'
+               arm first -- this body is 774/233.  The all-directions-failed
+               search has to be the THEN arm and the success path the ELSE
+               arm.  `i <= 0' and `!(i > 0)' emit byte-identical assembly
+               (only the `.file' directive differs), so the house spelling is
+               free. */
+            if (i <= 0)
             {
                 j = (idx + 1) % (D_8001F664 * *(s32 *)D_8001F660);
                 for (i = 0; i < D_8001F664 * *(s32 *)D_8001F660; i++)
@@ -960,6 +1251,15 @@ s32 func_lo16_80019AF8(void)
                     j = (j + 1) % (D_8001F664 * *(s32 *)D_8001F660);
                 }
                 nxt = j;
+            }
+            else
+            {
+                d = (dd + 2) & 7;
+                fl[idx] = fl[idx] - 1;
+                if (fl[idx] <= 0)
+                {
+                    fl[idx] = -1;
+                }
             }
             idx = nxt;
             lim--;
