@@ -1554,6 +1554,16 @@ resort, flag every one". It is now split on a line that is easy to apply:
   out of `tools/decomp`, say -- can never see a torn file, and a failed
   computation leaves the original untouched. Refuse to write at all unless
   every anchor matched.
+* **A SHORT LOCAL NAME CAN COLLIDE WITH A PSY-Q HEADER DECLARATION, and the
+  error will not look like a name collision.** `psyq/include/kernel.h:192`
+  declares `extern long cd(char *);`, so `s16 *cd;` simply does not compile --
+  found 2026-12-01 while renaming locals on `func_lo16_8001AC4C`. If a
+  one- or two-letter local suddenly fails to compile and the declaration looks
+  fine, that is the cause: pick another letter.
+  **To check, grep the psyq headers with `-a`.** They are CRLF with
+  extended-ASCII bytes, so grep treats them as binary and silently finds
+  NOTHING without it -- which makes this collision look impossible to confirm
+  at exactly the moment you are trying to confirm it.
 * **Still try plain C first and still price what you tried.** The ruling widens
   what you may land; it does not make a device the first thing to reach for.
   `do { } while (0)`, a cancelled pair, a duplicated arm, a statement split and
