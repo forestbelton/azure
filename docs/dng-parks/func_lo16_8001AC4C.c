@@ -880,6 +880,91 @@
      `u32 func_800A07D0u(s32, s32, s32, s32) __asm__("func_800A07D0")', so the
      `>> 9' is logical (`srl'), which is what the target has at 0x8001B200.
 
+   ===================================================================
+   2026-12-02 -- loop.c NEVER SCANNED LOOP 2. 592 -> 454 ON ONE `break'
+   ===================================================================
+
+   THE SIX MISSING SPILL SLOTS WERE NEVER A PRIORITY PROBLEM.  `-dL' on the
+   old body opens with `Loop at 2764 ignored due to multiple entry points.',
+   and insn 2764 is loop 2's NOTE_INSN_LOOP_BEG.  Loop 2 is the only real
+   loop in this function that `scan_loop' never runs on, so NONE of the six
+   invariants the target hoists into its preheader is hoisted -- and FOUR OF
+   THE SIX ARE NOT GLOBAL ALLOCNOS AT ALL.  They are block-local pseudos
+   inside loop 2, recomputed per iteration (the narrowed copy appears at
+   three separate sites, because cse cannot fold across the loop's basic
+   blocks).  `global_alloc' never sees them, so no reference count, cast,
+   width, cancelled pair, declaration order or statement position could ever
+   have made them spill.
+
+   WHY THE LOOP IS INVALID, rebuilt from the `.cse' dump: loop 2 is a
+   `while (1)' whose only exits were `return', and it is the LAST thing in
+   the function.  So its back edge and barrier are followed by the function's
+   COMMON RETURN LABEL, which lands between them and loop 2's
+   NOTE_INSN_LOOP_END.  `uid_loop_num' therefore puts the epilogue label
+   INSIDE loop 2, every earlier `return' is a jump from outside into it, and
+   `mark_loop_jump' (loop.c:2694-2710) sets `loop_invalid'.  The unique
+   invalidating edge is the unconditional jump of the `cnt' early return.
+   Loop 1 is unaffected because it ends in a `break' with real code after it.
+
+   THE FIX IS PURE C AND SEMANTICS-IDENTICAL: loop 2's terminating arm says
+   `break', and `return 0' goes after the loop.  Nothing sits between the
+   break target and that return, and the four `return 1' sites are untouched.
+   The dump then reads `Loop from 2685 to 3375: 256 real insns' with four
+   insns `moved to' the preheader, region 27's `sw' goes -5 to ZERO, twelve
+   previously faulty regions go CLEAN, and THE FRAME BECOMES 0xE0 -- the
+   target's own size, against 0xC8 before.
+
+       clean 592 reference body                     1288 / 592
+       clean + BRK alone, no devices                1288 / 454
+       BRK + I + TX + NY + EY + D1   <-- LIVE       1288 / 400
+
+   BRK DOES NOT STACK ON THE OLD BODY -- applied to the 496 cell as-is it is
+   1293/559, five words long and 63 rows worse.  It moves the allocation, so
+   the whole device set has to be re-chosen, and it was: a 2048-cell lattice
+   over eleven atoms with BRK forced, COVERAGE 2048 of 2048, 0 MISSING,
+   canary every 16.  Relative to the old body this REMOVES the narrowed
+   preheader copy, the grid pointer, the `if (bx)' arm, PE0, POX1, PDY, PE2
+   and D2, and ADDS BRK.  Two atoms that mattered before are now exactly
+   inert (POX1, R1), and the narrowed preheader copy is +144 ROWS here
+   because with loop 2 valid `loop.c' hoists the narrowing itself.
+
+   A 397-row word-exact cell EXISTS and is NOT TAKEN: it needs the narrowed
+   `bx', which is the reverted unsafe change (one of its live ranges feeds an
+   un-truncated 32-bit grid index that can be -1, and the narrow width turns
+   that into a write some 393K bytes past an array).  All 64 subsets of the
+   remaining atoms were checked for another legal three-word partner and none
+   is word-exact, so 400 is the best LEGAL cell found.
+
+   THE NEXT FAULT IS LOCALISED AND IT IS THE SPILL REGISTER, ONE OFF.  The
+   target has NOTHING allocated to $t2 -- all 157 of its $t2 are reloads.  In
+   this body a 0-call quantity holds $t2, so `order_regs_for_reload'
+   (reload1.c:3925) passes it and spills into $t3: `Spilling reg 11' here
+   against `Spilling reg 12' on the old body, and 134 of the 400 rows name
+   $t3 in the candidate where 132 name $t2 in the target, 97 mentioning both.
+   No ordering lever can block it -- that quantity's only higher-priority
+   conflictor crosses 8 calls and can hold only callee-saved registers, so by
+   global.c:1197-1201 no conflictor can take $t2.  Three doors measured and
+   all negative: moving the pair above the first cell block 1291/580, above
+   the direction computation 1304/629, and DELETING the name and inlining the
+   expression 1288/422 -- which still prints `Spilling reg 11', because cse
+   rematerialises the expression into a fresh 0-call quantity that takes $t2
+   again.  IT IS THE CARRIER, NOT THE NAME.  If $t2 is vacated, ~130 rows are
+   reachable in one step.
+
+   TWO CLAIMS IN THIS HEADER ARE RETIRED BY THE ABOVE: that region 27 needs
+   `six more competing high-priority quantities live across the second loop's
+   calls' was right about the destination and wrong about the route, and that
+   `to lose their registers their live lengths would have to roughly TRIPLE'
+   is simply inapplicable -- four of the six have no live length in
+   `global_alloc' at all.
+
+   SWEEP STATE: widthsweep, stmtsweep, partsweep, refsweep and devsweep have
+   NEVER been run on a BRK body, and nor has the permuter.  Every sweep
+   result recorded above was taken on a body whose loop 2 was invalid, so
+   each of those negatives is scoped to a non-hoisted loop 2 and none of them
+   transfers.
+
+
    DECLARATIONS
        s8 unk_02;
    typedef struct UnkDngLo16Walk
@@ -927,23 +1012,6 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     s16 dir;
     s16 k;
     s16 w;
-    /* `s32' AND NOT `u16', DECIDED 2026-12-02 AND NOT A SCORE DECISION.
-       `u16 bx' was worth 2 rows on the 546 body and FOUR WORDS on this one,
-       and it is still wrong.  `bx' has two disjoint live ranges and only the
-       first is value-identical: `bx = p1->unk_00 + (u16)ox1;' feeds only
-       `a.unk_00', an `s16' field that keeps the low 16 bits, which are the
-       same under either width -- but `bx = p1->unk_00 + ox1;' below feeds an
-       UN-TRUNCATED 32-bit grid index in both `c1' and `c2' and in `nx'.
-       `p1->unk_00' is `u16' and `ox1' is `s16', so that sum is an `int' and
-       the two widths differ whenever it is negative -- which is reachable in
-       CODE, not by guess: func_lo16_8001CCEC is landed byte-exact at
-       csrc/ovl_dng_lo16.c:2888 and its `case 4:' arm is `*ox = -1;'.  The
-       target agrees: at 0x8001B260 it does `lhu'/`lh'/`addu $s2' and feeds
-       `$s2' straight into `addu $v0,$v0,$s2' with NO zero-extension, and the
-       sibling `ex = p2->unk_00 + ox2' is stored `sw' into a FOUR-byte slot at
-       0x68($sp).  Splitting the two ranges and putting the `u16' only on the
-       first (`u16 bxa') is legal and measured 3 words SHORT and 3 rows worse,
-       so it is not a way back in either. */
     s32 bx;
     s32 by;
     s32 nx;
@@ -954,65 +1022,22 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     s32 cy;
     s32 tx;
     s32 ty;
-    /* WIDTHSWEEP on the 581 body: `s32 i' -> `s16 i' is ELEVEN ROWS
-       (581 -> 570) at 1288/1288, re-verified against the real unit.  Safe as
-       C: `i' is assigned the already-narrowed `(s16)(cy * N + cx)' and read
-       only as an array subscript, where an s16 promotes to int identically. */
+    /* `s16 i' not `s32 i': 22 ROWS on this body (432 against 454 with
+       BRK alone), re-priced here from the 11 it was worth on the 581 body.
+       Safe as C: `i' is assigned the already-narrowed
+       `(s16)(cy * N + cx)' and read only as an array subscript, where an
+       s16 promotes to int identically. */
     s16 i;
     s32 ha;
     s32 hb;
     s32 t;
-    /* `g' EXISTS FOR EXACTLY ONE OF THE TWELVE GRID SITES -- the `ha' else
-       arm below -- AND THAT IS THE WHOLE FIND.  Every GROUP spelling of this
-       pointer is negative (see the header's `g' table); the twelve SINGLE
-       sites had never been measured, and eleven of them are exactly inert at
-       the statement placement while this one is -1 row on the 548 body and
-       -3 rows here.  It is +3 WORDS, which is what pays for the tx2/ty2 split
-       below, and the relocation census stays at D_8008333C 8/8 against the
-       target's 8/8 -- no shape regression.  The assignment is the function's
-       FIRST statement: at the use site it was +1 word and 4 rows worse. */
-    UnkDngLo16Grid *g;
-    /* `tx2'/`ty2' ARE THE SECOND LOOP'S OWN COPIES OF `tx'/`ty', AND THEY ARE
-       REGION 27.  As one pair of names each is assigned once before EACH loop
-       and read in BOTH, so each has TWO SETS, `local-alloc.c:470-474'
-       disqualifies it (`reg_n_deaths != 1') and global_alloc gets ONE quantity
-       spanning both loops -- which is what the loop-2 invariants the target
-       hoists and spills are priced against.  Split, there are four single-set
-       names over DISJOINT ranges, and the body goes 546 -> 504 rows (3 words
-       short) before the `g' site pays the words back.  LEGAL BY INSPECTION:
-       nothing between the two loops reads `tx' or `ty', the assigned
-       expression is textually identical, and all THREE loop-2 uses of each are
-       rewritten (it is three, not two -- assert the count). */
     s32 tx2;
     s32 ty2;
-    /* `tyc' IS THE NARROWED FORM OF `ty2', NAMED IN LOOP 2's PREHEADER, AND
-       IT IS REGION 27's SECOND STRUCTURAL FAULT.  The target carries TWO
-       narrowed pseudos per name across loop 2, not one: 0xA8 holds the
-       finished `(s16)ty' and is reloaded at BOTH compares (0x8001BC64 and
-       0x8001BFC8), while 0xAC holds `ty<<16' and the CALL argument's cast
-       re-narrows it with a BARE `sra $a3,$t2,16' off that stack `lw'
-       (0x8001BFB8).  This body had neither: it spilled the RAW `ty2' and did
-       `sll/sra' inside the loop, which is region 31's `sll+3 lw-2 sra+2' and
-       part of region 27's `sw-5'.  Naming the compare form hoists it.
-       MEASURED: `tyc' at all three loop-2 uses is 1284 words / 499 rows --
-       FOUR WORDS SHORT -- and the `if (bx)' arm below is +4 words, so the two
-       are word-exact together at 496 and neither is word-exact alone.  The
-       SAME spelling for `tx2' (`txc') is EXACTLY INERT on top of this
-       (1288/496 with and without); on its own with the EARLY placement it is
-       1288/503.  Declaring either `s16' is 1292/501.  NOT the closed `e'-
-       invariant case: `ty2' is the RAW quotient, so this cast is real -- a
-       `(s16)' on the ASSIGNMENT would make the pseudo known sign-extended and
-       fold the casts away, which is the park's own 11-word lever. */
-    s32 tyc;
 
-    g = (UnkDngLo16Grid *)D_8008333C;
     p1 = &D_800E2970_s[r1];
     p2 = &D_800E2970_s[r2];
     cnt = 0;
     func_lo16_8001CCEC(d, &ox1, &oy1, (s16 *)p1);
-    /* NO `e++/--' HERE.  refsweep's `R1' sat in this gap and was worth 2 rows
-       on the 546 body; on the tx2/ty2 body it is EXACTLY INERT (506 with and
-       without), so it is dropped rather than carried. */
     func_lo16_8001CCEC((e + 4) & 6, &ox2, &oy2, (s16 *)p2);
 
     if (p1->unk_0A != 0)
@@ -1023,18 +1048,6 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     {
         func_lo16_800177D8_h(r2, p2->unk_00 + (u16)ox2, p2->unk_02 + (u16)oy2, 0);
     }
-    /* DEVICE `PE0': cancelled pair, TWO ROWS (506 -> 504), found by the first
-       refsweep ever to COMPLETE on this body (10806 insertion points, two
-       rounds, round 1 empty).  A THIRD `e' pair, on top of `PE2' in loop 2's
-       preheader: `e' is a parameter set exactly once, so update_equiv_regs
-       (local-alloc.c:1094) doubles its reg_live_length and it prices at half,
-       and each pair buys another second set for no instructions.  `e' is a
-       parameter, so definitely assigned.  Compiles to nothing -- combine folds
-       the two addiu.  THE OCCURRENCE IS THE FIND: see the PE0/PE2 table in the
-       header; at R1's old position (just after the first 8001CCEC call) the
-       same pair is still inert. */
-    e++;
-    e--;
     func_800A6D60(1);
 
     dir = d;
@@ -1180,12 +1193,11 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
         }
         if (func_lo16_8001CE14(c2->unk_00, 0x13, 0x1C) != 0)
         {
-            /* DEVICE `ny': duplicated arm.  Seven rows on the 570 body and
-               re-priced on the 506 body at ELEVEN rows and THREE WORDS, so it
-               is the single most valuable device here.  `ny' is definitely
-               assigned -- `ny = by + D_8006CCE8[(d + 2) & 7];' is at function
-               scope above this block -- so both arms being identical makes
-               this the identity. */
+            /* DEVICE `ny': duplicated arm, 7 ROWS on this body (447
+               against 454).  `ny' is definitely assigned -- it is set by
+               the unconditional `ny = by + D_8006CCE8[(d + 2) & 7];' at
+               function scope above this block -- and both arms are
+               identical, so the device is the identity. */
             if (ny)
             {
                 c2->unk_00 = c2->unk_04 + w / 2 * 10 + 0x27;
@@ -1214,26 +1226,9 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
             c1->unk_02 = c2->unk_02 - ((c2->unk_04 & 1) << 5);
             if (func_lo16_8001CE14(c2->unk_00, 0x63, 0x67) != 0)
             {
-                /* DEVICES `bx' AND `ey', NESTED DUPLICATED ARMS, AND THE
-                   `if (bx)' ONE IS BACK AFTER BEING DELETED ONCE.  It was
-                   dropped on the way to 506 because it is +4 WORDS for only
-                   1-2 rows; it is back because `tyc' above is -4 WORDS, so the
-                   two are word-exact TOGETHER (1288/496) and neither is alone
-                   (`bx' arm alone 1292/501, `tyc' alone 1284/499).  Both
-                   conditions are definitely assigned and unconditional far
-                   above this block: `bx = p1->unk_00 + ox1;' and
-                   `ey = p2->unk_02 + oy2;'.  Both arms are identical, so each
-                   device is the identity whatever its condition reads. */
-                if (bx)
+                if (ey)
                 {
-                    if (ey)
-                    {
-                        c1->unk_02 += 0x60;
-                    }
-                    else
-                    {
-                        c1->unk_02 += 0x60;
-                    }
+                    c1->unk_02 += 0x60;
                 }
                 else
                 {
@@ -1260,7 +1255,7 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     }
     else
     {
-        ha = (s16)D_800EA000_s[(p1->unk_02 << g->unk_14) + p1->unk_00].unk_02;
+        ha = (s16)D_800EA000_s[(p1->unk_02 << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + p1->unk_00].unk_02;
     }
     if (D_800E2970_s[r2].unk_0A != 0)
     {
@@ -1276,12 +1271,6 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     }
     t = hb - ha;
     t = t < 0 ? -t : t;
-    /* DEVICE `POX1': cancelled pair, 1 row on the clean body and re-priced
-       at 1 row here (507 without it).  Compiles to nothing -- combine folds
-       the two addiu.  `ox1' is definitely assigned here, by the first
-       func_lo16_8001CCEC call. */
-    ox1++;
-    ox1--;
     if (cnt < (t + 31) / 32)
     {
         return 1;
@@ -1299,16 +1288,11 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     a.unk_02 = p1->unk_02 + (u16)oy1;
     if (D_800E2970_s[r1].unk_0A != 0)
     {
-        /* DEVICE `D1': TWO NESTED `do { } while (0)' wrappers, 4 rows alone
-           (555 -> 551) and the largest single contributor to the best cell.
-           devsweep took the same wrapper twice, in two separate rounds, and
-           the second one is NOT redundant -- one wrapper alone was round 0's
-           554.  There is no condition variable, so there is nothing to gate:
-           a `do { } while (0)' weights every reference inside it by
-           loop_depth (flow.c:2128), and nesting two doubles that again.
-           NOTE a `h0++/--' here instead (refsweep's `R2') is 1289 words --
-           ONE LONG -- whenever this wrapper is present.  Re-priced on the
-           506 body: removing it is 4 rows. */
+        /* DEVICE `D1': two nested `do { } while (0)' wrappers, 4 ROWS on
+           this body (450 against 454).  No condition variable, so there is
+           nothing to gate: a `do { } while (0)' weights every reference
+           inside it by loop_depth (flow.c:2128) and nesting two doubles it
+           again. */
         do
         {
             do
@@ -1322,80 +1306,10 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     cx = (s16)(r1 % *(s32 *)D_8001F660) + D_8006CCD8[dir];
     cy = (s16)(r1 / *(s32 *)D_8001F660) + D_8006CCE8[dir];
     tx2 = r2 % *(s32 *)D_8001F660;
-    /* DEVICE `PE2': cancelled pair, 6 rows on the clean body and by far the
-       most valuable device on THIS one -- removing it is 1281 words and 552
-       rows, i.e. FOUR WORDS and 46 ROWS.  `e' is a parameter set exactly
-       once, so update_equiv_regs (local-alloc.c:1094) doubles its
-       reg_live_length and it loses its callee-saved register; the pair buys
-       the second set for no instructions.  THE OCCURRENCE IS THE FIND: at the
-       FIRST loop's `ty = ...' instead it measures 1283 words -- FIVE SHORT. */
-    /* DEVICE `D2': duplicated arm on `h0', 1 row alone (555 -> 554) and -1
-       inside the best cell.  THE OCCURRENCE IS THE WHOLE GATE: `h0' is
-       assigned by the unconditional `h0 = ha << 16;' above, so it is
-       definitely assigned HERE -- but at the FIRST loop's `ty = ...', which
-       is the same statement text, `h0' has no value at all and the device
-       would be undefined behaviour.  Taken by occurrence index, asserted.
-       Re-priced on the 506 body: 1 row, and it is one of the three atoms the
-       word count needs (507 without it). */
-    e++;
-    e--;
-    /* THREE NESTED DUPLICATED ARMS, AND THE NESTING ORDER IS THE WHOLE FIND.
-       devsweep took 496 -> 492 in three rounds, every round landing on this
-       one statement; all 16 ORDERED cells were then measured
-       (`.agentwork/ac4cd/split3.py', COVERAGE 16 of 16, 0 MISSING, canary
-       1288/496 between every cell) and the order is a SIX-WORD decision, not
-       a tiebreak -- devsweep never permutes a nest, so it could not have seen
-       this:
-
-           no arm at all          1288 / 508
-           `h0' alone (the old device)      1288 / 496
-           `ox2' alone                      1288 / 494
-           `ox2' > `h0'                     1288 / 493
-           `ox2' > `h0' > `cnt'             1288 / 492   <-- this body
-           `ox2' > `cnt' > `h0'             1288 / 492   identical, so the
-                                                         inner two commute
-           `h0' > `ox2' > `cnt'             1282 / 552   SIX WORDS SHORT
-           `cnt' > `ox2' > `h0'             1282 / 552   SIX WORDS SHORT
-           `h0' > `cnt' > `ox2'             1287 / 507
-
-       `ox2' MUST BE OUTERMOST.  flow.c:2128 weights a reference by
-       loop_depth, and only the outermost arm's condition is read at depth 1.
-       NOTE the family is worth TWELVE rows here against ONE on the 506 body
-       (`h0' alone was 507 there): re-pricing after the `tyc' change is what
-       found that.
-
-       GATE 2, all three definitely assigned and unconditional above this:
-       `ox2' by `func_lo16_8001CCEC((e + 4) & 6, &ox2, &oy2, (s16 *)p2);', the
-       function's second statement; `h0' by `h0 = ha << 16;'; `cnt' by
-       `cnt = 0;' at the top and `if (cnt == 0) { cnt = 1; }' just above.  All
-       four leaves are identical, so each arm is the identity whatever it
-       reads. */
-    if (ox2)
-    {
-        ty2 = r2 / *(s32 *)D_8001F660;
-    }
-    else
-    {
-        if (h0)
-        {
-            ty2 = r2 / *(s32 *)D_8001F660;
-        }
-        else
-        {
-            if (cnt)
-            {
-                ty2 = r2 / *(s32 *)D_8001F660;
-            }
-            else
-            {
-                ty2 = r2 / *(s32 *)D_8001F660;
-            }
-        }
-    }
-    tyc = (s16)ty2;
+    ty2 = r2 / *(s32 *)D_8001F660;
     while (1)
     {
-        if (cx == (s16)tx2 && cy == tyc)
+        if (cx == (s16)tx2 && cy == (s16)ty2)
         {
             if (D_800E2970_s[r2].unk_0A != 0)
             {
@@ -1423,7 +1337,7 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
             {
                 return 1;
             }
-            return 0;
+            break;
         }
         i = (s16)(cy * *(s32 *)D_8001F660 + cx);
         flags[i] = 2;
@@ -1434,13 +1348,6 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
             return 1;
         }
         cc = a;
-        /* DEVICE: cancelled pair, 4 rows (592 -> 588).  `dy' was written by
-           the func_lo16_8001C5E4 call above, which the `dy -=' below already
-           depends on.  THE OCCURRENCE IS THE FIND: in the FIRST loop
-           instead, this measures 600 rows -- EIGHT WORSE than no device.
-           Re-priced on the 506 body: 4 rows. */
-        dy++;
-        dy--;
         cc.unk_00 += (u16)D_8006CCD8[(dir + 2) & 7];
         cc.unk_02 += (u16)D_8006CCE8[(dir + 2) & 7];
         dx -= (u16)D_8006CCD8[dir];
@@ -1455,10 +1362,10 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
         {
             if (cx == (s16)tx2)
             {
-                a.unk_06 = (func_800A07D0u((s16)cx, (s16)cy, cx, tyc) >> 9) & 6;
+                a.unk_06 = (func_800A07D0u((s16)cx, (s16)cy, cx, (s16)ty2) >> 9) & 6;
             }
         }
-        else if (cy == tyc)
+        else if (cy == (s16)ty2)
         {
             a.unk_06 = (func_800A07D0u((s16)cx, (s16)cy, (s16)tx2, cy) >> 9) & 6;
         }
@@ -1466,4 +1373,5 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
         cx += D_8006CCD8[a.unk_06];
         cy += D_8006CCE8[a.unk_06];
     }
+    return 0;
 }
