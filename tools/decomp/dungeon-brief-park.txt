@@ -1441,6 +1441,42 @@ resort, flag every one". It is now split on a line that is easy to apply:
   concluding absence**, and confirm each candidate through cfuncs, which
   strips comments -- raw-text matching has hit park header comments quoting
   code before now.
+* **READ A REGISTER RESIDUE AS "WHICH NAMES SHARE A HARD REGISTER IN THE
+  TARGET", NOT AS "WHICH REGISTER IS WRONG". This is the strongest single
+  technique in this file and it took `func_s03_80024020` from 22 rows to 2 in
+  one visit, all plain C.** Go through the target listing and group your local
+  names by the hard register the target keeps them in. Every group of two or
+  more names in one register is a candidate CROSS-VALUE MERGE. On s03 the
+  target held `r`, `dd` and the case-1/2 loop counter all in `$s2`, and `ee`
+  and `f` both in `$s4`; reading it that way **named all four merges before any
+  of them was measured**, and they were worth 5, 3, 3 and 8 rows.
+  **The discriminator is the target's register sharing, NOT which names are
+  dead.** Four legal dead-name merges of the same variable measured inert or
+  worse, while the one the target's assignment pointed at was worth eight rows
+  and closed an unrelated 2-cycle at the same time. Twelve of seventeen merges
+  measured inert or worse, so merging at random is not the move -- merging
+  where the target already shares is.
+  **No sweep can find these**, because `partsweep` groups by the EXPRESSION
+  ASSIGNED and a cross-value merge shares a name between different values. Nor
+  is merging a default: on that same function merging paid 5/3/3/8 and
+  SPLITTING a different local paid 8 earlier the same day. Audit legality by
+  hand -- every merged name's first appearance in its new role must be a WRITE
+  on every path, including the `else` arms -- and say in the park that you did.
+* **AN UNSAFE FIND IS NOT A LOWER BOUND ON WHAT SAFE C CAN DO.** When
+  `devsweep` offers a device that reads an uninitialised variable, reject it --
+  but do NOT then record its row count as "the floor" or "what is reachable".
+  I wrote "the honest floor is 22" into a commit on 2026-12-01 off a rejected
+  14-row UB find; the next visit closed those eight rows with legal merges, and
+  devsweep then found nothing at all. **The UB body is not a nearer version of
+  your body, it is a different body**, and its number says nothing about yours.
+* **RE-VERIFY A PARK AFTER A HEADER EDIT, NOT JUST A BODY EDIT -- A COMMENT CAN
+  BREAK A PARK.** A park is one big `/* ... */` header followed by the body, so
+  a nested `/*` anywhere in the prose closes the header early and compiles the
+  rest as code. Quoting compiler source with its trailing comments does it
+  instantly. This happened TWICE on 2026-12-01, to the dispatcher and to an
+  agent, and in one case `parkcheck` had passed before the edit and the break
+  shipped. **Run `parkcheck` after the header edit and READ it before
+  committing**; `parksplice` also reports the offending line directly.
 * **Still try plain C first and still price what you tried.** The ruling widens
   what you may land; it does not make a device the first thing to reach for.
   `do { } while (0)`, a cancelled pair, a duplicated arm, a statement split and
