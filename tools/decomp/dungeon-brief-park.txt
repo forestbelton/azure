@@ -2154,3 +2154,40 @@ which it fails.
   two-word regression alone. **The leave-one-out figure on the current body is
   the only one that means anything**, and a park that records only alone-figures
   is recording the weaker number.
+
+* **A `while (1)` WHOSE ONLY EXITS ARE `return`, SITTING LAST IN A FUNCTION,
+  INVALIDATES ITSELF FOR loop.c -- SO NOTHING IN IT IS HOISTED, STRENGTH-REDUCED
+  OR TOUCHED AT ALL. CHECK THIS FIRST ON ANY PARK WHOSE RESIDUE IS "THE TARGET
+  HOISTS SOMETHING OUT OF A LOOP AND WE DO NOT."** Such a loop's back edge and
+  barrier are followed by the function's COMMON RETURN LABEL, which lands
+  between them and the loop's `NOTE_INSN_LOOP_END`. `uid_loop_num` therefore
+  puts the epilogue label INSIDE the loop, every earlier `return` in the
+  function becomes a jump from outside into it, and `mark_loop_jump`
+  (loop.c:2694-2710) sets `loop_invalid`. **The tell is one line in `-dL`:
+  `Loop at N ignored due to multiple entry points.`** A loop that ends in a
+  `break` with real code after it is unaffected, which is why a sibling loop in
+  the same function can be optimised normally.
+
+  The fix is pure C and the same program: the terminating arm says `break`, and
+  the `return` goes BELOW the loop, with nothing between the break target and
+  it. Measured on `func_lo16_8001AC4C`: **1288/592 -> 1288/454 on that one
+  change, word-exact, with no devices** -- and the frame size became the
+  target's exactly (0xE0 against 0xC8), `sw` in the worst region went from -5 to
+  ZERO, and twelve faulty regions went clean.
+
+  **TWO WARNINGS THAT COST MORE THAN THE FIND IF MISSED.** First, it does NOT
+  stack: applied to the park's then-current best body it was +5 words and +63
+  rows, because it moves the allocation so completely that the whole device set
+  has to be re-chosen (it was, over a 2048-cell lattice, and eight carried
+  atoms were dropped while two became exactly inert). Re-derive the devices from
+  a CLEAN body, not from the current cell. Second, **every sweep negative taken
+  before it is scoped to a non-hoisted loop and does not transfer** -- a sweep
+  still running on the old body is telling you nothing.
+
+  And the diagnostic that pointed at it: of the six values the target spilled,
+  **four were not global allocnos at all** -- block-local pseudos recomputed per
+  iteration, which `global_alloc` never sees. So no reference count, cast,
+  width, cancelled pair, declaration order or statement position could ever have
+  spilled them. **When a priority or calls-crossed question has no answer, ask
+  whether the value is a quantity at all before assuming the gate is the
+  obstacle.**
