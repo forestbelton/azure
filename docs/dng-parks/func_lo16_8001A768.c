@@ -10,6 +10,237 @@
    visit on it; the route is closed by the backend, not by this body.
 
    =====================================================================
+   STATE 2026-12-02 (agent a768f, SIXTH visit): 280/280 WORD-EXACT,
+   4 ALIGNED ROWS -- FROM 6.  THE FIFTH VISIT'S CLOSURE IS REFUTED.
+   "6 rows is the floor for the FUNCTION, not just for this allocation"
+   was wrong, and what moved it is NEITHER of the two mechanisms that
+   closure bounded.  Baseline re-verified FIRST and LAST from a pristine
+   splice of committed csrc/ovl_dng_lo16.c: the fifth visit's body
+   280/280 words / 6 rows, this body 280/280 words / 4 rows, and
+   ovlverify IN THE REAL UNIT reads 280 target / 280 candidate /
+   4 differing (masked).
+   =====================================================================
+
+   THE CHANGE IS TWO EDITS: DELETE `s32 idx;' AND RENAME EVERY `idx' TO
+   `e'.  A CROSS-VALUE MERGE, and nothing else in the body moved.
+
+   WHY IT PAYS, AND IT IS NOT A QUESTION ABOUT $v1 AT ALL.  `idx'
+   crosses the `func_lo16_8001ABC8' call at both of its sites, so the
+   merged `e' prints `crosses 2 calls' and find_reg builds `used1' from
+   `call_used_reg_set' instead of `fixed_reg_set' -- the candidate set
+   stops being "every general register" and becomes THE NINE
+   CALLEE-SAVED, and `e' takes $s0.  That is the whole mechanism.  `e'
+   is no longer competing for $v1, so when reload's `spill_hard_reg'
+   retries q3 out of `$lo' it finds $v1 free: `.greg' now prints
+   ` Register 107 now in 3' where it used to print ` Register 108 now
+   in 8', and words 180 and 181 come out `mflo $v1' and
+   `addu $a0,$v0,$v1' -- MATCHING THE TARGET.  The fifth visit's
+   fourteen-rung ladder walked `e' through eleven registers BY
+   PLACEMENT and every rung was a regression of 13 to 69 rows.  This
+   moves it into a different REGISTER CLASS and costs nothing.
+   `Spilling reg 10' is unchanged, so $t2 is still reload's and the
+   forty-odd `$t2' words still match.
+
+   WHY IT IS LEGAL -- CHECK THIS FIRST IF THE BODY EVER MOVES, because
+   an illegal merge still compiles and can measure well.  `idx' and the
+   extension value are NEVER both live:
+     1. the pre-loop `idx' is set at `e = (s16)(nx + ...)', read at
+        `c = map[e]', at the call, and at `return e', with no write to
+        `e' between them.
+     2. the in-loop `idx' is set at `e = (s16)(tx + ...)', read at
+        `c = map[e]', at the call, and -- along the `goto found' path
+        only -- at `return e'.  `found:' has exactly ONE predecessor,
+        that `goto', and only `p[0] = dir2;' sits between them.
+     3. on the fall-through and `continue' paths the `idx' value is
+        dead before the next iteration's `e = lx', exactly as `idx' was.
+     4. the extension values are set at `e = lx' and `e = ly' and each
+        is read on the NEXT line but one, with no write between.
+     5. if the pre-loop `if' takes its `else', `e' is never set before
+        the loop -- and nothing reads it before `e = lx'.  `found:' is
+        unreachable without going through the in-loop set, and
+        `recurse:' does not read `e'.
+
+   WHAT CLOSED THIS AXIS WRONGLY, AND THE SENTENCE IS IN THIS FILE.
+   The park ran its own lever `read the residue as WHICH NAMES SHARE A
+   HARD REGISTER IN THE TARGET', found no two named locals sharing one,
+   and concluded "this residue offers no cross-value merge candidate --
+   a derivation, not a negative sweep".  The merge that pays joins
+   `idx', which the target holds in $s0, to the extension value, which
+   the target holds in NO REGISTER AT ALL.  A partner with no register
+   in the target is INVISIBLE to that lever, so the lever could never
+   see the one merge that works.  **A SHARED-REGISTER LEVER CANNOT RULE
+   OUT A MERGE WHOSE PARTNER IS SPILLED, AND ON THIS PARK THE SPILLED
+   PARTNER WAS THE WHOLE RESIDUE.**  No sweep in tools/decomp proposes
+   a merge either: partsweep joins sites holding the SAME value.
+
+   THE TWO-SIDED SWEEPS THE DISPATCHER ASKED FOR, AND THEY ARE ALL
+   NEGATIVE: THE WORD-PAYER DOES NOT EXIST.  Every cell recorded as
+   (words, rows) with the OFF-WORD ones KEPT, then paired so the two
+   word gaps cancel.  Baseline canary re-confirmed per name and per 200
+   to 500 compositions, never broken.
+     ON THE 6-ROW BODY
+       cancelled pairs   40 anchors x 28 names, 1092 of 1120 compiled,
+         word histogram 272 274 278 279 280 281 282 283 284 285.
+         MIN ROWS 6 == base.  NO cell beats the park at ANY word count,
+         either sign.  Cheapest short cell: `lx++; lx--;' before
+         `goto recurse' at 279/12.  Cheapest long cell: 281/7.
+       off-word cross    59 short x 89 long = 1905 word-cancelling
+         compositions, 1507 of them landed at 280 words, MIN ROWS 13.
+       pure inputs       `__asm__("" ::"r"(n));' at the same 1120 cells,
+         1092 compiled, MIN ROWS 4 -- and all 24 of those cells are
+         PRE-LOOP reads of `e' or `t', which is devsweep's rejected
+         UNDEFINED-BEHAVIOUR class found by a second device.  Still
+         rejected.  `e = 0;' at the top to DEFINE that read costs the
+         word and gives nothing back: 281/8, 281/6, 281/6.
+       merge sweep       356 ordered same-type merges, all compiled.
+         `idx' into `e' at 280/4 is the ONLY legal improvement.
+         `i' into `t' measures 280/5 and is ILLEGAL -- it clobbers the
+         outer loop counter.  `c' into `t' and `q0' into `tx' are legal
+         and exactly inert.
+     ON THE 4-ROW BODY, after the merge moved the allocation
+       cancelled pairs 1053 cells, MIN 4.  pure inputs 1053 cells,
+       MIN 4.  CALLEE-SAVED CLOBBERS 714 cells, MIN 4.  merge sweep
+       320 pairs, nothing legal under 4.  ALL FIVE PROJECT SWEEPS
+       EMPTY, each confirming base 4 rows, 280/280 words: widthsweep,
+       partsweep, stmtsweep, refsweep (34 names, 3498 insertion
+       points) and devsweep (47 statements, 34 names, 1645 candidates
+       per round).  **devsweep's UB `if (e)' find is GONE** -- the
+       merge gives `e' a definition before the loop, so the park's one
+       rejected find no longer exists.
+       OFF-WORD CROSS 8731 word-cancelling compositions drawn from
+       BOTH sweeps, 7000 of them landed at 280 words, MIN ROWS 11.
+     So the two-sided axis is now closed with BOTH SIGNS of the word
+     gap measured, which is the statement the fifth visit could not
+     make.  And the park moved anyway, on an axis no sweep varies.
+
+   THE CLOBBER SWEEP GENERALISES THE FIFTH VISIT'S $fp FINDING.  It
+   found `::: "fp"' recorded no conflict bit for register 30 and did
+   not establish why.  Measured here at every anchor for each of
+   $s0..$s7, for $fp, and for cumulative prefixes: a clobber of ONE,
+   TWO or THREE callee-saved registers is INERT -- 280/4 at every
+   anchor where it compiles -- while FOUR or more bites hard (284/91).
+   So no single callee-saved register can be taken away from an allocno
+   by an asm here, and the asymmetric-blocking route is closed for the
+   whole callee-saved class, not just for $fp.
+
+   WHAT IS LEFT: 4 ROWS, AND THEY ARE TWO FAULTS.
+       R 174  lhu s0,32(sp)    against  lhu  $t2, 0x20($sp)
+       R 176  addu v0,s0,a2    against  addu $v0, $t2, $a2
+       R 177  lhu s0,40(sp)    against  lhu  $t2, 0x28($sp)
+       R 179  addu v0,s0,a0    against  addu $v0, $t2, $a0
+   One fault per extension value: `e' in $s0 where the target has
+   reload's $t2.
+
+   THE SPILL READING IS CONFIRMED, AND FROM THE TARGET STREAM THIS TIME
+   RATHER THAN FROM OUR DUMP.  Every target access to 0x20 and 0x28,
+   all six of them: `sh $a1,0x20($sp)' and `sh $a2,0x28($sp)' at words
+   22 and 23 -- ONE store each, at function entry, from the incoming
+   `x' and `y' -- and then FOUR loads, all `lhu $t2', at words 174,
+   177, 253 and 266.  OUR BODY MATCHES 253 AND 266 (the recursive-call
+   setup, `lhu $t2,0x20($sp)' then `sll $a1,$t2,16').  So 0x20 is lx, 0x28 is
+   ly, both are single-set spilled HImode pseudos, and the target's
+   `lhu $t2' at 174 and 177 are RELOADS of lx and ly into the spill
+   register -- the target has NOTHING allocated to the extension value.
+   Its $t2 also takes an `mflo' twice and a `lui %hi' once, 45 uses in
+   all, pure reload scratch.
+
+   AND THE SPILL IS NOW CLOSED BY ARITHMETIC RATHER THAN BY A WORD
+   COUNT.  `e' crosses calls, so it spills iff all nine callee-saved
+   are allocated before it.  The ten contenders on this body, with
+   refs, live length and `allocno_compare' priority read off `.lreg':
+       $s0  109 (e)  26 refs /  27 insns   38518
+       $s1  288       9 /  18              15000
+       $s2   99      21 /  88               9545
+       $s3  101      14 /  70               6000
+       $s4  102      11 /  73               4520
+       $s5   94      17 / 160               4250
+       $s6  100       8 /  72               3333
+       $s7  103       7 /  52               2692
+       $fp  252       8 / 132               1818
+   THE BAR IS 1818 AND `e' IS AT THE TOP OF THE TEN, NOT THE BOTTOM.
+   At 26 references `floor_log2(26) * 26 * 10000 / L < 1818' needs a
+   LIVE LENGTH OVER 577, and the LONGEST live range anywhere in this
+   function is 388 (pseudo 83, a parameter).  So the spill is out of
+   reach by the formula.  The same arithmetic also says WHY the fifth
+   visit's ladder bottomed out at 2532 on the unmerged body: `e' is
+   reassigned on EVERY inner-loop iteration, so flow can never
+   accumulate a range that spans the loop, and the only reference far
+   enough away that is NOT an uninitialised read is at `found:', which
+   measures 13 refs / 41 insns.  The word cost of those cells was a
+   symptom, not the barrier -- which is exactly the gap the dispatcher
+   suspected, and the gap turned out to be on the other side of the
+   proof.
+
+   AND THE SAME BAR CLOSES THE TWO REMAINING ROWS DIRECTLY, WHICH IS
+   WHAT MAKES 4 A FLOOR CLAIM RATHER THAN A STOPPING POINT.  For words
+   174 and 177 to match, the extension value must be an UNALLOCATED
+   pseudo, so that reload materialises it into $t2 the way the target
+   does.  Unallocated means SPILLED, and spilling needs TWO things at
+   once: crossing a call, so the candidate set is the nine callee-saved
+   rather than about twenty-five registers, AND a priority under 1818.
+   Measured, not argued: split the extension off as `e2' and give it a
+   reference after the `func_lo16_8001ABC8' call and it DOES cross one
+   call -- `.lreg' prints `Register 115 used 8 times across 66 insns,
+   crosses 1 call' -- and its priority is 3636, so it takes $s6 and
+   does NOT spill, at 282 words / 29 rows.  At 8 references the bar
+   needs a live length over 132, and the extension is confined to the
+   inner loop body, whose longest block-23 range on this body is 27
+   insns and whose whole span is about 70.  Hoisting `e2 = ly' to the
+   top of the inner body to buy length is 282/17.  The control that
+   shows both halves of the requirement are needed: pseudo 119 on that
+   same body has priority 810 -- well UNDER the bar -- and still takes
+   $t1, because it crosses no call.
+   So: NOT buyable by placement (fifth visit's ladder, every rung a
+   regression), NOT buyable by a conflict bit (the clobber sweep: one
+   to three callee-saved clobbers are inert, four or more wreck it),
+   and NOT buyable by priority (the length is bounded by the loop the
+   value lives in).  THE DERIVED STEP, flagged as derived: that "the
+   target's $t2 is reload's" rests on the target storing to 0x20 and
+   0x28 exactly ONCE each, at its words 22 and 23, and loading them
+   only ever with `lhu $t2'.
+
+   RE-PRICED ON THE 4-ROW BODY, because the allocation moved:
+       `t = e + q2; ty = t + q3;' cross-value merge   280/ 4  STILL
+         EXACTLY INERT, as it was at 280/6.
+       clobber `::: "$3"' after `e = ly'              280/11  (was 20)
+       clobber `::: "$3","$8","$9"'                   280/11  (was 61)
+       clobber `::: "$3".."$9"' (all seven)           280/71  (was 69)
+       `e' split one-name-per-set                     280/ 7  (279/18
+         on the 6-row body, so the split's word loss is gone)
+       both extensions inlined as `(u16)lx + q0' and
+         `(u16)ly + q2 + q3'                          281/ 9
+       first extension inlined only                   279/ 9
+       second extension inlined only                  281/ 9
+       the two inlinings are a word-cancelling PAIR and compose to
+         280/15, and `first inlined' with the 279/12 payer's partner
+         cells reaches only 280/10.
+       `e2' split off, given a read after the call    282/29
+       `e2 = ly' hoisted to the inner body's top       282/17
+       `e = 0;' at the top with no read at all         280/ 4  inert
+
+   WHAT TO TRY NEXT, IN ORDER
+     1. THE PERMUTER HAS NEVER RUN ON THIS ALLOCATION.  Its last run
+        was on the 6-row body and the merge moved the register classes,
+        not just the placements.  Screen every find by WORD COUNT
+        first, and cluster the near-misses by region and by sign of the
+        word gap -- a find that fails the word gate is still evidence.
+     2. ANOTHER CROSS-VALUE MERGE WITH A SPILLED PARTNER.  The merge
+        sweep covered same-type pairs among the NAMED locals only.  It
+        did not cover merges that need a cast, merges of the three
+        narrow locals, or a merge of a named local with a value the
+        body does not name at all.  The lever is not "which names share
+        a register in the target" -- that lever is what hid this find.
+        It is "which of my allocnos is in the WRONG REGISTER CLASS",
+        and the answer is read off `crosses N call(s)' in `.lreg'.
+     3. DO NOT re-measure anything in the two-sided tables above, the
+        fifth visit's ladder, or the fourth visit's counting proof.
+        The seven-register requirement, the `prune_preferences' count,
+        the four-pairs ordering experiment and the pass-0 determination
+        are all still sound -- they were answering the question
+        "which hard register does find_reg hand `e'", and the answer
+        was to change the CLASS instead.
+
+   =====================================================================
    STATE 2026-12-02 (agent a768e, FIFTH visit): 280/280 WORD-EXACT,
    6 ALIGNED ROWS, UNCHANGED.  GROUP D IS STILL CLOSED, BUT THE FOURTH
    VISIT'S PROOF WAS INCOMPLETE *AND* ITS CONCLUSION ABOUT THE TARGET
@@ -160,6 +391,10 @@
        spill costs 2-4 words in every spelling that can produce one.
    **GROUP D IS CLOSED.  6 ROWS IS THE FLOOR, AND NOT ONLY FOR THIS
    ALLOCATION.**  No code change by agent a768e.
+   **REFUTED 2026-12-02 BY AGENT a768f AT 280/4.  Both bounded
+   mechanisms are real and both are beside the point: the merge
+   changes which REGISTER CLASS `e' is allocated from.  Read the top
+   of this file.**
 
    =====================================================================
    STATE 2026-12-01 (agent a768d, FOURTH visit): 280/280 WORD-EXACT,
@@ -608,6 +843,8 @@
    WHAT TO TRY NEXT, IN ORDER
    ---------------------------------------------------------------------
 
+     1. SUPERSEDED -- READ THE SIXTH VISIT'S LIST AT THE TOP OF THIS
+        FILE.  "NOTHING IS LEFT" was wrong by 2 rows.
      1. NOTHING IS LEFT -- now for TWO independent reasons, and the
         second one is the fifth visit's (top of this file): $t2 must stay
         EMPTY because it is reload's spill register, so `e' has to be
@@ -740,8 +977,9 @@
      + `(s16)ln > (s8)lo' instead of `(s8)lo < ...'   280 /   14
      + four-input pure input on `f' in block 13       281 /   16
      + bare `__asm__("")' above it                    280 /   12
-     + `d++; d--;' after the prologue `d = p[0];'     280 /    6   <- park
+     + `d++; d--;' after the prologue `d = p[0];'     280 /    6
        (that pair alone on the 14-row body is 280/14, exactly inert)
+     + `idx' merged into `e' (delete `s32 idx;')      280 /    4   <- park
 
    ---------------------------------------------------------------------
    MEASURED AND REJECTED BY EARLIER VISITS.  Still believed, but every
@@ -801,6 +1039,10 @@
        NO GROUP OF TWO OR MORE NAMED LOCALS SHARES ONE REGISTER except
        the pairs the candidate ALREADY shares.  So this residue offers no
        cross-value merge candidate -- a derivation, not a negative sweep.
+       **THIS IS THE SENTENCE THAT COST THIS PARK A VISIT, AND IT IS
+       REFUTED.  `idx' is $s0 and the extension value is in NO target
+       register, so the merge of the two is invisible to a lever that
+       asks which names SHARE one.  It is worth 2 rows.**
      LEVER `MEM_IN_STRUCT_P false memory dependences' DOES NOT APPLY: the
        loads in group D are `(set (reg) (zero_extend:SI (reg/v:HI lx)))',
        pseudo to pseudo, with no memory operand when sched1 runs.  The
@@ -904,6 +1146,12 @@
    `e' IS SPILLED IN THE TARGET -- from the compiler's own
    `Spilling reg 10' / `Spilling reg 12' pair.  6 rows is now the floor
    for the FUNCTION, not just for this allocation.
+   280/6 -> 280/4 by agent a768f on 2026-12-02, by merging `idx' into
+   `e'.  It ran the two-sided cancelled-pair and pure-input sweeps the
+   fifth visit's closure needed -- every cell, both signs of the word
+   gap -- and they are ALL NEGATIVE, so the word-payer the dispatcher
+   went looking for does not exist.  The find came from a MERGE sweep
+   instead, an axis none of the five sweeps varies.
 
    DECLARATIONS
    extern s32 D_8001F664;
@@ -921,7 +1169,6 @@ s32 func_lo16_8001A768(s16 *p, s32 x, s32 y, s8 *map, s32 arg4, s32 n, s16 k)
     s32 cnt;
     s32 nx;
     s32 ny;
-    s32 idx;
     s32 c;
     s32 m;
     s32 i;
@@ -954,13 +1201,13 @@ s32 func_lo16_8001A768(s16 *p, s32 x, s32 y, s8 *map, s32 arg4, s32 n, s16 k)
     if ((s16)nx >= 0 && (s16)nx < *(s32 *)D_8001F660 && (s16)ny >= 0 &&
         (s16)ny < D_8001F664 && ((s8 *)D_8001F6A4)[d >> 1] == 0)
     {
-        idx = (s16)(nx + (s16)ny * *(s32 *)D_8001F660);
-        c = map[idx];
+        e = (s16)(nx + (s16)ny * *(s32 *)D_8001F660);
+        c = map[e];
         if (c > 0)
         {
-            if (func_lo16_8001ABC8(idx, (s16)lk) == 0)
+            if (func_lo16_8001ABC8(e, (s16)lk) == 0)
             {
-                return idx;
+                return e;
             }
             cnt++;
         }
@@ -1024,13 +1271,13 @@ s32 func_lo16_8001A768(s16 *p, s32 x, s32 y, s8 *map, s32 arg4, s32 n, s16 k)
                     g = gb + par * 4;
                     if (g[i] == 0)
                     {
-                        idx = (s16)(tx + (s16)ty * *(s32 *)D_8001F660);
-                        c = map[idx];
+                        e = (s16)(tx + (s16)ty * *(s32 *)D_8001F660);
+                        c = map[e];
                         if (c == 0)
                         {
                             continue;
                         }
-                        if (c > 0 && func_lo16_8001ABC8(idx, (s16)lk) == 0)
+                        if (c > 0 && func_lo16_8001ABC8(e, (s16)lk) == 0)
                         {
                             goto found;
                         }
@@ -1048,7 +1295,7 @@ s32 func_lo16_8001A768(s16 *p, s32 x, s32 y, s8 *map, s32 arg4, s32 n, s16 k)
     goto recurse;
 found:
     p[0] = dir2;
-    return idx;
+    return e;
 recurse:
     return (s16)func_lo16_8001A768(p, (s16)lx, (s16)ly, map, arg4,
                                    (s16)(ln + 1), (s16)lk);
