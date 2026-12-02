@@ -3115,3 +3115,16 @@ which it fails.
   Dispatching region 24 on the spill-narrow mechanism would have spent an agent's
   run on the wrong axis. **Decode a handful of each region's rows before
   believing a region grouping.**
+
+* **THE `%hi(SYM + off)` BLINDNESS IS CONTAINED TO ONE TOOL, AUDITED FUNCTIONALLY
+  RATHER THAN BY GREP.** After patching `shape2.py`, every `%hi`/`%lo` regex
+  literal in `tools/decomp/*.py` was extracted, **compiled, and probed against
+  both forms** -- a plain `%hi(D_8001F668)` and an offset `%hi(D_8001F668 +
+  0x2)` -- and classified by "matches the plain form but not the offset form".
+  **Result: none besides the one already patched.** Twenty tools parse these
+  relocations and only `shape2.py` had the fault.
+  The METHOD is the point and it generalises to any regex-shaped bug class
+  here: grepping for the pattern text finds the strings you thought of, while
+  compiling each pattern and running it against a known-bad input finds the
+  ones you did not. It also avoids reading ABSENCE out of a grep, which this
+  brief forbids elsewhere for exactly the reason that bit twice today.
