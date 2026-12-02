@@ -96,6 +96,133 @@
    nothing else: no position row, no length fault, no register fault anywhere
    in 357 words. This is the shape to hand to the permuter.
 
+   ===================================================================
+   FOLLOW-UP VISIT, agent-s03ori, 2026-12-01, AFTER 36a9abe7: THE
+   OPCODE AXIS IS CLOSED OUT. THE BODY IS FINAL AT 357/2.
+   ===================================================================
+
+   The question put to this visit was: is there a spelling where `x' and `y'
+   are NOT HImode pseudos and the device still keeps the `and's INPUT alive,
+   since the target apparently achieves both at once. **The premise is false,
+   and the target's own listing refutes it.** In the target:
+
+       800241BC  addiu $s2, $v1, 0x20      <- x_raw  BORN
+       800241CC  andi  $s1, $s2, 0xFFFF    <- x_raw  DIES HERE
+       8002420C..80024224  the increment block references
+                           NONE of $s0, $s1, $s2, $s4
+
+   So the target does NOT keep the `and's input alive -- `$s2' dies at the
+   `andi', inside one basic block, having crossed no call. **The target needs
+   no device at all**; its two extra call-crossing allocnos are the two
+   MASKED coordinates ($s1 and $s0), which cross the `func_800BCB04' call by
+   themselves because each is an argument to BOTH calls. Our device is a
+   compensation for a pressure source nobody has identified, and the way it
+   compensates -- keeping the `and's INPUT alive into the increment block --
+   is exactly what forces the HImode arrangement that folds the `plus'.
+   **There is no "both at once" shape to find: the two requirements are the
+   same object seen from two sides.**
+
+   DIRECTION 1, THE WITNESS HUNT, AND IT CONFIRMS THE MECHANISM RATHER THAN
+   BREAKING IT. Landed bodies carrying this exact construct, found by grepping
+   `csrc/' for `* 0x40 + 0x20' and `<< 6) + 0x20' and confirmed as DEFINED
+   functions through cfuncs (not from grep output):
+     * `csrc/ovl_dng_s30.c:1008' in `func_s30_80025390' (lines 909-1100,
+       landed) -- `((cx + D_8006CCD8[...]) << 6) + 0x20 & 0xFFE0', inline in
+       a `func_800BCB04' argument, no local at all.
+     * `csrc/ovl_dng_s26.c:270', `csrc/ovl_dungeon_8009F644.c:3435' and
+       `:4123' -- the same `+ 0x20 & 0xFFE0' into a `func_800BCB04' argument.
+     * `csrc/ovl_dungeon_800CABA8.c:1415', `csrc/ovl_dungeon_800C2824.c:2783',
+       `csrc/ovl_dungeon_800B6AC4.c:2278', `csrc/ovl_dng_s23.c:480',
+       `csrc/ovl_dng_b30.c:3476' -- `(v << 6) + 0x20' or `v * 0x40 + 0x20'
+       stored STRAIGHT TO MEMORY through a `*(s16 *)' lvalue.
+   **Every landed witness has the `plus' feeding either a MEMORY STORE or an
+   explicit `& 0xFFE0' mask on a 32-bit value. Not one assigns it to a `u16'
+   LOCAL.** That is the mechanism restated as a corpus fact: a memory store
+   and an explicit `and' both give combine a non-PLUS top-level `SET_SRC', so
+   the fold is never attempted; a `u16' local gives it a truncating register
+   copy, which is a bare `plus' at top level, which always folds. Our own
+   body already shows both halves -- the `b->unk_00'/`b->unk_04' sites store
+   to memory and emit `addiu' and match, the two loop sites assign a `u16'
+   local and emit `ori'.
+     Two landed comments also assert `(x << 6) + 0x20' MUST BE A MULTIPLY
+     (`csrc/ovl_dungeon_800C2824.c:2755', `csrc/ovl_dungeon_800B6AC4.c:2262').
+     That lever is about a dropped SIGN EXTENSION on an `s16' parameter, NOT
+     about PLUS-to-IOR, and it does not apply here: this body already writes
+     `* 0x40', and the `.combine' dump shows expand turning it into
+     `(ashift reg160 6)' with a `REG_EQUAL (mult reg160 64)' note regardless.
+     The spelling is already the multiply one.
+
+   DIRECTION 2, THE `block_alloc' TIE. The idea was to keep `s32 x' -- which
+   gets the opcode right by itself -- and break the `combine_regs' tie that
+   joins the dying raw temp to `x', by giving the raw a SECOND-BLOCK reference
+   that does not cross a call. **The only second basic block this loop has is
+   the increment block, and it is after both calls**, so there is no such
+   placement. A duplicated arm manufactures a second block for free (`jump.c'
+   cross-jumps the identical arms, so it costs no word), and it was measured
+   both ways. Everything in this table is on the final 2-row base, every batch
+   canary-interleaved, and the canary read 357/2 before and after each:
+
+     | spelling                                          | words | rows | ori |
+     |---------------------------------------------------|-------|------|-----|
+     | THE BODY ABOVE                             KEPT   |  357  |   2  |  2  |
+     | `s32 x,y' + `& 0xFFFF' in the assignment          |  339  |  178 |  0  |
+     | the same + `if (p)' duplicated arm on the mask    |  339  |  183 |  0  |
+     | `u16 x,y' + named raw + `if (p)' arm on `x = xr'  |  360  |  40  |  -  |
+     | the same, asms DELETED                            |  339  |  178 |  -  |
+     | the same, asms moved onto the raws                |  360  |  41  |  -  |
+     | `s32 x,y' + named raw + `& 0xFFFF', asms on raws  |  358  |  16  |  0  |
+     | the same, asms on BOTH the raws and the masks     |  358  |  38  |  0  |
+     | the same, raws computed first then both masks     |  358  |  16  |  0  |
+     | the same + register tie on the mask               |  358  |  22  |  0  |
+     | the same + register tie on both raws              |  358  |  38  |  0  |
+     | `s32 x,y' + `(u16)' at all 4 call sites           |  358  |  16  |  0  |
+     | `s32 x,y' + a `u16'-parameter ALIAS, no casts     |  358  |  16  |  0  |
+
+   READ FOUR THINGS OFF THAT TABLE.
+   * **`339' means the device is gone, not that it got worse.** Every
+     `s32 x' spelling in which `x' holds the MASKED value measures 339 -- the
+     undeviced word count -- however the tie is broken. The duplicated arm
+     breaks the tie and buys nothing, so the tie was never what the device
+     was doing. What the device actually supplies is TWO EXTRA LONG-LIVED
+     PSEUDOS PER COORDINATE PAIR: with `u16 x' there are two per coordinate
+     (the HImode `x', kept alive by the asm, and the separate `zero_extend'
+     result that crosses the first call); with `s32 x' there is one. Put the
+     second one back -- name the raw, mask explicitly, and put the asm on the
+     raw -- and the pressure returns and the word count goes to 358, not 339.
+   * **NO PROTOTYPE CHANGE IS NEEDED.** `s32 func_800BCB04u(u16, u16, s16)
+     __asm__("func_800BCB04")' with no casts in the source measures
+     byte-identically to writing `(u16)' at the call sites (358/16 both). So
+     the four-cast spelling is not hiding a wrong declaration, and
+     `csrc/ovl_dng_s03.c:58's `s32 func_800BCB04(s32, s32, s16);' does not
+     need to change. Reported as a negative so nobody re-opens it.
+   * **ELEVEN ROUTES REACH 0 OPCODE ROWS AND EVERY ONE OF THEM IS 358 OR
+     WORSE.** The best is 358/16, one word over.
+   * **THAT ONE WORD IS ALWAYS THE SAME WORD, AND IT IS A sched1 RESULT.**
+     In all four 358/16 bodies the residue is identical: word 98 is a `nop'
+     where the target has `addiu $a2, $zero, -0x400'. The target fills the
+     `lw $t0, 0x20($sp)' load shadow with the `-0x400' call constant; these
+     bodies do not, because their two coordinate chains stop interleaving --
+     the target emits `lbu $v1,0x24 / lbu $v0,0x25' together and then both
+     chains in `$v1' and `$v0', while these emit x's chain whole and then
+     y's, BOTH IN `$v0'. Two block-local quantities whose live ranges do not
+     overlap get the same register (`find_free_reg' scans a half-open
+     `[birth, death)'), so the shared `$v0' is a CONSEQUENCE of the lost
+     interleave, not its cause. The cause is sched1, the chains' dependence
+     graphs are the same length in both bodies, and per the standing brief a
+     load shadow is a sched question that no asm can fill. Three nudges were
+     tried and none moved it: source-interleaving the two statements
+     (358/16, unchanged), a register tie on the masked value (358/22) and a
+     register tie on both raws (358/38).
+     **The 357-word body with 2 `ori' rows and the 358-word bodies with 0
+     are the same trade reported at the start of this park, now measured
+     eleven more ways: two words against two rows, and nothing in between.**
+
+   SO: **the body is FINAL at 357/2.** It is word-exact, every register and
+   every instruction position is the target's, and the residue is two words
+   of one fully-derived mechanism. All five sweeps are empty on it. The
+   remaining 2 rows are a permuter job, not a hand-spelling job, and this
+   visit's job was to establish that rather than to assume it.
+
    HOW THE EARLIER RESIDUE READ, AND WHY THAT READING WAS THE KEY. On the
    16-row body eleven of the fourteen non-`ori' rows were the SAME FAULT in
    three regions -- the target held `r', `dd', `ee' and `f' in CALLEE-SAVED
