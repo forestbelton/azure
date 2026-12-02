@@ -1634,6 +1634,29 @@ resort, flag every one". It is now split on a line that is easy to apply:
   under the full reorder an existing 40-row device went exactly inert at every
   position. **When a reorder of N statements is rejected, the N single moves
   have not been measured.**
+* **A FRESH NAME PER *SET*, NOT JUST A FRESH NAME. One name covering several
+  assignments has SEVERAL SETS and never becomes a block-local quantity at
+  all.** `local_alloc` qualifies a pseudo at `local-alloc.c:470-474` on
+  `reg_basic_block[i] >= 0 && reg_n_deaths[i] == 1`, so a name written in more
+  than one place is not block-local and `block_alloc` never considers it.
+  Measured on `func_s62_80024DAC` (2026-12-01): splitting one value out across
+  four sites under ONE fresh name reads 1128/429, and **two names, one per
+  set, read 1128/418** and reproduce the target's stream. The dispatcher sent
+  the weaker form of this lever to several parks that evening -- if a park
+  records "a fresh local was tried and did not work", check whether that local
+  had one set or several before believing it.
+* **AND A RESIDUE CAN BE A CONFLICT RATHER THAN AN ORDER, in which case no
+  amount of reference-count arithmetic touches it.** On that same park the
+  surviving allocno carried hard-reg conflicts on two specific registers,
+  because two other quantities were local-alloc ones in that block and it was
+  live across the block -- which is the whole reason it took a seventh
+  callee-saved register. **A cancelled pair at ALL 196 statement positions
+  measured identically in every legal cell: references move the ORDER, not the
+  CONFLICT.** The park's two visits of priority arithmetic were correct and
+  were answering the wrong question. **So read `;; N conflicts:` from the dump
+  before you compute a priority** -- if the quantity you want to displace is
+  conflict-bound, the ranking is irrelevant and the pass to open is
+  `global.c`'s `find_reg`, not `allocno_compare`.
 * **Still try plain C first and still price what you tried.** The ruling widens
   what you may land; it does not make a device the first thing to reach for.
   `do { } while (0)`, a cancelled pair, a duplicated arm, a statement split and
