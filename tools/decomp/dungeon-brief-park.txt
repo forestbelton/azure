@@ -2373,3 +2373,46 @@ which it fails.
   emphasis markers). **There are at least nine header wordings across this
   directory, so a mechanical check must print what it matched per park, or its
   "mismatch" means nothing.** Read the top six lines instead; it is five files.
+
+* **SCREENING A PERMUTER FIND ON WORDS AND ROWS IS NECESSARY BUT NOT
+  SUFFICIENT -- A FIND EXACTLY LEVEL ON BOTH CAN STILL BE A DIFFERENT
+  PROGRAM.** This brief has said "screen on both words and rows, never score"
+  for weeks. On `func_lo16_80019AF8` two of 79 finds were semantically wrong
+  and one of them was **774/119, exactly level with the park it was found on**:
+  it reused an `s16 *` as the counter pointer, i.e. a 16-bit store into a
+  `u8 cnt[0x10][4]`, clobbering the neighbouring counter. **A numbers-only
+  screen reads that as "equal and harmless" and drops it as a tie, which is
+  indistinguishable from rejecting it.** The other had DELETED a ~60-line block
+  and was still word-exact at 774/130. **Read every candidate as C, including
+  the ties.**
+  And the technique that makes that affordable: the permuter reprints the whole
+  function with its own pycparser printer, so a raw text diff is pure
+  formatting noise and `permcheck.py`'s statement diff drowns in it too. Print
+  the BASE through the same printer first --
+  `src.ast_util.to_c(parse_c(base.c))` with cwd `vendor/decomp-permuter` -- and
+  each diff comes out as one hunk.
+
+* **SCREEN FINDS THROUGH AN `onefunc.py` STANDALONE: 0.11 s A FIND INSTEAD OF A
+  WHOLE-UNIT SPLICE.** `permimport --source` an `onefunc` standalone, and each
+  find's own `source.c` is then a one-function file that `aligndiff` measures in
+  a tenth of a second -- 45 finds screened on words and rows in under a minute,
+  against `measure_finds.py`'s per-find unit splice. The check that makes it
+  trustworthy is that the permuter's own `base.c` must measure the park's figure
+  through that same path.
+
+* **BUILD A PER-REGION HISTOGRAM BY CUTTING EACH STREAM AT ITS *OWN* `jal`
+  INDICES. Cutting both at the TARGET's prints every region at net +0** -- a
+  clean-looking total cancellation that is pure artefact of pairing misaligned
+  words, and it will tell you a body has no regional faults at all. Candidate
+  cut at the candidate's jals, target at the target's, region k against region
+  k. (There is no region tool in `tools/decomp`; everyone writes it, so this
+  trap is reachable every time.)
+
+* **A WIDTH CHANGE AT THE DECLARATION AND A CAST AT THE USE ARE NOT THE SAME
+  CHANGE.** On one body `nxt = (s16)idx;` with the local left `s32` is
+  **774/116**, while `s16 nxt;` in the declaration block -- exactly what
+  `widthsweep` proposes -- is **779/323**, five words long and two hundred rows
+  worse. So a narrowing rejected at the declaration says nothing about the same
+  narrowing at a use, and vice versa. The cast is also the safer of the two
+  where the value is provably in range: it truncates one read rather than every
+  one.
