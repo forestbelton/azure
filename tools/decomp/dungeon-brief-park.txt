@@ -1423,9 +1423,24 @@ resort, flag every one". It is now split on a line that is easy to apply:
   `switch (*(s16 *)(p + 0xA))`, the `func_800B835C` ring, `D_80083460`,
   `D_80082E94`. `dngtwin` finds it at no floor either. Both tools are answering
   a narrower question than "is there a worked example of this shape".
-  **One trap when you check this: a PARKED function is still an `INCLUDE_ASM`
-  stub in `csrc/`,** so grepping the unit for the park body's markers returns
-  zeros that mean "not there", not "not similar". Grep the park file's body.
+  **ASK cfuncs WHAT A UNIT CONTAINS; DO NOT GREP IT AND INTERPRET ABSENCE.**
+  `describe_stubs(filepath)` lists the INCLUDE_ASM stubs and
+  `describe_functions(filepath)` the definitions -- together they are the
+  answer to "what is in this file", and both are structural, so neither is
+  fooled by a comment or a string literal mentioning the macro. A PARKED
+  function is still a stub in `csrc/`, so grepping the unit for its body's
+  markers returns zeros that mean "not there" rather than "not similar", and
+  there is nothing in the zeros to tell you which. I did exactly that while
+  checking the s65 witness, read five such zeros as "not similar", and only
+  then noticed; one `describe_stubs` call answers it outright. This is the
+  house failure mode in its usual shape -- not an error, a plausible wrong
+  number -- and `describe_stubs`' own docstring records the mirror image of
+  it, that counting the macro's TEXT once reported one stub for a unit that
+  had none.
+  **So a text search over `csrc/` is for GENERATING CANDIDATES only, never for
+  concluding absence**, and confirm each candidate through cfuncs, which
+  strips comments -- raw-text matching has hit park header comments quoting
+  code before now.
 * **Still try plain C first and still price what you tried.** The ruling widens
   what you may land; it does not make a device the first thing to reach for.
   `do { } while (0)`, a cancelled pair, a duplicated arm, a statement split and
