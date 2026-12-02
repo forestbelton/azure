@@ -1225,9 +1225,36 @@ resort, flag every one". It is now split on a line that is easy to apply:
   HAVE.** `loop.c:1710` does `insn_count *= 2` for every `moved_once` movable
   it reaches, and each movable must then pass
   `threshold * savings * m->lifetime >= insn_count` (`loop.c:1730`), with
-  `threshold = (loop_has_call ? 1 : 2) * (1 + n_non_fixed_regs)`
-  (`loop.c:631`) = **35** for this project (67 non-fixed registers;
-  `-msoft-float` fixes the 32 FP regs via `CONDITIONAL_REGISTER_USAGE`). So
+  `threshold = (loop_has_call ? 1 : 2) * (1 + n_non_fixed_regs)` (`loop.c:631`,
+  passed straight into `move_movables` at `:1065` and tested at `:1730` with
+  nothing in between).
+
+  **DO NOT QUOTE A THRESHOLD CONSTANT. THIS ENTRY ASSERTED 35 AND THAT WAS
+  NEVER DERIVED FROM A COUNT.** What IS established from source:
+  `n_non_fixed_regs` is counted in `init_reg_sets_1` (`regclass.c:392-399`),
+  which runs `CONDITIONAL_REGISTER_USAGE` first (`:381`), so the target's own
+  register fixing is included in it. Counting MIPS `FIXED_REGISTERS`
+  (`mips.h:1362`) gives 8 fixed out of `FIRST_PSEUDO_REGISTER` 76 -- regs 0, 1,
+  26-29, 31, 75 -- i.e. **68 non-fixed before** that macro. The macro
+  (`mips.h:560`) fixes the 32 FP regs (32-63) AND the 8 ST regs (67-74) when
+  `!TARGET_HARD_FLOAT`, leaving 28 and a threshold of **29** with a call / 58
+  without; under hard float with `mips_isa < 4` only the 8 ST regs go, leaving
+  60 and **61** / 122.
+  **Which of those applies is NOT settled.** The project's `CFLAGS`
+  (`Makefile:73`) pass no `-msoft-float`, so it falls to the compiler's
+  default, which nobody has checked. And an independent reading of four loop
+  verdicts on `func_lo16_800165B8` bounded the live threshold to **[13, 22]**,
+  which reproduces none of the candidates above -- so an input to this model is
+  still wrong, and it may well be the `savings` or `m->lifetime` reading rather
+  than the constant. **Read the dump's verdicts; do not solve for threshold,
+  and do not quote one.** The `func_b05_80174228` landing is unaffected either
+  way: its pass/fail pair holds at 29 as well as at 35 (870 >= 612 passes,
+  899 < 1228 fails), and it is byte-verified regardless.
+
+  **`insn_count` is the dump's "N real insns" -- literally the same variable**,
+  filled by `count_loop_regs_set` (`loop.c:690`) and printed at `:699` as
+  `"Loop from %d to %d: %d real insns."`. Read it off the dump rather than
+  inferring it from the verdicts. So
   whether a constant stays before an inner loop or gets hoisted across the
   calls and rematerialised by reload is decided by HOW MANY `moved_once`
   movables precede it in the outer list -- and you can add one for nothing.

@@ -2621,8 +2621,19 @@ void func_b05_801741A4(u8 *p, UnkVec *b, u8 *c)
    at loop.c:1710, and each movable must then pass
    `threshold * savings * m->lifetime >= insn_count' at loop.c:1730.
    threshold is `(loop_has_call ? 1 : 2) * (1 + n_non_fixed_regs)' at
-   loop.c:631 = 35 here (67 non-fixed registers; `-msoft-float' fixes the 32
-   FP regs via CONDITIONAL_REGISTER_USAGE).
+   loop.c:631, passed straight into move_movables at :1065.  DO NOT TRUST A
+   THRESHOLD CONSTANT: this comment first said 35 and that figure was never
+   derived from a count.  n_non_fixed_regs is counted in init_reg_sets_1
+   (regclass.c:392-399), AFTER CONDITIONAL_REGISTER_USAGE (:381); MIPS
+   FIXED_REGISTERS fixes 8 of 76, so 68 before the macro, and the macro fixes
+   the 32 FP plus 8 ST regs under soft float, giving 28 -> threshold 29 with a
+   call.  Under hard float with mips_isa < 4 it is 60 -> 61.  CFLAGS pass no
+   -msoft-float, so which one applies has not been established, and an
+   independent reading on another body bounded it to [13, 22], matching
+   neither.  THE VERDICTS BELOW DO NOT DEPEND ON IT: they hold at 29 as well
+   as at 35 (870 >= 612 passes, 899 < 1228 fails), and this landing is
+   byte-verified regardless.  Also note insn_count IS the dump's "N real
+   insns" (filled loop.c:690, printed :699) -- read it, do not infer it.
 
    ABOVE the `while', `svp = sv' is no movable at all, so the `-0xA0' store's
    constant is the FIRST `moved_once' movable reached and sees insn_count
