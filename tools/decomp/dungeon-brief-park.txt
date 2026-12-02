@@ -1227,6 +1227,35 @@ resort, flag every one". It is now split on a line that is easy to apply:
   scheduling one, the tie is the only candidate; when you want the barrier,
   either of the other two gives it.
 
+  **"INSTRUCTION-FREE" IS NOT "FREE". THREE DISTINCT COSTS MEASURED ON
+  2026-12-01, EACH ON A DIFFERENT FUNCTION, NONE OF THEM VISIBLE IN AN
+  INSTRUCTION COUNT:**
+    1. **It is a scheduling barrier** (above): two of the three devices make
+       `sched_analyze_2` depend on every register's last use and set and flush
+       the pending lists.
+    2. **It is a BASIC-BLOCK INHABITANT.** `jump.c` can only redirect a branch
+       through a block and delete that block when the block holds NOTHING BUT
+       the jump. An `#APP`/`#NO_APP` in the arm defeats that, and the cost is
+       a `j` + `nop` TRAMPOLINE -- two real words. Measured on
+       `func_s03_80024020`: two pure inputs in a `break` arm left the loop's
+       exit test branching to the asm's own block instead of the loop exit,
+       for +2 words. **The remedy is placement, and it is free: put the device
+       in a basic block the TARGET ALREADY HAS** -- a loop's increment block
+       is ideal, since it already exists, already ends in the loop-back
+       branch, and gives the same second-block reference. Word-exact on the
+       first try there.
+    3. **Its CARRIER may not be free even when the device is.** A fresh local
+       created to carry a reference can itself be desirable to hoist, cross
+       the calls and spill -- 3 words on `func_b05_80174228`, where the answer
+       was an EXISTING statement moved rather than a new local.
+  So when a device measures as costing words, suspect its placement and its
+  carrier before concluding the mechanism is wrong. All three of these were
+  first read as "the mechanism does not reach this body".
+  **`do { } while (0)` nesting has a DEPTH parameter worth sweeping.** On
+  `func_s03_80024020` depth 1 was worth 1 row and depth 2 a further 8,
+  saturating at 2. If a single wrap measures as nearly inert, try two before
+  abandoning it.
+
   **A dead set is not a device.** It is free and therefore worthless: cse1 or
   flow removes it before the pass you are aiming at ever sees it. Whenever a
   device is meant to be seen by a pass, ask what keeps it alive until then.
@@ -1355,10 +1384,29 @@ resort, flag every one". It is now split on a line that is easy to apply:
   cross-value merge.** Two locals that hold different values but could share
   one name are invisible to it, and "no two locals hold the same expression" is
   not evidence about that. It is a hand check, and it bought 4 rows on b27.
+* **DECLARATION ORDER ONLY MOVES SPILL SLOTS, so check there IS a spill before
+  sweeping it.** `alter_reg`'s regno walk assigns stack slots in pseudo order,
+  which is what makes declaration order a lever at all -- but if every slot
+  the body needs already matches the target's, there is nothing left to
+  reorder and all permutations measure identically. Measured inert across all
+  three permutations on `func_s03_80024020`, whose four slots already matched.
+  That is the expected result, not a surprising one: read the frame layout
+  first and only sweep declaration order when a slot is in the wrong place.
 * **Still try plain C first and still price what you tried.** The ruling widens
   what you may land; it does not make a device the first thing to reach for.
   `do { } while (0)`, a cancelled pair, a duplicated arm, a statement split and
   a width change are all cheaper to read than any asm.
+* **THE "NO REGEX, NO SCRIPTS" RULE IS ABOUT REGEX AND SCRIPTS, NOT ABOUT THE
+  `Edit` TOOL.** Use the cfuncs MCP tools for the park file and for any edit
+  you intend to keep. For the dozens of throwaway placement probes a sweep
+  needs, an EXACT-STRING edit on a scratch copy is fine and is much cheaper in
+  context than passing a 170-line body through `edit_function` forty times --
+  one agent measured that at ~100K of context, which is a real constraint.
+  What is NOT fine is `sed`, `awk` or any regex over C: an agent reached for
+  `sed -i` on a variant on 2026-12-01 and silently deleted BOTH copies of a
+  declaration. It caught it and discarded the variant, but that is exactly the
+  failure the rule exists to prevent, and a deleted declaration does not
+  announce itself -- it changes the measurement.
 * **Losing a symbol name is a real cost, so record it.** If your device turns
   `%hi(D_80013611)`/`%lo` into a numeric `0x80010000 + 0x3611`, that symbol
   stops being greppable in `csrc/`. Keep its `extern` in the declarations as a
