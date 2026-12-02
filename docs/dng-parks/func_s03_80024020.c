@@ -1,5 +1,18 @@
 /* PARK: func_s03_80024020, csrc/ovl_dng_s03.c, agent-h249, 2026-11-26.
 
+   DISPATCHER, 2026-12-01: THE PERMUTER IS A NEGATIVE TOO. Run on the final
+   357/2 body (permimport --source from a pristine splice, then permrun
+   --minutes 3 --jobs 6):
+
+       base=405  best=405  rate=48.5/s  8731 iterations  found=none
+
+   base is a real number, so the run was valid -- a `base=?' permrun is a
+   failure and not a result. 8731 iterations moved the score not at all, and
+   permrun's own protocol is that three minutes decides what forty would, so
+   the long run was NOT started. Combined with the eleven hand routes that all
+   measure 358 or worse, the two `ori' words are not reachable by respelling
+   this body. Do not re-run the permuter here without a new mechanism.
+
    UPDATED agent-s03ori, 2026-12-01 -- THIS IS THE LATEST VISIT. Read this
    section; every section below it is an earlier visit and its figures are NOT
    comparable. 357/357 WORD-EXACT at 22 rows -> **357/357 WORD-EXACT at 2
