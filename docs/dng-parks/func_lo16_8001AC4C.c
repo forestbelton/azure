@@ -985,6 +985,25 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
        rewritten (it is three, not two -- assert the count). */
     s32 tx2;
     s32 ty2;
+    /* `tyc' IS THE NARROWED FORM OF `ty2', NAMED IN LOOP 2's PREHEADER, AND
+       IT IS REGION 27's SECOND STRUCTURAL FAULT.  The target carries TWO
+       narrowed pseudos per name across loop 2, not one: 0xA8 holds the
+       finished `(s16)ty' and is reloaded at BOTH compares (0x8001BC64 and
+       0x8001BFC8), while 0xAC holds `ty<<16' and the CALL argument's cast
+       re-narrows it with a BARE `sra $a3,$t2,16' off that stack `lw'
+       (0x8001BFB8).  This body had neither: it spilled the RAW `ty2' and did
+       `sll/sra' inside the loop, which is region 31's `sll+3 lw-2 sra+2' and
+       part of region 27's `sw-5'.  Naming the compare form hoists it.
+       MEASURED: `tyc' at all three loop-2 uses is 1284 words / 499 rows --
+       FOUR WORDS SHORT -- and the `if (bx)' arm below is +4 words, so the two
+       are word-exact together at 496 and neither is word-exact alone.  The
+       SAME spelling for `tx2' (`txc') is EXACTLY INERT on top of this
+       (1288/496 with and without); on its own with the EARLY placement it is
+       1288/503.  Declaring either `s16' is 1292/501.  NOT the closed `e'-
+       invariant case: `ty2' is the RAW quotient, so this cast is real -- a
+       `(s16)' on the ASSIGNMENT would make the pseudo known sign-extended and
+       fold the casts away, which is the park's own 11-word lever. */
+    s32 tyc;
 
     g = (UnkDngLo16Grid *)D_8008333C;
     p1 = &D_800E2970_s[r1];
@@ -1004,6 +1023,18 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     {
         func_lo16_800177D8_h(r2, p2->unk_00 + (u16)ox2, p2->unk_02 + (u16)oy2, 0);
     }
+    /* DEVICE `PE0': cancelled pair, TWO ROWS (506 -> 504), found by the first
+       refsweep ever to COMPLETE on this body (10806 insertion points, two
+       rounds, round 1 empty).  A THIRD `e' pair, on top of `PE2' in loop 2's
+       preheader: `e' is a parameter set exactly once, so update_equiv_regs
+       (local-alloc.c:1094) doubles its reg_live_length and it prices at half,
+       and each pair buys another second set for no instructions.  `e' is a
+       parameter, so definitely assigned.  Compiles to nothing -- combine folds
+       the two addiu.  THE OCCURRENCE IS THE FIND: see the PE0/PE2 table in the
+       header; at R1's old position (just after the first 8001CCEC call) the
+       same pair is still inert. */
+    e++;
+    e--;
     func_800A6D60(1);
 
     dir = d;
@@ -1183,18 +1214,26 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
             c1->unk_02 = c2->unk_02 - ((c2->unk_04 & 1) << 5);
             if (func_lo16_8001CE14(c2->unk_00, 0x63, 0x67) != 0)
             {
-                /* DEVICE `ey' ALONE.  THE `if (bx)' ARM THAT USED TO WRAP
-                   THIS ONE IS DELETED: on the tx2/ty2 body it is FOUR WORDS
-                   and only 1-2 rows, and dropping it is exactly what makes the
-                   word count work with `g' present (1289 - 4 + 3 = 1288).  On
-                   the old 546 body the pair read the other way round -- `bx'
-                   worth 3 rows and `ey' exactly inert -- so this is a sweep
-                   find whose sign flipped with the allocation, both ways.
-                   `ey = p2->unk_02 + oy2;' is unconditional above the first
-                   cell block, so the condition is definitely assigned. */
-                if (ey)
+                /* DEVICES `bx' AND `ey', NESTED DUPLICATED ARMS, AND THE
+                   `if (bx)' ONE IS BACK AFTER BEING DELETED ONCE.  It was
+                   dropped on the way to 506 because it is +4 WORDS for only
+                   1-2 rows; it is back because `tyc' above is -4 WORDS, so the
+                   two are word-exact TOGETHER (1288/496) and neither is alone
+                   (`bx' arm alone 1292/501, `tyc' alone 1284/499).  Both
+                   conditions are definitely assigned and unconditional far
+                   above this block: `bx = p1->unk_00 + ox1;' and
+                   `ey = p2->unk_02 + oy2;'.  Both arms are identical, so each
+                   device is the identity whatever its condition reads. */
+                if (bx)
                 {
-                    c1->unk_02 += 0x60;
+                    if (ey)
+                    {
+                        c1->unk_02 += 0x60;
+                    }
+                    else
+                    {
+                        c1->unk_02 += 0x60;
+                    }
                 }
                 else
                 {
@@ -1300,17 +1339,63 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
        word count needs (507 without it). */
     e++;
     e--;
-    if (h0)
+    /* THREE NESTED DUPLICATED ARMS, AND THE NESTING ORDER IS THE WHOLE FIND.
+       devsweep took 496 -> 492 in three rounds, every round landing on this
+       one statement; all 16 ORDERED cells were then measured
+       (`.agentwork/ac4cd/split3.py', COVERAGE 16 of 16, 0 MISSING, canary
+       1288/496 between every cell) and the order is a SIX-WORD decision, not
+       a tiebreak -- devsweep never permutes a nest, so it could not have seen
+       this:
+
+           no arm at all          1288 / 508
+           `h0' alone (the old device)      1288 / 496
+           `ox2' alone                      1288 / 494
+           `ox2' > `h0'                     1288 / 493
+           `ox2' > `h0' > `cnt'             1288 / 492   <-- this body
+           `ox2' > `cnt' > `h0'             1288 / 492   identical, so the
+                                                         inner two commute
+           `h0' > `ox2' > `cnt'             1282 / 552   SIX WORDS SHORT
+           `cnt' > `ox2' > `h0'             1282 / 552   SIX WORDS SHORT
+           `h0' > `cnt' > `ox2'             1287 / 507
+
+       `ox2' MUST BE OUTERMOST.  flow.c:2128 weights a reference by
+       loop_depth, and only the outermost arm's condition is read at depth 1.
+       NOTE the family is worth TWELVE rows here against ONE on the 506 body
+       (`h0' alone was 507 there): re-pricing after the `tyc' change is what
+       found that.
+
+       GATE 2, all three definitely assigned and unconditional above this:
+       `ox2' by `func_lo16_8001CCEC((e + 4) & 6, &ox2, &oy2, (s16 *)p2);', the
+       function's second statement; `h0' by `h0 = ha << 16;'; `cnt' by
+       `cnt = 0;' at the top and `if (cnt == 0) { cnt = 1; }' just above.  All
+       four leaves are identical, so each arm is the identity whatever it
+       reads. */
+    if (ox2)
     {
         ty2 = r2 / *(s32 *)D_8001F660;
     }
     else
     {
-        ty2 = r2 / *(s32 *)D_8001F660;
+        if (h0)
+        {
+            ty2 = r2 / *(s32 *)D_8001F660;
+        }
+        else
+        {
+            if (cnt)
+            {
+                ty2 = r2 / *(s32 *)D_8001F660;
+            }
+            else
+            {
+                ty2 = r2 / *(s32 *)D_8001F660;
+            }
+        }
     }
+    tyc = (s16)ty2;
     while (1)
     {
-        if (cx == (s16)tx2 && cy == (s16)ty2)
+        if (cx == (s16)tx2 && cy == tyc)
         {
             if (D_800E2970_s[r2].unk_0A != 0)
             {
@@ -1370,10 +1455,10 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
         {
             if (cx == (s16)tx2)
             {
-                a.unk_06 = (func_800A07D0u((s16)cx, (s16)cy, cx, (s16)ty2) >> 9) & 6;
+                a.unk_06 = (func_800A07D0u((s16)cx, (s16)cy, cx, tyc) >> 9) & 6;
             }
         }
-        else if (cy == (s16)ty2)
+        else if (cy == tyc)
         {
             a.unk_06 = (func_800A07D0u((s16)cx, (s16)cy, (s16)tx2, cy) >> 9) & 6;
         }
