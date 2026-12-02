@@ -1255,6 +1255,52 @@ resort, flag every one". It is now split on a line that is easy to apply:
   body, cross-loop-boundary placement is the space to check BY HAND** -- which
   loop a statement sits in, and where in that loop's body. An empty sweep means
   the sweeps found nothing, not that there is nothing.
+* **A LOAD SHADOW IS NOT A REORG DELAY SLOT, AND NO ASM CAN EVER FILL ONE.**
+  Worth knowing before you spend a visit on a `nop` after a load, as one visit
+  was. `config/mips/mips.md:115-133` carries three `define_delay`s and only
+  three -- `branch`, `jump`, `call` -- under its own comment *"can't describe
+  load/fcmp/xfer delay slots here"*. `reorg.c` enqueues an insn in
+  `unfilled_slots` only when `num_delay_slots (insn) > 0` (`reorg.c:839`,
+  `:4461`), and `fill_simple_delay_slots` iterates that list and nothing else.
+  A `lw`/`lh` has type `load`, so **neither reorg scan ever runs after a load**
+  and no amount of reasoning about scan direction applies there. The `nop` you
+  are looking at is printed by `final_prescan_insn`
+  (`config/mips/mips.c:4498-4525`) at ASSEMBLY-OUTPUT time, from
+  `reg_mentioned_p (mips_load_reg, pattern)` -- cc1psx emits the text `#nop`
+  and maspsx turns it into a real `nop`. Two consequences:
+    - **An instruction-free asm can never fill a load shadow.** Its length is
+      0, so the `#nop` prints anyway. Measured: one asm did win that ready-list
+      position and the `.s` still reads `lh` / `#APP` / `#NO_APP` / `#nop` /
+      `sll`.
+    - **The only pass that can put a real insn there is sched2**, via
+      `define_function_unit "memory" ... (eq_attr "type" "load") 2/3 0`
+      (`mips.md:148-156`). So a load-shadow question is a SCHED question. That
+      is also why the `func_s27_80024E64` result above is a sched1 result: when
+      something does land in a load shadow here, a scheduler put it there.
+* **`can_combine_p`'s `use_crosses_set_p` gives you a FREE intervening set, and
+  it replaced a two-asm device with plain C.** combine refuses a (copy, add)
+  pair when `! all_adjacent && use_crosses_set_p (src, INSN_CUID (i2))` -- that
+  is, when the copy's SOURCE register is set between the copy and the add. You
+  can create such a set for nothing by NAMING an existing subexpression so that
+  it shares the source's name: it emits no instruction, it is not in the sum's
+  dependence chain so the copy keeps its scheduled clock, and it stops
+  `combine_regs` tying the destination at the same time. Measured 2026-12-01 on
+  `func_b27_80174BEC`: this did in plain C what a two-asm pair had been doing,
+  and took the body from 484/12 to 484/8.
+* **A DEVICE THAT MAKES AN INSN EXIST CAN BE THE REASON IT SITS IN THE WRONG
+  PLACE.** The general form, and it closed a 34-spelling residue as an
+  impossibility rather than a miss: any `copy; <anything>; add` puts the
+  `<anything>` in the copy-to-add dependence chain, and because sched runs
+  BACKWARD that pushes the copy to a LATER ready slot -- possibly past the
+  position you wanted it in. So when a device buys you the instruction you were
+  missing and it lands in the wrong place, check whether the device itself is
+  what moved it before you spell against the placement. The b27 family was 25
+  rows for two visits for exactly this reason, and no amount of "name the term
+  and load it first" could move it.
+* **`partsweep` groups by the EXPRESSION ASSIGNED, so it cannot see a
+  cross-value merge.** Two locals that hold different values but could share
+  one name are invisible to it, and "no two locals hold the same expression" is
+  not evidence about that. It is a hand check, and it bought 4 rows on b27.
 * **Still try plain C first and still price what you tried.** The ruling widens
   what you may land; it does not make a device the first thing to reach for.
   `do { } while (0)`, a cancelled pair, a duplicated arm, a statement split and
