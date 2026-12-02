@@ -1591,6 +1591,42 @@ resort, flag every one". It is now split on a line that is easy to apply:
   real and safe, one was safe but anti-synergistic, one was a regression that
   read as a win only stacked on UB, and six were the uninitialised-condition
   class -- neither tool's final answer was ever usable as given.
+* **`--jobs` IS A `permrun` FLAG ONLY. NEVER PASS IT TO A SWEEP.** None of
+  `refsweep`, `devsweep`, `stmtsweep`, `partsweep` or `widthsweep` supports it.
+  The dispatcher told agents to "keep `--jobs` at 4 or below" for sweeps on
+  2026-12-01 and that instruction was simply wrong. The failure modes differ
+  and both are bad:
+    - **`widthsweep` REFUSES it** -- `widthsweep: unknown flag --jobs (known:
+      --rounds --unit-copy --body)` -- and nothing is swept. Inside a five-tool
+      loop that **looks exactly like a sweep that ran and found nothing**. One
+      agent caught it only by checking exit status.
+    - **The other four have NO flag validation at all**, so an unknown `--flag`
+      is ignored or lands in the positional list and is mis-parsed. That is
+      worse, because it produces a plausible-looking run.
+  Their real flags are `--rounds`, `--unit-copy`, `--body` (widthsweep's known
+  list; the others vary -- read the docstring). **To limit load, run sweeps
+  SERIALLY rather than passing a jobs flag** -- which you want anyway, since a
+  concurrent sweep silently drops ~6% of its measurements (see the entry
+  above).
+* **SCOPE A DUMP PARSE TO THE FUNCTION'S OWN `;; Function` SECTION.** A unit
+  can hold more than one definition, so `.lreg` and `.greg` carry one section
+  per function and a whole-file regex silently reads the WRONG function's
+  numbers. That -- not the choice of dump -- is what made the allocno formula
+  look non-monotonic on `func_s11_80024004`: `csrc/ovl_dng_s11.c` holds two
+  functions. Scoped correctly it reproduced the printed order position-for-
+  position on all 33 allocnos across two bodies. **A dump figure with no
+  section scoping is not evidence.** Two further details on that formula:
+  `allocno_compare` (`global.c:587`) divides as a DOUBLE and then multiplies by
+  10000 and `allocno_size`, and the tie-break is on ALLOCNO INDEX, so a tie
+  cannot be inverted by any spelling.
+* **A REJECTED MULTI-STATEMENT REORDER IS NOT EVIDENCE AGAINST ITS PARTS.** A
+  park recorded the target's full store emission order as "RE-CONFIRMED much
+  worse" at 102 and 127 rows, and it still is at 76 -- yet the ONE-STATEMENT
+  SUBSET of that same reorder was worth **14 rows**. One move was +14 and the
+  other -49, and measuring their union wrote the whole direction off. Worse,
+  under the full reorder an existing 40-row device went exactly inert at every
+  position. **When a reorder of N statements is rejected, the N single moves
+  have not been measured.**
 * **Still try plain C first and still price what you tried.** The ruling widens
   what you may land; it does not make a device the first thing to reach for.
   `do { } while (0)`, a cancelled pair, a duplicated arm, a statement split and
