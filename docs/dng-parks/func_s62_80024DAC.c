@@ -1,7 +1,10 @@
 /* PARK: func_s62_80024DAC -- ovl_dng_s62 -- batch 62.
    Visits: agent-h208 (batch 35, first draft, 1135/550), agent-h253
    (2026-11-26, declarations repair), agent-s62-4dac (2026-12-01, 1135/550 ->
-   1130/280), agent-s62-4dac-2 (2026-12-01, 1130/280 -> **1130/60**).
+   1130/280), agent-s62-4dac-2 (2026-12-01, 1130/280 -> 1130/60),
+   agent-s62-4dac-3 (2026-12-01, 1130/60 -> **1130/38**, cluster 1
+   closed, F1 closed, and the global allocation and the whole of case 0's
+   instruction stream now the target's).
 
    **IF YOU PATCH THIS HEADER WITH A SCRIPT, WRITE A TEMP FILE AND
    `os.replace' IT.**  In Python, `open(P, "w")' is evaluated before the
@@ -15,8 +18,509 @@
    that is what caught it here.  And a patch script should refuse to write
    at all unless EVERY anchor matched.
 
-   STATE 2026-12-01 (second visit of the day): **WORD-EXACT AT 1130 / 1130
-   WITH 60 ALIGNED ROWS.**  Reproduced from a PRISTINE splice of committed
+   STATE 2026-12-01 (THIRD visit of the day): **WORD-EXACT AT 1130 / 1130
+   WITH 38 ALIGNED ROWS**, down from 60.  Reproduced from a PRISTINE splice
+   of committed csrc: `parksplice.py func_s62_80024DAC <copy>' prints
+   "1130 words, 38 aligned differences"; `parkcheck.py' 10 parks checked,
+   0 bad; clang-format no replacements.
+   **THE GLOBAL ALLOCATION IS NOW THE TARGET'S AND SO IS THE WHOLE OF
+   CASE 0's INSTRUCTION STREAM.**  Words 0..103 are `=' except NINE pure
+   register substitutions: the prologue is BYTE-EXACT (eight saves,
+   ra + $s0..$s6, p/v/s in $s4/$s5/$s6), `w' is in $s1 and the
+   `%hi(D_800E3D7C)' in $s2, and **F1 IS CLOSED** -- `lui $s1,
+   %hi(D_80083780)' sits in the second jal's delay slot at word 72 and
+   `addiu $s1, $s1, %lo' at word 79, exactly the target (see C52).
+   This visit's six changes are C48..C53.  **FIVE OF THE SIX ONLY PAY IN A
+   PAIR OR A TRIPLE**, which is why every sweep in tools/decomp reported
+   the base on the 60-row body and kept reporting it at 48 and at 45.
+   The 38 rows, counted by word index from `aligndiff' (not estimated):
+       case 0, words 64..113                  18
+       case 1's 0x38 clamp, words 297..337     8   <- NEW this visit
+       case 3/4, words 476..491                6
+       words 259/260                           2
+       the two `combine_regs' ties, 954/955
+         and 1053/1054                         4
+   18 + 8 + 6 + 2 + 4 = 38.
+   **AND THE ROW KINDS ARE 28 `R', 3 `X', 3 `+' AND 4 `-'** (counted, not
+   estimated).  So 28 of the 38 are the SAME MNEMONIC in a different
+   register; the only pure position rows are the six at words 476..491
+   (three insns in case 3/4) and one `+'/`-' pair inside words 104..113,
+   which is the same `addiu ..., -0x50' at a different position AND in a
+   different register.  Every `R' row is a
+   $v0/$v1/$a0/$a1 or $s0/$s2 permutation with the mnemonics identical.
+
+   ### C48 -- `MEM_IN_STRUCT_P' IS A LEVER ON THIS BODY, AND IT PAYS ONLY
+   ### PAIRED WITH THE STATEMENT ORDER.  60 -> 48.
+
+   Case 3/4's three `+=' statements, now written
+
+       *(s32 *)((u8 *)v + 0x0) += v->unk_0C;
+       *(s32 *)((u8 *)v + 0x4) += v->unk_10;
+       *(s32 *)((u8 *)v + 0x8) += v->unk_14;
+
+   -- the NATURAL order 0x0, 0x4, 0x8, so **C40 IS UNDONE**, AND the three
+   DESTINATIONS cast through `(u8 *)v + off' instead of spelled
+   `v->unk_NN'.  Neither half helps:
+
+       C40's order (0x0, 0x8, 0x4) + `v->unk_NN'  (the 60-row park)   60
+       natural order + `v->unk_NN'                                    62
+       C40's order + the three casts                                  59
+       natural order + the three casts                            **48**
+
+   WHY.  `expr.c:5332-5350' sets `MEM_IN_STRUCT_P' WHERE THE CAST SITS, so
+   `v->unk_00' carries it (the RTL prints `mem/s') and
+   `*(s32 *)((u8 *)v + 0x0)' does not.  `true_dependence' (sched.c:835-862)
+   -- and `anti_dependence' and `output_dependence', which repeat the same
+   two clauses -- DISCARD a conflict when one MEM is flagged, has a varying
+   address and is not QImode while the other is a non-struct scalar.  So
+   clearing the flag on the three STORES changes their dependences against
+   the six loads of the same object, and that changes sched1's ready list
+   for the whole block.
+   **IT IS THE THREE STORES AND NOTHING ELSE.**  All 64 subsets of the six
+   references were measured with the natural order.  ALL 64 ARE 1130 WORDS
+   and they take exactly FOUR values:
+       the 8 subsets containing ALL THREE destinations             **48**
+       the 8 containing {0x4, 0x8} but not 0x0                        57
+       18 subsets                                                     60
+       32 subsets (including the empty one -- the natural order
+         with no cast at all)                                         62
+
+   The six LOADS are irrelevant.  And `volatile' -- the brief's
+   `output_dependence' volatile-group idiom -- is the WRONG lever at this
+   site: `*(volatile s32 *)((u8 *)v + 0x14)' reads 60 with C40's order and
+   62 with the natural one, because the target's own stream does NOT keep
+   these nine insns in source order.
+   WHAT IT BOUGHT, read off the window: the 18 rows in words 470..500
+   become 6, and **every register substitution in that window is gone** --
+   the window is `=' throughout except three pure POSITION shifts:
+
+       `lw $a1, 0x14($s5)'              emitted 5 insns EARLY
+       `addu $v1, $v1, $a1'             emitted 3 insns EARLY
+       `lw $a0, %lo(D_800E3D7C)($v0)'   emitted 2 insns LATE
+
+   **AND C40 IS THE SECOND STALE NEGATIVE THIS PARK HAS SEEN FLIP, AND IT
+   FLIPPED ONLY AS HALF OF A PAIR.**  C40's own table -- all six
+   permutations at all six triple sites, on the 87-row body -- is still
+   correct FOR THE `v->unk_NN' SPELLING: there the natural order is 89 and
+   C40's is 87.  Change the spelling and the ranking inverts by 11 rows.  A
+   permutation sweep and a spelling sweep each return "nothing" on this
+   site; only their PRODUCT finds it.  That is the same shape as C22+C23 and
+   C34+C35, and it is now this park's third paired change.
+
+   ### C49 + C50 + C51 -- CLUSTER 1, AND THE PARK'S OWN NAMED EXPERIMENT WAS
+   ### MIS-SPECIFIED.  48 -> 45, AND EVERY PAIR OF THE THREE IS A REGRESSION.
+
+   **FIRST, THE MIS-SPECIFICATION, BECAUSE IT IS THE REUSABLE PART.**  The
+   previous header's "ONE EXPERIMENT I WOULD RUN FIRST" said to split case
+   0's trig temp out of `b' "into a fresh local -- four sites".  ONE fresh
+   local over those four sites has TWO SETS, and `local_alloc' does
+   `continue' on `reg_n_sets[i] != 1' (local-alloc.c:472), so that pseudo
+   never becomes a block-local quantity at all -- which was the entire
+   point of the change.  It has to be TWO fresh locals, one per trig pair,
+   each set exactly once.  On the 48-row body:
+       ONE fresh local `b3' over all four sites            1128 / 429
+       TWO fresh locals, `b3' + `b4'  (= C49)              1128 / 418
+       the FIRST pair only -> `b3'                         1128 / 422
+       the SECOND pair only -> `b3'                        1128 / 417
+   **A FRESH NAME IS NOT ENOUGH; IT HAS TO BE A FRESH NAME PER SET.**  That
+   is the same `reg_n_sets == 1' family the brief lists, read in the one
+   direction this park had not used.
+
+   C49  declare `s32 b3;' and `s32 b4;'; case 0's first trig pair becomes
+        `b3 = func_80064584(...)' with its `(b3 >> 4)' use and the second
+        becomes `b4 = func_800644B8(...)' with its `(b4 >> 4)' use.
+        **ALONE: 1128 / 418** -- one word SHORT and a 370-row regression.
+   C50  CASE 2's five `t' lines become `b3'.  **ALONE on the 48-row body
+        (as `t@case2 -> b2', since `b3' does not exist there): 1130 / 56**,
+        an 8-row regression.  This is the change that gives the SEVENTH
+        callee-saved register back: it makes `b3' MULTI-BLOCK (case 0 plus
+        case 2), so `b3' leaves `local_alloc' and becomes a global allocno.
+   C51  CASE 0's six `t2' lines become `b' -- both of `t2's case-0 values,
+        the second trig of the first pair and the `*(u16 *)(p + 0x2C) - 0x50'
+        read.  `t2' then has no references left and its declaration is
+        REMOVED (measured: removing it is exactly inert).
+        **ALONE on the 48-row body: 1126 / 79** -- FOUR words short.
+
+   THE PAIRINGS, all `aligndiff' on the onefunc standalone, every endpoint
+   re-checked by `parksplice' from committed csrc:
+
+       C48 (the 48-row body)                      1130 /  48
+       C49 alone                                  1128 / 418
+       C50 alone                                  1130 /  56
+       C51 alone                                  1126 /  79
+       C49 + C50                                  1130 / 253
+       C49 + C51                                  1128 / 419
+       C49 + C50 + C51                        **1130 /  45**
+
+   -- so NO PAIR of the three is better than the 48-row body and the triple
+   is.  **This park now holds three paired changes (C22+C23, C34+C35) and
+   one TRIPLE.  No sweep in tools/decomp proposes two changes at once, which
+   is why all five of them reported the base.**
+
+   ### AND THE CAUSE IS IN `.greg's CONFLICT LINES, NOT IN `allocno_compare'
+
+   This is the diagnosis that made C50 findable, and it is the transferable
+   result of this visit.  On the 48-row body:
+
+       ;; 90 conflicts: 80 81 82 85 87 90 93 246 396 709 732 741
+                        2 3 4 5 6 7 [16 17] 29
+
+   Allocno 90 is `b' (33 refs / 200 insns / 10 calls) and it carries HARD-
+   REG conflicts on **$s0 (16) and $s1 (17)** -- because `w' and the `%hi'
+   are local-alloc quantities that `local_alloc' has already placed in $s0
+   and $s1, and `b' is LIVE ACROSS CASE 0 (case 0 falls through into case 1
+   and b's trig values are born in case 0).  **Those two hard conflicts are
+   the only reason `b' gets a SEVENTH register on the 48-row body.**  Split
+   the trig out (C49) and `b' is no longer live in case 0, the hard
+   conflicts vanish, and `b' SHARES $s0 with allocno 84 (41 refs / 92 insns
+   / 4 calls, a pointer -- `o' after C24/C26, whose refs are weighted x2
+   inside case 5's loop):
+
+       after C49:  ;; 84 conflicts: 80 81 82 84 85 87 88 127 1038 ... -- NO 90
+
+   so the seven callee-saved allocnos collapse to six, p/v/s slide from
+   $s4/$s5/$s6 to $s3/$s4/$s5, and every reference in the body moves.
+   1128 words is exactly the missing `sw'/`lw' pair.  C50 restores a
+   seventh allocno a different way -- by making `b3' global instead.
+
+   **AND IT IS NOT A REFERENCE-COUNT QUESTION, WHICH IS WHERE THIS PARK
+   WOULD HAVE LOOKED.**  The `allocno_compare' arithmetic this header is
+   built on says `b' crosses `p' on the `floor_log2' step:
+
+       48-row body  b 33 refs / 200 len -> floor_log2 5, pri 8250 (above p)
+       after C49    b 29 refs / 190 len -> floor_log2 4, pri 6105 (below p)
+       p            173 refs / 1964 len -> floor_log2 7, pri 6165
+
+   -- so three more references put `b' back above `p'.  **IT CHANGES
+   NOTHING.**  `b++; b--;' was swept at ALL 196 statement positions of the
+   C49 body and every legal cell is EXACTLY 1128 words / 418 rows.  (The one
+   non-1128 cell is an ILLEGAL insertion inside a continued expression --
+   before the `0x400;' continuation line of
+   `s->unk_1A = func_800A07D0(0, 0, ...) -' -- which compiles as `- b++' and
+   is a different program.  It reads 1130 / 250 and MUST NOT BE TAKEN; it is
+   the same class of find as stmtsweep's perennial one.)
+   **The ORDER decides WHICH register an allocno gets; the CONFLICT decides
+   whether it gets one of its OWN.**  The second visit spent itself on the
+   order and its arithmetic is correct and still in this header -- and
+   cluster 1 was a conflict, which that arithmetic cannot see.
+
+   THE OTHER MEASURED WAYS TO GET THE SEVENTH REGISTER BACK on the C49
+   body, all word-exact, kept because the next visit may want a different
+   one (C50 is the best of them by 208 rows):
+       CASE 2's `t' -> `b3'          (= C50)        1130 /  253
+       case 1's `t' -> `b3'                         1130 /  255
+       case 2's `t' -> `b4'                         1130 /  258
+       case 1's `t' -> `b4'                         1130 /  260
+       case 5's `m' -> a fresh local                1130 /  286
+       case 6's `q' -> `w'                          1130 /  425
+       `q++; q--;' in case 1's tail, 3 positions    1130 /  462
+       the OUTER ELSE branch's ten `o' refs -> `w'  1130 /   90
+   **THE LAST ONE IS THE INTERESTING ONE AND IT IS NOT IN THE BODY.**
+   C49 + o@else->w is 1130 / 90, and + case 2's `t' -> `b3' on top of that
+   is 1130 / 68 -- a whole separate basin, better than the 48-row body and
+   WORSE than 45.  Its defect is structural: renaming the else branch's `o'
+   to `w' makes `w' MULTI-BLOCK, so `w' leaves `local_alloc', and in the
+   target `w' IS a case-0 local ($s1 = {r, w, case-6 q} is one REGISTER
+   shared by disjoint ranges, not one allocno).  The 45-row body leaves `w'
+   alone, which is why it beats that basin.  Recorded so nobody re-walks it.
+
+   ### C52 + C53 -- F1 IS CLOSED, AND THE LEVER IS THE INDEXED CAST.
+   ### 45 -> 38, AND AGAIN NEITHER HALF WORKS ALONE.
+
+   C52  move `w = D_80083780;' DOWN in case 0, to immediately after
+        `b = func_80064584(*(s16 *)(D_800E3D7C + 0x2A) - 0x400);' -- below
+        BOTH of the first trig pair's calls.  **ALONE: 1131 / 44**, one
+        word LONG.
+   C53  spell case 0's `p + 0x28' STORE as an INDEXED CAST:
+            *((s16 *)p + 0x14) = *(u16 *)(p + 0x28) + (...);
+        **ALONE on the 45-row body: 1129 / 43**, one word SHORT.
+   TOGETHER: **1130 / 38.**  The two halves are off by a word in OPPOSITE
+   directions and each is a regression; the pair is six rows and
+   word-exact.
+
+   WHY C52 WORKS, AND IT CONTRADICTS WHAT THE F1 SECTION BELOW SAYS.  That
+   section concluded "no statement position splits the `%hi'/`%lo' pair
+   across the two calls".  It does.  All eight legal positions for
+   `w = D_80083780;' in case 0 (`w's first use is the `p + 0x28' store):
+       as written (first)                           1130 / 45
+       after `s++;' / after `s--;'                  1130 / 45, 45
+       after `b3 = func_80064584(...);'             1131 / 47
+       after `b = func_80064584(... - 0x400);'      1131 / 44   <-- C52
+       after `b++;' / `b--;' / last                 1131 / 44, 44, 44
+   At C52's position words 66..79 are `=' THROUGHOUT and case 0's second
+   trig pair (words 90..104) too.  **The old conclusion was taken before
+   C49/C50/C51 moved the allocation -- it is the fourth stale negative this
+   park has seen flip, and the third that flipped only in a pair.**
+
+   WHY C53 WORKS -- AND THIS IS THE REUSABLE RESULT OF THE WHOLE VISIT.
+   `expr.c:5332-5350' sets `MEM_IN_STRUCT_P' **WHERE THE CAST SITS.**  So
+       *(s16 *)(p + 0x28)      -- cast on the SUM   -> flag NOT set
+       *((s16 *)p + 0x14)      -- cast on `p', then INDEXED -> flag SET
+   are the same lvalue with the flag the other way round.  `true_dependence'
+   (sched.c:835-862) DISCARDS a conflict when the store is flagged, has a
+   varying address and is not QImode while the load is a non-struct scalar
+   with a NON-varying address -- which is exactly
+   `lw %lo(D_800E3D7C)($s2)'.  So flagging the `p + 0x28' store frees that
+   load to be hoisted ABOVE it, into the store's delay, and the surplus
+   `nop' disappears.  Read off the two streams at C52's position:
+       without C53: ... sh $v0,0x28($s4) / lw $v0,%lo / nop / lh 0x2A
+       with C53:    ... lw $a0,%lo / addu / sh $v0,0x28($s4) / lh 0x2A
+       target:      ... lw $a0,%lo / addu / sh $v0,0x28($s4) / lh 0x2A
+   **IT IS A ONE-SITE FACT, NOT A HOUSE STYLE, AND THE WRONG SITE IS
+   CATASTROPHIC.**  The same respelling measured at the neighbouring stores
+   on the 38-row body:
+       the `p + 0x2A' STORE  -> `*((s16 *)p + 0x15)'       1130 /  96
+       the `p + 0x2A' LOAD   -> `*((u16 *)p + 0x15)'       1130 /  38 (inert)
+       both 0x2A sides                                     1130 /  96
+       the `p + 0x2C' store / load / both                  1130 / 38, 38, 38
+       0x2A store + 0x2C store                             1130 /  96
+       all four                                            1130 /  96
+   -- a 58-row regression one halfword away.  C48 is the same lever in the
+   OTHER direction (clearing the flag on three `v->unk_NN' stores), so this
+   park now has `MEM_IN_STRUCT_P' paying BOTH WAYS, at two sites, in one
+   function.  Neither direction is a default; measure the occurrence.
+
+   ### EVERY SWEEP RE-RUN -- ON THE 45-ROW BODY AND THEN ON THE 38-ROW
+   ### BODY.  ALL OF THEM EMPTY.  (Where only one figure is given it was
+   ### taken on the 45-row body and C52/C53 have moved the allocation
+   ### since, so it is a negative SCOPED TO THAT BODY in the usual sense.)
+
+     widthsweep   `no width change helps'.
+     partsweep    `no partition helps'.  It now sees five same-value groups
+                  (`D_80083780' over {w, w2, w3, w5}, `*(u16 *)(p + 0x38)'
+                  and `*(s16 *)(p + 0x38)' each over {b3, t},
+                  `*(u16 *)(p + 0x2C) - 0x50' over {b, t} and
+                  `(u8 *)D_800814A8' over {o, q2}) because C50/C51 gave it
+                  more to look at, and still nothing.
+     stmtsweep    **`no safe move helps'** -- and note that the PERENNIAL
+                  INVALID FIND IS GONE.  On the 175/89/48-row bodies its
+                  only find was `w = D_80083780;' moved -5 lines into the
+                  unreachable gap between `switch (...) {' and `case 0:'
+                  (173, then 87, then 46 -- it tracked the honest base for
+                  three visits).  On this body it proposes nothing.
+     refsweep     the 45-row run was STOPPED, not completed, when C52/C53
+                  superseded that body -- do NOT read it as a clean sweep.
+                  Nor was the 38-row run completed; see the block below.
+     devsweep     NOT RUN, on purpose: nine of its ten finds on this park
+                  have been uninitialised reads and the tenth became a
+                  four-row liability (C44).
+     the site-group merge/split sweep, rebuilt from this header's own recipe
+                  (a full round, ~250 cells, ~30 s on the standalone):
+                  **returns the base at 45.**  It is the sweep that found
+                  C50 and C51 on other bodies, and it is exhausted here.
+     the `MEM_IN_STRUCT_P' spelling sweep (NEW -- see "THREE SWEEPS
+                  tools/decomp DOES NOT HAVE") at three granularities over
+                  every line of the body carrying a `x->unk_NN' reference:
+                  182 cells, **177 of them exactly 45 and 5 at 47**.  The
+                  lever that bought C48 is exhausted at its one site.
+     the triple-site PRODUCT sweep (NEW): all six `v->unk_NN +=' triple
+                  sites x 6 permutations x 2 spellings = 72 cells.  Nothing
+                  anywhere beats 45; case 3/4's own `048 nonstruct' IS the
+                  base and case 5's `048'/`408'/`480' are exactly inert.
+     the two `combine_regs' ties (words 954/955 and 1053/1054) -- the
+                  previous header's own remaining idea, "a FRESH multi-block
+                  local plus a real second-block reference".  **Measured on
+                  the 48-row body, and every cell INERT:**
+                    tail `* 4', fresh `zz' holding the 0x16 read         48
+                    ... + `zz++; zz--;' in the `if ((t3 & 0xFF) >= 0x81)'
+                        arm / in the `else' arm / in BOTH arms       48/48/48
+                    ... + the pair BEFORE the use (reg_n_sets == 3)      48
+                    fresh `zz' holding the SHIFTED value, 1 set / 3 sets
+                                                                     48/48
+                    follower `* 10', the same two                     48/48
+                  **AND THE `if'/`else' CELLS ARE INERT FOR A REASON THIS
+                  PARK ALREADY WROTE DOWN:** `zz's last use is the `* 4',
+                  which is ABOVE the `if', so a pair in either arm sits
+                  after the last use, is dead code, and is deleted before
+                  `flow' counts it -- exactly the rule recorded for `o' in
+                  the else branch.  A second-block reference has to be
+                  BEFORE the use and there is no block boundary there.
+     hoisting case 3/4's `v->unk_14' read into a local, on the 48-row body:
+                  5 positions x 6 names x both spellings = 60 cells.  Every
+                  1130-word cell is EXACTLY 48; `t' costs a word at every
+                  position (1131/98) and `n2'/`dv' cost two (1132/70..73).
+     `volatile' at case 3/4's 0x14 read: 60 with C40's order, 62 with the
+                  natural one.  The brief's `output_dependence'
+                  volatile-group idiom is the WRONG lever at this site,
+                  because the target's own stream does NOT keep those nine
+                  insns in source order.
+     **THE CLAMP-TEMP PRODUCT SWEEP, 729 CELLS, AND IT IS EMPTY.**  The
+                  0x38 clamp appears in THREE arms (case 1, case 2, case 6)
+                  and C50 renamed only case 2's copy, so the obvious
+                  suspicion is that the three should agree.  All 729
+                  products of {t, b, b2, b3, b4, e, t3, i, a FRESH local}
+                  over the three arms were measured.  **Nothing is below
+                  45**, and the base configuration -- case 1 `t', case 2
+                  `b3', case 6 `t' -- is one of only four cells at 45 (the
+                  other three just swap case 6's `t' for a fresh local,
+                  which is inert, and case 1's likewise).
+                  **AND THE ASYMMETRY IS LOAD-BEARING, NOT AN ACCIDENT:**
+                  the MIRROR of C50 -- case 1 `b3', case 2 `t' -- is 47, two
+                  rows WORSE, as is every cell that puts `b3' in case 1
+                  instead of case 2.  `b4' in case 2 is 51.  So "make the
+                  three copies agree" is measured and wrong; the next visit
+                  should not spend a budget on it.
+     **AND IT IS NOT A TWO-SETS PROBLEM EITHER, WHICH IS THE OBVIOUS
+                  GUESS AFTER C49.**  Case 1's clamp `t' has TWO
+                  assignments (`t = *(u16 *)(p + 0x38);' and
+                  `t = *(s16 *)(p + 0x38);'), so the C49 lesson says give
+                  each its own name.  Measured: first set alone to a fresh
+                  local 45, second set alone 45, BOTH 45 -- and the stream
+                  is UNCHANGED, not merely the score: `lhu $s0, 0x38($s4)'
+                  at word 297 and `lh $s0, 0x38($s4)' at 324 survive both
+                  splits, so BOTH fresh names still get $s0.
+                  **SO THE SHARP QUESTION FOR THE NEXT VISIT IS A
+                  `global.c' ONE, NOT A `local-alloc.c' ONE:** that
+                  quantity is a global allocno either way (it is live in
+                  the ternary's condition and both arms, three basic
+                  blocks), it crosses NO call in case 1, and it does not
+                  overlap the pseudo that holds `$v1' at words 312..321 --
+                  and `find_reg' still gives it $s0 where the target has
+                  $v1.  Read `find_reg's pass-0 `regs_someone_prefers' skip
+                  and that allocno's own `.greg' conflict line; everything
+                  this park has derived so far has been `allocno_compare'
+                  and `local-alloc.c', and this one is neither.
+     the two 2-row `addu' operand-order rows (words 64/65 and 259/260, the
+                  `*(u8 **)(D_800E3D18 + (... & 0x1C))' index feeding
+                  func_8003DE58 in case 0 and in case 1's tail).  Ours emits
+                  `addu $v1, $v1, $v0' / `lw $a0, 0x0($v1)' where the target
+                  has `addu $v0, $v0, $v1' / `lw $a0, 0x0($v0)' -- the SAME
+                  two insns with the output tied to the other input, which
+                  is `combine_regs' choosing a different operand.  Measured
+                  and ALL INERT OR WORSE:
+                      writing the sum as `index + D_800E3D18' (legal C,
+                        `int + pointer') at the case-0 site / at the case-1
+                        tail site / at BOTH                       45/45/45
+                      the index through a FRESH `s32'                  45
+                      the index through `i' / `e'                   46/46
+                      the index through `t3' / `b2'                 50/50
+                      the whole address through a FRESH `u8 *'          49
+                  gcc canonicalises the commutative operands, so the source
+                  order of a `+' does not reach this at all.  If these two
+                  rows matter, the lever is on the OTHER input's quantity,
+                  not on the expression.
+
+   ### AND ON THE 38-ROW BODY SPECIFICALLY -- ALL RUN *SERIALLY*, ONE
+   ### PROCESS AT A TIME, WITH NO `--jobs' ANYWHERE.
+   ### `--jobs' is a `permrun' flag.  **`widthsweep' REFUSES it and then
+   ### sweeps NOTHING, which inside a five-tool loop reads exactly like a
+   ### sweep that ran and found nothing**, and the other four do not
+   ### validate flags at all, so an unknown flag is ignored or mis-parsed
+   ### into the positional list.  Separately, two CONCURRENT sweeps were
+   ### measured silently dropping ~6% of their candidates (71 of the first
+   ### 1200) where a serial run dropped 0 in 15576 -- and the failure is a
+   ### MISSING number that still prints a verdict.  So: serial, and the two
+   ### sweeps that are mine COUNT AND PRINT their missing measurements.
+
+     widthsweep   exit 0, `no width change helps'.
+     partsweep    exit 0, `no partition helps'.  FIVE same-value groups now
+                  -- `D_80083780' over {w, w2, w3, w5},
+                  `*(u16 *)(p + 0x38)' and `*(s16 *)(p + 0x38)' each over
+                  {b3, t}, `*(u16 *)(p + 0x2C) - 0x50' over {b, t}, and
+                  `(u8 *)D_800814A8' over {o, q2}.  C50/C51 gave it more to
+                  look at and it still finds nothing.
+     stmtsweep    exit 0, `no safe move helps', and **THE PERENNIAL INVALID
+                  FIND IS GONE.**  On the 175-, 89- and 48-row bodies its
+                  only find was `w = D_80083780;' moved -5 lines into the
+                  UNREACHABLE gap between `switch (...) {' and `case 0:'
+                  (173, then 87, then 46 -- it tracked the honest base for
+                  three visits).  On this body it proposes nothing.  Note it
+                  sees only EIGHT movable assignments here, which is why the
+                  single-statement position sweep is a separate tool.
+     the indexed-cast sweep (mine, NEW -- see "FOUR SWEEPS tools/decomp
+                  DOES NOT HAVE"): **COMPLETED on this body.**  339 cells
+                  over every `*(T *)(E + 0xN)' in the body, one occurrence
+                  at a time and then whole lines, run with nothing else
+                  measuring; best 38 = the base.  C53 is the only cell in
+                  it that ever paid and it paid only with C52, so the lever
+                  that produced two of this visit's six changes is
+                  exhausted in BOTH directions here.  **Caveat: that run
+                  was made before the script counted MISSING cells, so read
+                  its emptiness as "no cell beat the base among the 339
+                  that measured", not as "339 of 339 measured".**  The
+                  script counts them now.
+
+   ### FOUR THINGS WERE *NOT* RUN TO COMPLETION ON THE 38-ROW BODY.  SAYING
+   ### SO IS THE POINT -- AN UNFINISHED SWEEP MUST NOT READ AS AN EMPTY ONE.
+
+     refsweep     **STARTED AND STOPPED.**  It confirmed the standalone
+                  (`standalone agrees (38 rows, 1130 words)'), printed
+                  `base 38 rows, 1130/1130 words' and `25 name(s), 9222
+                  candidate insertion point(s)', and was killed by PID part
+                  way through when this visit ran out of time.  It printed
+                  no improvement before then, but **9222 points were not
+                  covered and this is NOT a clean sweep.**  (The 45-row run
+                  was stopped the same way, when C52/C53 superseded that
+                  body.)  **RUN THIS FIRST NEXT VISIT:** refsweep is the
+                  tool that found C21, C23's position, C41 and C47, it is
+                  the only one of the five never completed on this body,
+                  and `--rounds 1' over 9222 points is about twenty minutes.
+     the site-group merge/split sweep (mine)  -- queued behind refsweep and
+                  never started on the 38-row body.  It DID return the base
+                  on the 45-row body (a full round, ~250 cells), and C50 and
+                  C51 both came out of it on other bodies, so it is worth
+                  re-running here.
+     the single-statement position sweep (mine)  -- written
+                  (`possweep.py': every single-line statement moved -4..+4
+                  lines, brace-depth crossings refused, MISSING cells
+                  counted and printed) and never started.  **This is the
+                  axis stmtsweep does not cover** -- stmtsweep sees EIGHT
+                  movable assignments on this body -- and C52, which closed
+                  F1, is exactly a single-statement move that stmtsweep
+                  cannot propose.  So this one is not a formality.
+     devsweep    deliberately not run: nine of its ten finds on this park
+                  have been uninitialised reads and the tenth became a
+                  four-row liability (C44).
+
+   ### THE GRANULARITY OF EVERY SWEEP ABOVE, STATED, BECAUSE A GROUP
+   ### NEGATIVE IS NOT A NEGATIVE FOR ITS PARTS
+
+   A rejected MULTI-statement change says nothing about its single-move
+   subsets, so here is exactly what each axis was measured at:
+
+     the `+=' reorder        ALL SIX PERMUTATIONS of the three adjacent
+                             statements, at all six triple sites, crossed
+                             with both spellings.  Six permutations is the
+                             COMPLETE group on three statements, so there is
+                             no unmeasured subset here.
+     `MEM_IN_STRUCT_P'       per LINE, per contiguous RUN, per REGION and
+       (clearing the flag)   whole-body -- i.e. the group cells AND all of
+                             their singleton subsets.
+     the indexed cast        per OCCURRENCE and then per LINE.
+       (setting the flag)
+     `w = D_80083780;'       a SINGLE statement, all eight legal positions.
+     widthsweep/partsweep/   single changes by construction.
+       refsweep/stmtsweep
+     the merge/split sweep   per (NAME, ARM) SITE GROUP, which is the
+                             granularity this header recommends and which is
+                             a def-use CLUSTER in every arm of this switch.
+                             **THE FINER CUT IS NOT MEASURED AND SHOULD NOT
+                             BE SWEPT BLIND:** below an arm the right unit is
+                             the DEF-USE CHAIN, not the occurrence, because
+                             renaming ONE occurrence of a name breaks the
+                             chain and changes the program -- case 5's `o'
+                             alone holds two values (`(u8 *)D_800814A8' and
+                             the loop's `*(u8 **)(o + 0x5C) + 0x20'), and a
+                             per-occurrence sweep would propose cutting
+                             between them.  That is the same defect class as
+                             devsweep's uninitialised conditions and
+                             stmtsweep's unreachable move.  A per-chain sweep
+                             needs a dataflow model; it would be the fifth
+                             sweep this park wants and nobody has built it.
+     the single-statement    **NOT RUN ON THIS BODY until the line at the end
+       position sweep        of this block.**  stmtsweep sees only EIGHT
+                             movable assignments here; the park's own
+                             ~2000-cell position sweep was run on the 61-row
+                             body and is a negative scoped to it.
+
+   ### THE SECOND VISIT'S STATE, SUPERSEDED BY THE BLOCK ABOVE.  Every
+   ### figure below it is still correct FOR THE BODY IT WAS MEASURED ON --
+   ### which is no longer the body in this file.  C40 in particular is
+   ### UNDONE by C48; its table is still the right table for the
+   ### `v->unk_NN' spelling.
+
+   STATE 2026-12-01 (second visit of the day): WORD-EXACT AT 1130 / 1130
+   WITH 60 ALIGNED ROWS.  Reproduced from a PRISTINE splice of committed
    csrc: `parksplice.py func_s62_80024DAC <copy>' prints
    "1130 words, 60 aligned differences"; `ovlverify' reads 1130/1130.
    `parkcheck.py': 10 parks checked, 0 bad.  clang-format: no replacements.
@@ -70,6 +574,16 @@
        Register 80 used 172 times across 1968 insns; ...
 
    -> `allocno_n_refs[80] = 172', `allocno_live_length[80] = 1968'.
+   **AND SCOPE THE PARSE TO THE FUNCTION'S OWN `;; Function' SECTION.**  A
+   unit holds many definitions and `.lreg'/`.greg' carry one section each,
+   so a whole-file read answers from the wrong function -- which is what
+   made this formula look non-monotonic on a sibling park.  Every figure in
+   this header was read from an `onefunc.py' STANDALONE, where
+   `grep -c ';; Function'' is 1 in both dumps, so the scoping is automatic;
+   if you read the real unit instead, cut the section first.  The divide is
+   a double and the `* 10000 * allocno_size' comes after it (so the result
+   TRUNCATES to int -- p is 6165, not 6166), and the tie-break is the
+   allocno INDEX, so a tie cannot be inverted by any spelling.
    Sorting the `.greg' allocno list by that key reproduced
    `;; 38 regs to allocate: ...' **POSITION FOR POSITION, on all 38
    allocnos, on five different bodies of this function.**  So "which
@@ -154,7 +668,8 @@
    `lui $s1, %hi(D_80083780)' in jal#1's DELAY SLOT with
    `addiu $s1, $s1, %lo' after jal#2.  Both shapes are 1130 words; ours
    spends two free slots where the target spends one slot and one word.
-   See the F1 section below, which is still correct about the mechanism.
+   See the F1 section below -- correct about the MECHANISM, wrong about
+   the conclusion (C52 closes F1 with a statement move).
 
    ### CROSS-VALUE MERGES AND SPLITS: 67 ROWS, AND THE SEARCH IS NOW DONE
    ### BY SCRIPT.  THIS IS WHERE EVERYTHING AFTER 175 CAME FROM.
@@ -415,6 +930,9 @@
 
    ### A THIRD AXIS: CROSS-VALUE MERGES AND SPLITS BY SITE GROUP, AND A
    ### FOURTH: THE SINGLE-STATEMENT POSITION SWEEP.  BOTH ARE NEW SCRIPTS.
+   ### (A FIFTH WAS ADDED ON THE THIRD VISIT -- THE `MEM_IN_STRUCT_P'
+   ### SPELLING SWEEP, WHICH IS WHERE C48 CAME FROM.  See "THREE SWEEPS
+   ### tools/decomp DOES NOT HAVE" below.)
 
    See "TWO SWEEPS tools/decomp DOES NOT HAVE" below for what they do.
    Between them they found 110 of the 219 rows this visit closed, and both
@@ -492,8 +1010,10 @@
    `%hi'/`%lo' pair for D_80083780 is now ONE register,
    `lui $s0,0x0' / `addiu $s0,$s0,0', the same single-register shape as the
    target's `lui $s1' / `addiu $s1,$s1'; only the POSITION still differs,
-   and the F1 section below is still correct that no statement position
-   splits the pair across the two calls.)  Read off the `R' rows:
+   and the F1 section below says no statement position splits the pair
+   across the two calls -- **WHICH IS WRONG; C52 does exactly that and F1
+   is closed.  See "C52 + C53" at the top of this header.**)  Read off the
+   `R' rows:
        here                       target
        w                 -> $s0   $s1
        %hi(D_800E3D7C)   -> $s1   $s2
@@ -582,24 +1102,98 @@
    working as advertised (an in-loop pair is worth EIGHT references, so
    doubling it overshoots).  refsweep does not try doubles; they are
    measured now and there is nothing there.
-   ### THE ONE EXPERIMENT I WOULD RUN FIRST NEXT TIME
+   ### WHERE TO GO NEXT FROM 38, IN THE ORDER I WOULD DO IT
 
-   **`refsweep --body <the b-split body>' (and `devsweep' nowhere).**
-   Splitting case 0's trig temp out of `b' into a fresh local -- four sites,
-   `b = func_80064584(...)', its `(b >> 4)' use, `b = func_800644B8(...)'
-   and its `(b >> 4)' use -- gives the target's case-0 register SHAPE by
-   making the trig temp a block-local quantity, which is what puts it in
-   $s0 ahead of `w' and the `%hi' and closes the three-way rotation that is
-   18 of the 61 rows.  It costs exactly ONE save/restore pair (1128 words).
-   So the whole question is "what second change claims the freed
-   callee-saved register", which is the shape refsweep searches: ~8800
-   cancelled-pair positions over 24 names.  The first visit's C2 is the
-   proof the save count moves (adding the `q' local took it 7 -> 8), and my
-   200-cell probe proves the word is recoverable (one cell at 1130 words).
-   Do not spot-probe it; sweep it.
+   **32 of the 38 rows are PURE REGISTER SUBSTITUTIONS and only 6 are
+   POSITION.**  The instruction stream is the target's stream everywhere
+   except three insns in case 3/4 and one inside words 104..113.  So this
+   is now an allocation problem almost end to end, and the three remaining
+   items are independent.
 
-   ### TWO SWEEPS tools/decomp DOES NOT HAVE, AND THEY FOUND 110 OF THE 219
-   ### ROWS THIS VISIT CLOSED.  BUILD THEM; THEY ARE THIRTY LINES EACH.
+   **(1) CASE 0, words 64..113, 18 rows -- THE BIGGEST ITEM AND THE
+   CHEAPEST TO READ.**  Three separate faults, all register-only:
+     (a) words 64/65 AND 259/260 are THE SAME two-insn idiom at two sites
+         (the `*(u8 **)(D_800E3D18 + (... & 0x1C))' index feeding
+         func_8003DE58, in case 0 and in case 1's tail).  Ours emits
+         `addu $v1, $v1, $v0' / `lw $a0, 0x0($v1)' and the target
+         `addu $v0, $v0, $v1' / `lw $a0, 0x0($v0)' -- the same two insns
+         with `combine_regs' tying the output to the OTHER input.  Four
+         rows for one fact.  Everything source-level is measured and inert
+         (see the sweeps block); the lever is on the OTHER input's
+         quantity, not on the expression.
+     (b) words 80..89, nine rows: `sra $v1, $s0, 4' against the target's
+         `sra $s0, $s0, 4' and then an $a0/$v1/$v0 rotation through the
+         `p + 0x28' store.  The `sra' is the IN-PLACE tie that C50
+         deliberately forfeits (C50 makes `b3' multi-block to buy the
+         eighth save), so **this is the alternative side of the C49/C50
+         trade and it is the one place where the two are known to conflict.**
+         If a seventh callee-saved allocno can be found that is NOT `b3'
+         going multi-block -- the measured field is in the C49/C50 block
+         above -- these nine rows come with it.
+     (c) words 104..113, the `p + 0x2C' computation: `b' (C51's name for the
+         old `t2') is in $s2 where the target has $v1, and our
+         `addiu $s2, $v0, -0x50' lands three insns early.  This is the
+         price C51 paid.  The indexed-cast lever is measured at both the
+         0x2A and the 0x2C sites and does not help (0x2A is a 58-row
+         REGRESSION; 0x2C is inert).
+
+   **(2) CASE 1's 0x38 CLAMP, words 297..337, 8 rows.**  Case 1's `t' is in
+   $s0 where the target keeps it in $v1.  **THE WHOLE NAMING AXIS IS
+   MEASURED EMPTY** -- the 729-cell product over the three clamp arms, the
+   full site-group merge/split sweep, and splitting `t' per SET into two
+   fresh locals (which leaves the stream UNCHANGED, both fresh names still
+   get $s0).  **So this is a `global.c' `find_reg' question**: a global
+   allocno that crosses no call in case 1 and does not overlap the `$v1'
+   user at words 312..321 is nevertheless given $s0.  Read `find_reg's
+   pass-0 `regs_someone_prefers' skip and that allocno's own `.greg'
+   conflict line.  Everything this park has derived has been
+   `allocno_compare' and `local-alloc.c'; this one is neither, and it is
+   the only item here that has a named pass nobody has opened.
+
+   **(3) CASE 3/4, words 476..491, 6 rows -- THE ONLY POSITION ROWS LEFT.**
+   Three insns: `lw $a1, 0x14($s5)' 5 insns early, `addu $v1, $v1, $a1' 3
+   early, `lw $a0, %lo(D_800E3D7C)($v0)' 2 late.  C48 closed every REGISTER
+   row here and the `MEM_IN_STRUCT_P' axis is exhausted at the site in both
+   directions.  **WHAT THE `.sched' DUMP SAYS, so the next visit does not
+   re-derive it** (block 50, insns 1144..1220, read on the 48-row body):
+   every memory insn after the `jal func_800644B8' has priority **3** --
+   they all depend on the CALL, which flushes sched's pending lists -- and
+   the three `addu's and three `sw's have **4**.  The three stores are
+   1181 (0x0), 1190 (0x8), 1199 (0x4), all three are in the ready list
+   together at T-1 of the BACKWARD scan, `rank_for_schedule' ties them on
+   priority and on class, so the LUID key decides and the LAST store in
+   SOURCE order is emitted last.  `lw 0x14' is insn 1186; the dump prints
+   `blocking insn 1186 for 1 cycles' at T-21 and chooses it at T-22, two
+   cycles from the end of the scan, which is why it comes out SECOND in the
+   stream.  **That is as far as I got -- the trace is readable, the fix is
+   not derived.**
+
+   **(4) THE TWO `combine_regs' TIES, words 954/955 and 1053/1054, 4 rows.**
+   Exhausted as far as naming the operand goes (twelve cells, all inert,
+   including the previous header's own idea).  The target's
+   `sll $s2, $v0, k' puts a TWO-INSN intermediate in a CALLEE-SAVED
+   register, which `find_free_reg' only does for a quantity with
+   `qty_n_calls_crossed != 0' (it starts `used' from `call_used_reg_set'),
+   and there is no call between the `lh' and the `sh' at either site.  So
+   either that pseudo is a GLOBAL allocno in the target, or the target's
+   source computes the value on the other side of a call.  **Settle that by
+   reading, not by sweeping.**
+
+   AND THE GENERAL LESSON OF THIS VISIT, which the next one should budget
+   for: **five of this visit's six changes came from PRODUCTS, not from
+   single changes.**  Every sweep in tools/decomp plus the four in this
+   header returned the base on the 60-row body, on the 48-row body and on
+   the 45-row body.  C48 is a 2-cell product (order x spelling),
+   C49+C50+C51 is a 3-cell one, C52+C53 another 2-cell one -- and in every
+   case BOTH halves were regressions, two of them by a WORD in opposite
+   directions.  When the single-change space is empty on this function the
+   next axis is not a bigger single-change sweep; it is the product of two
+   cheap ones, and `refsweep's word-gap-first ranking is the right key for
+   the second half of such a pair.
+
+   ### FOUR SWEEPS tools/decomp DOES NOT HAVE.  (1) AND (2) FOUND 110 OF
+   ### THE SECOND VISIT'S 219 ROWS; (3) AND (4) FOUND 18 OF THE THIRD
+   ### VISIT'S 22.  BUILD THEM; THEY ARE THIRTY LINES EACH.
 
    (1) **THE SITE-GROUP MERGE/SPLIT SWEEP.**  Parse the body; read the
        declaration block for {name -> declared type}; find the region
@@ -631,6 +1225,37 @@
        and skipping declarations and the `else'/`break'/`case'/`}'/`do'/
        `while' lines.  Keep only 1130-word results.  ~2000 cells, twenty
        minutes.  **Gate every find for read-before-write.**
+
+   (3) **THE `MEM_IN_STRUCT_P' SPELLING SWEEP, AND IT MUST BE RUN AT MORE
+       THAN ONE GRANULARITY.**  For every line of the body carrying a
+       `base->field' reference, rewrite ALL of that line's struct references
+       as `*(TYPE *)((u8 *)base + off)' -- which clears `MEM_IN_STRUCT_P',
+       because `expr.c:5332-5350' sets the flag WHERE THE CAST SITS -- and
+       measure.  Then do it again for each contiguous RUN of such lines, for
+       each whole REGION, and for the whole body.  Identifiers are swapped
+       by a TOKEN SCAN, never a regex, and a token preceded by `->' or `.'
+       is a field and is skipped.
+       **THE PER-LINE PASS ALONE WOULD HAVE MISSED C48 ENTIRELY** -- all 71
+       single-line cells are inert; the find is three lines at once AND a
+       statement reorder.  So run it crossed with the permutation sweep at
+       any site that has several stores to one object (the product is 72
+       cells at six sites; it is seconds).
+       The reverse direction is available too and was not needed here: this
+       body already spells every non-struct field of `v' as
+       `*(s16 *)((u8 *)v + 0xNN)', so only `unk_00'..`unk_14' had a struct
+       spelling to clear.
+
+   (4) **THE INDEXED-CAST SWEEP, WHICH IS (3) IN REVERSE.**  For every
+       `*(T *)(E + 0xN)' in the body where `sizeof(T)' divides N, rewrite it
+       as `*((T *)E + 0xM)'.  That is the SAME LVALUE with
+       `MEM_IN_STRUCT_P' SET instead of clear, because `expr.c:5332-5350'
+       sets the flag where the CAST sits.  Measure one occurrence at a time
+       AND then whole lines; 339 cells here, seconds on the standalone.  It
+       produced C53 (and C53 needs C52, so run it crossed with a statement
+       move).  **A hand-written scanner, not a regex:** find `*(', take the
+       type to the matching `)', require the next character to be `(', take
+       the inner expression to ITS matching `)', and accept only a trailing
+       ` + 0x..' with at most one leading `(u8 *)' cast on the base.
 
    ### THE SECOND VISIT'S LADDER, 280 -> 60.  Cumulative unless marked.
    Every figure is `built words / aligned rows' from `aligndiff' on the
@@ -730,19 +1355,61 @@
    |     sequentially (800251C8..800251EC), which a block-local can    |       |      |
    |     have and a name shared with case 0 cannot.  Splitting from    |       |      |
    |     the case-0 side instead is also 69, as is `w@case0 -> q'.     |       |      |
-   | C46 case 5: `*(s16 *)(p + 0x46) = n;' moved BELOW the two        | 1130  |  61  |  <- THE BODY BELOW
+   | C46 case 5: `*(s16 *)(p + 0x46) = n;' moved BELOW the two        | 1130  |  61  |
    |     `*(u8 *)(p + 0x98/0x99) = ...' stores, i.e. to just before    |       |      |
    |     `if (n <= 0)'.  Positions: as written 69, one down 1131,      |       |      |
    |     two down (this) 61, inside the `if' 74.  **Eight rows for a   |       |      |
    |     statement move, and the single biggest change of the second   |       |      |
    |     half of this visit.**                                        |       |      |
-   | C47 case 0: cancelled `t2++; t2--;' before the                   | 1130  |  60  |  <- THE BODY BELOW
+   | C47 case 0: cancelled `t2++; t2--;' before the                   | 1130  |  60  |
    |     `*(s16 *)(p + 0x28) = ... + ((*(u16 *)(w + 0x2) - (b >> 4))   |       |      |
    |     + (t2 >> 4));' statement.  refsweep found it on this body.    |       |      |
    |     `t2' is assigned on the line above, so it is safe.  At the    |       |      |
    |     same position `b++/--', `w++/--', `t++/--' and `e++/--' are   |       |      |
    |     all exactly INERT at 61 -- the NAME is the whole value, as it  |       |      |
    |     was for C41.                                                 |       |      |
+   | C48 **UNDO C40 AND CAST THE THREE DESTINATIONS.**  case 3/4's     | 1130  |  48  |
+   |     three `+=' become, in the NATURAL order,                      |       |      |
+   |         *(s32 *)((u8 *)v + 0x0) += v->unk_0C;                     |       |      |
+   |         *(s32 *)((u8 *)v + 0x4) += v->unk_10;                     |       |      |
+   |         *(s32 *)((u8 *)v + 0x8) += v->unk_14;                     |       |      |
+   |     A PAIR: natural order alone 62, the three casts alone (with    |       |      |
+   |     C40's order) 59, together 48.  The three SOURCES and all 61     |       |      |
+   |     other subsets of the six references do not help; the LOADS are  |       |      |
+   |     irrelevant.  `MEM_IN_STRUCT_P', set where the CAST sits         |       |      |
+   |     (expr.c:5332-5350) and consulted by `true_dependence'           |       |      |
+   |     (sched.c:835-862).  See "C48" at the top of this header.        |       |      |
+   | C49 case 0's TWO trig pairs into TWO fresh locals `b3' and `b4'   | 1128  | 418  |
+   |     -- ONE fresh local over all four sites has TWO SETS and        |       |      |
+   |     local_alloc skips it (local-alloc.c:472): that spelling is      |       |      |
+   |     1128/429.  ALONE this is one word SHORT and +370 rows.          |       |      |
+   | C50 CASE 2's five `t' lines -> `b3'.  ALONE on the 48-row body      | 1130  |  56  |
+   |     (as `-> b2', since `b3' does not exist there) it is +8 rows.    |       |      |
+   |     This is what gives the SEVENTH callee-saved register back: it   |       |      |
+   |     makes `b3' MULTI-BLOCK, so `b3' leaves local_alloc.             |       |      |
+   | C51 CASE 0's six `t2' lines -> `b' (both of t2's case-0 values);    | 1126  |  79  |
+   |     `t2' then has no references and its declaration is REMOVED      |       |      |
+   |     (removing it is exactly inert).  ALONE: FOUR words short.       |       |      |
+   | C49 + C50                                                          | 1130  | 253  |
+   | C49 + C51                                                          | 1128  | 419  |
+   | C48 + C49 + C50 + C51                                             | 1130  |  45  |
+   |     No PAIR of C49/C50/C51 beats the 48-row body; the TRIPLE does.  |       |      |
+   | C52 case 0: `w = D_80083780;' moved DOWN, to just after            | 1131  |  44  |
+   |     `b = func_80064584(*(s16 *)(D_800E3D7C + 0x2A) - 0x400);'.      |       |      |
+   |     ALONE it is ONE WORD LONG.  **F1's `lui' lands in the second     |       |      |
+   |     jal's DELAY SLOT at word 72 and the `addiu' at 79, exactly the   |       |      |
+   |     target, and words 66..79 and 90..104 go fully `='.**            |       |      |
+   | C53 case 0: the `p + 0x28' STORE as an INDEXED CAST,                | 1129  |  43  |
+   |     `*((s16 *)p + 0x14) = ...'.  ALONE (on the 45-row body) it is    |       |      |
+   |     one word SHORT.  Sets `MEM_IN_STRUCT_P' (expr.c:5332-5350 puts   |       |      |
+   |     the flag WHERE THE CAST SITS), so `true_dependence' discards the  |       |      |
+   |     store's conflict with the non-struct non-varying                 |       |      |
+   |     `lw %lo(D_800E3D7C)' and that load fills the store's delay.      |       |      |
+   | **C48 + C49 + C50 + C51 + C52 + C53 -- THE BODY BELOW**            | 1130  |  38  |  <- THE BODY BELOW
+   |     C52 and C53 are off by a word in OPPOSITE directions and each    |       |      |
+   |     is a regression; together they are six rows and word-exact.      |       |      |
+   |     NOTE: C47's cancelled pair is spelled `b++; b--;' in the body,    |       |      |
+   |     because C51 renamed case 0's `t2' to `b'.                        |       |      |
    | ALONE after C29+C30: `n2' fully -> `n'                       | 1130  | 119  |
 
    THE LEGALITY OF C33..C46, by inspection, because none of them is
@@ -777,6 +1444,49 @@
           it moves past read `p + 0x40'/`p + 0x42' and write
           `p + 0x98'/`p + 0x99', all distinct bytes of the same payload, and
           `n' is not touched.
+     C48  TWO independent things, both semantics-preserving.  The REORDER:
+          the three `+=' touch disjoint words of `*v' (0x0, 0x4, 0x8) and
+          read three other disjoint words (0xC, 0x10, 0x14) that none of
+          them writes, so every permutation computes the same thing -- the
+          same argument C39/C40 already made.  The RESPELLING:
+          `*(s32 *)((u8 *)v + 0x0)' and `v->unk_00' name the same `s32' at
+          the same offset of the same object (UnkVec is three `s32' pairs,
+          0x0..0x14, no padding), so the two forms are the same lvalue with
+          the same type and the same alignment.  It IS A DEVICE -- the cast
+          is there for `MEM_IN_STRUCT_P' and nothing else -- but it is
+          plain C, it needs no device decision, and this body already
+          spells every non-struct field of `v' the same way
+          (`*(s16 *)((u8 *)v + 0xA)' and twelve more), so it does not even
+          read as foreign.
+     C49  trivially legal: `b3' and `b4' are fresh locals, each written
+          before read, each inside case 0.
+     C50  `b3' is written and read only inside case 0, and case 0 falls
+          through into case 1 and NOT into case 2, so `b3' is dead on entry
+          to case 2; case 2 writes `t'/`b3' (`b3 = *(u16 *)(p + 0x38);')
+          before it reads it, and case 2 ends in `break'.  `t's other uses
+          -- case 1, case 3/4's w4[] reads, case 6 and the shared tail --
+          are untouched.
+     C51  `b' holds two case-0 values after this, each written immediately
+          before its only use, and `b' is DEAD at the fall-through into
+          case 1 because case 1's first statement is
+          `b = func_800A07D0(...)'.  `b' is not read anywhere in case 0
+          before it is written.  C47's cancelled pair rides along on `b'
+          instead of `t2' and is still definitely-assigned (the line above
+          it assigns `b').
+     C52  a statement MOVE inside one basic block.  `w's only use is the
+          `p + 0x28' store below it; the two statements it moves past are
+          `b3 = func_80064584(*(s16 *)(D_800E3D7C + 0x2A));' and
+          `b = func_80064584(*(s16 *)(D_800E3D7C + 0x2A) - 0x400);', which
+          neither read nor write `w' nor `D_80083780'.  (Both are calls, so
+          they could in principle store to `D_80083780' -- but the whole
+          body already reads `D_80083780' AFTER those calls in every arm,
+          including case 1's tail and case 3/4, so no reading of this
+          function treats that global as clobbered by them.)
+     C53  `*((s16 *)p + 0x14)' and `*(s16 *)(p + 0x28)' are the SAME lvalue:
+          `(s16 *)p + 0x14' scales by `sizeof(s16)' to `p + 0x28', the type
+          is `s16' either way, and the alignment is the same.  It IS a
+          device -- the indexed form is there for `MEM_IN_STRUCT_P' and
+          nothing else -- but it is plain C and needs no device decision.
 
    THE LEGALITY OF EVERY ONE OF C24..C32, by inspection, because none of them
    is something a sweep can gate:
@@ -837,7 +1547,7 @@
    |     (on top of C11 -- 2 rows WORSE alone, 1 word closer)    |       |      |
    | C13 shared tail: cancelled `s++; s--;' before              | 1131  | 321  |
    |     `t += (0x2000 - t) >> 2;'                               |       |      |
-   | C14 case 0: cancelled `v++; v--;' before                   | 1130  | 318  |  <- THE BODY BELOW
+   | C14 case 0: cancelled `v++; v--;' before                   | 1130  | 318  |  [NOT the body: C22 dropped it, C21 replaced it]
    |     `b = func_80064584(*(s16 *)(D_800E3D7C + 0x2A));'       |       |      |
    |     **CLOSES F1**: word-exact AND 8 saves AND a flat jal    |       |      |
    |     pairing.  refsweep found it; verified by hand.          |       |      |
@@ -858,7 +1568,7 @@
    | C19 shared tail: cancelled `s++; s--;' before               | 1130  | 281  |
    |     `s->unk_0C[0] = n2;'   (refsweep; this is a SECOND `s'   |       |      |
    |     pair, the first being C13)                              |       |      |
-   | C20 shared tail: `do { s->unk_20 = t; } while (0);'          | 1130  | 280  |  <- THE BODY BELOW
+   | C20 shared tail: `do { s->unk_20 = t; } while (0);'          | 1130  | 280  |  [NOT the body: C44 dropped it]
    |     (devsweep; the ONE device of its six finds that is both  |       |      |
    |      SAFE and worth anything -- no condition variable at     |       |      |
    |      all, so there is nothing to gate)                      |       |      |
@@ -975,7 +1685,15 @@
    than one value now and the partition is nowhere near searched.
 
 
-   F1 -- CASE 0's ADDRESS PAIR WILL NOT SPLIT.  Target, 80024EC8..80024EF0:
+   F1 -- CASE 0's ADDRESS PAIR WILL NOT SPLIT.
+   **[THIRD VISIT, 2026-12-01: THIS WHOLE SECTION'S CONCLUSION IS WRONG AND
+   F1 IS CLOSED.  C52 -- `w = D_80083780;' moved DOWN to just after
+   `b = func_80064584(*(s16 *)(D_800E3D7C + 0x2A) - 0x400);' -- puts the
+   `lui' in the second jal's delay slot and the `addiu' after the third,
+   byte-identical to the target.  It IS a statement-position problem and it
+   WAS a sweep target; the nine spellings below were all measured before
+   C49/C50/C51 moved the allocation.  Read it as history.]**
+   Target, 80024EC8..80024EF0:
        jal  func_80064584
        lui  $s1, %hi(D_80083780)      <- the jal's DELAY SLOT
        ... lw/nop/lh/addu ...
@@ -1016,7 +1734,9 @@
    LO_SUM (the insn immediately before the call) in every spelling where the
    pair sits before jal#1, and the HIGH is in a CALLER-SAVED register, so it
    is not a candidate for a slot across a call.
-   SO F1 IS NOT A STATEMENT-POSITION PROBLEM AND NOT A SWEEP TARGET.  The
+   SO F1 IS NOT A STATEMENT-POSITION PROBLEM AND NOT A SWEEP TARGET.
+   **[WRONG -- see the bracketed note at the head of this section.  It is
+   exactly a statement-position problem, and C52 is the position.]**  The
    target's shape needs the HIGH and the LO_SUM to come from DIFFERENT SOURCE
    CONSTRUCTS -- most plausibly a SECOND reference to D_80083780 before jal#1
    whose HIGH cse then shares with the LO_SUM after jal#2 (cse records the
@@ -1047,7 +1767,8 @@
        pre-C11:  `w =' after both calls                        1130 / 533
        pre-C11:  D_80083780 inline at both uses                1128 / 539
        post-C11: `w =' after both calls                        1132 / 325
-       post-C11: `w =' before the first call  <- THE BODY      1131 / 327
+       post-C11: `w =' before the first call  [NOT the body; and see
+         C52 -- moving `w =' DOWN is what closes F1]   1131 / 327
        post-C11: `w =' between the two calls                   1131 / 329
        post-C11: `w =' first statement of case 0               1132 / 329
        post-C11: D_80083780 inline at both uses                1130 / 479
@@ -1172,10 +1893,11 @@ void func_s62_80024DAC(u8 *p, UnkVec *v, UnkSlot *s)
     s32 i;
     s32 b;
     s32 b2;
+    s32 b3;
+    s32 b4;
     s32 e;
     s32 t;
     s32 t3;
-    s32 t2;
     s16 n;
     s16 dv;
     s16 n2;
@@ -1203,21 +1925,21 @@ void func_s62_80024DAC(u8 *p, UnkVec *v, UnkSlot *s)
                 *(u8 **)(D_800E3D18 +
                          (((D_80083228 + *(s16 *)(D_800E3D7C + 0x2A) + 0x100) >> 7) & 0x1C)),
                 (UnkSlot *)D_80082E80, (s16 *)(p + 0x28), 0);
-            w = D_80083780;
             s++;
             s--;
-            b = func_80064584(*(s16 *)(D_800E3D7C + 0x2A));
-            t2 = func_80064584(*(s16 *)(D_800E3D7C + 0x2A) - 0x400);
-            t2++;
-            t2--;
-            *(s16 *)(p + 0x28) = *(u16 *)(p + 0x28) + ((*(u16 *)(w + 0x2) - (b >> 4)) + (t2 >> 4));
-            b = func_800644B8(*(s16 *)(D_800E3D7C + 0x2A));
+            b3 = func_80064584(*(s16 *)(D_800E3D7C + 0x2A));
+            b = func_80064584(*(s16 *)(D_800E3D7C + 0x2A) - 0x400);
+            w = D_80083780;
+            b++;
+            b--;
+            *((s16 *)p + 0x14) = *(u16 *)(p + 0x28) + ((*(u16 *)(w + 0x2) - (b3 >> 4)) + (b >> 4));
+            b4 = func_800644B8(*(s16 *)(D_800E3D7C + 0x2A));
             *(s16 *)(p + 0x2A) =
                 *(u16 *)(p + 0x2A) +
-                ((*(u16 *)(w + 0x6) - (b >> 4)) +
+                ((*(u16 *)(w + 0x6) - (b4 >> 4)) +
                  (func_800644B8(*(s16 *)(D_800E3D7C + 0x2A) - 0x400) >> 4));
-            t2 = *(u16 *)(p + 0x2C) - 0x50;
-            *(s16 *)(p + 0x2C) = *(u16 *)(D_800E3D7C + 0x88) + t2;
+            b = *(u16 *)(p + 0x2C) - 0x50;
+            *(s16 *)(p + 0x2C) = *(u16 *)(D_800E3D7C + 0x88) + b;
             dv = 0x10;
             *(s16 *)(p + 0x34) = dv;
             v->unk_14 = ((*(s16 *)(p + 0x2C) - *(s16 *)((u8 *)v + 0xA)) << 16) / dv;
@@ -1277,17 +1999,17 @@ void func_s62_80024DAC(u8 *p, UnkVec *v, UnkSlot *s)
         case 2:
             b = func_800A07D0(*(s16 *)((u8 *)v + 0x2), *(s16 *)((u8 *)v + 0x6), *(s16 *)(p + 0x28),
                               *(s16 *)(p + 0x2A));
-            t = *(u16 *)(p + 0x38);
-            *(s16 *)(p + 0x38) = ((t & 0x800) != 0) ? (t | 0xF800) : (t & 0x7FF);
+            b3 = *(u16 *)(p + 0x38);
+            *(s16 *)(p + 0x38) = ((b3 & 0x800) != 0) ? (b3 | 0xF800) : (b3 & 0x7FF);
             b = ((b & 0x800) != 0) ? (b | -0x800) : (b & 0x7FF);
             if (__builtin_abs(*(s16 *)(p + 0x38) - b) > 0x800)
             {
                 *(s16 *)(p + 0x38) = (b & -0x1000) | (*(u16 *)(p + 0x38) & 0xFFF);
             }
-            t = *(s16 *)(p + 0x38);
-            if (__builtin_abs(b - t) > 0x80)
+            b3 = *(s16 *)(p + 0x38);
+            if (__builtin_abs(b - b3) > 0x80)
             {
-                *(s16 *)(p + 0x38) = (*(s16 *)(p + 0x96) != 0) ? (t + 0x80) : (t - 0x80);
+                *(s16 *)(p + 0x38) = (*(s16 *)(p + 0x96) != 0) ? (b3 + 0x80) : (b3 - 0x80);
             }
             else
             {
@@ -1340,9 +2062,9 @@ void func_s62_80024DAC(u8 *p, UnkVec *v, UnkSlot *s)
             }
             v->unk_0C = func_80064584(*(s16 *)(p + 0x38)) << 8;
             v->unk_10 = func_800644B8(*(s16 *)(p + 0x38)) << 8;
-            v->unk_00 += v->unk_0C;
-            v->unk_08 += v->unk_14;
-            v->unk_04 += v->unk_10;
+            *(s32 *)((u8 *)v + 0x0) += v->unk_0C;
+            *(s32 *)((u8 *)v + 0x4) += v->unk_10;
+            *(s32 *)((u8 *)v + 0x8) += v->unk_14;
             *(s16 *)((u8 *)v + 0x16) = 0x16;
             if (*(s16 *)(D_800E3D7C + 0x88) < *(s16 *)((u8 *)v + 0xA))
             {
