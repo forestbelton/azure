@@ -9,10 +9,142 @@
    device this morning for the same reason and got nothing.  So do not spend a
    visit on it; the route is closed by the backend, not by this body.
 
-   That leaves the park's named route as the only one open: a copy connecting
-   something that CONFLICTS with `e' and RANKS BELOW it to a pseudo local-alloc
-   has already placed in $v1.  This visit's own device moved the former
-   candidate to $v0, so a new $v1 local-alloc holder has to be found first.
+   =====================================================================
+   STATE 2026-12-01 (agent a768d, FOURTH visit): 280/280 WORD-EXACT,
+   6 ALIGNED ROWS, UNCHANGED.  GROUP D -- THE LAST 6 ROWS -- IS NOW
+   CLOSED BY PROOF, and the proof is a COUNTING argument over
+   `regs_someone_prefers' that the compiler's own dumps settle outright.
+   Baseline re-verified FIRST from a pristine splice of committed
+   csrc/ovl_dng_lo16.c: aligndiff 280/280 words / 6 rows, ovlverify
+   280/280 words / 6 differing.  I RECOMMEND RECORDING 6 AS FINAL.
+   =====================================================================
+
+   WHICH find_reg PASS CHOSE $v1 -- IT IS PASS 0, SO THE PREFERS ROUTE
+   WAS GENUINELY LIVE.  The dispatcher was right to make this the first
+   question: pass 1 does `COPY_HARD_REG_SET (used, used1)' at
+   global.c:966 and throws BOTH the `~regs_used_so_far' and the
+   `regs_someone_prefers' terms away, and it runs ONLY if pass 0 found
+   nothing -- so if pass 1 had made the choice the route would be
+   vacuous.  Settled from the dumps rather than by argument:
+
+     * `.lreg' flow info for `e':
+           Register 110 used 12 times across 5 insns in block 23;
+           dies in 2 places; GR_REGS or none.
+       There is NO `crosses N call(s)' CLAUSE, so
+       allocno_calls_crossed[110] == 0 and find_reg builds `used1' from
+       `fixed_reg_set', not from `call_used_reg_set'.  $v1 is therefore a
+       legal candidate in BOTH passes.  (That `e' ends up in $v1 -- a
+       call-used register -- is itself proof of the same thing: had the
+       count been non-zero, $v1 would sit in `used1' in both passes and
+       `e' could never hold it.)
+     * `regs_used_so_far' is seeded with every `call_used_regs[i]' at
+       global.c:353, and $v1 is call-used, so pass 0's
+       `IOR_COMPL (used, regs_used_so_far)' term does not exclude it.
+     * `regs_someone_prefers[110]' is EMPTY.  `.greg' prints exactly
+       three preference lines on this body -- `;; 93 preferences: 3',
+       `;; 95 preferences: 5', `;; 96 preferences: 6' -- and none of
+       93/95/96 appears in `;; 110 conflicts:'.  (preferences ==
+       full_preferences for single-word modes, as the park already
+       recorded.)
+
+   So pass 0 reaches regno 3, finds it free, and breaks.  PASS 1 NEVER
+   RAN, and populating `regs_someone_prefers[110]' WOULD have moved `e'.
+
+   AND HERE IS WHY IT STILL CANNOT REACH $t2.  MIPS defines no
+   REG_ALLOC_ORDER, so both passes scan ASCENDING regno, and
+   hard_reg_conflicts[110] is only {$v0, $sp}.  For `e' to pick $t2
+   (hard reg 10) the pass-0 `used' set must contain ALL SEVEN of
+   $v1(3), $a0(4), $a1(5), $a2(6), $a3(7), $t0(8), $t1(9).  MEASURED
+   this visit from a pristine splice, with instruction-free clobber-only
+   asms placed after `e = ly;' -- and the third row is the end-to-end
+   confirmation that the model is right:
+
+       __asm__("" ::: "$3")                     280 / 20   e -> $a0
+       __asm__("" ::: "$3","$8","$9")           280 / 61   e -> $a0
+       __asm__("" ::: "$3","$4","$5","$6",
+                      "$7","$8","$9")           280 / 69   e -> $t2,
+         and words 174 AND 177 MATCH THE TARGET EXACTLY -- they drop out
+         of the diff as `lhu $t2,0x20($sp)' and `lhu $t2,0x28($sp)' --
+         with the q-cluster scattered to $t3/$t4/$t5/$s0 instead.
+
+   So the target's register IS reachable, and ONLY by blocking all
+   seven.  The seven split in two, and the second group is impossible:
+
+   (1) $v1, $t0, $t1 ARE blockable by a hard conflict, and harmlessly:
+       nothing overlapping `e' wants $t0 or $t1.  The 280/61 row is the
+       proof that this is harmless BUT USELESS -- `e' simply takes $a0.
+   (2) $a0, $a1, $a2, $a3 ARE NOT.  A hard-register clobber is
+       SYMMETRIC: it conflicts with every pseudo live at that point, and
+       q2($a0), q1($a1), q0 and tx($a2), and the D_8006CCD8 base($a3)
+       are ALL live across BOTH of `e's ranges.  `e' is live 414-417 and
+       419-425; q0 dies at 417, q1 at 422, q2 at 425, and 217/234/253
+       run the whole loop body.  THERE IS NO POINT IN THE FUNCTION WHERE
+       `e' IS LIVE AND q2 AND THE BASE ARE NOT.  280/69 is what blocking
+       them costs.
+
+   THE ONLY ASYMMETRIC MECHANISM IS `regs_someone_prefers' -- it is
+   consulted in pass 0 only and it steers nobody but `e' -- AND IT CAN
+   SUPPLY AT MOST ONE OF THE FOUR.  `prune_preferences' (global.c:836)
+   builds it as the union of `hard_reg_full_preferences' over `e's
+   LOWER-PRIORITY CONFLICTING allocnos, after pruning each one with
+
+       temp = hard_reg_conflicts[j]
+            | (allocno_calls_crossed[j] ? call_used_reg_set : fixed_reg_set)
+            | ~reg_class_contents[reg_preferred_class (j)]
+
+   and `e' conflicts with 22 allocnos.  Read the `crosses N call(s)' and
+   `pref' clauses straight off `.lreg':
+
+     * SEVENTEEN of the 22 CROSS CALLS -- 80, 83, 89, 90, 91, 92, 94,
+       99, 100, 101, 102, 103, 104, 217, 224, 234, 253 -- so
+       `call_used_reg_set' is ORed in and EVERY ONE of bits 3..9 is
+       pruned from them.  That includes BOTH $a3 holders: 217 prints
+       `crosses 2 calls' and 234 prints `crosses 1 call'.
+     * FOUR of the remaining five are the product locals, and all four
+       print `pref LO_REG, else GR_REGS':
+           Register 105 used 6 times across 17 insns in block 23; pref LO_REG
+           Register 106 used 6 times across 11 insns in block 23; pref LO_REG
+           Register 107 used 6 times across  9 insns in block 23; pref LO_REG
+           Register 108 used 6 times across  7 insns in block 23; pref LO_REG
+       `reg_preferred_class' is LO_REG, so `~reg_class_contents[LO_REG]'
+       prunes EVERY GENERAL-REGISTER BIT out of q0..q3's preference
+       sets.  They can only ever carry $lo (65) -- which is exactly the
+       `pref LO_REG' story the previous visit found for q3, now read as
+       what it also DENIES.
+     * That leaves EXACTLY ONE conflictor able to carry a surviving
+       general-register preference: 112 (`tx'), `used 9 times across 26
+       insns; GR_REGS or none', no `crosses' clause, rank 13 against
+       `e's rank 0.  SImode, so full_preferences == preferences: ONE
+       BIT.  And it would not even be free -- find_reg's `no_prefs'
+       override (global.c:1035) replaces best_reg with a same-class
+       PREFERRED register, so a preference for $a3 on `tx' moves `tx'
+       off $a2 and breaks word 178.
+
+   MAXIMUM BLOCKABLE: {$v1, $t0, $t1} by clobber, PLUS one bit from
+   `tx' = FOUR.  REQUIRED: SEVEN.
+   **GROUP D IS CLOSED.  `e' CANNOT REACH $t2.**
+
+   WHAT THIS RETIRES, AND IT IS NOT WHAT THE PARK EXPECTED.  The whole
+   `find a $v1 local-alloc holder and build a carrier to it' route is
+   dead -- but NOT for the reason the park gave.  $v1 LOCAL-ALLOC
+   HOLDERS ARE PLENTIFUL: `.lreg' lists FOURTEEN (`;; Register N in 3.'
+   for 114, 123, 133, 157, 158, 184, 186, 188, 197, 221, 230, 245, 265
+   and 288).  So "pseudo 109 (`f') was that pseudo and this visit's
+   device moved it to $v0, so a new $v1 holder has to be found first"
+   was NEVER the obstacle; a carrier was always buildable.  The obstacle
+   is that a $v1 preference ALONE sends `e' to $a0 (measured 280/20),
+   and the other four bits cannot be created at all.
+
+   A NOTE ON READING A RESIDUE LIKE THIS ONE.  Two readings of the
+   target's `lhu $t2,0x20($sp)' were entertained and BOTH are wrong, so
+   do not re-derive them: (i) that `e' is SPILLED in the target and $t2
+   is the reload register -- $t2 IS the reload spill register for the
+   other 42 of its 46 uses in the target, and a spilled SImode `e' would
+   fit the frame's free word at 0x4C without growing it, so the frame
+   does not refute it -- and (ii) that reload spills $v1 instead.  The
+   280/69 measurement settles it the other way: `e' is an ORDINARY
+   global allocno and blocking its first seven candidate registers puts
+   it in $t2 and makes those exact words match.  No spill story needed.
 
    =====================================================================
    STATE 2026-12-01 (agent a768c, third visit): WORD-EXACT, 280/280
@@ -203,6 +335,14 @@
            that LOCAL alloc already placed in $v1 would do it.  Pseudo
            109 (`f') was that pseudo in $v1 -- and this visit's device
            moves it to $v0, so that particular route is now gone.
+           **CLOSED 2026-12-01 BY AGENT a768d -- READ THE PROOF AT THE
+           TOP OF THIS FILE.  Pass 0 IS where $v1 is chosen, so the
+           mechanism is real and a carrier was always buildable (there
+           are fourteen $v1 local-alloc holders, not zero).  It cannot
+           reach $t2: `e' needs SEVEN registers blocked and at most FOUR
+           are obtainable, because seventeen of its twenty-two
+           conflictors cross calls and four of the remaining five carry
+           `pref LO_REG'.  A $v1 preference alone measures 280/20.**
        (b) Make `e' not an allocno at all.  `e' has TWO SETS (`e = lx'
            and `e = ly'), which is why it is global rather than
            block-local.  SPLIT ONE NAME PER SET -- measured below, and it
@@ -303,15 +443,22 @@
    WHAT TO TRY NEXT, IN ORDER
    ---------------------------------------------------------------------
 
-     1. GROUP D, 6 rows, and it is ALL that is left.  The only live
-        question is route (a) above -- a copy that connects something
-        CONFLICTING WITH `e' and lower priority than it to a pseudo
-        local alloc has already placed in $v1.  Everything else about
-        group D is now closed by experiment on BOTH the 14-row and the
-        6-row body: not priority (q3 at rank 0 changes nothing), not
+     1. NOTHING IS LEFT.  GROUP D IS CLOSED BY PROOF (top of this file)
+        and the park is FINAL at 280/280 words, 6 aligned rows.  Route
+        (a) -- `regs_someone_prefers' -- was the last live question and
+        it is now answered both ways: pass 0 IS where $v1 is chosen so
+        the mechanism is real, but `e' needs SEVEN registers blocked to
+        reach $t2 and at most FOUR are obtainable.  Everything else
+        about group D was already closed by experiment on the 14-row and
+        6-row bodies: not priority (q3 at rank 0 changes nothing), not
         conflicts (neither quantity conflicts with $v1), not the `$t2
         spill register' story (q3 is evicted from $lo, not from $t2),
         not splitting `e' one-name-per-set (279/18 on the 6-row body).
+        If a later visit wants to re-open this, the ONE thing that would
+        do it is a device that moves q2 or the D_8006CCD8 base off
+        $a0/$a3 for the duration of `e's two ranges WITHOUT changing
+        where they sit at words 160-181 -- and the target holds them
+        there, so there is nothing to find.
      2. ALL FIVE SWEEPS HAVE NOW BEEN RUN ON THE 6-ROW BODY, SERIALLY,
         AND ALL FIVE ARE EMPTY.  Each confirmed `base 6 rows, 280/280
         words' first:
@@ -525,12 +672,46 @@
        gap -- which is how three earlier claims about this function came
        to be wrong.
 
+   ---------------------------------------------------------------------
+   MEASURED BY AGENT a768d ON THE 6-ROW BODY, 2026-12-01.  All from a
+   pristine splice of committed csrc/ovl_dng_lo16.c, standalone
+   `onefunc' file, baseline canary 280/280 / 6 rows re-confirmed before
+   and after every probe.
+   ---------------------------------------------------------------------
+
+     CLOBBER-ONLY INSTRUCTION-FREE ASMS after `e = ly;' -- these are
+       DIAGNOSTICS, not candidates; none is an improvement and the
+       seven-register one is a 69-row wreck.  They are recorded because
+       they are the end-to-end proof of the ascending-scan model:
+           ::: "$3"                              280 / 20   e -> $a0
+           ::: "$3","$8","$9"                    280 / 61   e -> $a0
+           ::: "$3".."$9" (all seven)            280 / 69   e -> $t2,
+             words 174 and 177 MATCHING the target exactly.
+     A CROSS-VALUE MERGE NO SWEEP VARIES, AND IT IS EXACTLY INERT:
+       naming the second extension's partial sum `t' again, i.e.
+       `t = e + q2; ty = t + q3;' in place of `ty = e + q2 + q3;' --
+       280 / 6, identical to the park.  This is the merge the park's own
+       `which names share a hard register in the target' lever points
+       at (the target holds BOTH `t' and the `e + q2' temp in $v0, and
+       only one of them is a named local in the candidate), and
+       partsweep will never propose it because it joins sites holding
+       DIFFERENT values.  It is free, it is not better, and the park
+       keeps its own spelling.
+     NOT RE-MEASURED, deliberately: the asm pure input on `e' at its
+       three positions (280/20, 282/64, 282/64 on older bodies).  Extra
+       references on `e' can only RAISE a priority that is already rank
+       0 of 46, so they cannot change which register pass 0 hands it --
+       which is the only thing group D is about.
+
    PROVENANCE.  The body's skeleton was written by a sub-agent killed
    mid-run by an API limit and recovered by agent h181 in batch 35 on
    2026-11-25; its structure is corroborated rather than inherited.
    287/125 -> 280/20 by agent a768 on 2026-12-01; 280/20 -> 280/14 by
    agent a768b the same day; 280/14 -> 280/6 by agent a768c the same
-   day, with the group-B exchange closed outright.
+   day, with the group-B exchange closed outright.  No code change by
+   agent a768d the same day: it re-verified 280/6 from a pristine splice
+   and CLOSED GROUP D BY PROOF, so 6 rows is the floor for this
+   allocation and the park is final unless the body itself changes.
 
    DECLARATIONS
    extern s32 D_8001F664;

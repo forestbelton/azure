@@ -1,11 +1,19 @@
 /* func_lo16_800165B8 -- ovl_dng_lo16, 398 target words.
    WORD-EXACT, **19 aligned differences** (was 34, was 50 for two visits).
    Worked by agent lo16-65b8 (2026-11-30), lo16-65b8-b, lo16-65b8-c,
-   lo16-65b8-d, lo16-65b8-e, lo16-65b8-f and lo16-65b8-g (all 2026-12-01).
-   **THE LIVE BODY BELOW IS ROUTE A AND IT IS THE BEST OF ALL FOUR KNOWN
+   lo16-65b8-d, lo16-65b8-e, lo16-65b8-f, lo16-65b8-g and lo16-65b8-h
+   (all 2026-12-01).
+   **THE LIVE BODY BELOW IS ROUTE A AND IT IS THE BEST OF ALL SIX KNOWN
    BODIES.  ROUTE B IS RETIRED -- agent -g's section says why, with the
    mechanism, and -f's recommendation to work it is SUPERSEDED.**
-   Agents -f and -g both changed no code.
+   Agents -f, -g and -h all changed no code.
+   **(E) IS NOW CLOSED TOO, BY AGENT -h: ITS PREREQUISITE (the loop.c hoist
+   refusal) IS REACHABLE AT ZERO WORDS BY TWO INDEPENDENT CARRIERS, THE PAIRED
+   CHANGE DOES CLOSE (E)'s REGISTER ROWS EXACTLY AS -g PREDICTED, AND THE
+   REFUSAL ITSELF COSTS ~60 ROWS OF CALLEE-SAVED RENUMBERING EITHER WAY.
+   (E) IS WORTH -61, NOT +7.  (C)'s ONE UNMEASURED IDEA IS ALSO CLOSED.
+   THE ONLY ITEM LEFT ON THIS PARK IS (A), 5 ROWS, PLUS ONE NEW OBSERVATION
+   ABOUT IT THAT -h RECORDS BUT DID NOT CHASE.**
 
    MEASURED, in a PRISTINE copy of committed csrc/ + parksplice of THIS park:
 
@@ -26,6 +34,236 @@
                                   register + 3 alignment rows
    (B) and (D) ARE CLOSED.  (D) was 9 rows and (B) 4.
 
+   ==========================================================================
+   AGENT lo16-65b8-h, 2026-12-01.  STILL 19.  NO CHANGE TO THE BODY.
+   (E) CLOSED.  THE HOIST **CAN** BE REFUSED AT ZERO WORDS -- AND THE REFUSAL
+   IS WHAT COSTS 60 ROWS, NOT THE CARRIER.  (C)'s LAST IDEA CLOSED TOO.
+   ~58 measurements, ALL SERIAL, 0 missing, 14 canaries, every canary read
+   398/19.  Baseline re-confirmed FIRST from a pristine `git show HEAD:csrc/
+   ovl_dng_lo16.c' + parksplice of this park: 398 words, 19 aligned rows;
+   `onefunc.py' reproduced 398/19 at ~0.1 s a candidate.  csrc/, include/,
+   splat/ and tools/ untouched.  No sweep tool was run (the body did not
+   change, and -e's five at base 19 still stand).
+
+   ----- FIRST, THE SOURCE LINE -g's ARITHMETIC WAS MISSING, AND IT RETIRES
+   ----- "a one-set carrier whose `lo_sum' is not a movable" AS IMPOSSIBLE.
+   -g priced the hoist off `savings 2 / lifetime 2' but did not have the line
+   that produces the 2s.  It is `force_movables' (loop.c:1310-1322), the whole
+   function:
+
+     for (m1 = movables; m1; m1 = m1->next)
+       if (!m1->partial && !m1->done)
+         {
+           int regno = m1->regno;
+           for (m = m1->next; m; m = m->next)
+             if (INSN_UID (m->insn) == regno_last_uid[regno] && !m->done)
+               break;
+           if (m != 0 && m->set_src == m1->set_dest && m->consec == 0)
+             m = 0;
+           if (m != 0)
+             {
+               m->forces = m1;
+               m1->lifetime += m->lifetime;
+               m1->savings += m1->savings;      <-- i.e. doubles it
+             }
+         }
+
+   So the `high''s OWN savings is 1 and its own lifetime is 1; the `lo_sum'
+   being a later movable at `regno_last_uid[high]' doubles the savings to 2 and
+   adds the `lo_sum''s lifetime, giving 2.  Checked against the dump: 481
+   (regno 217) 1->2 and 1+1=2; 497 (regno 221) 1+2=3 because 498's lifetime is
+   2; 509, 525, 537, 553 all 1+1=2.  Also confirmed: `m->savings =
+   n_times_used[regno]' (loop.c:893) and `n_times_used' is a `bcopy' of
+   `n_times_set' (loop.c:696), so savings counts SETS, not uses -- every
+   address `high' here starts at savings 1.
+
+   **AND THE FORCES LINK CANNOT BE BROKEN FROM C.**  Enumerated against the
+   source, every way the search above can come back empty:
+     * the `lo_sum' is not in the movables list.  It is admitted unless
+       `may_not_optimize[lo_sum_dest]' or `n_times_set[lo_sum_dest] != 1'
+       (loop.c:747, :807) -- and `count_loop_regs_set' (loop.c:3107) sets
+       `may_not_optimize' ONLY for an explicit `(clobber (reg))', for a reg set
+       in two basic blocks of the loop, or for a reg set twice with a use
+       between.  All three need TWO SETS of that pseudo, and the `lo_sum' dest
+       is a COMPILER TEMP: C has no way to set it twice.  That is the park's
+       two-set user-name carrier, which is the only reason it works.
+     * `regno_last_uid[high]' points somewhere else.  `loop.c:480' re-runs
+       `reg_scan' at the top of `loop_optimize', so the staleness the comment
+       in `force_movables' worries about ("CSE does not update
+       regno_last_uid") cannot be arranged.
+     * the `m->set_src == m1->set_dest' escape at :1316 needs a later movable
+       that is a BARE REGISTER COPY of the `high''s dest.  Not expressible.
+     * `m1->done' / `m1->partial': `ignore_some_movables' sets `done' only
+       inside a libcall range, and `partial' only for the `(set (reg) 0)' of a
+       zero-extend.
+     * killing the `high' instead kills the `lo_sum' for free (its
+       `invariant_p' needs the `high' marked invariant at :807), but the `high'
+       is admitted through the SAME gate and its dest is also a temp.
+   So savings 2 and lifetime >= 2 are FORCED for a (high, lo_sum) pair, and the
+   refusal condition is exactly `29 * 2 * 2 = 116 < insn_count'.  **Only
+   `insn_count' is left.**  -g's "or a one-set carrier whose `lo_sum' is not a
+   movable" is not a thing.
+
+   ----- AND `insn_count' IS INFLATABLE AT ZERO BYTES.  THE FIRST ZERO-WORD
+   ----- REFUSAL THIS PARK HAS EVER HAD.
+   `count_loop_regs_set' does `++count' for EVERY insn with
+   `GET_RTX_CLASS (GET_CODE (insn)) == 'i'' (loop.c:3121) -- it does not care
+   whether the insn emits anything.  An instruction-free `__asm__("");' is one
+   such insn and assembles to nothing.  Measured in the `-dL' dump: five of
+   them at the top of the do-while took the loop from `477 to 577: 45 real
+   insns' to `477 to 587: 50 real insns'.  One asm, one insn, zero words.
+
+   With K empty asms immediately after the do-while's `{', `insn_count' is
+   45+K and the verdicts follow -g's arithmetic exactly, position for position.
+   The window that reproduces THE TARGET'S OWN HOIST SET is
+   `insn_count' in [117,174], i.e. **K in [72,129]**:
+     481  29*2*2=116 < insn_count      REFUSED, threshold stays 29
+     482  forces 481, not done         "not safe", stays
+     497  29*2*3=174 >= insn_count     MOVED, T->26
+     498  forces 497, done             MOVED, T->23
+     509  23*2*2= 92 < insn_count      REFUSED
+     525/537/553  92 < insn_count      REFUSED
+   and the `-dL' dump on the K=72 body prints precisely that.  MEASURED, all
+   word-exact and all on the plateau:
+     K=72, 80, 100, 129  (asms at the loop top)        **398/80**
+     K=175 (insn_count 220 > 174, so 497 refused too)    397/94
+   versus the park's only previously known carrier, a two-set user name:
+     `ga' = D_800DD078 + D_800DD0A8, two sets                400/82
+     control: `ga'/`gb', ONE SET EACH (the park's control)   398/19  (inert)
+   **So the hoist refusal is now available at ZERO WORDS and TWO ROWS BETTER
+   than the carrier -g said was the only one.  -g's stated requirement
+   ("without the word") is MET.  It still does not pay.**
+
+   ----- WHY IT DOES NOT PAY, AND WHY THAT IS THE REFUSAL AND NOT THE CARRIER.
+   The two carriers are completely unrelated -- one adds 72 zero-byte insns in
+   the loop, the other renames two addresses onto one two-set local -- and they
+   land 2 rows apart (398/80 and 400/82) with THE SAME systematic fault: a
+   four-cycle in the callee-saved assignment.  Ours against the target:
+     p    $s4   (target $s5)        E3CF8's address  $s2   (target $s4)
+     r    $s5   (target $s6)        E3D80's giv      $s6   (target $s2)
+   That is ~40 of the ~60 new rows, as pure `R' renames spread over the whole
+   body (170..367).  The BASELINE -- hoist taken, 216/226 in memory, reload
+   rematerialising them -- reproduces the target's four registers EXACTLY.
+   Mechanism: the refusal moves 6 insns from before the loop to inside it, so
+   `reg_live_length' moves the other way for the pre-loop quantities and the
+   loop-crossing ones, and `allocno_compare's priority
+   (refs^2 * log / live_length) reorders.  It is a PRIORITY change, not a tie:
+   SIX different orders of the seven pointer declarations (`n m r p q b g',
+   `p' before `r', `r' first, `p' first, `g' last, fully reversed) are BYTE-
+   IDENTICAL at K=0 (398/19) and at K=72 (398/80) -- twelve probes, no
+   variation at all, so pseudo numbering is not a handle on it.
+
+   ----- THE PAIRED CHANGE WORKS.  -g's CHAIN IS VINDICATED AND STILL LOSES.
+   Refusal + Route B's `g' (set above the `for (i = 0; i < 2; i++)') + the
+   final-`if' device removed:
+     K=72 + `g' moved + device removed                 **398/79**
+     K=72 + `g' moved + device kept                      398/81
+     K=72 + device removed, `g' where it is              398/90
+     K=72 alone (Route A's `g' and device)                398/80
+   In the 398/79 body:
+     * `.greg' prints **NO `Spilling' line at all** -- the reload
+       rematerialisation that `reload1.c:3925' was ordering is simply gone, so
+       the whole `order_regs_for_reload' question -g opened is MOOT once the
+       hoist is refused;
+     * `.lreg' Register 86 (`g') "used 3 times across 104 insns", no "crosses
+       N calls" clause, and `g' IS EMITTED IN $t0;
+     * (E)'s two REGISTER rows -- `R340 sh v1,196(s2)' and
+       `R350 lhu v0,198(s2)' -- are **GONE from the diff**, exactly as -g
+       predicted, and so are the `+324 lui a2' / `+331 addiu s2,a2' pair.
+   So the prerequisite is real, it is reachable, and the pair does what the
+   park said it would.  It buys **ONE NET ROW** (80 -> 79), because `g''s
+   address still lands at tail-block positions 1 and 2 (`+281 addiu t0,v0,0',
+   `+282 lui a2,0x8001') instead of the target's 2 and 4, so (E)'s POSITION
+   half and the 3 shared X rows survive -- and all of that sits on top of the
+   refusal's ~60.  **(E) is worth -61.**
+
+   ----- WHAT THAT MEANS FOR -g's READING OF THE TARGET, STATED AS MEASURED.
+   -g concluded "in the ROM the do-while's addresses were NOT hoisted".  The
+   target listing agrees for five of the six and ALSO SHOWS SOMETHING THE PARK
+   DOES NOT RECORD: `D_800E3D80' **is** hoisted in the ROM, and strength-
+   reduced into a biv --
+     80016878 lui   $v0, %hi(D_800E3D80)     (before the loop label)
+     8001687C addiu $v0, $v0, %lo(D_800E3D80)
+     80016884 addiu $s2, $v0, 0x1C
+     800168D8 addiu $s2, $s2, -0x4           (in the loop)
+   which is exactly insn 497/498 moved, i.e. our baseline's and our K=72
+   body's verdict for it.  So the target's hoist set is {D_800E3D80} and the
+   K in [72,129] window reproduces it exactly.  But the target's four
+   callee-saved registers are reproduced ONLY by the body that ALSO hoists
+   D_800DD078 and D_800DD0A8 and lets reload rematerialise them.  Both cannot
+   be true of one compile, so one of the two is a coincidence of this body --
+   and since the baseline is 61 rows ahead, the hoist-taken one is the one to
+   keep.  Either way **there is nothing further to spend here**: the refusal is
+   the only route to $t0 for `g', it is now priced from two independent
+   carriers, and it is a 61-row regression.
+
+   ----- (C): ITS ONE UNMEASURED IDEA IS MEASURED AND NEGATIVE.
+   -g left exactly one idea for (C), "worth one splice, not more": make
+   `xx'/`yy' live-in to the join block by assigning them after the last call on
+   each incoming path, expecting `find_cross_jump' to merge the copies back.
+   Done, five paths (the three `break's, the loop-exit `break', and the end of
+   the `else'):
+     `xx = x; yy = y;' on all five paths, join copy KEPT      398/19  (INERT)
+     ... on all five paths, join copy REMOVED                 398/30
+     ... on the four loop paths only, join copy REMOVED       399/36
+     ... on break 1 only, join copy kept                      398/19
+     ... on the `else' only, join copy kept                   398/19
+   `find_cross_jump' does merge them straight back -- the all-five-plus-join
+   body is BYTE-IDENTICAL to the park -- so the device cannot make them
+   live-in, and removing the join copy to force it costs 11 rows.  **(C)'s
+   carrier search is closed on this axis.**
+
+   ----- ONE NEW OBSERVATION ON (A), NOT CHASED.  It is the only item left.
+   The target's two sibling address-to-pointer-local assignments differ, and
+   the difference is visible in the listing:
+     80016624 lui   $v0, %hi(D_80083780)     `m' -- HAS the extra copy
+     80016628 addiu $v0, $v0, %lo(D_80083780)   (high and lo_sum SHARE $v0)
+     8001662C addu  $fp, $v0, $zero             <- row 29, the missing word
+     80016630 addu  $a0, $fp, $zero
+     80016640 lui   $v0, %hi(D_80082E80)     `r' -- has NO extra copy
+     80016644 addiu $s6, $v0, %lo(D_80082E80)   (lo_sum straight into $s6)
+     80016648 addu  $a0, $s6, $zero
+   So in the ROM `m''s address went into a BLOCK-LOCAL temp (high and lo_sum
+   sharing one register, `find_free_reg's half-open range) and was then COPIED
+   into the global `m', while `r''s lo_sum was emitted straight into `r'.  Our
+   body emits `r''s shape for BOTH (`addiu s8,v0,0', no copy), and `m' is
+   already in $fp/$s8 -- the same hard register the target uses -- so (A) is
+   not a register-choice fault at all: it is that our `m''s FIRST SET IS the
+   `lo_sum' insn, where the ROM's is a `(set m temp)' copy.  `m' has two sets
+   in our body already (the top-level one and the one inside
+   `do { m = ...; } while (func_800A4E2C(...) < 0);'), so "make `m' global" is
+   not the missing ingredient either.  What is wanted is a `m = <temp>' whose
+   temp cse1 will not re-materialise -- which is the family -e closed, so this
+   is an observation and NOT a recommendation.
+
+   ----- WHAT IS CLOSED BY THIS VISIT -- DO NOT SPEND IT AGAIN.
+     * **(E), ENTIRELY.**  Two independent zero/two-word carriers for the
+       hoist refusal, the paired change measured and working, 398/79 best,
+       61 rows behind the park.  Nothing about `order_regs_for_reload',
+       `global.c:927' or `g''s register is live any more: refuse the hoist and
+       the spill disappears, and refusing the hoist is what costs the rows.
+     * The `force_movables' impossibility proof above: no one-set carrier can
+       make a `lo_sum' a non-movable.
+     * `insn_count' inflation as a lever in general here: K<=5 is byte-inert
+       (398/19), K=10 already 398/49 and K=20 398/72 WITH THE HOIST SET
+       UNCHANGED, so the device is only usable at volumes that have already
+       moved the allocation.  (Also: `i++; i--;' inside this do-while is NOT a
+       usable pad -- it gives `i' extra sets, `reg 87' stops being a biv, the
+       `addiu $s2,$s2,-0x4' giv dies and the body comes out 397 words:
+       2, 5, 10 pairs all 397/107, 36 and 60 pairs 397/112.)
+     * Declaration order of the seven pointer locals: six orders, inert at
+       K=0 and at K=72.
+     * (C)'s live-in-via-the-four-paths idea, five bodies above.
+
+   NEXT AGENT, IN ORDER (agent lo16-65b8-h, the CURRENT list).
+     1. (A), 5 rows, with the new `m'-versus-`r' observation above.  It is the
+        ONLY cluster on this park that has not been closed on a mechanism, and
+        -e's reason for calling it dead (the address is a constant that cse1
+        re-materialises) is about the SECOND-USE family, not about the
+        `m = <temp>' shape.  Low confidence, but it is what is left.
+     2. Nothing else.  (B), (D), (C) and (E) are all closed on mechanisms, and
+        the `n' row is the price of a device the park needs.  **Consider
+        recommending this park be left at 19 and the 398 words banked.**
    ==========================================================================
    AGENT lo16-65b8-g, 2026-12-01.  STILL 19.  NO CHANGE TO THE BODY.
    ROUTE B RETIRED WITH A MECHANISM; (E) NOW HAS A NAMED PREREQUISITE.
