@@ -8,7 +8,7 @@
    committed 774/233 body and it is reconstructed below in plain C.
    774/233 -> **774/204**.
 
-   BEST: **774 candidate words -- WORD-EXACT -- 197 ALIGNED differences**
+   BEST: **774 candidate words -- WORD-EXACT -- 187 ALIGNED differences**
    (was 738 words / 423 rows, 36 words SHORT).  The live body below is that
    one.  THE FRAME AND THE WHOLE STACK SLOT LAYOUT NOW MATCH THE TARGET
    OFFSET FOR OFFSET (0xE0, and the same 26 `($sp)' displacements), and
@@ -17,12 +17,12 @@
 
    The word-exactness rests on ONE TOKEN of compensation (`s32 cx'), flagged
    at the declaration and explained under WIDTHS and THE FORK below.
-   **Revert that one token to `s16 cx' and this body is 778 words / 186
+   **Revert that one token to `s16 cx' and this body is 778 words / 176
    rows** -- ELEVEN rows better and four words long.  The word-exact one is
    live because `refsweep's and `widthsweep's ranking key
    `(abs(words - target), rows)' is only correct on a word-exact body; the
    honest-shape one is eleven rows closer and its four words are accounted
-   for region by region below.  **Visit 3 should work from the 778/186 body
+   for region by region below.  **Visit 3 should work from the 778/176 body
    and close those four words**, after which the choice disappears.
 
    THE WHOLE 36-WORD GAP CLOSED IN ONE VISIT, IN SEVEN CHANGES:
@@ -40,6 +40,7 @@
        774 / 204   + THE `if (i > 0)' ARMS SWAPPED, condition negated (-29)
        774 / 203   + `s16 d' instead of `s32 d'                     (-1)
        774 / 197   + ONE cancelled `room++; room--;' pair           (-6)
+       774 / 187   + ONE cancelled `lim++; lim--;' pair             (-10)
 
    SO: 36 words SHORT and 423 rows IN, WORD-EXACT AND 197 ROWS OUT -- the
    whole word gap and 226 rows.
@@ -139,15 +140,16 @@
    THE FORK HAS WIDENED FROM 3 ROWS TO 11, AND IT IS NOW THE DECISION
    ===================================================================
 
-       774 words / 197 rows   `s32 cx'   <-- LIVE, word-exact, COMPENSATING
-       778 words / 186 rows   `s16 cx'   <-- shape-honest, 4 words long
+       774 words / 187 rows   `s32 cx'   <-- LIVE, word-exact, COMPENSATING
+       778 words / 176 rows   `s16 cx'   <-- shape-honest, 4 words long
 
    One token apart.  When the swap landed the gap was 3 rows (204 vs 201); at
    the end of this visit it is **11** (197 vs 186), because every later change
    paid more on the honest body.  That trend is the argument for switching,
    and it is measured rather than assumed.
 
-   AND `widthsweep' CANNOT CLOSE THE FOUR WORDS.  Run on the 778/186 body it
+   AND `widthsweep' CANNOT CLOSE THE FOUR WORDS.  Run on the 778/186 body (an
+   earlier revision of it) it
    finishes by proposing `s16 -> s32 cx' and landing back on 774/197 -- i.e.
    it rediscovers the compensation and nothing else (its other two round-0
    candidates, `s8 -> s32 fl[0x10]' at 771/384 and `s16 -> u16 x' at 771/256,
@@ -159,7 +161,7 @@
    0xA8 and the candidate spills `&cnt' to 0xA0), and regions 8/11/24.
 
    MY RECOMMENDATION, and the dispatcher's call: **keep 774/197 live for now,
-   but start visit 3 on the 778/186 body.**  The word-exact one is what is
+   but start visit 3 on the 778/176 body.**  The word-exact one is what is
    committed and the only one the sweeps rank correctly, so it is the right
    thing to hold; but 186 is eleven rows closer, its four words are localised
    region by region above, and the thing that finally removes the choice is
@@ -171,7 +173,7 @@
    4 data symbols, 31 calls, 0 mismatch -- `clang-format' no replacements).
    The shape-honest (`s16 cx') track runs 778/278 -> 778/248 (declaration
    move) -> 778/230 (the two gated devices) -> 778/201 (the arm swap) ->
-   778/186 (`s16 d' and the `room' pair).
+   778/186 (`s16 d' and the `room' pair) -> 778/176 (the `lim' pair).
 
    ===================================================================
    VISIT 2 (2026-12-01) -- WHAT CLOSED THE 36 WORDS
@@ -611,6 +613,10 @@
      and the `nr < 2' branch respectively, hundreds of instructions after
      these statements, which sit in the opening dimension draws and the
      D_8001F6A8 init loop.  Rejected.
+   *** BOTH WERE RE-RUN TO COMPLETION AFTERWARDS AND BOTH PAID.  SEE THE NEXT
+   SECTION; the caveat below is kept only as the record of why they had to be
+   re-run. ***
+
    **HONEST CAVEAT ON THOSE LAST TWO: I STOPPED THEM part-way through ROUND
    0** -- neither printed a `final' line -- so they are not complete negatives
    on the 197-row body, only the best each had found when it was killed.
@@ -623,7 +629,16 @@
    that reports completion is a measurement like any other -- check it against
    the process list before believing it.**  Nothing was mis-measured as a
    result, because every number in this park came from an explicit
-   `aligndiff' with a canary rather than from a sweep's log.)
+   `aligndiff' with a canary rather than from a sweep's log.
+   I could NOT reproduce the false negative afterwards and therefore do not
+   claim a cause -- but one plausible one is ELIMINATED: `ps -eo args' is not
+   truncating on this machine (its longest line measured 1147 characters), so
+   the pattern was not being cut off past column 80.  The `| grep -v grep'
+   guard was present and did its job.  **The remedy is not a better pattern,
+   it is not polling at all:** the completed runs recorded below were launched
+   as background jobs whose EXIT the harness reports, so no shell of mine
+   decides whether they finished.  Use that, or wait on a captured PID with
+   `kill -0`; do not hand-roll a `ps | grep` loop.)
    A later round-0 candidate is exactly where the two safe devices came from
    on an earlier body, so this is the cheapest unfinished work in the park:
    re-run `refsweep' and `devsweep' on the live body with a longer timeout.
@@ -649,6 +664,51 @@
    -- the three pointers assigned latest in the function.  Two safe devices
    have ever come out of it (the `do-while' and `if (y)'), both found further
    down a round, both still in the body.  **Read past round 0.**
+
+   ===================================================================
+   THE TWO PARTIAL RUNS FINISHED -- AND FINISHING THEM WAS WORTH 10 ROWS
+   ===================================================================
+
+   Re-run on the 197-row body as BACKGROUND jobs with a 5400s timeout, so
+   nothing of mine had to decide when they ended.  Both COMPLETED (each
+   printed its `final' line).  Both of their final answers are contaminated
+   and both contained one real find, so the split is the whole story:
+
+   `refsweep' final **182 rows**, two devices:
+       `lim++/--' before `cc = &cnt[idx][(u16)d >> 1];'   SAFE
+       `dd++/--'  before `*(s32 *)cnt[i] = 0;'            UB -- REJECTED
+     Split: the `lim' pair ALONE on the 197-row body is **774/187**, ten rows,
+     zero words.  `lim' is assigned `lim = 0x400;' unconditionally at the top
+     of the function, so it is nowhere near the uninitialised class.  It
+     SATURATES AT ONE -- two and three pairs both measure 774/187.  KEPT.
+
+   `devsweep' final **190 rows**, three devices:
+       `if (q)'   arm around `i++;'                       UB -- REJECTED
+       `if (nxt)' arm around `D_8001F668 = 0;'            UB -- REJECTED
+       `if (pc)'  arm around `idx = (idx + 1) % (...)'     safe but see below
+     `pc' IS definitely assigned there -- `pc = &fl[idx];' is unconditional in
+     the generation double loop, both dimension loops always run at least once
+     (dims are 2..4), and the carve loop is only reachable with `nr >= 2',
+     which requires that body to have executed.  So this one passes gate 2.
+     **It still does not go in.**  Split: `if (pc)' ALONE is 774/196, worth
+     ONE row; stacked on the `lim' pair it is **774/208, twenty-one rows WORSE
+     than the `lim' pair by itself**.  So devsweep's apparent 7-row gain at
+     that site was almost entirely its two uninitialised reads, and the one
+     legitimate device in its answer is actively harmful in combination.
+     REJECTED on the composition, not on the gate.
+
+   **THAT IS THE REVERSE OF "changes that only pay together", and it is worth
+   naming: two individually-POSITIVE changes that are strongly NEGATIVE in
+   combination.** The brief has the forward case (inert or worse alone,
+   good together); this is the same warning read backwards, and the only way
+   to see either is to measure every subset rather than the tool's answer.
+
+   So the tally for the whole sweep cycle on this park: of the eleven distinct
+   finds the two tools have reported across all bodies, THREE were real and
+   safe (`do-while', `if (y)', and now the `lim' pair -- 7, 11 and 10 rows,
+   all in the body), one was safe-but-anti-synergistic (`if (pc)'), one was a
+   1-row regression that only read as a win on top of UB, and six were the
+   uninitialised-condition class.
 
    `stmtsweep': 0 movable assignments, final 286/778 -- genuinely empty.
    `partsweep': 4 expression groups (`&D_800E2970_s[idx]' over {q, rc, room},
@@ -708,7 +768,7 @@
    The body is word-exact, the frame and all 26 stack displacements match,
    `relcand' is clean, and the `+'/`-' residue is down to 22/24 against 103
    register-name rows, so everything left is register assignment and
-   instruction order.  **Start on the 778/186 body (see THE FORK above), and
+   instruction order.  **Start on the 778/176 body (see THE FORK above), and
    the first job there is the four words.**  All five sweeps have now been run
    on three successive word-exact bodies and the only things they still offer
    are the uninitialised-read basins.  By the brief's own rule, that is when
@@ -750,7 +810,7 @@
    now been spent on THIS body and plateaued** -- base=9295 -> best=7965 in
    three minutes, and forty more minutes found nothing better -- so re-import
    it only after a change has moved the allocation, which is the same rule as
-   for the sweeps.  The 778/186 shape-honest body has never been permuted.
+   for the sweeps.  The 778/176 shape-honest body has never been permuted.
 
    ===================================================================
    VISIT 1's TABLE BELOW -- STILL TRUE unless marked STALE
@@ -994,7 +1054,7 @@ s32 func_lo16_80019AF8(void)
     u8 *cc;
     u8 *cn;
     s32 cx; /* COMPENSATION, see THE FORK in the header -- `s16 cx' on this
-               exact body is 778 words / 186 rows, ELEVEN rows better and four
+               exact body is 778 words / 176 rows, ELEVEN rows better and four
                words long. Revert this one token to get the honest shape. */
     s16 cy;
     s16 d; /* NOT s32 -- 1 row.  See WIDTHS: visit 1 priced `u16' and `s32'
@@ -1190,6 +1250,15 @@ s32 func_lo16_80019AF8(void)
             i = 4;
             do
             {
+                /* Cancelled pair, 10 rows and 0 words.  GATED: `lim' is
+                   assigned `lim = 0x400;' unconditionally at the top of the
+                   function.  SATURATES AT ONE (two and three pairs are both
+                   774/187).  DO NOT also add devsweep's `if (pc)' arm around
+                   the search loop's `idx = (idx + 1) % ...': alone that is
+                   774/196, but stacked on this pair it is 774/208 -- 21 rows
+                   WORSE than this pair by itself. */
+                lim++;
+                lim--;
                 cc = &cnt[idx][(u16)d >> 1];
                 if (*cc != 0)
                 {
