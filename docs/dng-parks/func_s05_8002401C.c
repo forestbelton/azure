@@ -1,12 +1,141 @@
 /* PARK: func_s05_8002401C, csrc/ovl_dng_s05.c, agent-h244, 2026-11-26.
-   UPDATED agent-xpark, 2026-12-01: 825/363 -> 847/192. The 17-word DEFICIT
-   is closed and the body is now 5 words OVER a 842-word target.
+   UPDATED agent-xpark, 2026-12-01: 825/363 -> 847/192 (5 words OVER).
+   UPDATED agent-s05nop, 2026-12-01: 847/192 -> **842 / 842 WORD-EXACT,
+   107 ALIGNED ROWS** (93 register-only + 7/7), reproduced from a PRISTINE
+   parksplice of this file, clang-format clean.
 
    ===================================================================
-   DISPATCHER, 2026-12-01: THE +5 SURPLUS IS FOUR LOAD-SHADOW nops, AND
-   THE EXACT CONDITION THAT EMITS THEM IS BELOW. DERIVED FROM SOURCE,
-   NOT INFERRED -- and it rules out most of what you would reach for.
+   THE FIVE SURPLUS WORDS ARE CLOSED. EVERY PER-REGION OPCODE HISTOGRAM
+   NOW NETS ZERO, so the whole remaining residue is a REGISTER
+   PERMUTATION -- no missing, extra or mis-spelled operation anywhere.
    ===================================================================
+
+   WHAT THE +5 ACTUALLY WAS, measured per jal-bracketed region (28 jals,
+   both streams agree on all 28, so the regions pair exactly):
+
+     region 2    +1 lw  +1 sh  -1 sw      a REDUNDANT RELOAD, not a nop
+     region 9    -1 nop                   candidate FILLED a slot the target leaves empty
+     region 18   +1 nop
+     region 20   +3 nop
+     region 27   +1 nop
+
+   The dispatcher's partition ("four of the five are nops") was right in
+   total and the FIFTH word was a real extra `lw'. The whole-body
+   histogram read only `lw +1 / nop +4' -- the per-region split is what
+   named each fault.
+
+   FIX 1 -- THE EXTRA `lw' (region 2). The case-0 dress block read
+   `*(s32 *)(c + 0x8) = *(s32 *)(*(u8 **)(c + 0x0) + 0x4);' -- re-reading
+   the pointer it had just stored. Our cse does not forward that store, so
+   it emitted `lw v1,0(s5)' before `lw v0,4(v1)'; the target has only
+   `lw $a1,0x4($v0)' off the register still holding D_800DEBD8. Written
+   off the symbol directly -- `*(s32 *)(D_800DEBD8 + 0x4)' -- the reload
+   goes away. This is the SAME change this park's own table had already
+   recorded as worth rows for the case-1 and case-2 copies of the dress
+   block ("the same read written off D_800DEC28 directly"); case 0 had
+   simply never had it applied. 847/192 -> 846/194.
+
+   FIX 2 -- THE FOUR NOPS ARE A SOURCE STATEMENT-ORDER FACT, AND IT IS
+   THE SAME FACT FOUR TIMES. Each nop site is a node-dress block that ends
+
+       *(u8 **)(X + 0x0) = SYM;        -- and the other field stores
+       ...
+       *(s32 *)(X + 0x8) = *(s32 *)(SYM + 0x4);    <-- the load
+
+   with the load written LAST. sched2 then has nothing independent left to
+   put in its shadow, so `final_prescan_insn' prints the `#nop'. Moving
+   that ONE STATEMENT EARLIER in its own block gives the load several
+   independent stores to be covered by, and the nop disappears:
+
+     BLOCK (all four are the same edit)                 WORDS / ROWS
+     baseline after FIX 1                                846 / 194
+     case-1 teardown D_800DEC00: load to position 1      845 / 190
+     case-1 teardown D_800DEB70: load to position 1      844 / 178
+     case-0 dress D_800DEBD8:    load to position 2      844 / 157
+     case-1 dress D_800DEC28:    load to position 4      843 / 149
+     case-2 dress D_800DEC28:    load to position 4      842 / 138  <-- WORD-EXACT
+
+   Each was found by a single-statement RELOCATION sweep over the block's
+   line range (move statement i to position j, all i,j) -- 12 to 56
+   probes a block at 0.12 s each on an `onefunc' standalone. Every one of
+   these stores is to a distinct offset of one object, so every
+   permutation of the block is semantically identical; no gate is needed.
+   **`stmtsweep' CANNOT FIND ANY OF THEM**: it skips every statement
+   containing a deref, which is all five blocks entirely. That hole is
+   recorded in the brief and this is a second, independent instance of it.
+   The target's own emission is the confirmation, not the row count: at
+   each site the target issues the load 2-4 insns early and fills the
+   shadow with the `sb'/`sw'/`ori' that the candidate had put before it.
+
+   A NOTE ON THE `ori' THE DISPATCHER'S .sched2 PLAN WOULD HAVE LOOKED
+   FOR: a 0x808080 / 0xC0C0C0 constant IS split -- `li' is not one macro
+   here, gcc's `large_int' split gives a separate `lui' and `ori' and
+   sched2 schedules them apart, so the target's `ori $a2,$a2,0x8080' sits
+   23 insns after its `lui'. That is real and it is what fills two of the
+   target's shadows. But it is a CONSEQUENCE of the schedule, not a lever:
+   nothing in the source names those two insns. The lever was the load's
+   statement position.
+
+   FIX 3 -- THE REGION-9 `nop' IS A BRANCH DELAY SLOT, NOT A LOAD SHADOW,
+   AND IT PAID ONLY IN A PAIR. The target leaves the `beqz' of
+   `if (m < r)' with an empty delay slot; our dbr filled it with `t = 0'
+   (the first for-loop's counter init). It can only do that because in our
+   body `r' and `t' get DIFFERENT hard registers, while in the target they
+   share $v1 -- the WAR dependence on $v1 is what blocks the fill. Making
+   the first loop's counter BE `r' (`for (r = 0; r < (m << 16); r += 0xD6666)',
+   `t' then unused) creates that dependence. Alone it is a REGRESSION:
+
+     merge t into r, alone                               843 / 141   (+1 word)
+     move `b->unk_0C = b->unk_10 = b->unk_14 = 0;'
+       below the `b + 0x6' store, alone                  841 / 134   (-1 word)
+     BOTH                                                842 / 133  <-- kept
+
+   Each change moves one nop in the opposite direction; only together are
+   they word-exact. (This is the brief's "changes that only pay together".)
+
+   FIX 4 -- TWO MORE PARTITION MOVES, read off the target's registers.
+     the second loop's accumulator written as `m' rather than `r'
+       (the target shares one register between `m' and that sum:
+       `addu $s3,$zero,$zero' then `addu $s3,$s3,$v1', and all three
+       `div $zero,...,$s3')                              842 / 127
+     case 1's `for (i = 0x14; i >= 0; i--)' counter given its own
+       name (`t', free after FIX 3) -- the target uses $s1 there and
+       $s3 for case 0's search counter, so they are not one variable
+                                                         842 / 124
+
+   FIX 5 -- AND THEN THE ALLOCATION ITSELF MOVED, WORD-EXACT, FOR A
+   `do { } while (0)' AT DEPTH 2 AROUND CASE 2's q DRESS BLOCK:
+     depth 2 around case 2's q dress block               842 / 108
+     plus `*(u8 **)(q + 0x0) = D_800DEC28;' first in
+       that same block                                   842 / 107  <-- CURRENT
+   `reg_n_refs += loop_depth' (flow.c:2128) is the whole mechanism: it
+   raises the ref count of the node colour-record pointer `q' without
+   emitting an instruction. **THE CHECK IS THE REGISTER, NOT THE ROW
+   COUNT:** `q' is now `$s0' in the candidate AND in the target (words
+   181, 418, 710 all read `lw s0,12(...)' against `lw $s0,0xC(...)', the
+   rows differing only in the BASE), where before it was our `$s1'
+   against the target's `$s0'.
+     BE PRECISE ABOUT WHAT THAT PROVES AND WHAT IT DOES NOT. The case-0
+     `x' chain is STILL our `$s0' against the target's `$s1'/`$v1', and
+     `q' and `x' do not conflict, so one hard register can serve both.
+     So this is the ORDER moving in the right direction on one quantity,
+     not a demonstration that the 92-vs-86 inversion specifically fired.
+     Re-read `-da' on this body before building on it.
+     DEPTH IS A PARAMETER AND IT SATURATES AT 2: depth 1 on the same block
+     is 842/129 and depth 2 is 842/108. Depth 3 MEASURES IDENTICALLY to
+     depth 2 (842/108) -- same score, which is not the same claim as the
+     same stream, and it was not checked byte for byte.
+     PLACEMENT IS THE WHOLE VALUE, as always with this device: the same
+     depth-2 wrapper around CASE 1's q dress block instead is 843/112
+     (one word OVER -- see the compensation note below), and adding case
+     1's wrapper ON TOP of case 2's is a regression at 843/122.
+   Every per-region opcode histogram still nets ZERO on this body.
+
+   HOW TO READ A REGISTER RESIDUE LIKE THIS ONE: tally the (candidate reg,
+   target reg) pairs over the `R' rows. It is the cheapest diagnostic here
+   and it is what produced FIX 3 and FIX 4 -- `cand $a2 -> tgt $s3' nine
+   times named the accumulator, and `i' appearing as $s4 in BOTH cases 0
+   and 1 while the target uses $s3 and $s1 proved they are two variables.
 
    Verified by hand on a pristine splice: 847/842, 192 aligned, and the
    candidate-only word list contains EXACTLY FOUR nops (e.g. candidate word
@@ -143,23 +272,97 @@
      asm r(x) AND asm r(y) after the `if'     854 / 399
      nothing                                  825 / 363
 
-   WHAT IS LEFT: FIVE WORDS OVER, and they are a delay-slot/scheduling
-   surplus, not a missing or extra operation. The candidate-only residue is
-   four extra `nop's against the target's one, with the 0x808080 node-dress
-   blocks and the case-1 teardown reads paired on both sides as position
-   moves. Reach for the sched1 arithmetic or a cross-jump blocker, not a
-   cast.
+   WHAT IS LEFT, 2026-12-01 (agent-s05nop): 107 ALIGNED ROWS ON A
+   WORD-EXACT BODY -- 93 REGISTER-ONLY rows, plus 14 rows that are five
+   position moves (the x chain's `andi'+`move' at candidate 139-140
+   against target 142-143; `lh $v1,0x4C($sp)' at 459 against 458;
+   `addiu $a0,$sp,0x40' at 468 against 467; and in case 2's dress block
+   `lui $a0,(0x808080>>16)' and `sw $s1,0x0($s0)' at 759-760 against
+   754/766 plus `lw $t0,0xA0($sp)' at 776 against 775). The position moves
+   and the register residue are ONE CAUSE: what is left of the
+   callee-saved assignment is still a PERMUTATION of the target's -- the
+   SURVIVING pairs are `cand $s2 -> tgt $s4' (the node `n'), `cand $s3 ->
+   tgt $s1' (case 1's and case 2's loop counters) and `cand $a1/$a2/$s1 ->
+   tgt $s1/$s2/$s3' (j, k and m). `q' now AGREES at $s0 (see FIX 5).
+   THE FIGURES BELOW ARE FROM THE 842/124 BODY, i.e. BEFORE FIX 5 moved
+   the allocation -- re-read `-da' before acting on them. They are kept
+   because the METHOD is what transfers:
 
-   EVERY PRICED TABLE BELOW IS NOW HISTORICAL -- the allocation moved
-   comprehensively. Re-run all five sweeps; `refsweep's ranking key is still
-   inverted here because the body is not word-exact (it prefers any
-   842-word candidate regardless of rows), so close the five words first.
+     allocno order (greg, 43 allocnos): 93 95 176 533 545 92 86 363 88 274
+       89 517 692 297 316 97 129 279 90 91 202 661 100 101 83 278 206 676
+       87 84 81 80 528 357 82 341 94 85 98 99 642 489 599
+     dispositions: 92 in 16(s0)  86 in 17(s1)  88 in 18(s2)  89 in 19(s3)
+       87 in 20(s4)  82 in 21(s5)  101 in 22(s6)  83 in 23(s7)  84 in 30(fp);
+       80 and 81 (p and b) SPILLED, which is what the target does too.
+     `floor_log2(refs)*refs*10000/live_length' off `.lreg' REPRODUCES that
+       printed order POSITION FOR POSITION (checked, 21 of the 43):
+         93=34545 (19 refs/22 insns)   95=30000 (6/4)
+         92=15263 (29/76)              86=11822 (48/203)
+         88= 9283 (57/307)             89= 7941 (27/136)
+         97= 6250 (5/16)               90= 5869 (9/46)
+         91= 5409 (11/61)             100= 4117 (7/34)
+        101= 4000 (7/35)               83= 3827 (32/418)
+         87= 2368 (12/152)             84= 2307 (10/130)
+         81= 2177 (54/1240)            80= 2014 (54/1340)
+         82= 1791 (30/670)             94=  945 (7/148)
+         85=  777 (7/180)              98=  742 (10/404)
+         99=  719 (10/417)
+       So the priority model is CONFIRMED on this body and the question is
+       arithmetic, not guesswork.
+     The target wants 86 in $s0, 92 in $s2 and 88 in $s4 -- i.e. 86 must
+       OUTRANK 92, and two other call-crossing allocnos must land between
+       86 and 92 and between 92 and 88. 92 is the pseudo our stream keeps
+       in $s0, which carries case 0's `x' chain (29 refs / 76 insns,
+       crosses the loop's 2 inner calls, not a pointer); 86 is a pointer
+       with 48 refs / 203 insns crossing 11 calls.
+     NOTE the live lengths here are NOT pinned by the matching stream:
+       `reg_live_length' is recomputed by SCHED1, which runs BEFORE both
+       allocators, so it is the sched1 stream that prices these -- not the
+       final one that matches the target. The brief's "once the stream is
+       byte-exact every live length is pinned" does NOT close this door.
 
-   TARGET 842 words. BEST BUILT 825 words, 363 ALIGNED DIFFERENCES
-   (tools/decomp/aligndiff.py); ovlverify reports 687 masked, which is the
-   position-by-position inflation this body's 17-word deficit produces -- use
-   the aligndiff figure. 1 member, 842 words (tools/decomp/dngfam.py), so no
-   replication value. relcand ok (10 data symbols, 28 calls). declcheck clean.
+   THE OTHER HALF OF THE SAME FACT, read off the listing: the target's
+   `x' post-mask value is $s1 and its `y' post-mask value is $s0, i.e.
+   **x and y are swapped relative to this body**. The pre/post-mask SPLIT
+   of y is already correct here (the asm device below bought it).
+
+   MEASURED AND REJECTED TODAY on the 842/124 body (all word-exact unless
+   noted; CANARY re-read 842/124 before and after each batch):
+     decl `s32 y;' before `s32 x;'                       842 / 124  inert
+     compute y before x in the loop                      842 / 124  inert
+     both                                                842 / 124  inert
+     decl `s32 ay;' before `s32 ax;'                     842 / 124  inert
+     `ay = ax = i = 0;'                                  842 / 127
+     increment order ax,i,ay (park has ay,i,ax)          842 / 128
+     do { y = ...; } while (0);                          845 / 138
+     do { y = ...; } while (0); at depth 2               845 / 138
+     do { x = ...; } while (0);                          843 / 132
+     do { x = ...; y = ...; } while (0);                 843 / 135
+     do { <the whole if/break> } while (0);              842 / 204
+     a SECOND pure-input asm on x as well as y           850 / 333
+     the pure-input asm on x INSTEAD of y                842 / 124  identical
+     case-2 loop counter given its own name              842 / 161
+     the step index `i' given its own name               842 / 172
+     the search-loop counter given its own name          842 / 124  inert
+     the accumulate counter given its own name           842 / 123  (-1; a
+       new declaration for one row, not adopted -- re-price it if you
+       are also moving declaration order for spill slots)
+     accumulate counter written as `r' (sharing with the
+       first loop, which is what the target's $v1 does)  842 / 189
+     accumulate counter as a fresh name while `t' holds
+       case 1's counter                                  842 / 189
+   Note `asm r(x)' and `asm r(y)' measure BYTE-IDENTICALLY, which confirms
+   this park's own reading that the BLOCK BOUNDARY is the lever and the
+   particular value used is not.
+
+   TARGET 842 words. BEST BUILT **842 words, 107 ALIGNED DIFFERENCES**
+   (tools/decomp/aligndiff.py); `ovlverify' reports 114 masked, i.e. almost
+   the same figure -- with the length gap gone the two measures nearly
+   coincide, and the 7-word spread is the handful of transpositions listed
+   above. 1 member, 842 words (tools/decomp/dngfam.py), so no
+   replication value (`dngfam' measures REPLICATION, not genre). relcand ok
+   (10 data symbols, 28 calls). declcheck clean. It owns jtbl_s05_80024008
+   (5 words, settled below).
 
    --- THE ORIGINAL 2026-11-26 HEADER FOLLOWS, FOR ITS MEASUREMENTS ONLY ---
 
@@ -335,14 +538,220 @@
        func_s05_80024E98 in this unit, which lands at 0 with it.
 
    WHAT TO TRY NEXT, in the order I would try it:
-     1. find the source shape that gives the second coordinate's pre-mask
-        value its own quantity. Everything else in this body matches.
+     1. [SOLVED 2026-12-01 -- the pure-input asm in the `break' arm gives
+        the second coordinate's pre-mask value its own quantity.]
      2. failing that, price a `volatile s32' on the two coordinates: it is
         the one spelling measured to produce `addiu 0x20' + `andi 0xFFFF'
         AND a separate quantity (probe variant w6), but it costs a frame
         slot and a store/load pair per coordinate, so it is a DEVICE and it
         was not tried on the real body.
      3. the permuter. It was not run -- this batch's agents do not run it.
+
+   WHAT TO TRY NEXT, 2026-12-01 (agent-s05nop), on the WORD-EXACT 842/107
+   body. The body is word-exact, so `refsweep's ranking key is now CORRECT
+   here and every per-region histogram nets zero -- do not look for a
+   missing operation, a cast, a width or a sign extension. There is none.
+     0. **THE SAME DEVICE, THE SAME MECHANISM, THE REMAINING QUANTITIES.**
+        FIX 5 closed `q' with ONE depth-2 `do { } while (0)' and the
+        surviving pairs are `cand $s2 -> tgt $s4' (the node `n'), `cand
+        $s3 -> tgt $s1' (the case 1/2 loop counters) and `cand $a1/$a2/$s1
+        -> tgt $s1/$s2/$s3' (j, k, m). Each is another allocno that needs
+        its priority moved, and `reg_n_refs += loop_depth' around a GROUP
+        of that quantity's references is the lever that has now worked
+        once here. Re-read `-da' on THIS body first (the figures in the
+        section above are from the 842/124 one), identify the pseudo for
+        `n' and for the counters, and wrap a group of their references --
+        depth 2, since depth 1 under-shoots and depth 3 is identical.
+        The negatives already measured on this body:
+          2nd wrapper on case 1's q dress block, depth 1  843 / 122
+          the same at depth 2                             843 / 122
+          case 1's 0x808080 through the local `u'         840 / 115
+          case 2's 0x808080 through the local `u'         840 / 115
+            (both are -2 WORDS, so they are PAIRING candidates for
+             anything that is +2 -- not failures)
+          depth 2 around case 1's `n->unk_08' store group 828 / 294
+          depth 2 around case 2's `n->unk_08' store group 828 / 288
+          depth 1 around either of the same two groups    828 / 306, 288
+          depth 2 around both                             828 / 294
+          depth 1 / depth 2 around case 0's c dress block  842/148, 842/148
+          depth 1 / depth 2 around the D_800DEC00 teardown 842/107 (inert),
+                                                           842/140
+          depth 1 / depth 2 around the D_800DEB70 teardown 843/112, 843/145
+        So of the five dress blocks, ONLY case 2's responds -- the device
+        is not generic to the shape, it is specific to that block's
+        position in the allocno order.
+        **DO NOT RE-TRY THE `n->unk_08' GROUPS.** They are 14 words SHORT,
+        not a near miss: wrapping them makes `n->unk_08' loop-invariant to
+        `loop.c' and the repeated load is hoisted out, so the device
+        deletes real instructions. That is the opposite failure from the q
+        dress blocks, where every statement writes a DIFFERENT offset and
+        nothing can be hoisted -- which is probably why the q blocks are
+        the ones that work. Pick the group to wrap by asking what in it
+        could become invariant, not by which quantity you want weighted.
+     1. [HISTORICAL, SOLVED BY FIX 5] MOVE ALLOCNO 92 (priority 15263, 29 refs / 76 insns -- the
+        case-0 `x' chain, our $s0) BELOW ALLOCNO 86 (11822, 48 refs /
+        203 insns, a pointer crossing 11 calls -- our $s1). That one
+        inversion is the head of the whole 120-row register cascade, and
+        the table above makes it arithmetic: 92 needs its length roughly
+        doubled or its refs cut to the 23-ref band, or 86 needs refs
+        enough to pass 15263 (at length 203 that is 64 refs at
+        floor_log2 5, or 48 refs would need length <= 157).
+        **Do not re-try the x/y spellings** -- declaration order, statement
+        order, four `do { } while (0)' placements and a second asm are all
+        priced above and none of them moved it.
+        **THE AXIS IS CONFIRMED AND HAS ALREADY PAID -- see FIX 5 above.
+        Raising `q's loop-depth-weighted ref count with a depth-2
+        `do { } while (0)' around CASE 2's q dress block is word-exact and
+        took the body from 842/124 to 842/107, and `q' now gets the same
+        $s0 the target gives it. Everything below was measured BEFORE that,
+        on the 842/124 body, and is kept for its negatives.**
+
+          do { do { <case 1's whole q dress block> } while (0); } while (0);
+                                                    843 / 112
+
+        12 rows better than the park body, and its ONLY defect is a SINGLE
+        `nop' in region 18 -- every other region still nets zero, so this
+        is a one-word pairing problem and not a wrong mechanism. What was
+        measured around it, all on the 842/124 base (CANARY 842/124 before
+        and after each batch):
+          depth 1, case 1's q dress block               843 / 131
+          depth 2, case 1's q dress block               843 / 112  <-- LEAD
+          depth 3, case 1's q dress block               843 / 115
+          depth 1, case 2's q dress block               842 / 129
+          depth 1, BOTH q dress blocks                  843 / 118
+          depth 2, first four statements only           844 / 137
+          depth 2, last three statements only           844 / 131
+          depth 2, load moved OUT, before the wrapper   845 / 120
+          depth 2, load moved OUT, after the wrapper    845 / 126
+          `q++; q--;' after `q = (u8 *)n->unk_0C;'      842 / 124  inert
+          pure-input asm on q at the same point         843 / 128
+        and, inside the LEAD body, a full single-statement relocation
+        sweep of the eight wrapped statements (56 probes): NOTHING reaches
+        842 -- every position is 843 or 844, best 843/111 -- so the `nop'
+        is not the load's position inside the wrapper.
+        A relocation sweep of the nine `n->unk_08' stores above the
+        wrapper (72 probes) offered exactly one 842: `move 5->0', which
+        puts `*(... + 0x8) += vec.vz << 12;' BEFORE the
+        `*(... + 0x8) = b->unk_08 + ...' that initialises that word.
+        **THAT IS A DIFFERENT PROGRAM and it is rejected**, not kept -- it
+        is the same read-modify-write-before-its-store shape the brief
+        records for func_8009E798. Nothing else in 72 probes was
+        word-exact.
+        **SUPERSEDED BY FIX 5 (842/107, clean shape) -- KEPT AS THE RECORD
+        OF A COMPENSATION BODY AND WHY IT WAS NOT TAKEN.**
+        A WORD-EXACT 842/121 EXISTS AND IS DELIBERATELY NOT THE PARK
+        BODY -- IT IS WORD-EXACT BY COMPENSATION. The recipe is three
+        changes on the body below:
+          i.   the depth-2 `do { do { ... } while (0); } while (0);'
+               around case 1's whole q dress block (the LEAD);
+          ii.  case 1's `*(s32 *)(q + 0xC) = 0x808080;' written through
+               the local `u' (`u = 0x808080; *(s32 *)(q + 0xC) = u;' --
+               legal, `u's last read is the `rec + 0xC' arms above and it
+               is reassigned from `s + 0x2A' each iteration). Worth -2
+               WORDS on its own: on the park body it reads 840/131 and on
+               the LEAD 841/117. Doing it in case 2 as well adds nothing
+               (840/133, 841/117).
+          iii. `b->unk_0C = b->unk_10 = b->unk_14 = 0;' put BACK above the
+               `b + 0x6' store (undoing half of FIX 3), which is +1 word.
+        Together: 842 / 121.
+        **WHY IT IS NOT ADOPTED:** its per-region histograms are
+        `region 14: j -1, nop -1' and `region 18/20: nop +1' each. The
+        total is zero but the SHAPE is worse than the body below, whose
+        every region nets zero -- it is three fewer rows bought with a
+        MISSING JUMP, i.e. our `find_cross_jump' collapsing one arm of the
+        `if (r <= 0)' / `else' pair that the target keeps separate
+        (target: `bgtz / nop / j / subu(slot) / addu'; candidate:
+        `bgtz / addu(slot) / subu / addu'). A bare `__asm__("")' in either
+        arm does NOT restore the `j': measured 846/127, 845/125, 842/121
+        and 842/120 for the four placements, and the 842/120 one trades
+        the `j' for a `bgtz'->`blez' swap, which is worse again. So the
+        121 body is a real 3 rows ONLY IF that cross-jump is also fixed,
+        and nothing tried fixes it. Pick it up from here rather than
+        re-deriving it.
+
+        **WHERE THE LEAD'S ONE WORD IS, read off its own stream:** the
+        `nop' is at candidate word 529, immediately after
+        `lw $t1,0xA4($sp)' -- and the target fills that slot with
+        `lui $a2,(0x808080 >> 16)'. In the park body the same `lui' DOES
+        fill that shadow; in the lead body it has moved to word 544 and
+        the slot goes empty. The reason is visible in the register: the
+        lead puts the 0x808080 constant in **$a0**, which is also the
+        first argument register for the `jal' 15 insns later, so sched2
+        cannot float it as freely; the park body and the target both use
+        $a2. So the pairing to look for is NOT another statement move --
+        it is anything that keeps that constant out of $a0. The
+        paired-change precedent is already in this header (FIX 3 above).
+
+        Two further axes NOT yet tried, in order of cheapness:
+          a. the `.lreg' length of 92 is a SCHED1 quantity, so anything
+             that changes where sched1 puts the x chain relative to the
+             loop's two calls changes the denominator without changing
+             the final stream. Read `.sched' (sched1) for the x chain's
+             clocks before spelling.
+          b. the word that pairs with the depth-2 wrapper above. That is
+             the shortest path to 112 rows and it is a word-count hunt,
+             not a row hunt: the wrapper's cost is one `nop' in region 18
+             (the case-1 dress block) and the nine candidate positions
+             around it are all priced above.
+     2. The 4 non-register rows are three position moves (listed above)
+        and are almost certainly consequences of (1), not separate faults
+        -- two of the three are IN the x chain. Do not spell against any
+        of them until (1) moves.
+     3. THE SWEEPS, RE-RUN ON THE 842/107 BODY (each confirmed
+        "base 107 rows, 842/842 words" first, so none of these is a
+        contaminated run):
+          partsweep   "no partition helps"
+          stmtsweep   "5 movable assignment(s)", "no safe move helps"
+          widthsweep  "no width change helps"
+          devsweep    ONE find, 842/104 -- **REJECTED AS UNDEFINED
+                      BEHAVIOUR**, see the gate below
+          refsweep    "22 name(s), 5486 candidate insertion point(s)",
+                      "no cancelled pair helps"
+        ALL FIVE ARE THEREFORE EMPTY ON THIS BODY, with every one of them
+        printing "base 107 rows, 842/842 words" first. Per the brief, an
+        empty sweep means the sweeps found nothing, not that there is
+        nothing -- and the thing they cannot see is the one that paid
+        today: statement position across a deref (FIX 2) and a
+        `do { } while (0)' placed by hand on a chosen quantity (FIX 5).
+
+        **devsweep's ONLY FIND IS UB AND THE SPLIT PROVES THE ROWS WERE
+        THE UB.** It proposed `if (j) { func_800478B8(c); } else
+        { func_800478B8(c); }' as the FIRST STATEMENT OF `case 2:'
+        ("1 device(s) already in the body, 164 statement(s), 22 name(s)
+        -> 3772 candidates per round; round 0: 104 rows, 842 words"), and
+        `j' is a plain local that NOTHING assigns on any path reaching
+        that point -- case 2 is entered straight from the switch and `j'
+        is only ever written in case 0 and inside case 1's loop. Its
+        `best.c' carries the device, so **do not take that file**.
+        Re-placed on every name that IS definitely assigned there (the
+        three parameters and the six locals set before the switch), the
+        3 rows do not survive:
+          if (s)   842 / 107   (= base, inert)
+          if (o)   842 / 107   (inert)
+          if (i)   843 / 108
+          if (c)   845 / 115
+          if (w)   843 / 133
+          if (tx)  843 / 133
+          if (ty)  843 / 133
+          if (p)   843 / 133
+          if (b)   843 / 133
+          do { } while (0) around it, no condition at all   842 / 107
+        So the device is worth NOTHING here once it is legal, and the
+        reported 104 was the uninitialised read. This is the third
+        recorded instance of the pattern (func_800ADE74, func_s62_80024DAC,
+        this one) and the gate cost nine probes.
+     3b. ALL FIVE BLOCK RELOCATION SWEEPS WERE RE-RUN ON THE 842/124 BODY
+        and every one is EMPTY -- no single-statement move inside any of
+        the five dress blocks (line ranges 80:87, 224:231, 247:250,
+        262:271, 299:306 of the body below) reaches 841, 840, or 842 with
+        fewer than 120 rows. The moves that DID pay are already in the
+        body; the space is exhausted at the single-move level. CROSS-BLOCK
+        PAIRS WERE THEN SEARCHED TOO -- the five best word-exact singles
+        from each block, all 10 block-pairs, 250 probes -- and NOT ONE
+        pair is below 124 rows. Statement position inside the dress blocks
+        is finished; do not sweep it again.
+     4. The permuter now has a word-exact 124-row body to work from, which
+        is the first time that has been true for this park.
 
 DECLARATIONS
 s32 rand(void);
@@ -421,12 +830,12 @@ void func_s05_8002401C(u8 *p, UnkVec *b, u8 *c)
         func_8004491C(n, (u32)D_80045340);
         *(s16 *)(c + 0x1C) = *(s16 *)(c + 0x1E) = 0x1000;
         *(u8 **)(c + 0x0) = D_800DEBD8;
+        *(s32 *)(c + 0x8) = *(s32 *)(D_800DEBD8 + 0x4);
         *(s32 *)(c + 0xC) = 0x808080;
         *(u16 *)(c + 0x14) |= 0xC;
         *(u8 *)(c + 0x4) = 0;
         *(u8 *)(c + 0x5) = 0;
         *(s16 *)(c + 0x10) = 0x20;
-        *(s32 *)(c + 0x8) = *(s32 *)(*(u8 **)(c + 0x0) + 0x4);
         *(s32 *)(s + 0x60) = func_800A05A4(s, *(u8 *)(o + 0x24), *(u8 *)(o + 0x25),
                                            *(s16 *)(s + 0x2A), (s16)func_800A3820(5));
         if (*(s32 *)(s + 0x60) == 0)
@@ -489,18 +898,18 @@ void func_s05_8002401C(u8 *p, UnkVec *b, u8 *c)
             m = r;
         }
         *(s16 *)(p + 0x50) = 0;
-        for (t = 0; t < (m << 16); t += 0xD6666)
+        for (r = 0; r < (m << 16); r += 0xD6666)
         {
             *(s16 *)(p + 0x50) = *(u16 *)(p + 0x50) + 1;
         }
-        r = 0;
+        m = 0;
         for (i = 1; i <= *(s16 *)(p + 0x50); i++)
         {
-            r += i;
+            m += i;
         }
-        *(s32 *)(p + 0x44) = ((j << 16) - tx * 0x66666 * *(s16 *)(p + 0x50)) / r;
-        *(s32 *)(p + 0x48) = ((k << 16) - ty * 0x66666 * *(s16 *)(p + 0x50)) / r;
-        *(s32 *)(p + 0x4C) = (v.unk_08 - b->unk_08) / r;
+        *(s32 *)(p + 0x44) = ((j << 16) - tx * 0x66666 * *(s16 *)(p + 0x50)) / m;
+        *(s32 *)(p + 0x48) = ((k << 16) - ty * 0x66666 * *(s16 *)(p + 0x50)) / m;
+        *(s32 *)(p + 0x4C) = (v.unk_08 - b->unk_08) / m;
         b->unk_0C = tx * 0x66666 + *(s16 *)(p + 0x50) * *(s32 *)(p + 0x44);
         b->unk_10 = ty * 0x66666 + *(s16 *)(p + 0x50) * *(s32 *)(p + 0x48);
         b->unk_14 = *(s16 *)(p + 0x50) * *(s32 *)(p + 0x4C);
@@ -509,7 +918,7 @@ void func_s05_8002401C(u8 *p, UnkVec *b, u8 *c)
         *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
         break;
     case 1:
-        for (i = 0x14; i >= 0; i--)
+        for (t = 0x14; t >= 0; t--)
         {
             n = func_8003FD64(0x312, D_80083498);
             if (n != NULL)
@@ -567,10 +976,10 @@ void func_s05_8002401C(u8 *p, UnkVec *b, u8 *c)
                 *(s16 *)(q + 0x10) = 0x60;
                 *(u8 **)(q + 0x0) = D_800DEC28;
                 *(u16 *)(q + 0x14) |= 0xC;
+                *(s32 *)(q + 0x8) = *(s32 *)(D_800DEC28 + 0x4);
                 *(u8 *)(q + 0x4) = 0;
                 *(u8 *)(q + 0x5) = 0;
                 *(s32 *)(q + 0xC) = 0x808080;
-                *(s32 *)(q + 0x8) = *(s32 *)(D_800DEC28 + 0x4);
                 *(u8 **)(e + 0x0) = p;
                 *(s16 *)(e + 0x48) = rand() & 3;
                 *(s16 *)(e + 0x4C) = 0;
@@ -587,9 +996,9 @@ void func_s05_8002401C(u8 *p, UnkVec *b, u8 *c)
         {
             *(u16 *)(c + 0x14) &= 0x9FFF;
             *(u8 **)(c + 0x0) = D_800DEC00;
+            *(s32 *)(c + 0x8) = *(s32 *)(D_800DEC00 + 0x4);
             *(u8 *)(c + 0x4) = 0;
             *(u8 *)(c + 0x5) = 0;
-            *(s32 *)(c + 0x8) = *(s32 *)(D_800DEC00 + 0x4);
         }
         *(s16 *)(p + 0x50) = *(u16 *)(p + 0x50) - 1;
         if ((*(s16 *)((u8 *)b + 0x2) / 0x40 == *(s8 *)(s + 0x72) &&
@@ -602,14 +1011,14 @@ void func_s05_8002401C(u8 *p, UnkVec *b, u8 *c)
                 break;
             }
             *(u8 **)(c + 0x0) = D_800DEB70;
+            *(s32 *)(c + 0x8) = *(s32 *)(D_800DEB70 + 0x4);
             *(u8 *)(c + 0x4) = 0;
             *(u8 *)(c + 0x5) = 0;
             *(s32 *)(c + 0xC) = 0xC0C0C0;
             *(s16 *)(c + 0x10) = 0x20;
-            *(s32 *)(c + 0x8) = *(s32 *)(D_800DEB70 + 0x4);
             *(s16 *)((u8 *)b + 0x2) = *(s8 *)(s + 0x72) * 0x40 + 0x20;
-            b->unk_0C = b->unk_10 = b->unk_14 = 0;
             *(s16 *)((u8 *)b + 0x6) = *(s8 *)(s + 0x73) * 0x40 + 0x20;
+            b->unk_0C = b->unk_10 = b->unk_14 = 0;
             *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
         }
         break;
@@ -638,14 +1047,20 @@ void func_s05_8002401C(u8 *p, UnkVec *b, u8 *c)
                     *(s32 *)((u8 *)n->unk_08 + 0x10) =
                         (b->unk_04 - *(s32 *)((u8 *)n->unk_08 + 0x4)) >> 3;
                     *(s32 *)((u8 *)n->unk_08 + 0x14) = -((rand() & 0x3FF) << 9);
-                    *(s16 *)(q + 0x1C) = *(s16 *)(q + 0x1E) = 0x800;
-                    *(s16 *)(q + 0x10) = 0x20;
-                    *(u8 **)(q + 0x0) = D_800DEC28;
-                    *(u16 *)(q + 0x14) |= 0xC;
-                    *(u8 *)(q + 0x4) = 0;
-                    *(u8 *)(q + 0x5) = 0;
-                    *(s32 *)(q + 0xC) = 0x808080;
-                    *(s32 *)(q + 0x8) = *(s32 *)(D_800DEC28 + 0x4);
+                    do
+                    {
+                        do
+                        {
+                            *(u8 **)(q + 0x0) = D_800DEC28;
+                            *(s16 *)(q + 0x1C) = *(s16 *)(q + 0x1E) = 0x800;
+                            *(s16 *)(q + 0x10) = 0x20;
+                            *(u16 *)(q + 0x14) |= 0xC;
+                            *(s32 *)(q + 0x8) = *(s32 *)(D_800DEC28 + 0x4);
+                            *(u8 *)(q + 0x4) = 0;
+                            *(u8 *)(q + 0x5) = 0;
+                            *(s32 *)(q + 0xC) = 0x808080;
+                        } while (0);
+                    } while (0);
                     e = (u8 *)n + 0x20;
                     *(u8 **)((u8 *)n + 0x20) = p;
                     *(s16 *)(e + 0x48) = rand() & 3;
