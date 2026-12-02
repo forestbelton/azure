@@ -2269,3 +2269,35 @@ which it fails.
   a plausible, wrong, structural finding. **Normalise the aliases before
   counting.** `tools/decomp/regcmp.py` does this and is the tool to use; it
   prints candidate, target and delta per register off `ovlverify --raw`.
+
+* **"INERT" IS NOT "MEASURED": RE-CROSS THE INERT LIST, NOT JUST THE REJECTED
+  LIST.** This brief already says a change that is inert or WORSE alone is
+  evidence FOR a pair. The operational form it was missing: **an inert entry is
+  the cheapest thing in a park to re-cross against a body that has moved**, and
+  a park will happily record one in a single line and never look again.
+  `func_s62_80024DAC` landed at 1130/0 on a pair whose second half was in its
+  own table written off as "the comparison as `vA > 0x88` : inert" -- true on
+  the 4-row body, and the entire landing on the 22-row one. Meanwhile that park
+  spent a 2304-cell product, three complete `refsweep`s, an 870-cell position
+  sweep and a complete `devsweep` looking elsewhere. That is the FIFTH distinct
+  form the stale-table rule has paid in: rejected rows, kept devices, empty
+  sweeps, removal figures, and now inert entries.
+
+* **`adjust_priority` AND ITS `LAUNCH_PRIORITY` CANNOT FIRE AT sched2, SO A
+  `0x7f000001` IN `.sched` IS NEVER AN EXPLANATION FOR A FINAL INSTRUCTION
+  ORDER.** `sched.c:2554` gates it on `reload_completed == 0`, i.e. sched1 only.
+  Two parks reasoned about a final order from sched1 priorities this week; on
+  one of them sched2 happened to reorder nothing in that block, so the reading
+  survived by luck, and on the other it was simply a sched1 fact about a sched2
+  decision. **Read `.sched2`, whose priorities are real chain lengths** --
+  and if you must argue from sched1, first show that sched2's pick order IS the
+  pre-sched2 insn chain for that block, as one agent did explicitly.
+
+* **`RTX_UNCHANGING_P` IS UNREACHABLE FROM C IN THIS COMPILER -- DO NOT SPEND A
+  CELL ON `const`.** `expr.c:5359` sets it only for an `INDIRECT_REF` whose type
+  carries both `TREE_READONLY` and `TREE_STATIC`; `stmt.c:3567-3573`'s version
+  is inside `#if 0`; and nothing in `varasm.c` sets it either. So it is not an
+  available exit from `true_dependence`. On `func_s62_80024DAC` all four exits
+  were enumerated and the `MEM_IN_STRUCT_P` clause was the only reachable one,
+  which is what made that change FORCED rather than one option among several --
+  worth doing the same enumeration before assuming a dependence can be broken.
