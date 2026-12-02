@@ -1703,6 +1703,33 @@ resort, flag every one". It is now split on a line that is easy to apply:
   deleted both copies of a declaration earlier that same day. Use the cfuncs
   MCP tools, or exact-string edits that assert every anchor matched and then
   `os.replace` a temp file.
+* **A SWEEP'S *FIND* IS AS BODY-SCOPED AS ITS NEGATIVE. The brief only ever
+  carried this warning in one direction and that was half the rule.** On
+  `func_s27_80024E64` (2026-12-01) one duplicated-arm find measured **13 rows
+  on one body, EXACTLY 0 on the next, and 8 on the final one** -- its value
+  swung three times in a single visit. On the same park a `refsweep` find
+  recorded as worth 2 rows had become a **7-row REGRESSION**, and deleting it
+  was the first of nine changes that took the body from 61 rows to 8. So
+  **re-price every KEPT device after any change that moves the allocation**,
+  not only the rejected rows -- two parks tonight were carrying kept devices
+  that had turned into costs (one pair worth 4 rows, one worth 7).
+* **AND A WHOLE-BODY HISTOGRAM CAN HIDE COMPENSATION *ACROSS REGIONS*, NOT
+  JUST INSIDE ONE.** That park read `move -1 nop +1` whole-body and concluded
+  it was "two words from identical". Cut at the `jal` boundaries it was **two
+  words SHORT in two regions and two words LONG in another** -- three separate
+  faults, none visible in the total. Always cut at `jal` boundaries and decode
+  the opcode from the 32-bit word; a region that nets zero can still carry a
+  swap.
+* **"GIVE IT ITS OWN NAME" HAS A MIRROR: SOMETIMES THE NAME *IS* THE FAULT.**
+  Two cases from that park. A value assigned in both arms of an `if` has TWO
+  SETS, fails `local-alloc.c:470-474`, goes to `global_alloc` and lands in the
+  wrong register -- the fix was to **delete the name from the arms** and let the
+  difference be computed in the join block, where it is an anonymous
+  single-set, single-block, single-death temp that `local_alloc` places
+  correctly. And a named table index was itself the fault: making it single-set
+  was inert, while **removing the name entirely in favour of an array
+  reference was worth 26 rows**. So when a name is in the way, consider
+  deleting it rather than splitting it.
 * **Still try plain C first and still price what you tried.** The ruling widens
   what you may land; it does not make a device the first thing to reach for.
   `do { } while (0)`, a cancelled pair, a duplicated arm, a statement split and
