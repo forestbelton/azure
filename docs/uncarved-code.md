@@ -329,7 +329,66 @@ dev-build artefacts are a known category here, not a surprise.
 **The 41 objects at `0x8001????` are the ones that matter** — low RAM, retail
 addressable, and the largest block of genuinely uncarved code in the project.
 
-## Recipe for town.bin, in order
+## *** THE TOWN RECIPE BELOW IS SUPERSEDED. CORRECTED VERSION FIRST. ***
+
+Steps 1-2 of the old recipe named the wrong enumeration: `func_8003F6D4` is a
+packer, not the read primitive (see the banner at the top of this file). The
+recall driver for town is the same as for dungeon: **`func_8003E4FC(6, packet,
+0)`, 52 sites**, plus the static packet tables in `slus_006.14`, which the
+packer-based grep cannot see at all.
+
+### What the static table says about town
+
+Decoded from slus (`vram = file + 0x8002C800`), the overlay descriptors at
+`0x80080C38`:
+
+| kind | packet vram | nsec | dest | LBA | container | file |
+|---|---|---|---|---|---|---|
+| 1 | `0x80080C38` | `0x116` (278) | `0x80088760` | 3099 | **town** | `0x00B000..0x096000` |
+| 2 | `0x80080C40` | `0xBB` (187) | `0x80088760` | 12636 | dungeon | `0x0A3000..0x100800` |
+| 3 | `0x80080C48` | `0x0E` | `0x80088760` | 1884 | neither (LBA < 3077) | — |
+| — | `0x80080C50` | `0x85` (133) | `0x80176800` | 280 | neither | — |
+
+**Kind 1 is the town overlay itself**: 278 sectors at LBA 3099, file
+`0x00B000..0x096000`. That is the region whose three `c` subsegments
+(`0xd524`, `0x41444`, `0x41c90`) are already carved.
+
+### *** AND HERE IS THE MEASUREMENT THAT MATTERS: 38 OF THE 43 CODE CLUSTERS
+### *** IN THE `assets` REGION ARE READ BY NOTHING IDENTIFIED.
+
+Every known town read site resolved to a file range and intersected against
+the 43 clusters (which span `0x026E398..0x08EE4BC`):
+
+* the town overlay descriptor covers `0x00B000..0x096000` — **below every
+  cluster**, since the first begins at `0x026E398`;
+* `unk_154BC`'s two town branches (LBA `0x1B8D`/`0x1BA7`, stride 43 sectors)
+  cover `0x07C4000..0x07EF000` and onward;
+* **result: 5 of 43 clusters intersect a known read. 38 do not.**
+
+**This has two readings and I am not going to pick one for you.**
+
+1. **Dev residue the retail game never loads.** Supported by: 6 objects at
+   `0x806f`/`0x8070`, **past the retail 2 MB limit** and only addressable in
+   the 8 MB devkit window; the region opening with a PSY-Q debugger config
+   whose `#readram0`/`#writeram0` span 8 MB; 113 `FNO_*` symbols plus
+   `func_town_map_{set,del,reset}` that the shipped images do not carry; and
+   now, no descriptor reading 38 of the 43.
+2. **An incomplete enumeration.** 38 unexplained clusters is also exactly what
+   a partial loader list looks like. I resolved **17** read sites of the 52,
+   `unk_154BC`'s `arg0` range is bounded by nothing I read, and the runtime-
+   descriptor sites (`unk_19434.c`, `unk_12DEC.c`, `unk_176B8.c`,
+   `unk_1AF38.c`, `unk_1C540.c`, `unk_264E0.c`, `ovl_town.c`) are unresolved.
+
+**What would distinguish them:** walk all 52 `func_8003E4FC(6, …)` sites to a
+resolved LBA or an explicit "runtime, unresolvable", then re-run this
+intersection. If the 38 are still uncovered with the enumeration closed, the
+dev-residue reading is established rather than merely supported. Note also
+that the 5 clusters which *are* covered sit inside `unk_154BC`'s reads, which
+the dungeon side showed to be **map records, not code** — so either those five
+are not real code, or the records carry code, and that is worth settling on
+its own.
+
+## SUPERSEDED Recipe for town.bin, in order
 
 1. **Read the four variable-LBA call sites** (`unk_154BC.c` ×2,
    `unk_19434.c`, `unk_12DEC.c` ×3) and derive each LBA formula. Any that
