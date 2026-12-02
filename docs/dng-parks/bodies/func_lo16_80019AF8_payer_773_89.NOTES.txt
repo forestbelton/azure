@@ -1,0 +1,45 @@
+func_lo16_80019AF8 -- A ONE-WORD PAYER BASE, 773 words / 89 rows, 2026-12-02
+============================================================================
+NOT A PARK BODY -- it is ONE WORD SHORT and cannot land.  Preserved because it
+is a PAYER and payers are what this park has always lacked.  The file beside
+this one is the WHOLE SPLICED UNIT (not a bare function body, unlike the other
+two files in this directory).
+
+VERIFIED BY THE DISPATCHER:
+  aligndiff   built 773 words, target 774 words, 89 aligned differences
+  ovlverify   target 774 words, candidate 773 words, 271 differing (masked)
+
+PRICED AGAINST THE 89 BODY, NOT THE LIVE 85 BODY.  It was found by the
+permuter at a 774/89 base (`output-4795-1'), where it gave a word back at
+ZERO row cost.  The park has since moved to 774/85, so **re-price it against
+85 before using it** -- as it stands it is one word short AND four rows behind
+the live body.
+
+THE DEVICE: `u8 nv = *cc;' hoisted above the `if (y)' arm.  Two sibling cells
+exist: the same hoist carrying the `-1' is 773/90, and swapping
+`*cc = *cc - 1;' with `nr = *cn;' is 773/90 (legal -- `idx != nxt', so `cc'
+and `cn' cannot alias).  A legal TWO-word payer also exists at 772/95 via
+`u8 (*nv)[0x10][4] = &cnt;'.
+
+*** WHY THE WORD IT GIVES BACK IS THE RIGHT KIND.  Hand-checked: the word is a
+*** `nop', NOT a materialisation the target has.  That matters because the
+*** park rejected a 1287/246-class cell on exactly this distinction -- a cell
+*** that buys its word by DELETING a materialisation the target carries fails
+*** the census even though the word count improves.  A payer that gives back a
+*** `nop' is spending surplus; one that gives back a `%hi'/`%lo' pair is
+*** destroying shape.  CHECK WHICH before pairing a payer with anything.
+
+*** WHY A PAYER BASE IS WORTH A PERMUTER IMPORT OF ITS OWN.  From a
+*** WORD-EXACT base, any single improvement that costs a word is screened out
+*** before it is ever composed -- the two-sided grid on this park found a
+*** payer and no payee for exactly that reason, over 16,833 + 11,426 cells.
+*** Importing at 773/89 and screening for 774 / <85 searches the pair space
+*** FROM THE PAYING SIDE, where a +1-word row-winner is visible instead of
+*** discarded.  That is the one axis this park's pair work never covered.
+
+RELATED, AND THE REASON THE PAIR AXIS KEPT FAILING: the payee this park needed
+turned out to be A CAST AT A USE -- `nxt = (s16)func_lo16_8001A768(...)',
++1 word at ZERO ROWS -- which a cancelled pair can never supply, because a
+cancelled pair always costs rows.  That cast is already in the live body and
+is what took 102 -> 101.  A second payee of that kind, paired with this payer,
+is the shape of the next win.
