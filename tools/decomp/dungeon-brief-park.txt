@@ -1488,6 +1488,30 @@ resort, flag every one". It is now split on a line that is easy to apply:
   agent, and in one case `parkcheck` had passed before the edit and the break
   shipped. **Run `parkcheck` after the header edit and READ it before
   committing**; `parksplice` also reports the offending line directly.
+* **YOU CANNOT CLASSIFY A WORD GAP FROM aligndiff's +/- ROWS. USE AN OPCODE
+  HISTOGRAM DECODED FROM THE INSTRUCTION WORD, PER jal-BRACKETED REGION.**
+  `aligndiff` pairs a candidate `nop` against a target `addiu`/`lui` as an `X`
+  row, so **a `nop` never appears in the candidate-only list even when it is
+  the whole gap.** The dispatcher read a +7 gap off those rows on 2026-12-01,
+  concluded "the surplus is NOT nops", and committed that as a finding; three
+  of the seven words were nops. The same reading produced two more false
+  claims on one park: an "extra callee-saved register" that was really a
+  FRAME-SIZE shift making difflib pair `sw s7,0x74` against `sw $ra,0x74`
+  (both bodies save all ten), and a "target reloads from a slot the candidate
+  does not" in a region that nets zero words. Also note the same instruction
+  can appear on BOTH the + and - sides as an alignment artifact, so the +/-
+  counts do not even sum to the gap -- **take the gap from the word counts.**
+  **What works:** decode the opcode from the 32-bit word -- never from
+  disassembly text, which is the padded-output trap -- and histogram it per
+  region cut at `jal` boundaries. Opcodes that cancel globally (`addiu` -1
+  against `lhu` +1) surface in their own region. On three separate parks that
+  located the entire gap in one command, e.g. `region 1 +4 (nop+3 sw+1 lhu+1
+  addiu-1), region 2 +2, region 3 +1` = two extra spill slots plus three nops.
+  A working 80-line implementation is at `.agentwork/a768/hist.py` (its
+  `load()` expects two pre-made dump files; the opcode tables and the
+  region/show logic are the reusable parts). **This also separates word-exact
+  from SHAPE-exact:** two parks today were word-exact by compensation, +2 in
+  one region and -2 in another, invisible to the whole-body count.
 * **Still try plain C first and still price what you tried.** The ruling widens
   what you may land; it does not make a device the first thing to reach for.
   `do { } while (0)`, a cancelled pair, a duplicated arm, a statement split and
