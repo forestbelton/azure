@@ -1329,7 +1329,7 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
         /* DEVICE `RHB': cancelled pair, 1 ROW (398 against 399), stacked on
            the `h0' pair above.  IN THIS ARM ONLY, so it is two references to
            `hb' on the taken-branch path and none on the other -- refsweep's
-           printed anchor was just `}', and the position was resolved from its
+           printed anchor was just a closing brace, and the position came from its
            own best.c, not reconstructed.  SAFE: `hb' is s32, assigned on the
            line above, its address is never taken, and its only other uses are
            `t = hb - ha;' and `if (hb < ha)'.  The value arrives through an
