@@ -35,6 +35,17 @@ options:
   undefined_funcs_auto_path: splat/dungeon.bin_undefined_funcs_auto.txt
   undefined_syms_auto_path: splat/dungeon.bin_undefined_syms_auto.txt
 segments:
+  # SWEPT 2026-12-02. The only thing in these 667,648 bytes that scores as
+  # code is the 0x7804..0xbdd4 head block, and that block is DEAD BUILD
+  # RESIDUE -- nine near-copies of the overlay's own node-burst family, each
+  # calling handlers in 0x8010ae28..0x8010d810 that exist on no container on
+  # the disc, inside the 22-sector preamble town.bin and main.bin share
+  # byte-for-byte and no CD descriptor reads. codemap scores it 16/23 at delta
+  # 0x8007d760 against the 456/456 a real object gets, and a masked-window
+  # search finds it no exact twin anywhere in the image. Do not split it.
+  # (docs/uncarved-code.md's 0x0008000 row is this block.) The only other hit
+  # is file 0xa1800, which is the overlay at 0xa3000 seen through a window
+  # that starts 0x1800 early.
   - [0x0, bin]
   # The dungeon overlay: 863 functions at 0x80088760 -- the SAME address as
   # town.bin's overlay, the first byte after the resident engine's last
@@ -310,6 +321,15 @@ segments:
   # decode, so the bytes round-trip and the container is byte-identical; the
   # cost is that the function after each island loses its own symbol. Both are
   # worth a rodata subsegment each when somebody reads them.
+  # THE OVERLAY'S OWN READ TAIL, and it holds no code. The descriptor that
+  # loads this overlay is the static CD packet at 0x80080C40 in slus:
+  # 0x5d888760 / 0x0000315c, which unpacks (func_8003F6D4's own format,
+  # `w[0] = (dest & 0x7FFFFF) | (nsec << 23)`) as nsec 0xBB, dest 0x80088760,
+  # LBA 12636 -- 187 sectors, file 0xa3000..0x100800. The carve above covers
+  # 0xa3000..0xf7700, so this `bin` is the last 0x9100 bytes of the same read.
+  # Measured 2026-12-02: 0 `jr $ra`, 0 prologues, and codemap pins no delta
+  # anywhere in it. It is the overlay's initialised data plus a compressed
+  # tail, not more text.
   - [0xf7700, bin]
   - name: ovl_dng_lo16
     type: code
@@ -344,6 +364,29 @@ segments:
       - [0x2a307c, c, ovl_dng_lo16]
       - [0x2ab824, c, ovl_dng_lo16b]
       - [0x2ac584, data]
+  # SWEPT 2026-12-02 and it holds no uncarved code. Two things score in these
+  # 6.9 MB and neither is work:
+  #
+  #  - file 0x51e800 is a BYTE-IDENTICAL copy of ovl_dng_lo16 above. Not
+  #    relinked -- the same 38,288 bytes, and the identity runs 0x200000
+  #    further, so 0x2a3000..0x4a3000 and 0x51e800..0x71e800 are the same two
+  #    megabytes mastered twice. codemap reports it as a 0x8001???? object
+  #    (file 0x51a000..0x526800, delta 0x7faf7800) and docs/uncarved-code.md
+  #    filed it among the 17 "uncarved"; it is lo16, already carved.
+  #  - file 0x991000 is ovl_dng_b01 below, seen through a window that starts
+  #    0x4000 before the segment.
+  #
+  # THE PREDICTION THAT FAILED, recorded because the method is what matters:
+  # `ovl_dng_lo16.c:508` reads 0xC sectors to 0x80010000 at LBA n * 12 +
+  # 0x399D, i.e. file 0x4c3800 + n * 0x6000, and docs/uncarved-code.md called
+  # that "the third family, confirmed two independent ways". It is NOT code --
+  # codemap finds no delta at all over 0x4c0000..0x510000. The agreement was
+  # an artefact of reading codemap's two 0x8001???? runs as one band
+  # 0x29f800..0x526000 and noticing 0x4c3800 is between them; the runs
+  # themselves stop at 0x2aa800 and resume at 0x51b000, and 0x4c3800 is in
+  # neither. What the loader reads is the low-RAM DATA window under lo16's
+  # code base -- lo16 itself works it as `b = (u8 *)0x80010000` and
+  # `*(u16 *)(b + 0x3714)`. A loader with no codemap support is a data read.
   - [0x2ac590, bin]
   - name: ovl_dng_b01
     type: code
@@ -896,6 +939,12 @@ segments:
       - [0x10cd008, .rodata, ovl_dng_b45]
       - [0x10cd054, c, ovl_dng_b45]
       - [0x10d0464, data]
+  # ovl_dng_b45's SIX OTHER SLOT COPIES, swept 2026-12-02: codemap hits at
+  # file 0x10d3000, 0x10d9000, 0x10df000, 0x10e5000, 0x10eb000 and 0x10f1000,
+  # each 0x6000 further into the file and 0x6000 lower in RAM
+  # (0x8016a800 down to 0x80148800). Same thing the 45 `textbin` regions hold;
+  # this one was never converted because its run is not at the region's head.
+  # Nothing else in the region scores, down to >= 4 internal targets.
   - [0x10d0470, bin]
   - name: ovl_dng_b55
     type: code
@@ -919,6 +968,9 @@ segments:
       - [0x12c5000, data]
       - [0x12c5018, .rodata, ovl_dng_b57]
       - [0x12c50ac, c, ovl_dng_b57]
+  # ovl_dng_b57's SIX OTHER SLOT COPIES, swept 2026-12-02: file 0x12cb000,
+  # 0x12d1000, 0x12d7000, 0x12dd000, 0x12e3000 and 0x12e9000, the same
+  # -0x6000-per-copy relink as b45's above. Nothing else scores here.
   - [0x12ca430, bin]
   - name: ovl_dng_b31f
     type: code
@@ -930,7 +982,80 @@ segments:
       - [0x1343000, data]
       - [0x1343028, .rodata, ovl_dng_b31f]
       - [0x1343108, c, ovl_dng_b31f]
-  - [0x134ef00, bin]
+  # func_800A0B94's OTHER fixed resource -- the a == 0x38 branch:
+  #
+  #     if (a == 0x38) { t = D_80164800; n = 0x56B1; w = 0x24; }
+  #
+  # 0x24 sectors (0x12000 bytes) to 0x80164800, LBA 0x56B1 = file 0x134d800,
+  # which is FOUR TIMES a bank and the largest single object in this
+  # container. `tools/decomp/dungeon_objects.py` names it in its own docstring
+  # and then does not emit it: `fixed()` builds ONE object, the a == 0x31
+  # branch at LBA 0x569C, so a=0x38 was enumerated and dropped, and the carve
+  # left it in this `bin`. Found again 2026-12-02 two independent ways, which
+  # is what makes the boundary a measurement rather than a guess:
+  #
+  #  - the loader. The C above is decompiled; LBA 0x56B1 with the container's
+  #    own anchor (file = (lba - 12310) * 2048) is file 0x134d800, and 0x24
+  #    sectors ends it at 0x135f800.
+  #  - codemap.py, which knows nothing about loaders, reports ONE constant
+  #    delta over file 0x134e800..0x1359000 and it is 0x7ee17000 --
+  #    0x80164800 - 0x134d800 EXACTLY. Nothing else in the 5 MB of this `bin`
+  #    region scores at all, down to >=4 internal targets in a 0x2000 window.
+  #
+  # The head word at 0x134d800 is 0x80169d28, a pointer into its own load
+  # window at a word that is `addiu $sp,$sp,-0x38` -- the entry-pointer test
+  # every object in both families passes -- followed by a 0x3a0-word table of
+  # further pointers into its own text.
+  #
+  # IT STARTS AT 0x134ef00 HERE, 0x1700 INTO THE OBJECT, AND THAT IS NOT THE
+  # BOUNDARY BEING WRONG. b31f above is the a == 0x31 read: 0x18 sectors from
+  # file 0x1343000, so it runs to 0x134f000 -- but the mastering only gave it
+  # 21 sectors before THIS object starts, so b31f's last three sectors ARE
+  # this object's first three, and the fixed `nsec` over-reads into them. The
+  # over-read half (0x134d800..0x134ef00) is already carved as b31f's text and
+  # is decompiled and byte-exact there; moving it would mean re-carving a
+  # landed unit for an attribution fix. 0x134ef00 is itself an exact function
+  # start -- `27bdffe0` with `03e00008`/delay immediately before it -- so the
+  # split costs no function its symbol. vram follows: 0x80164800 + 0x1700.
+  #
+  # TEXT END is the last `jr $ra` plus its delay slot, 0x135c978, which is the
+  # same rule the 116 objects took. What follows to 0x135f800 is byte tables
+  # (01 00 07 06 05 04 03 02 ...), hence the `data` subsegment.
+  #
+  # exclusive_ram_id is dng_slot, NOT a new id: 0x80164800..0x80176800 is
+  # inside the 0x8014C800..0x80176800 slot space the note above describes, and
+  # a third id would only add one more namespace for splat's cross-id
+  # fallthrough to mis-name into.
+  - name: ovl_dng_a38
+    type: code
+    start: 0x134ef00
+    vram: 0x80165f00
+    exclusive_ram_id: dng_slot
+    symbol_name_format: a38_$VRAM
+    subsegments:
+      - [0x134ef00, asm, ovl_dng_a38]
+      - [0x135c97c, data]
+  - [0x135f800, bin]
+  # 57 MAP RECORDS OF 43 SECTORS, and they tile the rest of this region
+  # EXACTLY. csrc/unk_154BC.c reads them with two calls, both parameterised on
+  # the same map id and both on a 43-sector stride:
+  #
+  #   func_80043704  0x1A sectors at (arg0 - 1) * 43 + 0x56D6   (file +0x0)
+  #   func_800437A4  0x11 sectors at (arg0 - 1) * 43 + 0x56F0   (file +0xd000)
+  #
+  # 0x1A + 0x11 = 43, so the two reads are the halves of one record. arg0 = 1
+  # puts the first at file 0x1360000 and arg0 = 57 puts the last at 0x1814000,
+  # whose 43 sectors end at 0x1829800 -- ovl_dng_lo20's first byte. Every one
+  # of the 57 predicted offsets opens `00000028 000000NN ...`, the same 0x28
+  # header, so the grid is measured and not inferred from the formula.
+  #
+  # IT IS DATA, not a third code family. The same file's `arg0 >= 0x3A` branch
+  # reads TOWN.BIN (LBA 0x1B8D/0x1BA7, inside 3077..11324), which is why this
+  # looked like a town loader and nobody followed the other branch. Checked
+  # here: 0 `jr $ra` and 0 prologues across the sampled records, and
+  # `codemap.py` scores no delta anywhere in 0x1360000..0x1829800, down to
+  # >= 4 internal targets in a 0x2000 window. The records are map geometry.
+  - [0x1360000, bin, dng_map_records]
   - name: ovl_dng_lo20
     type: code
     start: 0x1829800

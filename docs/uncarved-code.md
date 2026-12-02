@@ -1,5 +1,54 @@
 # Uncarved code in DUNGEON.BIN and TOWN.BIN (2026-12-02)
 
+> ## *** THREE CLAIMS BELOW ARE WRONG. READ THIS FIRST. ***
+>
+> Corrected 2026-12-02 by the carve agent, each verified by me afterwards.
+> The sections below are kept because their *measurements* stand; three of my
+> *inferences* do not.
+>
+> **1. `func_8003F6D4` IS NOT THE READ PRIMITIVE. It is a two-word request
+> packer**, four lines at `csrc/unk_12DEC.c:100`:
+> `arg2[0] = (arg1 & 0x7FFFFF) | (arg0 << 23); arg2[1] = arg3;`
+> It reads nothing. The real submit is **`func_8003E4FC(6, packet, 0)` — 52
+> call sites**, and many pass packets the packer never built: static packet
+> tables in `slus_006.14` (`&D_80080C50`, `D_8006CE44[kind].unk_04`,
+> `D_8006E6F4[]`, `D_8006E704[]`) and packets filled at runtime from overlay
+> data. So **"22 sites, closed enumeration" is false.** I inferred the
+> primitive from the fact that a known loader *calls* it and never read its
+> body. The closed enumeration is over `func_8003E4FC(6, …)`, and part of it
+> is only resolvable by decoding static data.
+>
+> **2. "The third family, confirmed two independent ways" is wrong — row 5 is
+> DATA.** `ovl_dng_lo16.c:508` reads the low-RAM *data* window under lo16's
+> code base; lo16 works it as `b = (u8 *)0x80010000` / `*(u16 *)(b + 0x3714)`.
+> `codemap` pins **no delta anywhere** in `0x4C0000..0x510000`. My "agreement"
+> came from reading codemap's **load-address band summary** line — which spans
+> first-to-last object in a band — as if it were a contiguous coverage set.
+> The actual runs are `0x29F800..0x2AA800`, `0x51B000`, `0x51C800..0x526000`,
+> and **zero of them cover `0x4C3800`.** A summary span is not a coverage set;
+> this is the brief's own "a derived figure is a claim too", and I presented it
+> as the gold standard of conclusiveness.
+>
+> **3. The "17 uncarved objects" are ONE.** Read by **delta** rather than by
+> load-address band: 6 rows are `ovl_dungeon` itself (pinning
+> `0xa3000..0xf7700` scores 456/456 at that delta), 1 is `ovl_dng_lo16`, 2 are
+> `ovl_dng_lo20`, 5 are the carved `ovl_dng_s*` family, 2 are a **byte-identical
+> second copy of `ovl_dng_lo16`** at file `0x51e800` (0 differences over 38,288
+> bytes, and the identity runs `0x200000` further — two megabytes mastered
+> twice), and 1 is the dead `0x7804..0xbdd4` head block. **Zero genuinely new
+> objects came from codemap.** The one real find came from the loader side.
+>
+> **WHAT THE ACTUAL BUG WAS.** `dungeon_objects.py`'s docstring names *both*
+> fixed resources of `func_800A0B94` — `a == 0x31` **and** `a == 0x38` — but
+> its `fixed()` at line 162-165 builds only one `Obj`, the `a == 0x31` branch.
+> **`a == 0x38` was enumerated and then dropped.** It is the largest single
+> object in the container, `0x24` sectors = `0x12000` bytes, four times a bank,
+> and it is now carved as `ovl_dng_a38` (125 functions, 13,983 words).
+>
+> The method that worked was therefore **neither** of the two I wrote up: not
+> codemap's sweep, and not my packer enumeration. It was reading the already-
+> decompiled loader's own branches and noticing the tool had dropped one.
+
 The project reached 6839/6839 with all four containers byte-identical. That is
 100% of the functions splat has **carved**, and it is not a statement about the
 images. This file records what is still outside the carve, how it was found,

@@ -67,3 +67,25 @@ D_lo20_8001E814 = 0x8001E814;
      head           type:func size:<joined>
      interior       type:label
    and nothing in this file. */
+
+/* ONE ABSOLUTE SYMBOL FOR THE a38 CARVE, 2026-12-02.
+
+   ovl_dng_a38 (file 0x134ef00, the a == 0x38 fixed resource) reaches
+   0x80016000 from func_a38_8016F85C through two independent `lui %hi' /
+   `addiu %lo' pairs.  0x80016000 is ovl_dng_lo16's load address, so splat
+   resolved the address through its cross-id fallthrough and named it
+   jtbl_lo16_80016000 -- lo16's first compiler jump table, which the yaml
+   records as the one that has to stay asm-provided.  Nothing DEFINES that
+   name: func_lo16_8001D4AC is decompiled now, so lo16's own reference to the
+   table is a C expression and the label exists only inside the generated
+   rodata.  a38's four references are therefore the only ones in the link, and
+   they came out undefined.
+
+   An absolute symbol costs nothing, exactly as for D_b31f_80174674 above: the
+   bytes at 0x80016000 are emitted by lo16's own .rodata either way, and the
+   two pairs reassemble to the `lui 0x8001' / `addiu 0x6000' the ROM holds.
+   The principled fix is a .rodata subsegment for a38 plus a real symbol for
+   lo16's table; this is the one line that keeps the container byte-identical
+   until somebody reads either object. */
+
+jtbl_lo16_80016000 = 0x80016000;
