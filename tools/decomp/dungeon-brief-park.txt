@@ -1200,6 +1200,33 @@ resort, flag every one". It is now split on a line that is easy to apply:
       cse1 deletes a set whose destination is never used. A pure input breaks
       that deadlock -- it makes the set live for zero instructions without
       disqualifying the movable, which the tie WOULD do.
+  **THE SHARPER DISCRIMINATOR, AND IT MATTERS MORE THAN use/set: TWO OF THE
+  THREE ARE FULL SCHEDULING BARRIERS.** `sched_analyze_2` handles
+  `ASM_OPERANDS`, `ASM_INPUT`, `UNSPEC_VOLATILE` and `TRAP_IF` together and
+  gates on `if (code != ASM_OPERANDS || MEM_VOLATILE_P (x))` (`sched.c:1987`);
+  inside that branch it adds a dependence on every register's last use and
+  last set, sets `reg_pending_sets_all` and calls `flush_pending_lists` -- it
+  is treated as using and clobbering all hard regs, all pseudos and all of
+  memory. Which of the three trip it:
+    - `__asm__("")` is `ASM_INPUT`, so `code != ASM_OPERANDS` is true: **full
+      barrier.** (Note `volatile_insn_p` returns 0 for `ASM_INPUT`
+      (`rtlanal.c`), so a bare asm is NOT what blocks `can_combine_p`'s
+      `volatile_insn_p (PATTERN (p))` loop -- a park that said so was wrong,
+      and its measured 30 rows were this barrier instead.)
+    - `__asm__("" :: "r"(x))` has NO outputs, so it is implicitly volatile:
+      `ASM_OPERANDS` with `MEM_VOLATILE_P`, second disjunct true, **also a
+      full barrier.**
+    - `__asm__("" : "=r"(x) : "0"(x))` has an output, so it is not implicitly
+      volatile and `MEM_VOLATILE_P` is clear: neither disjunct holds, so **the
+      tie is the ONLY instruction-free asm that is not a scheduling barrier.**
+  **So "instruction-free" is not "free".** The pure input costs no
+  instruction and still forbids every motion across it. That is exactly why
+  placement keeps measuring as the whole value with these devices, and why a
+  pure input between two insns you want combined or co-scheduled cannot work
+  however it is spelled. When you want a register-allocation effect WITHOUT a
+  scheduling one, the tie is the only candidate; when you want the barrier,
+  either of the other two gives it.
+
   **A dead set is not a device.** It is free and therefore worthless: cse1 or
   flow removes it before the pass you are aiming at ever sees it. Whenever a
   device is meant to be seen by a pass, ask what keeps it alive until then.
