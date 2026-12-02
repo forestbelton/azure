@@ -1,0 +1,109 @@
+ROUTE 1 for func_lo16_80019AF8 -- 774 words / 103 aligned rows, 2026-12-02
+=========================================================================
+MEASURED, NOT TAKEN.  The live park body is 774/102; this is one row behind
+on the metric and AHEAD on the census axis.  Body: the .c beside this file.
+To be merged into the park header when the concurrent visit finishes; kept
+here because .agentwork/ is swept and /tmp is not durable.
+
+THE PARK'S FIGURE FOR ROUTE 1 WAS 774/108 AND THAT IS STALE.  A sibling
+landing changed the unit; re-based onto today's unit and the live 102 body,
+route 1's floor is 774/103.  Carry 103 forward, not 108.
+
+  cell                                                     words / rows
+  live body (pristine splice)                                774 / 102
+  route-1 edits 1-3, `(s16)' cast kept                       773 / 109
+  route-1 edits 1-3, cast DROPPED                            773 / 105
+  + the `dd' pair above `cn' (cast kept)                     775 / 110
+  + the `dd' pair above `cn' (cast dropped)                  775 / 106
+  edits 1-3 + cast dropped + `ncc' hoist RESTORED            772 / 103
+  ... + `dd++; dd--;' before `cn = &cb[nxt]...'              774 / 104
+  ... + `dd++; dd--;' before `room->unk_0C = 1;'   BEST      774 / 103
+
+Two corrections to the old recipe: edits 1-3 are MINUS ONE word on this unit,
+not minus two, so the recipe's own edit 4 overshoots (+2 words, 775/110).
+
+*** THE `ncc' HOIST'S SIGN IS BODY-DEPENDENT AND THE LIVE BODY'S TABLE SAYS
+*** THE WRONG THING ABOUT IT.  Visit 8 DROPPED it as a +1-word payer, and
+*** that is correct on the live body (restoring it reads 775/102).  On a body
+*** with the named `cb' base it is -1 WORD AND -2 ROWS (773/105 -> 772/103),
+*** and it is what makes the +2-word pair affordable.  Nothing in the live
+*** body's table can reach that cell.
+
+VERIFIED ON THE REAL UNIT from a pristine splice:
+  aligndiff   774 words, target 774, 103 aligned differences
+  ovlverify   target 774, candidate 774, 109 differing (masked)
+              -- the LIVE body is 158 on the same run
+  relcand     ok, 4 data symbols, 31 calls, 0 mismatch
+  clang-format clean.  House spelling is `u8(*cb)[4];' with NO space;
+              clang-format rewrites `u8 (*cb)[4];'.  Same spelling at
+              csrc/ovl_dng_b24.c:3134.
+  braceaudit  0 unbalanced
+
+CENSUS AND SHAPE -- IT PASSES BOTH TESTS AND BEATS THE LIVE BODY ON SHAPE.
+  body                 words/rows   subu  addu  or  lui  nop
+  TARGET                   774        0    84   0   57   74
+  LIVE                 774 / 102      0    86   0   57   75
+  ROUTE 1              774 / 103      0    86   0   57   75
+Full histogram delta: addu +2, lw +1, nop +1, sll -2, sra -2 -- every one a
+class the target HAS, and it pays its word with a `nop' exactly as the live
+body does.
+
+  class                      LIVE 102   ROUTE 1 103
+  register-only                   37            40
+  immediate/displacement          23            19
+  opcode                           8             6   <- lowest ever here
+  position (insert/delete)        34            38
+  independent                     98           100
+  branch displacements             4             3
+  ovlverify masked words         158           109
+
+  regions, each stream cut at its OWN `jal' indices
+  LIVE:     23 +2 (`addiu +1  sw +1')  24 +0  25 -1  26 -1
+  ROUTE 1:  23 ABSENT                  24 +3  25 -2  26 -1  27 +0
+
+REGION 23 IS CLOSED, and route 1 is the ONLY change measured in this park
+that closes it: the second stack-address materialisation and its spill are
+gone, the surplus `lw' falls +3 -> +1, the opcode class 8 -> 6, masked words
+158 -> 109.  It costs 2 independent rows and 4 position rows.
+
+WHY IT IS NOT TAKEN.  Both bodies pass the two shape tests (`subu' 0, `or' 0,
+`lui' 57), so the tests do not discriminate and ROWS DECIDE: 102 < 103.  The
+precedent that overruled a 774/100 was different in kind -- that body emitted
+a `subu' the target has NOWHERE, a disqualifying class rather than a gradient.
+BUT IF THE 23/24/25 RESIDUE IS EVER ATTACKED, THIS IS THE BETTER BASE: fewer
+differing words, a closed region, and the lowest opcode class recorded.
+
+THE AXES ROUTE 1 CLOSES (so its one row is a priced dead end, not an untried
+alternative):
+  * name splitting -- route 1 INHERITS the `q2' split and it pays the same 5
+    rows there (dropping it reads 775/108), so that axis is spent, not untried.
+    NO SECOND SPLIT PAYS: 16 cells on two bases, identical in sign -- 11
+    exactly inert, and ij 106, is 107, ic 109, x2 158, rf 773/172.  That
+    covers five of the eight names the park listed as never split; `cn' and
+    `base' have one set each, and `nxt'/`idx'/`j' are threaded through
+    `idx = nxt;' so they cannot be split without changing the program.
+  * the merge mirror -- 4 cells, all worse or inert (cx/cy into rx/ry inert;
+    `rc' into `room' 147; `q' into `rn' 112; `base2' 776/107; `idxp' 147;
+    `cb = cnt;' at the top 772/290).
+  * `cb's declaration position -- EXACTLY INERT, 34 of 35 slots measured, every
+    one 774/104.  Route 1 adds no new declaration-order lever.
+  * the single-pair axis -- refsweep, 30 names / 6804 insertion points, best
+    device exactly the `dd' pair already here.  CAVEAT STATED BY THE AGENT:
+    hand measurements ran concurrently with part of that round, so its NEGATIVE
+    is "coverage not earned"; its FIND is safe under the sentinel rule and
+    agrees with the hand figure.
+  * leave-one-out on 774/103: every inherited device still pays -- q2 split
+    775/108, route 1 itself 775/106, `ncc' hoist 775/105, `pm' 774/105, the
+    `lim' wrapper 772/104 (+2 here, not +1), the `dd' pair 772/103, restoring
+    the `(s16)' cast 774/107.  The bare `__asm__("")' is INERT at 774/103 and
+    is KEPT per standing instruction.  Two `dd' pairs saturate at one.
+
+*** THE TWELVE `X' ROWS ARE ONE 3-CYCLE, AND NO SWEEP RUN SO FAR CAN REACH IT.
+*** At candidate words 107/110/118/122/146/169/256/267/275/288/328/341 the
+*** three spill slots 0x8C / 0x90 / 0x94 are assigned in a 3-CYCLE against the
+*** target's order.  They are BYTE-FOR-BYTE the same twelve rows in the live
+*** 102 body and in every route-1 cell measured, so this is SHARED residue of
+*** both bodies, not route-1 residue.  The declaration-order sweep reached a
+*** fixed point over single relocations and single transpositions -- a 3-cycle
+*** is not reachable from either, by construction.  Twelve of the remaining
+*** rows are one unreached permutation.

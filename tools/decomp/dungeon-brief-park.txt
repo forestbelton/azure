@@ -2889,3 +2889,53 @@ which it fails.
   disposition got a `REG_EQUIV` and no hard register -- on this park that is the
   addressing-shape mechanism showing up in the allocator. Check which of the two
   you have with a per-number grep and a count, not by reading a zero.
+
+* **A DEVICE'S SIGN IS BODY-DEPENDENT, SO A PARK'S TABLE CAN BE ACTIVELY WRONG
+  ABOUT A DEVICE IT CORRECTLY DROPPED.** On `func_lo16_80019AF8` a hoist was
+  dropped as a +1-word payer, and that is right on the live body (restoring it
+  reads 775/102). On an alternative body with one extra named base the SAME
+  hoist is **-1 word and -2 rows**, and it is what makes a +2-word payer
+  affordable there. The live body's table cannot reach that cell at all. This is
+  the "re-price after the removal" rule with the removal pointing the other way:
+  **a device you dropped is a candidate again on any body that changed what it
+  interacts with.** Keep dropped devices in the table with their figures, not
+  just their verdict.
+
+* **A PARK'S FIGURE FOR AN ALTERNATIVE BODY GOES STALE WITH THE UNIT, NOT ONLY
+  WITH THE ALLOCATION.** A route recorded at 774/108 measured **774/103** once a
+  sibling landing changed the unit and it was re-based onto the current main
+  body — so the park had it priced five rows pessimistically and listed it as a
+  weak third priority. Re-measure an alternative body before ranking it, and
+  record which unit each figure was taken on.
+
+* **FEWER DIFFERING WORDS CAN COEXIST WITH MORE ALIGNED ROWS; ROWS ARE THE
+  METRIC, BUT THE OTHER NUMBER TELLS YOU WHICH BASE TO ATTACK FROM.** Two bodies
+  of one function: 102 aligned rows with 158 `ovlverify` masked words and an
+  opcode class of 8, against 103 aligned rows with **109** masked words, an
+  opcode class of **6**, and a whole region closed. Both pass the census and
+  alien-mnemonic tests, so those gates do not discriminate and the lower row
+  count stays live. **But record the other body with its figures**: when the
+  remaining residue in that region is attacked, the body with fewer differing
+  words is the better base even though it reads one row worse. (Contrast the
+  case that overruled a LOWER row count: that body emitted an opcode class the
+  target has nowhere, which is disqualifying rather than a gradient.)
+
+* **A 3-CYCLE OF SPILL SLOTS IS NOT REACHABLE FROM A DECLARATION-ORDER SWEEP, SO
+  "FIXED POINT" THERE DOES NOT MEAN THE SLOT ORDER IS SETTLED.** Twelve of
+  `func_lo16_80019AF8`'s remaining rows are a single fault: three spill slots
+  assigned in a **3-cycle** against the target's order, at twelve identifiable
+  candidate words. The declaration sweep reached a fixed point over single
+  relocations and single transpositions — and a 3-cycle is reachable from
+  neither, by construction. The same twelve rows are byte-for-byte identical in
+  two different bodies of the function, which is what proves it is shared
+  residue rather than one body's artefact. **When a slot-order sweep reports a
+  fixed point, ask what permutations its moves generate before believing the
+  order is optimal.**
+
+* **STATE THE CONCURRENCY CAVEAT ON A SWEEP YOU RAN BESIDE HAND MEASUREMENTS:
+  ITS FIND IS SAFE, ITS NEGATIVE IS NOT.** An agent ran hand measurements
+  concurrently with part of a `refsweep` round and said so unprompted. That is
+  the right call and the right asymmetry: a FIND is re-verified against the real
+  unit and stands under the sentinel rule, but a NEGATIVE from a round whose
+  machine was shared is **coverage not earned** and must not be recorded as a
+  closure.
