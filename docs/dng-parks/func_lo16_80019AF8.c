@@ -2,11 +2,231 @@
    BODY LEFT IN THIS UNIT.
    PARKED by agent h191, batch 35, 2026-11-25.
 
-   *** LIVE BODY: 774 words / 774 target / **116 ALIGNED ROWS** -- VISIT 5b.
-   Read VISIT 5 below first; it is the newest section and it carries the four
-   changes that took 127 -> 116 across two permuter runs, and the
-   dump-confirmed refutation of the calls-crossed register lever visit 4b
-   named. ***
+   *** LIVE BODY: 774 words / 774 target / **109 ALIGNED ROWS** -- VISIT 6.
+   Read VISIT 6 below first; it is the newest section.  It carries ONE PAIRED
+   change -- a 16-bit `rh' that is one word LONG alone and the `*cc' load
+   hoisted above the `if (y)' arm that is one word SHORT alone -- and that
+   pair CLOSES REGION 8 AND BALANCES REGION 27, the park's own two
+   "remaining single words that do not cancel as a pair".  They cancel now.
+   Five nonzero regions are down to THREE and the whole-body histogram has
+   moved for the first time since the 127 body. ***
+
+   ===================================================================
+   VISIT 6, 2026-12-02 -- 116 -> 109, THE PERMUTER ON THE 116 BODY, AND THE
+   PAIR THAT CLOSES REGION 8 AND BALANCES REGION 27
+   ===================================================================
+
+   LIVE BODY: 774 words, 774 target, **109 ALIGNED ROWS**.  ONE change
+   against the committed 774/116 body, and it is a PAIR -- neither half is
+   adoptable alone and each half is a regression on the gate:
+
+       words / rows   change
+       ------------   ------------------------------------------------
+       774 / 116      committed
+       775 / 108      `s16 rh;' instead of `s32 rh;'      (+1 word, -8 rows)
+       773 / 117      `ncc = *cc;' hoisted above `if (y)' (-1 word, +1 row)
+       774 / 109      BOTH                                      <-- LIVE
+
+   VERIFIED FROM A PRISTINE SPLICE of committed csrc: `parksplice' -> 774
+   words, 116 aligned differences on the way in; the final body -> 774 words,
+   109 aligned differences; `ovlverify' -> target 774 words, candidate 774
+   words; `relcand' ok (4 data symbols, 31 calls, 0 mismatch).
+
+   LEAVE-ONE-OUT ON THE 109 BODY -- every inherited change still pays except
+   one, and **the `cn++; cn--;' pair has gone EXACTLY INERT**:
+
+       dropped                      on 109
+       --------------------------   ---------------------------------
+       the `nr' carrier on `*cn'    774 / 114   (worth 5, unchanged)
+       `pm'                         774 / 111   (worth 2, unchanged)
+       the `i = 4' move             774 / 112   (worth 3, unchanged)
+       the `(s16)' cast on `nxt'    774 / 112   (worth 3, unchanged)
+       the `lim' pair               774 / 119   (worth 10, unchanged)
+       the `cn' pair                774 / 109   **INERT** (was worth 1)
+       the 16-bit `rh'              773 / 117
+       the `ncc' hoist              775 / 108
+
+   The `cn' pair is LEFT IN THE BODY because removing it is also 774/109 and
+   the minimal change is the one that was measured end to end; it is recorded
+   here so the next visit can delete it as a dead device rather than
+   re-measuring it as a live one.  Note what it means: the pair was worth 1
+   row on the 155 body and the thing it was buying has now been bought by
+   something else.
+
+   *** THE TWO HALVES ARE THE PARK'S OWN TWO NAMED SINGLE-WORD FAULTS, AND
+   THEY CANCEL AS A PAIR.  See AND THE TWO REMAINING SINGLE WORDS further
+   down: region 8 was the target's COPY of `ret + 5' that combine deletes on
+   the candidate side, and region 27 was the candidate's `nop' in the `*cc'
+   load shadow against the target's `addu'.  The 16-bit `rh' closes region 8,
+   the `*cc' hoist balances region 27, and the two words net to zero. ***
+
+   WHY THE FOUR EXPLICIT CARRIERS FOR REGION 8 WERE INERT AND THIS IS NOT.
+   Every carrier tried before (`nb', `cy', `cx', `rw') made a SECOND NAME FOR
+   THE SAME VALUE, and combine deleted the copy because the two were
+   interchangeable.  A 16-bit `rh' has to be STORED truncated, so `ret + 5'
+   and `rh' are genuinely two different values and the copy is not a copy any
+   more.  That is also exactly why a cast at a USE is inert in every
+   combination (774/116 at the definition, at `unk_06', at either call, and
+   at all of them together): a cast truncates the READ and creates no second
+   value.  **A 16-bit DECLARATION and a 16-bit CAST are not the same change,
+   and here the brief's entry runs the other way round from the `nxt' one --
+   on `nxt' the cast at the use paid and the declaration was five words long,
+   on `rh' the declaration pays and every cast is inert.**
+
+   THE REGION MAP, cut with each stream at its OWN `jal' indices (the method
+   reproduces the park's 116 map exactly, which is the check that makes the
+   109 one trustworthy):
+
+       region    at 116                  at 109
+       ------    ---------------------   ---------------------
+          8      -1  `addu -1'           **ABSENT**
+         23      +2  `addiu +1  sw +1'   +2  `addiu +1  sw +1'
+         24      -1  `addiu -1  lw +2    -1  same
+                      sh -1  sw -1'
+         25      -1  `addu +1  lhu -1    -1  same
+                      lw +1  sll -1
+                      sra -1'
+         27      +1  `or +1'             **+0**  `nop -1  or +1'
+
+   -- so the five nonzero regions are down to THREE, and the three that are
+   left are the 23/24/25 $s6 dispute, which nets zero words and is where
+   the remaining share of the rows lives.  Single-change region maps attribute
+   it cleanly: `rh' ALONE (775) has region 8 absent, region 27 back at +1 and
+   a new `nop -1' in region 31; `ncc' ALONE (773) still has region 8 at -1,
+   region 27 already at net 0 and a `nop +1' in region 31.  The two region-31
+   `nop' effects cancel in the pair.  THE WHOLE-BODY HISTOGRAM HAS MOVED FOR
+   THE FIRST TIME SINCE THE 127 BODY: `addu +1  lhu -1  lw +3  nop -1  or +1
+   sh -1  sll -1  sra -1', against the 116/127 body's `lhu -1  lw +3  or +1
+   sh -1  sll -1  sra -1'.  The new `addu +1' is region 25's, which region 8
+   used to cancel, and the new `nop -1' is region 27's.
+
+   ROW CLASSES AT 774 / 109, from `aligndiff --breakdown', and **the branch
+   displacements moved for the first time in four bodies**:
+
+       class                      127   119   116   109
+       ------------------------   ---   ---   ---   ---
+       register-only               46    42    42    42
+       immediate/displacement      32    32    33    27
+       opcode                       9     7     9    10
+       position (insert/delete)    40    38    32    30
+       independent                116   108   105   103
+       branch displacements        11    11    11     6
+
+   THE PERMUTER RUN, AND THE RANKING DID NOT MERELY INVERT THIS TIME -- THE
+   ADOPTABLE CHANGE WAS NOT IN A SURVIVING FIND AT ALL.  Re-imported from the
+   116 body (`permimport --source' on an `onefunc' standalone) and run **30
+   minutes** at 4 jobs, which is the long run the park asked for: **base=5145**,
+   79336 iterations, 44.1/s, best=4470, **85 finds** (the FIRST of visit 6's
+   two runs; the second, on the 109 body, is below and is a clean negative).
+   All 85 screened on
+   words and rows in under a minute through the standalone path, with the
+   permuter's own `base.c' measuring 774/116 first.
+
+       screen of all 85 finds        count
+       ---------------------------   -----
+       word-exact (774)                19
+       word-exact AND under 116         0
+       word-exact ties at 116           2
+       771..773 words                  26
+       775..779 words                  37
+       765 / 776 / 777 / 778 outliers   (in the 37)
+
+   **SO THE NUMBERS SCREEN ALONE WOULD HAVE CLOSED THIS RUN AS A NEGATIVE.**
+   Both halves of the pair came out of finds that FAILED the gate: three of
+   the four best-scoring-by-rows finds in the whole run were 775-word bodies
+   at 108, 110 and 111 rows, and all three were `rh' rewrites.  Reading the
+   finds that lose a word is what produced the only change in the run.
+
+       find             words / rows   what it is
+       --------------   ------------   ----------------------------------
+       output-5035-2     775 / 108     `unsigned short rh;'  <- HALF 1
+       output-5045-1     775 / 110     the same + a `cc' carrier
+       output-5050-2     775 / 111     `nn = rh; if ((s16)nn < 5)'
+       output-5050-1     775 / 111     `i = f(...) + 5; rh = i;' -- and `i'
+                                       IS LIVE, so this one is also wrong
+       output-5110-1     775 / 113     `if (((s16)rh - 1) < (5 - 1))'
+       output-4885-2     773 / 117     `u8 new_var = *cc;' hoist  <- HALF 2
+       output-5020-1     773 / 117     the same hoist through the dead `nn'
+       output-5105-1     773 / 117     `nr = *cn;' moved above the `*cc' store
+
+   -- five independent finds in the `rh' region, every one of them one word
+   long, and three independent finds at the `*cc' store, every one of them one
+   word short.  **A region that the permuter hits five times from five
+   different angles and always one word off the gate is telling you there is a
+   pair, not that the region is closed.**
+
+   THE TWO WORD-EXACT TIES AT 116, READ AS C, AND ONE OF THEM IS THE SAME
+   WRONG BODY VISIT 5 CAUGHT.  `output-5100-1' **deletes `u8 *cn' and reuses
+   the `s16 *pm' as the `cnt' pointer** -- `pm = &cnt[nxt][...]' then
+   `nr = *pm; *pm = nr - 1;' -- a 16-bit load and a 16-bit STORE into a
+   `u8 cnt[0x10][4]', clobbering the neighbouring counter.  That is
+   byte-for-byte visit 5's `output-5235-1', found again, again at exact
+   parity with the park it was found on.  **Two runs, two bodies, the same
+   wrong program at 774 and the park's own row count.**  `output-5065-2' is
+   an embedded `d = 0x40 / D_8001F664' inside the `cy' expression plus a
+   `u8 *' carrier on `cn'; SPLIT, both halves are 774/116 and so is the
+   combination, i.e. exactly inert, and the embedded assignment to the live
+   `d' is a hazard for nothing.
+
+   THE SECOND RUN, ON THE 109 BODY, IS A CLEAN NEGATIVE AND IT CLOSES THE
+   AXIS.  Re-imported from the 109 body and run another **30 minutes** at 4
+   jobs: **base=4775**, 79731 iterations, 44.3/s, best=4360, **70 finds**,
+   with the permuter's own `base.c' measuring 774/109 first.  17 word-exact.
+   **NOTHING UNDER 109 ROWS AT ANY WORD COUNT** -- the whole distribution's
+   minimum is 109, where the first run's had a 775/108 in it, so there is no
+   second pair visible from this body either:
+
+       774 / 109  x2 (ties)    775 / 110  (best one word long)
+       774 / 110, 111, 112     773 / 111  (best one word short)
+       774 / 112, 113, 113     772 / 112  (best two words short)
+       774 / 116 and up        776 / 113   777 / 113   780 / 183
+
+   BOTH TIES READ AS C AND BOTH ARE INERT DEVICES, which is the third and
+   fourth tie this park has had to reject by reading rather than by number.
+   `output-4770-1' hoists the shift constant into `int new_var = 1;' and
+   writes the `cn' subscript as `>> new_var' -- semantically identical, zero
+   rows, a device for nothing.  `output-4695-1' embeds
+   `cy = 0x40 / D_8001F660' inside the `rx' expression, where `cy' is written
+   again a few statements later and read in the marker copies -- a liveness
+   hazard, also for zero rows.
+
+   THE WIDTH SWEEP DONE BY HAND ON THE 773-WORD `ncc' BODY -- `rh' IS THE
+   UNIQUE DECLARATION NARROWING THAT PAYS AND THE ONLY ONE THAT IS ONE WORD
+   LONG, so there is no second pair of this shape to find.  Every local,
+   every plausible width, measured on the `ncc' body (773/117 base):
+
+       rh   s32 -> u16     774 / 109   <-- the only word-exact cell
+       rh   s32 -> s16     774 / 109   <-- KEPT (makes the cast redundant)
+       d    s16 -> u16     773 / 117   inert      nn  s32 -> u16  773 / 117
+       rx   s16 -> u16     773 / 117   inert      nn  s32 -> s16  773 / 117
+       ry   s16 -> u16     773 / 117   inert      mm  s32 -> u16  773 / 117
+       rw   s32 -> u16     773 / 117   inert      mm  s32 -> s16  773 / 117
+       rw   s32 -> s16     773 / 117   inert      r   u16 -> u8   773 / 117
+       r    u16 -> s16     773 / 117   inert      d   s16 -> s32  773 / 118
+       r    u16 -> s32     773 / 119              rx  s16 -> s32  773 / 120
+       cx   s16 -> u8      773 / 139              cx  s16 -> u16  773 / 145
+       cy   s16 -> u16     773 / 157              ry  s16 -> s32  773 / 170
+       j    s32 -> u16     776 / 126              j   s32 -> s16  778 / 132
+       lim  s32 -> s16     775 / 162              nxt s32 -> u16  770 / 161
+       -- and x, y, nr, i, idx all lose 5 to 300 words at any other width.
+
+   WHAT IS FREE IN THE PAIR AND WHAT IS NOT:
+     * `rh' as `u16', `s16' or `unsigned short' are all 774/109; `u32' is
+       exactly inert.  `s16' is KEPT because it makes the `(s16)' cast on the
+       `rh < 5' test redundant, and dropping that cast is free.  `u16' with
+       the cast dropped is an UNSIGNED compare, 772/119, a different program.
+     * `ncc's declared width is free -- `s8', `u32' and `s32' are all
+       774/109 -- so the carrier is a POSITION lever, not a width lever.  Its
+       declaration position is free too.
+     * `ncc's LOAD position is free over exactly two places, above or below
+       `cn = &cnt[nxt][...]', both 774/109.  Left immediately above the store
+       it is 775/108 -- the bare `rh' figure, i.e. the carrier is inert there
+       and the HOIST ABOVE THE `if (y)' ARM is the whole lever.
+     * The other two spellings of the same word (`nn = *cc' above `cn', and
+       `nr = *cn;' moved above the `*cc' store) are each 773/117 too, and
+       stacking two of them is still 773/117 -- one word, not two.  With `rh'
+       on top, all three give 774/109.  **They are the same word; do not
+       stack them.**
 
    VISIT 2, 2026-12-01: the 36-word gap is CLOSED AND OVERSHOT.  Read the new
    header; most of visit 1's residue table below is now stale and is marked.
@@ -1833,9 +2053,27 @@
    with `nxt' (774/132) and this (777/142) are now the two measured routes.
 
    ===================================================================
-   WHERE VISIT 6 SHOULD START
+   WHERE VISIT 6 SHOULD START -- *** DONE.  SEE VISIT 6 AT THE TOP. ***
    ===================================================================
 
+   *** WHERE VISIT 7 SHOULD START.  The live body is 774/109.  Regions 8 and
+   27 are CLOSED and only the 23/24/25 $s6 dispute is nonzero (net zero
+   words, and it owns the largest share of the 103 independent rows), so the
+   whole remaining residue is now ONE named mechanism instead of three.  The
+   two routes into it are in THE $s6 DISPUTE below: a NAMED `cnt' base
+   written as `cnt[idx]'/`cnt[nxt]' through that name, and making `(s16)y'
+   lose $s6.  Neither has been tried since the 130 body and both predate two
+   whole-body histogram changes, so the figures in that section are the ones
+   most likely to be stale.  Also free: delete the now-inert `cn++; cn--;'
+   pair.  The permuter has now been run on 183, 149, 140, 127, 119, 116 and
+   109; it has paid on five of the seven, and visit 6's run is the first on
+   this function where the adoptable change was in NO surviving find -- it
+   came out of the five `rh'-region finds that each lost a word.  **The
+   sweeps remain untried on the 109 body, and unlike the four bodies they
+   came back empty on, this one has a DIFFERENT whole-body histogram and a
+   16-bit local they have never seen.** ***
+
+   SUPERSEDED, KEPT FOR THE 116 FIGURES:
    **The live body is WORD-EXACT at 774/116 and carries NO compensation, AND
    THE ELEVEN ROWS VISIT 5 TOOK OFF MOVED NO REGION.  Re-measured on the 116
    body, the whole-body histogram is still `lhu -1  lw +3  or +1  sh -1
@@ -2010,6 +2248,15 @@
 
    AND THE TWO REMAINING SINGLE WORDS THAT DO NOT CANCEL AS A PAIR, both
    named and both derived:
+
+     *** BOTH OF THESE ARE CLOSED IN VISIT 6, AND THEY CLOSED AS A PAIR.
+     A 16-bit `rh' declaration makes region 8's copy survive cse (it is no
+     longer a copy of the same value) and the `*cc' load hoisted above the
+     `if (y)' arm removes region 27's `nop'.  Each is one word off the gate
+     alone; together they are 774/109.  Read VISIT 6 at the top.  The two
+     entries below are kept for the FOUR INERT CARRIER SPELLINGS they record,
+     which is what told visit 6 that a name for the same value was never
+     going to do it. ***
 
      * **region 8, a missing COPY.**  The target computes `rh = ret + 5' in
        $v0 and then COPIES it (`addu $s5, $v0, $zero' at 0x80019E08) before
@@ -2358,6 +2605,14 @@ s32 func_lo16_80019AF8(void)
     s8 *pc;
     u8 *qq;
     u8 *cc;
+    /* VISIT 6: `ncc' CARRIES THE `*cc' LOAD HOISTED ABOVE THE `if (y)' ARM.
+       It is ONE WORD SHORT on its own (773/117) and it only pays PAIRED with
+       the 16-bit `rh' below, which is one word LONG -- together 774/109.  See
+       VISIT 6 in the header for the pair.  The declared WIDTH is free: `s8',
+       `u32' and `s32' are all 774/109 and `u8' is kept only because it is the
+       honest match for `*cc'.  The declaration's POSITION is free too (last
+       in the block is also 774/109). */
+    u8 ncc;
     u8 *cn;
     /* VISIT 5: `pm' IS THE THIRD CHANGE AND IT IS A POINTER, NOT A TEMP.  It
        is set and dereferenced inside the `nr < 2' arm below (see its site) and
@@ -2401,7 +2656,26 @@ s32 func_lo16_80019AF8(void)
     s16 rx;
     s16 ry;
     s32 rw;
-    s32 rh;
+    /* VISIT 6: `s16 rh' -- NOT `s32' -- AND THIS IS WHAT CLOSES REGION 8.
+       The region-8 fault is the target's COPY of `ret + 5' that combine
+       deletes on the candidate side (four explicit carriers were measured
+       exactly inert; see AND THE TWO REMAINING SINGLE WORDS in the header).
+       A 16-bit `rh' has to be STORED truncated, so the untruncated int and
+       `rh' are genuinely two values and the copy is no longer a copy -- it
+       survives cse.  Region 8 goes from `addu -1' to absent.
+       The change is ONE WORD LONG alone (775/108) and pays only paired with
+       the `ncc' hoist above.  `u16 rh' and `unsigned short rh' are the same
+       774/109 and `u32 rh' is exactly inert; EVERY cast at a USE instead of
+       the declaration is exactly inert too (774/116 at the definition, at
+       `unk_06', at either call, and in all combinations) -- the truncation
+       has to happen on the STORE to make the second value.
+       GATE: unconditional.  Every read of `rh' is 16-bit -- both calls take
+       `s16' parameters, `unk_06' is `u16', and the test is on `(s16)rh' --
+       so `s32', `s16' and `u16' agree on every value.  The `(s16)' cast on
+       the test below is therefore REDUNDANT with `s16 rh' and removing it is
+       free, while `u16 rh' with the cast removed is an UNSIGNED compare,
+       772/119 and a different program. */
+    s16 rh;
     u16 r;
 
     nr = 0;
@@ -2499,7 +2773,11 @@ s32 func_lo16_80019AF8(void)
                     ry = func_800A6DA4(0, (u16)(0x40 / D_8001F664 / 2 - 1)) + y * (0x40 / D_8001F664);
                     rw = func_800A6DA4(0, (u16)(0x40 / *(s32 *)D_8001F660 / 2 - 1));
                     rh = func_800A6DA4(0, (u16)(0x40 / D_8001F664 / 2 - 1)) + 5;
-                    if ((s16)rh < 5)
+                    /* VISIT 6: no `(s16)' cast -- `rh' IS `s16' now, so the
+                       cast the body carried here is redundant and dropping it
+                       is free (774/109 either way).  Do NOT widen `rh' and
+                       keep the cast instead: that is the 774/116 body. */
+                    if (rh < 5)
                     {
                         rh = 5;
                     }
@@ -2749,6 +3027,32 @@ s32 func_lo16_80019AF8(void)
                             return 1;
                         }
                         cn = &cnt[nxt][((dd + 4) & 7) >> 1];
+                        /* VISIT 6: THE `*cc' LOAD IS HOISTED HERE, ABOVE THE
+                           `if (y)' ARM, AND THAT IS WHAT BALANCES REGION 27.
+                           Region 27's remaining row was the candidate's `nop'
+                           in the `*cc' load shadow against the target's `addu'
+                           (see region 27 in the header); with the load hoisted
+                           the candidate loses that `nop' and the region nets
+                           ZERO instead of +1.
+                           The HOIST is the lever, not the carrier: with the
+                           load left immediately above the store it is
+                           775/108, i.e. exactly the bare `rh' figure and the
+                           carrier is inert there.  Above `cn = ...' instead of
+                           below it is also 774/109, so the position is free
+                           over that range and no further.
+                           GATED: nothing between this load and the store
+                           below touches memory -- `cn++; cn--;' and both arms
+                           of `if (y)' only compute into locals -- so the hoist
+                           cannot see a different value.  `ncc' is `u8' like
+                           `*cc', so `ncc - 1' promotes to int and truncates on
+                           the store exactly as `*cc - 1' does, 0 included.
+                           Do not stack this with the three OTHER word-short
+                           spellings of the same statement that visit 6's run
+                           also found -- `nn = *cc' above `cn' (773/117) and
+                           `nr = *cn;' moved above the store (773/117) are the
+                           same word, and this hoist together with the moved
+                           `nr = *cn;' is still 773/117, not 772. */
+                        ncc = *cc;
                         /* Cancelled pair, 1 row and 0 words.  GATED: `cn' is
                            assigned by the statement immediately above.
                            SATURATES AT ONE (two pairs also 149).  Found by
@@ -2783,7 +3087,7 @@ s32 func_lo16_80019AF8(void)
                         {
                             rn = &base[nxt];
                         }
-                        *cc = *cc - 1;
+                        *cc = ncc - 1;
                         /* VISIT 5: THE DECREMENT GOES THROUGH `nr', AND THE
                            CARRIER'S IDENTITY IS THE WHOLE LEVER -- 5 ROWS.
                            GATED: `nr' is DEAD from here on.  Its last read is
