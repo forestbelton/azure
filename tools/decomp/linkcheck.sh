@@ -74,9 +74,19 @@ mkdir -p "$W"
 # the stamp records that W's GENERATED files match W's yaml. Anything generated
 # that rsync is allowed to overwrite breaks that invariant silently, and the
 # failure always presents as the body under test breaking the container.
+#
+# .agentwork/ IS EXCLUDED FOR A DIFFERENT REASON, and it is the only exclude
+# here that is about concurrency rather than correctness. Agents keep working
+# copies and compiler temp files under $SRC/.agentwork/. Those temps are
+# created and unlinked continuously, so rsync hits "file has vanished",
+# returns code 24, and -- because this script runs under `set -e' -- the whole
+# linkcheck ABORTS BEFORE BUILDING ANYTHING. The symptom is no output at all,
+# which is easy to misread as a pass. It is never a build input, so never copy
+# it.
 rsync -a --delete \
       --exclude '/scratch/' --exclude '/.git/' \
       --exclude '/asm/' --exclude '/build/' \
+      --exclude '/.agentwork/' \
       "$SRC"/ "$W"/
 mkdir -p "$W/scratch"
 for d in cdk-gcc psx272-gcc psyq-include-lf; do
