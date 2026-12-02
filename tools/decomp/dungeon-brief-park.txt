@@ -1645,6 +1645,12 @@ resort, flag every one". It is now split on a line that is easy to apply:
   the weaker form of this lever to several parks that evening -- if a park
   records "a fresh local was tried and did not work", check whether that local
   had one set or several before believing it.
+  **BUT IT IS NOT MONOTONE -- MEASURE BOTH FORMS.** On `func_s11_80024004` the
+  same night, one-per-set was **8 rows BETTER** on one body (504/36 against
+  504/28) and **10 rows and 2 words WORSE** on another (503/28 against 505/38).
+  The qualification rule is real; "therefore one-per-set is better" does not
+  follow. Price the one-name and per-set forms as two separate cells on the
+  body you are actually on.
 * **AND A RESIDUE CAN BE A CONFLICT RATHER THAN AN ORDER, in which case no
   amount of reference-count arithmetic touches it.** On that same park the
   surviving allocno carried hard-reg conflicts on two specific registers,

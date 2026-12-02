@@ -1,5 +1,182 @@
 /* PARK: func_s11_80024004, csrc/ovl_dng_s11.c, agent-h263, 2026-11-26.
 
+   ===================================================================
+   VISIT 4, agent-s11v4, 2026-12-01: NO CODE CHANGE -- AND THE k16 / k
+   REGISTER CLUSTER IS NOW CLOSED BY A PROOF RATHER THAN BY A SWEEP.
+   The body still measures 502/502 words, 13 aligned rows (ovlverify on
+   the real unit: 25 differing, masked) from a pristine `parksplice' of
+   committed csrc/. The body is BYTE-IDENTICAL to the one all five
+   sweeps were run on, so every verdict below still stands unchanged.
+   ===================================================================
+
+   THE PARK'S STATED MECHANISM FOR THE 3 SWAP ROWS WAS WRONG IN BOTH
+   HALVES. The header said `k is a CALLER-SAVED local quantity in $a1
+   that any extra pseudo displaces to $a0'. Measured from `.lreg' and
+   `.greg' taken on an `onefunc' standalone, so the parse is scoped to
+   one `;; Function' section by construction:
+
+   * k CROSSES ZERO CALLS. `.lreg' prints `Register 98 used 9 times
+     across 24 insns; dies in 2 places' with NO `crosses N calls'
+     clause. By global.c:927 k is therefore eligible for the WHOLE
+     caller-saved set, and the $a1 / $a0 / $v1 choice is not a
+     calls-crossed question at all.
+   * IT IS NOT A PRIORITY QUESTION EITHER. `find_reg' scans hard regs
+     in ASCENDING NUMBER -- MIPS defines no REG_ALLOC_ORDER -- and
+     takes the first one not in `used'. k lands in $a1 only because
+     $v0, $v1 AND $a0 are ALL blocked:
+       $v0 (2): a hard conflict, present on every body measured here.
+       $v1 (3): held by `j' = allocno 91, which is allocated FOURTH
+                where k is eighth, and which CONFLICTS with k. j in
+                $v1 is also what the target has.
+       $a0 (4): a HARD CONFLICT, and it exists for exactly ONE reason:
+                `k = k * 16;' UPDATES k IN PLACE, so k is still live at
+                word 170, where sched1 has placed
+                `(set (reg:SI 4 a0) (const_int 768))' -- the argument
+                of `func_800A56E0(0x300)'.
+   * PROVED BY DELETING THE CALL (a diagnostic, never a candidate).
+     With `func_800A56E0(0x300);' removed and the in-place
+     `k = k * 16;' kept, k's hard conflicts lose 4, `98 preferences: 4'
+     appears, and k lands IN $a0 -- word 18 `srl a0,v0,0x8', word 162
+     `sll a0,a0,0x4' -- while j still holds $v1 (`91 in 3'). So that
+     one call argument is the whole of k's claim on $a1.
+
+   THE CONTRADICTION, WHICH IS WHY NO CARRIER CAN WIN:
+     R1. k in $a1 requires the $a0 hard conflict, which requires k to
+         be LIVE PAST word 170.
+     R2. `k * 16' in a register OTHER than k requires k's last read to
+         be the `sll' at word 162, which is BEFORE word 170.
+   R1 and R2 cannot both hold, and no statement in the publish block
+   reads k after the 0x300 setup.
+
+   HOW THE TWO HALVES COME APART, so the next reader can see the prize:
+   * `k16 = j' -- the existing $v1 global -- is the best carrier, at
+     502/18, and its 18 rows split 7 + 11. The 7 are ONE allocation
+     fact: k is in $a0, so words 18, 19, 140, 142, 146, 150 and 162 all
+     read $a0 where the target reads $a1. Words 164 and 165 -- two of
+     fault 1's three rows -- CLOSE COMPLETELY: it emits `mult $t0,$v1'
+     and `mflo $a1', byte-identical to the target. So if k could be put
+     back in $a1 this body would be 502/11, BETTER than the parked 13,
+     with only the fold cluster left. That is the prize, and R1/R2 is
+     why it is unreachable.
+   * A BLOCK-LOCAL carrier is worse than `j' for a SECOND, independent
+     reason the park had not named, and it is a PREFERENCE mechanism,
+     not a conflict one. `set_preference' (called at global.c:1358,
+     body at :1545) strips ONE level when
+     `GET_RTX_FORMAT (GET_CODE (src))[0] == 'e'', so for
+     `(set (reg m) (ashift (reg k) (const_int 4)))' the source becomes
+     `(reg k)'; m is already local-allocated, so k acquires
+     `hard_reg_preferences |= $v1'. `prune_preferences' then puts $v1
+     into `regs_someone_prefers[j]', because k conflicts with j and is
+     LOWER priority, so j skips $v1 in find_reg's pass 0 and takes $a2
+     -- and k, now preferring $v1 and no longer blocked on it, takes
+     $v1 ITSELF. The `sll' is in place again at the register level.
+     Dumped and confirmed on `m = k << 4' with a fresh local:
+     `98 preferences: 3 4', `91 in 6', `98 in 3', 503/28 -- which
+     reproduces this park's own `fresh m 503/28' exactly.
+     AND THE +1 WORD THERE IS NOT THE CARRIER: it is the D_8006CCD8
+     base address, which stops being split across the prologue (`lui'
+     at word 3 plus `addiu' at word 15, as the target has) and comes
+     out as a `lui'/`addiu' pair at words 19-20 instead.
+   * `m = (k << 3) << 1' as a NAMED carrier does NOT dodge
+     `set_preference': combine merges the nested shifts before global
+     alloc, so it measures 503/28, identical to `m = k << 4' and to
+     `m = k * 16'. This park's inline finding that a shift blocks
+     `fold' does NOT transfer to blocking `set_preference'.
+
+   EVERY DEVICE THAT COULD MANUFACTURE A READ OF k AFTER WORD 170 IS
+   RULED OUT, AND TWO OF THEM BY CONSTRUCTION:
+   * A bare `__asm__("")' and a pure input `__asm__("" ::"r"(k))' are
+     FULL SCHEDULING BARRIERS (sched.c:1987 covers ASM_INPUT and any
+     output-less ASM_OPERANDS), so sched1 CANNOT place the 0x300 setup
+     above one. k then dies at the device and the setup lands after it,
+     so a barrier can NEVER create the overlap R1 needs, at any
+     placement. Measured on the `k16 = j' body, pure input on k at five
+     publish-block boundaries -- after the b+0x2 store, after b+0x6,
+     before the call, after the call, after the p+0xA update -- 502/18
+     at every one, exactly inert; and at two boundaries at the top of
+     the function, also 502/18. The bare form on that body costs words:
+     before the call 503/26, after the b+0xE store 504/39.
+   * The register tie `__asm__("" : "=r"(k) : "0"(k))' is the only
+     instruction-free asm that is NOT a barrier, but it HAS an output,
+     so it is not implicitly volatile, and with k dead afterwards the
+     WHOLE ASM IS DEAD CODE and goes before flow. Measured at six
+     positions, all 502/18, and the proof is in `.lreg': reg 98 reads
+     `6 times across 17 insns' WITH the tie, byte-identical to the same
+     body without it. The device contributed no reference at all.
+   * A device placed AFTER the call does extend the live range and
+     loses everything else: `.lreg' then reads `crosses 1 call', which
+     by global.c:927 swaps `fixed_reg_set' for `call_used_reg_set' and
+     removes the entire caller-saved set from k's eligibility.
+   * Statement moves that extend k's range at the TOP of the function
+     instead do create the $a0 conflict and then lose $v1 to the same
+     preference mechanism: the `p + 0x50' decrement moved above `dy' is
+     502/111, and moved above `dx' is 502/88 -- and that one emits
+     `sll a2,v1,0x4', i.e. k in $v1 with j pushed out to $a2.
+
+   THE FOLD CLUSTER IS 10 OF THE 13 ROWS, NOT 1 -- THE PARK
+   UNDER-COUNTED IT. Only ONE row is the `addiu' itself (word 174,
+   `addiu v0,v0,32' against `addiu $v1,$a1,0x20'). The other nine are
+   DOWNSTREAM SCHEDULE DISPLACEMENT. With the constant on the
+   accumulator the x chain is a FOUR-insn serial dependence,
+   `addu' -> `sll' -> `addiu' -> `addu', where the target's is three,
+   `addu' -> `sll' -> `addu', with `addiu $v1,$a1,0x20' independent of
+   it from word 165. sched1 fills the candidate's extra slot with
+   `li a0,768', which therefore lands at word 170 instead of the
+   target's 182, and every row from 170 to 192 is that single
+   displacement: X170, +172, -173, +175, X183, X186, X189, -191, R192.
+   So these are not independent 3-row and 1-row faults; they are a
+   3-row cluster and a 10-row cluster, and the 0x300 argument setup is
+   load-bearing in BOTH -- it is what blocks $a0 for k and it is the
+   word sched1 displaces.
+
+   FOUR NEW WAYS TO STOP `fold' MEASURED, ALL DEAD. `split_tree' only
+   splits a tree whose code is PLUS or MINUS with a constant operand,
+   and it strips conversions that do NOT change the machine mode, so
+   two spellings should have escaped the `associate:' reassociation.
+   Neither does:
+     `+ (u16)(dx * k + 0x20)' on both stores      502/13  EXACTLY INERT
+     `+ (0, dx * k + 0x20)' on both stores        502/13  EXACTLY INERT
+     `+ (s16)(dx * k + 0x20)' on both stores      503/17
+     `(dx * k + 0x20) + ((o[0x24] + dx * h) << 6)', the product term
+       written FIRST on both stores               502/17
+     `+ (0x20 + dx * k)' on both stores           502/13  EXACTLY INERT
+     `... << 6) + dx * k + 0x20' unparenthesised  503/18
+   The first two are the informative negatives: `convert_to_integer'
+   distributes a narrowing conversion INTO a PLUS, and `fold' hoists a
+   COMPOUND_EXPR out of a binary operator, so in both cases the tree
+   `fold' finally sees is the same PLUS it always saw. A separate
+   statement really is the only thing that stops it.
+
+   AND THE PIN'S +1 WORD IS NOW IDENTIFIED. The park recorded it as
+   `INTRINSIC TO THE EXTRA STATEMENT' without ever saying what the word
+   was. The one candidate-only word in the 503-word pinned body is
+   `addiu a1,t1,32' at word 170 -- a THIRD `addiu ...,0x20' where the
+   target has exactly two. The pin does not add an operation; it gets
+   one DUPLICATED.
+   The per-set rule was applied to the pin too, and it does not rescue
+   it. With the two pins on TWO fresh names, one set each so both are
+   block-local, instead of one name with two sets:
+     on the parked body       one name 503/28   two names 505/38
+     on the `k16 = j' body    one name 504/36   two names 504/28
+   so one-name-per-set is 8 rows BETTER on the j body and 10 rows plus
+   two WORDS worse on the parked one. A fresh name per set is a real
+   rule and it is NOT monotone.
+
+   VISIT 4 VERDICT. The k16 / k-register cluster is CLOSED: R1 and R2
+   are contradictory, and every device that could reconcile them is
+   ruled out by a compiler-source argument backed by a measurement.
+   13 rows at 502/502 words is the floor FOR THIS PARTITION. What is
+   NOT proved closed is the FOLD cluster: its 10 rows want the `+0x20'
+   on the product without a separate statement, and the one axis left
+   is a partition in which the x and y stores do not share a single
+   `k * 16' value at all -- note that the target shares it (one `sll',
+   two `mult's off $v1), so that axis is probably empty too.
+   DO NOT RE-MEASURE, all priced: k16 carriers, pin carriers, pins
+   per-set, inline spellings, instruction-free asm devices at any
+   boundary in the publish block or at the top, product-first operand
+   order, narrowing and widening casts on the addend, comma
+   expressions, and the `p + 0x50' statement moves.
+
    DISPATCHER, 2026-12-01: THE PERMUTER IS A NEGATIVE ON THIS BODY, AND IT IS
    THE CLEAREST CASE YET FOR SCREENING ON WORDS AS WELL AS SCORE.  permimport
    --source from a pristine splice of the 502/13 body, then permrun --minutes 3
