@@ -2982,3 +2982,57 @@ which it fails.
   reload choosing **hard** registers as reload registers; the line for a pseudo
   actually going to memory is `Register N now on stack.`, and there was none in
   the dump. Check for that second line before costing a spill.
+
+* **GATE PER ATOM, NEVER ON THE COMPOSITE.** The worst near-miss of 2026-12-02
+  was a cell four rows better than anything else on the board that bought its
+  word by **deleting a materialisation the target has** -- HI 17 against 18, 52
+  `lui` against 53. Composed with six innocent atoms, all you see is "52 `lui`"
+  and seven suspects; **per atom the break is named in one line.** Decompose
+  every composite and gate each atom separately, before composing.
+
+* **A CAST AT A USE IS AN AXIS NO TOOL HERE COULD REACH, AND IT SUPPLIES THE ONE
+  THING PAIR SWEEPS CANNOT: +1 WORD AT ZERO ROWS.** `nxt =
+  (s16)func_lo16_8001A768(...)` is +1/0 on `func_lo16_80019AF8`; a cancelled pair
+  can never cost zero rows, which is why every two-sided grid on that park had a
+  payer and no payee. **Placement is the whole lever** -- the same cast at the
+  test site or at a call argument is 775/104, and at the DECLARATION
+  (`s16 nxt`) it is 779/309. **And this is a FOURTH kind of sweep-floor
+  failure**: earlier floors were rejected on the census (a `subu`, a 58th `lui`,
+  an `or`); a cast sweep's floor fails on **legality** -- its best cells truncate
+  a POINTER or a -1 sentinel. Systematically illegal where a pair sweep's floor
+  is not, so screen it first and expect the adopted cell to rank below the
+  illegal ones under any row-first ordering.
+
+* **THE PARTIALITY IS THE DEVICE.** A hoist where four of five uses move and the
+  first **deliberately stays on the original name** is +0 words; rewriting all
+  five is **+3 words**. Partial rewrites are their own axis, distinct from total
+  ones, and no sweep here generates them -- a tool that rewrites a name rewrites
+  every occurrence.
+
+* **HOIST THE WHOLE REPEATED EXPRESSION, NOT THE LOAD INSIDE IT: THE SUM HOIST
+  BEAT THE FIELD HOIST BY 14 ROWS.** `sy = p1->unk_02 + (u16)oy1` composes to
+  1288/203 where `pu = p1->unk_02` composes to 1288/217, measured against each
+  other in a 45-cell cross. A field hoist only removes a load; a sum hoist
+  removes the arithmetic the target also keeps in a register. Check how many
+  repeated SUMS exist inside one call-free region -- on that function only two
+  qualified and both paid.
+
+* **DECLARATION SCOPE CAN ONLY PAY ON A NAME THAT BOTH OWNS A STACK SLOT AND HAS
+  STATEMENTS BEFORE ITS FIRST USE. CHECK THAT INTERSECTION BEFORE DISPATCHING
+  THE AXIS.** It bought twelve rows for zero words on one park and is a **closed
+  fixed point (1209 cells)** on its sibling, for a structural reason: there,
+  **every named local already sits below every body temp** (names 80..125, the
+  earliest temp 144), so narrowing can only push a name UP and there is nothing
+  to get under. Of 41 locals only three both spilled and had room, and for all
+  three the opcode histogram is **identical** to the base -- the lever permuted
+  twenty stack offsets and changed nothing else. **Two different streams can
+  carry the same row count**; confirm with a histogram, not the number. And the
+  target's frame had **thirty** spill slots to that body's twenty, so no
+  permutation of twenty can land on thirty.
+
+* **A SPILLED ALLOCNO AND A STACK SLOT ARE DIFFERENT COUNTS.** On one function:
+  20 slots, 25 spilled allocnos. The difference is rematerialisation -- a
+  `REG_EQUIV` that is a `symbol_ref` needs no slot, and one name's `REG_EQUIV`
+  was the **incoming stack argument** above the frame. So a spill list built from
+  "has no hard register" overcounts slots, and one built from slots misses real
+  spills. State which you mean.
