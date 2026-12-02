@@ -107,19 +107,82 @@ four parks is worse than no inventory.
     func_s27_80024E64              650     650     +0    139
     func_s62_80024DAC             1130    1130     +0    280
     func_lo16_8001A768             280     287     +7    125
-    func_s05_8002401C              842     825    -17    363
-    func_s03_80024020              357     339    -18    208
-    func_s11_80024004              502     481    -21    227
+    func_s05_8002401C              842     847     +5    192   <- moved 2026-12-01
+    func_s03_80024020              357     359     +2     76   <- moved 2026-12-01
+    func_s11_80024004              502     502     +0    140   <- moved 2026-12-01
     func_lo16_80019AF8             774     738    -36    423
     func_lo16_8001AC4C            1288    1326    +38    716
 
-**Only five are word-exact, so only five have a row count that means
-anything.** For the other six the length difference inflates every aligndiff
-bucket, and ranking the directory by rows puts them in an order that is mostly
-an artifact of their gaps. Rank those six by GAP, and close the gap before
-reading the rows at all.
+**UPDATED 2026-12-01: SIX ARE NOW WORD-EXACT** -- `func_s11_80024004` joined
+the five, `func_s03_80024020` went from 18 short to 2 OVER, and
+`func_s05_8002401C` from 17 short to 5 over (see the resolved cross-park lead).
 
-### A cross-park lead: THREE PARKS ARE SHORT BY NEARLY THE SAME AMOUNT
+`func_s03_80024020` briefly read 357/357 and that was NOT word-exact: it was
+a splice defect cancelling against a real 2-word surplus. The unit declares
+`func_800BCB04` below the splice point, so the spliced body's calls became
+implicit `int f()` -- worth 2 words and 3 rows in the other direction. The
+tools are fixed (`parkresidue.adopt` takes the splice position now) and the
+honest figure is 359/76. **A gap of +0 that appears the same day two separate
+faults were in play deserves a second look, not a celebration.**
+
+Only a word-exact body has a row count that means anything. For the five that
+still have a gap the length difference inflates every aligndiff bucket, and
+ranking the directory by rows puts them in an order that is mostly an artifact
+of their gaps. Rank those five by GAP, and close the gap before reading the
+rows at all.
+
+### RESOLVED 2026-12-01: THE THREE SHORT PARKS HAD ONE SHARED CAUSE
+
+`func_s11_80024004` (-21), `func_s03_80024020` (-18) and
+`func_s05_8002401C` (-17) were ONE idiom, and the lead below was correct.
+In all three the target holds the second parameter `b` (a `UnkVec *`, passed
+in `$a1`) in MEMORY at its own INCOMING ARGUMENT HOME -- `sw $a1,
+<frame+4>($sp)` in the prologue, then `lw $t0/$t1, <frame+4>($sp)` at every
+use, plus the load-delay `nop`s -- while each candidate kept it in
+`$fp`/`$s8`. The offsets prove the slot is the arg home and not a vars slot:
+frame 0x50 -> 0x54 (s11), 0x58 -> 0x5C (s03), 0xA0 -> 0xA4 (s05).
+
+All three bodies are the same donor-family state director, and all three
+contain the same case-0 facing-walk loop. In that loop the target gives the
+BIASED coordinate (`(v << 6) + 0x20`) its own callee-saved register and the
+candidates tie it to the `andi 0xFFFF` output. That tie is local-alloc's
+`combine_regs` (local-alloc.c:1831), which refuses when `reg_qty[input] < 0`,
+and local-alloc.c:470-473 sets `reg_qty = -1` exactly when the pseudo is
+referenced in MORE THAN ONE BASIC BLOCK or dies more than once. One
+instruction-free pure-input asm -- `__asm__("" ::"r"(y));` as the first
+statement of the loop's `break` arm -- supplies that second-block reference,
+unties the chain, adds the missing call-crossing allocno, and `b` (the ninth
+and last to fit in nine callee-saved registers) falls out to its `REG_EQUIV`
+home. Plain C cannot buy the reference: a cancelled pair is INERT at every
+position measured, because combine folds the two `addiu` away before flow
+counts the references.
+
+    park                   was        now        note
+    func_s11_80024004   481 / 227  502 / 140  WORD-EXACT
+    func_s03_80024020   339 / 208  357 /  80  word-exact only because the
+                                              unit's missing func_800BCB04
+                                              prototype costs 2 words; with
+                                              it, 359 / 76
+    func_s05_8002401C   825 / 363  847 / 192  now 5 words OVER
+
+Two things that cost the earlier agents the result, and both are definition
+faults rather than arithmetic faults. The s05 park had recorded "the
+asymmetry is an artefact of the target's own higher pressure ... no source
+change reaches it" -- false, because `combine_regs` reads only
+reg_qty/reg_basic_block/reg_n_deaths and `local_alloc` runs BEFORE
+`global_alloc` (toplev.c:3585 vs :3617), so the causality is one-way. The
+s03 park had recorded "NEITHER IS REACHABLE BY DECLARING MORE LOCALS, AND
+THAT IS THE MEASURED FINDING OF THIS PARK" -- the measurement was right and
+the conclusion was the wrong shape: a fourth local changes neither gate.
+
+Also found: `csrc/ovl_dng_s03.c:58` carries `s32 func_800BCB04(s32, s32,
+s16);` BELOW this function's `INCLUDE_ASM` stub, so `parksplice` drops the
+park's own copy as rot and the spliced body sees an implicit `int f()`. The
+park reproduced 337/211 instead of its stated 339/208 until the declaration
+was restored. Same class as the `csrc/ovl_dng_lo16.c` defect already in the
+brief; the fix is to move it into the top block.
+
+### The original lead, 2026-12-01: THREE PARKS ARE SHORT BY NEARLY THE SAME AMOUNT
 
 `func_s11_80024004` is -21, `func_s03_80024020` is -18 and
 `func_s05_8002401C` is -17. Three bodies landing within four words of each

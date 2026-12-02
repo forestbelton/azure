@@ -1,4 +1,74 @@
 /* PARK: func_s11_80024004, csrc/ovl_dng_s11.c, agent-h263, 2026-11-26.
+   UPDATED agent-xpark, 2026-12-01: NOW WORD-EXACT. 502/502 words, 140 rows.
+
+   ===================================================================
+   THE 21-WORD DEFICIT IS CLOSED, AND THE CAUSE WAS SHARED WITH TWO
+   OTHER PARKS (func_s03_80024020 and func_s05_8002401C).
+   ===================================================================
+
+   502/502 words, 140 aligned differences, reproduced by `parksplice' from
+   committed csrc/ (was 481/227). The change is ONE instruction-free asm:
+
+       __asm__("" ::"r"(gy));
+
+   as the first statement of the `break' arm of the case-0 search loop.
+
+   WHY IT WORKS, derived from the gcc source and not swept for.
+   The old header's reading -- "the target SPILLS the `b' parameter to its
+   incoming home slot and this body keeps it in $s8", 17 of the 21 missing
+   words -- was CORRECT. What it got wrong was WHY, and so what to look for.
+   It called the x-sum's register "a find_reg scan-order question in global.c
+   [that] was not resolved", and it recorded "a ninth call-crossing value in
+   the loop, added deliberately as a diagnostic ... NONE of them spills `b'".
+   Those diagnostics failed because they added LOW-PRIORITY allocnos, which
+   rank BELOW `b' and so cannot displace it. The quantity the target has and
+   this body lacked is high-priority and specific:
+
+   * `gy' (the biased `((o[0x25] + ay) << 6) + 0x20') and `uy' (the masked
+     value) are ONE quantity here and TWO in the target.
+   * local-alloc's `combine_regs' (local-alloc.c:1831) ties the `andi'
+     output to its dying input unless `reg_qty[input] < 0`, and
+     local-alloc.c:470-473 sets `reg_qty = -1` exactly when
+     `reg_basic_block[i] < 0' (the pseudo is referenced in MORE THAN ONE
+     basic block) or `reg_n_deaths[i] != 1'.
+   * So a REFERENCE TO `gy' IN A SECOND BASIC BLOCK breaks the tie, `gy'
+     becomes a tenth conflicting call-crossing allocno, and `b' -- which was
+     the ninth and last to fit -- loses its register and goes to its
+     `REG_EQUIV' memory, i.e. its incoming argument home at 0x54($sp).
+   * THE DIRECTION IS ONE-WAY, which is the fact that unlocks this. The tie
+     is decided by local-alloc, whose `combine_regs' looks only at
+     reg_qty / reg_basic_block / reg_n_deaths and NOT at global pressure;
+     global_alloc and reload run after. So "the untied coordinate is an
+     artefact of the target's own higher pressure" (which the s05 park
+     offered as its blocking hypothesis) is not possible: tie first, spill
+     second.
+
+   PLAIN C CANNOT BUY THE REFERENCE HERE, AND THAT IS MEASURED. A cancelled
+   pair (`gy++; gy--;') is INERT at every position tried on the sibling park
+   -- combine folds the pair away before flow counts the references -- so the
+   instruction-free pure-input asm (`__asm__("" ::"r"(v))', a USE and only a
+   use, per the asm-device ruling of 2026-11-30) is the device that delivers
+   it. It emits nothing, so it lands without asking.
+
+   PLACEMENT AND CARRIER BOTH MATTER, measured on the standalone:
+     gy in the `break' arm      502 / 140   <-- KEPT, word-exact
+     gx in the `break' arm      502 / 140
+     gy after the `if'          500 / 139   (two words SHORT)
+     uy in the `break' arm      483 / 228   (the masked value is the wrong
+                                             carrier -- it is the tie's
+                                             OUTPUT, not its input)
+     nothing                    481 / 227
+
+   EVERY PRICED TABLE BELOW IS NOW HISTORICAL. The allocation has moved
+   comprehensively: `b' is in memory, every callee-saved name has shifted,
+   and the body is word-exact for the first time, so its 140 rows mean
+   something and `refsweep's `(abs(words-target), rows)' key is finally
+   valid. Re-run all five sweeps before believing any rejected row below --
+   in particular the two entries marked "THREE WORDS NEARER the target and
+   28 rows worse", which were explicitly recorded as the first thing to
+   retry once the spill was solved.
+
+   --- THE ORIGINAL 2026-11-26 HEADER FOLLOWS, FOR ITS MEASUREMENTS ONLY ---
 
    TARGET 502 words. BEST BUILT 481 words, 227 ALIGNED DIFFERENCES
    (tools/decomp/aligndiff.py, which counts register-only R rows in that
@@ -209,6 +279,7 @@ void func_s11_80024004(u8 *p, UnkVec *b, u8 *c)
                 if ((s16)func_800A4688_s(ux, uy, (s16)func_800BCB04(ux, uy, -0x400),
                                          *(s16 *)(s + 0x2A), *(s32 *)(s + 0x60)) != 0)
                 {
+                    __asm__("" ::"r"(gy));
                     break;
                 }
                 ay += dy;

@@ -1,10 +1,103 @@
 /* PARK: func_s05_8002401C, csrc/ovl_dng_s05.c, agent-h244, 2026-11-26.
+   UPDATED agent-xpark, 2026-12-01: 825/363 -> 847/192. The 17-word DEFICIT
+   is closed and the body is now 5 words OVER a 842-word target.
+
+   ===================================================================
+   THE PARK'S OWN "WHAT TO TRY NEXT" ITEM 1 IS SOLVED, AND ITS STATED
+   BLOCKER IS REFUTED FROM THE GCC SOURCE. The same single change moved
+   func_s11_80024004 (481/227 -> 502/140, WORD-EXACT) and
+   func_s03_80024020 (339/208 -> 359/76).
+   ===================================================================
+
+   The change is ONE instruction-free asm, the first statement of the
+   `break' arm of the case-0 search loop:
+
+       __asm__("" ::"r"(y));
+
+   WHY IT WORKS. This header already named the target: "THE TENTH ALLOCNO IS
+   THE SECOND COORDINATE'S PRE-MASK QUANTITY". It then recorded a
+   HYPOTHESIS that blocked further work -- "the asymmetry is an artefact of
+   the target's own higher pressure ... in which case the two facts are
+   mutually causal and no source change reaches it". THAT HYPOTHESIS IS
+   FALSE, and the gcc source settles it without a compile:
+
+   * The tie is made by local-alloc's `combine_regs' (local-alloc.c:1831),
+     which refuses when `reg_qty[input] < 0'; local-alloc.c:470-473 sets
+     `reg_qty = -1' exactly when `reg_basic_block[i] < 0' (referenced in
+     MORE THAN ONE basic block) or `reg_n_deaths[i] != 1'.
+   * `combine_regs' reads reg_qty / reg_basic_block / reg_n_deaths and
+     NOTHING about global pressure, and local_alloc runs BEFORE
+     global_alloc and reload (toplev.c:3585 vs :3617). So the causality is
+     ONE-WAY: the tie is decided first, the spill follows from it. The two
+     facts are not mutually causal and a source change does reach it.
+   * The reach is a REFERENCE TO THE BIASED VALUE IN A SECOND BASIC BLOCK.
+     That makes `reg_basic_block[y] < 0', the `andi 0xFFFF' no longer ties,
+     y's pre-mask value becomes the tenth conflicting call-crossing
+     allocno, and `b' -- the ninth and last to fit -- loses its register
+     and goes to its `REG_EQUIV' memory, its incoming argument home at
+     0xA4($sp). All 14 `lw $tN, 0xA4($sp)' reloads and the prologue
+     `sw $a1, 0xA4($sp)' now appear in this body too.
+
+   THE ARITHMETIC, from `-da' on the standalone (confirming this header's
+   own figures with current pseudo numbers). `b' is pseudo 81: 54 refs,
+   live_length 1240, 26 calls crossed, priority
+   `floor_log2(54)*54*10000/1240 = 2177'. It is the THIRTY-FIRST of 42
+   allocnos and the TENTH call-crossing one; there are nine callee-saved
+   registers. The nine above it are 92, 86, 88, 89, 100, 101, 83, 87, 84.
+   `b''s 1240 is ALREADY the `update_equiv_regs' doubling
+   (local-alloc.c:1105, gated at :1043 on `reg_n_sets != 1'), so the
+   REG_EQUIV doubling is not the discriminator -- it applies in both the
+   target and this body. Only the allocno COUNT differs.
+
+   WHY NOT PLAIN C, MEASURED. A cancelled pair is INERT here at every
+   position tried -- combine folds the two addiu away before flow counts
+   the references, so the second-block reference never exists:
+     y++; y--; after the `if'                 825 / 363   (= base, inert)
+     y++; y--; inside the `break' arm         825 / 363
+     y++; y--; after `ay += ty;'              825 / 363
+     y++; y--; after `ax += tx;'              825 / 363
+     y++; y--; after the loop                 825 / 363
+     x++; x--; after the `if'                 825 / 363
+   and splitting the chain into more locals is inert too, which this header
+   already recorded and which re-measures the same way:
+     j/k pre-shift sums for both coords       825 / 361
+     k pre-shift sum for y only               825 / 367
+     k shifted local, then y = k + 0x20       825 / 366
+     explicit (u16) casts at both call sites  825 / 363
+   The pure-input asm is the only carrier that works, which is exactly the
+   case the asm-device ruling of 2026-11-30 describes.
+
+   PLACEMENT IS THE WHOLE VALUE:
+     asm r(y) in the `break' arm              847 / 192   <-- KEPT
+     asm r(y) after `ay += ty;'               847 / 192
+     asm r(y) after the `if'                  846 / 202
+     asm r(y) BEFORE the `if' (SAME block)    825 / 365   (no effect -- the
+                                                           BLOCK BOUNDARY is
+                                                           the lever, not the
+                                                           use)
+     asm r(y) after the loop                  827 / 375
+     asm r(x) AND asm r(y) after the `if'     854 / 399
+     nothing                                  825 / 363
+
+   WHAT IS LEFT: FIVE WORDS OVER, and they are a delay-slot/scheduling
+   surplus, not a missing or extra operation. The candidate-only residue is
+   four extra `nop's against the target's one, with the 0x808080 node-dress
+   blocks and the case-1 teardown reads paired on both sides as position
+   moves. Reach for the sched1 arithmetic or a cross-jump blocker, not a
+   cast.
+
+   EVERY PRICED TABLE BELOW IS NOW HISTORICAL -- the allocation moved
+   comprehensively. Re-run all five sweeps; `refsweep's ranking key is still
+   inverted here because the body is not word-exact (it prefers any
+   842-word candidate regardless of rows), so close the five words first.
 
    TARGET 842 words. BEST BUILT 825 words, 363 ALIGNED DIFFERENCES
    (tools/decomp/aligndiff.py); ovlverify reports 687 masked, which is the
    position-by-position inflation this body's 17-word deficit produces -- use
    the aligndiff figure. 1 member, 842 words (tools/decomp/dngfam.py), so no
    replication value. relcand ok (10 data symbols, 28 calls). declcheck clean.
+
+   --- THE ORIGINAL 2026-11-26 HEADER FOLLOWS, FOR ITS MEASUREMENTS ONLY ---
 
    THE FIGURE BREAKS DOWN AS: 255 register-only rows, 20 opcode rows,
    51 target-only words, 37 candidate-only words. 14 of the 51 target-only
@@ -282,6 +375,7 @@ void func_s05_8002401C(u8 *p, UnkVec *b, u8 *c)
                 if ((s16)func_800A4688s(x, y, (s16)func_800BCB04(x, y, -0x400),
                                         *(s16 *)(s + 0x2A), *(s32 *)(s + 0x60)) != 0)
                 {
+                    __asm__("" ::"r"(y));
                     break;
                 }
                 ay += ty;
