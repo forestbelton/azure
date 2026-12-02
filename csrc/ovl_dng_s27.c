@@ -720,4 +720,639 @@ s32 func_s27_80024DF4(u8 *p, UnkVec *b, u8 *c, u8 *d)
     return 0;
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_s27", func_s27_80024E64);
+void func_s27_80024050_3(u8 *, u8, u8 *) __asm__("func_s27_80024050");
+extern s16 D_8006CCD8[];
+extern s16 D_8006CCE8[];
+extern s32 D_8008346C;
+u8 *func_8003DE58(u8 *, UnkSlot *, s16 *, s16);
+s32 func_800A44E0(s32, s32, s16, u32);
+s32 func_800A56E0(s32);
+s32 func_800BCB04(s32, s32, s16);
+/* 650 words, 0 differing.  TWO FACTS CARRY THE LAST EIGHT ROWS.
+
+   ONE NAME SHARED ACROSS MUTUALLY EXCLUSIVE ARMS.  The target shares $a2
+   between `r' (the locked-on arm and case 3) and the walk arm's stack-vector
+   pointer; merging them into one name makes the merged allocno take $a2
+   structurally.  `partsweep' can never find this -- by design it does not
+   merge sites holding different values.  And the register rotation this
+   closes was NOT a trade: with the two devices present the quantity's range
+   reached past the max loop and acquired hard conflicts with $v0 and $v1,
+   and `prune_preferences' ANDs the conflict set out of hard_reg_preferences
+   (global.c:862), so its $v0 preference was stripped and $a1 was all it
+   could have -- which was the only reason `r' sat in $a2 at all.
+
+   A THIRD ARGUMENT, WHICH IS THE ONLY WAY TO GET AN RTL COPY HERE.  Case 6
+   calls func_s27_80024050 with a third argument through the alias declared
+   in this unit's block.  `expand_call' emits `(set (reg:SI 6 a2) (reg q))'
+   for the argument setup; cse then puts hard $a2 into q's equivalence class
+   and `canon_reg' rewrites the FIRST argument's address off it, which is
+   where the target's `lw $a0, 0x60($a2)' comes from -- the second of the two
+   rows -- and the copy, being the first insn of the branch's fall-through
+   and non-trapping, is lifted into the delay slot at ZERO word cost.  A `lw'
+   cannot be lifted there (`may_trap_p').  Every plain-C copy is inert for
+   the reason you would expect: cse's `canon_reg' replaces the copy's
+   destination with `qty_first_reg', which is q itself.  A third argument is
+   the only spelling whose destination is a HARD register, which cse cannot
+   fold away.
+
+   The callee's own definition is NOT changed and still matches at 39 words,
+   0 differing; the third argument is dead in it, which is what an old-style
+   non-prototype definition in the original TU looks like.  ROM evidence that
+   the argument is `q': every other read of `q + 0x60' in the function is
+   `lw $v0, 0x60($s7)' straight off $s7, which holds `q' for the whole body,
+   and only this one site copies it -- into the third-argument register.
+
+   THREE DEVICES THIS BODY USED TO CARRY ARE GONE, all measured inert on the
+   landed body: a barrier after the walk pointer (3 rows for three visits)
+   and two nested `do { } while (0)' (11 rows) were both paying for exactly
+   what the merge pays for, and went to zero the moment it landed.  The one
+   device left is a bare `__asm__("")' after the out[2] store, and it buys a
+   WORD, not a row -- deleting it is 649/11.  */
+void func_s27_80024E64(u8 *p, UnkVec *b, u8 *c);
+
+void func_s27_80024E64(u8 *p, UnkVec *b, u8 *c)
+{
+    u8 *q;
+    u8 *n;
+    u8 *m;
+    u8 *mm;
+    u8 *e;
+    u8 *r;
+    u8 *t;
+    UnkVec targ;
+    s16 out[3];
+    s32 rr;
+    s32 ab;
+    s32 k4;
+    s32 k5;
+    s32 c0;
+    s32 c1;
+    s32 c2;
+    s32 i;
+    s32 x;
+    s32 y;
+    s32 k;
+    s32 aa;
+    s16 tx;
+    s16 ty;
+    u16 bx;
+    u16 by;
+    s16 h;
+    u16 zz;
+    u32 zg;
+
+    q = *(u8 **)(p + 0x0);
+    for (i = 7; i >= 0; i--)
+    {
+        *(s16 *)(p + 0x1A + i * 2) = *(u16 *)(p + 0x1A + i * 2) + *(u16 *)(p + 0x18);
+        *(s16 *)(p + 0x1A + i * 2) = *(s16 *)(p + 0x1A + i * 2) % 0x80;
+    }
+    *(s16 *)(p + 0x10) = *(u16 *)(p + 0x10) + 1;
+    *(s16 *)(p + 0x16) = *(u16 *)(p + 0x16) + 1;
+    switch (*(s16 *)(p + 0xA))
+    {
+    case 0:
+        *(s16 *)(p + 0x10) = 0;
+        *(s16 *)(p + 0x16) = 0;
+        *(s16 *)(p + 0x18) = 4;
+        *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+        for (i = 7; i >= 0; i--)
+        {
+            *(s16 *)(p + 0x1A + i * 2) = 0;
+        }
+        for (i = 9; i >= 0; i--)
+        {
+            *(s32 *)(p + 0x2C + i * 4) = 0;
+        }
+        func_s27_800240EC();
+        *(s16 *)(p + 0xE) = (*(u16 *)(q + 0x2A) >> 9) & 7;
+        *(u32 *)(c + 0xC) = 0x808080;
+        /* fallthrough */
+    case 1:
+        n = q - 0x20;
+        if (func_8003DE58(*(u8 **)(*(u8 **)(n + 0xC) + 0x8), (UnkSlot *)*(u8 **)(n + 0xC), out,
+                          0) == 0 &&
+            (*(u16 *)(*(u8 **)(n + 0xC) + 0x14) & 0x8000) == 0)
+        {
+            break;
+        }
+        m = *(u8 **)(n + 0x8);
+        *(s16 *)((u8 *)b + 0x2) = *(u16 *)(m + 0x2);
+        *(s16 *)((u8 *)b + 0x6) = *(u16 *)(m + 0x6);
+        zz = *(u16 *)(m + 0xA);
+        *(s16 *)((u8 *)b + 0xA) = zz;
+        if ((*(u16 *)(*(u8 **)(n + 0xC) + 0x14) & 0x8000) == 0)
+        {
+            *(s16 *)((u8 *)b + 0x2) += out[0];
+            *(s16 *)((u8 *)b + 0x6) += out[1];
+            *(s16 *)((u8 *)b + 0xA) += out[2];
+        }
+        else
+        {
+            *(s16 *)((u8 *)b + 0xA) = zz - 0x40;
+        }
+        if ((*(u16 *)(p + 0xC) & 1) == 0)
+        {
+            func_8004491C((UnkNode *)(p - 0x20), (u32)func_s27_80024DF4);
+            *(s16 *)(p + 0xC) = *(u16 *)(p + 0xC) | 1;
+        }
+        if ((**(u16 **)(p + 0x4) & 0x80) == 0)
+        {
+            break;
+        }
+        if (*(u8 **)(q + 0x60) != NULL)
+        {
+            r = *(u8 **)(*(u8 **)(q + 0x60) - 0x18);
+            /* THE MINUEND OF EVERY DIFFERENCE IS THE OTHER OBJECT, NOT `b'.
+               abs() is symmetric so the source order is free, and it decides
+               which operand expand_expr reaches first and therefore which of
+               $v0/$v1 each side gets. `r - b' is the target's order -- it
+               reads `lh $v1,0x2($s6)' / `lh $v0,0x2($a2)' /
+               `subu $v0,$v0,$v1' -- and these two blocks are worth 2 rows
+               each, 4 together (122 -> 118). This is the "unsolvable register
+               exchange" this park carried for a week; it also puts `r' in $a2
+               where the target has it. Do not write them `b - r' again. */
+            out[0] = abs(*(s16 *)(r + 0x2) - *(s16 *)((u8 *)b + 0x2));
+            out[1] = abs(*(s16 *)(r + 0x6) - *(s16 *)((u8 *)b + 0x6));
+            if ((*(u32 *)(*(u8 **)(q + 0x60) + 0x1C) & 0x40000) != 0)
+            {
+                /* THE SUBTRACTION LIVES IN THE JOIN BLOCK, NOT IN THE ARMS.
+                   Each arm loads BOTH operands into names (`aa' and `rr',
+                   each therefore two sets, one per arm, hence a global
+                   allocno) and the join computes `abs(rr - aa)'. That makes
+                   the DIFFERENCE an anonymous single-set, single-block,
+                   single-death temp, so local_alloc takes it (
+                   local-alloc.c:470-474) and, MIPS defining no
+                   REG_ALLOC_ORDER, it gets $v0 -- which is where the target
+                   has it -- and the `abssi2' it feeds takes the IN-PLACE arm
+                   (`bgez / nop / negu $v0,$v0'), which is the target's three
+                   words INCLUDING the template nop. With `dl' assigned in the
+                   two arms instead, the difference had two sets, went to
+                   global_alloc and landed in $a1/$a2.
+                   The per-arm load ORDER is the source order and the target's
+                   two arms differ: arm1 loads b+0xA then r+0xA, arm2 the
+                   other way round. Keep them as written.
+                   `aa' is still updated IN PLACE so arm1 gets the target's
+                   `addiu $v1,$v1,-0x10'. */
+                aa = *(s16 *)((u8 *)b + 0xA);
+                aa -= 0x10;
+                rr = *(s16 *)(r + 0xA);
+            }
+            else
+            {
+                rr = *(s16 *)(r + 0xA);
+                aa = *(s16 *)((u8 *)b + 0xA);
+            }
+            /* THE BARE `__asm__("")' AFTER THE STORE IS THE ONE DEVICE THIS
+               BODY STILL CARRIES, AND IT BUYS A WORD, NOT A ROW. It is a sched
+               barrier (sched.c:1987 treats an ASM_INPUT as using and
+               clobbering every register and all of memory), and it stops
+               sched2 lifting the max loop's `i = 1' / out[] giv init to the
+               TOP of this join block, where they would fill the load-delay
+               `nop' the target leaves standing at .Ls27_8002513C. The target
+               cannot fill it because that `nop' is the FIRST insn of the join
+               block and the `lh' it shadows is in the predecessor arm.
+               RE-PRICED ON THE LANDED 0-ROW BODY: deleting it is 649 w / 11 --
+               still the word. BEFORE the store instead of after was 84 on the
+               84-row body; placement is the whole value.
+               THE `rr++; rr--;' CANCELLED PAIR AND THE `if (rr)' DUPLICATED
+               ARM THAT USED TO SIT HERE AND BELOW ARE BOTH DELETED. They
+               existed to keep `r' in $a2 by parking `rr' in $a1, and they
+               bought that at the cost of SIX ROWS in this very block, because
+               an `rr' whose live range reaches past the max loop acquires HARD
+               conflicts with $v0 and $v1 (local-alloc quantities there) and so
+               `prune_preferences' strips its $v0 preference. With the r/tt
+               merge `r' is in $a2 for its own reasons and both devices are
+               pure loss: the pair alone was 20 and pair+arm 16 against 8 on
+               the old body, and 2 with them both gone here. See THE r/tt MERGE
+               in the header. */
+            out[2] = abs(rr - aa);
+            __asm__("");
+            *(s16 *)(p + 0x12) = out[0];
+            for (i = 1; i < 3; i++)
+            {
+                /* `out[i] > p+0x12', NOT `p+0x12 < out[i]'. expand_expr's
+                   `binop:' reaches operand 0 first, so the written order
+                   decides which of the two loads comes out first, and the
+                   target loads `out[i]' first (`lh $v1,0x18($a0)' at target
+                   192 in the locked-on copy, `lh $v1,0x18($a3)' at 386 in the
+                   walk copy). 2 rows at each of the two copies, 14 -> 10. */
+                if (out[i] > *(s16 *)(p + 0x12))
+                {
+                    *(s16 *)(p + 0x12) = out[i];
+                }
+            }
+            *(s16 *)(p + 0x12) = *(s16 *)(p + 0x12) >> 5;
+            if (*(s16 *)(p + 0x12) == 0)
+            {
+                /* NO DEVICE HERE ANY MORE. An `if (rr) { S; } else { S; }'
+                   duplicated arm sat here and its value swung FOUR times:
+                   13 rows on the old displaced-pair body, EXACTLY ZERO on the
+                   61-row shape-exact body, 8 ROWS on the 8-row body, and pure
+                   LOSS once the walk pointer merged into `r' -- the whole
+                   point of it was to park `rr' in $a1 so `r' could have $a2,
+                   and the merge gets `r' $a2 without it.
+                   If a later session re-opens this site: `rr' is the only name
+                   that is definitely assigned here (both arms of the 0x40000
+                   test above set it). c0, c1, c2, mm, tx, ty, bx, by, h, x, y,
+                   k4, k5, ab are assigned ONLY in the walk branch or only
+                   later, so reading any of them here is UB and devsweep cannot
+                   see that -- do not take a row figure for one of those as a
+                   find. On the 8-row body the safe set measured: out[0],
+                   out[1], n, q, p, b, i, r all inert; m 12, c 12, zz 13,
+                   aa 654 w / 17; and devsweep's own find, `if (by)', scored 5
+                   and is UB. */
+                *(s16 *)(p + 0x12) = 1;
+            }
+            *(s16 *)((u8 *)b + 0xE) =
+                (*(s16 *)(r + 0x2) - *(s16 *)((u8 *)b + 0x2)) / *(s16 *)(p + 0x12);
+            *(s16 *)((u8 *)b + 0x12) =
+                (*(s16 *)(r + 0x6) - *(s16 *)((u8 *)b + 0x6)) / *(s16 *)(p + 0x12);
+            if ((*(u32 *)(*(u8 **)(q + 0x60) + 0x1C) & 0x40000) != 0)
+            {
+                /* `ab', NOT `aa': the b+0x16 divide's z offset needs a name of
+                   its own. Sharing `aa' with the out[2] block above gives one
+                   pseudo whose `.greg' line reads
+                   `;; 103 conflicts: ... 2 3 29' -- it conflicts with hard
+                   $v0 AND $v1 and is forced out to $a1, where the target has
+                   it in $v1. Split, it conflicts with neither. 7 rows when
+                   paired with moving the duplicated arm to `dl'. */
+                ab = *(s16 *)((u8 *)b + 0xA);
+                ab -= 0x10;
+                *(s16 *)((u8 *)b + 0x16) = (*(s16 *)(r + 0xA) - ab) / *(s16 *)(p + 0x12);
+            }
+            else
+            {
+                *(s16 *)((u8 *)b + 0x16) =
+                    (*(s16 *)(r + 0xA) - *(s16 *)((u8 *)b + 0xA)) / *(s16 *)(p + 0x12);
+            }
+            *(volatile s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+            *(volatile s16 *)(p + 0x10) = 0;
+            *(volatile s16 *)(p + 0x16) = 0;
+        }
+        else
+        {
+            i = 0;
+            /* `mm', NOT `m': THE WALK BRANCH'S NODE POINTER NEEDS ITS OWN
+               NAME. Sharing `m' with case 1's `*(u8 **)(n + 0x8)' is 1 row
+               and, on the 103-row body, the whole of the TWO MISSING WORDS --
+               with `mm' the opcode histogram is EMPTY (every mnemonic count
+               matches the target) where with `m' it reads `lui-1 nop+1'. */
+            mm = *(u8 **)(n + 0xC);
+            tx = mm[0x24];
+            ty = mm[0x25];
+            bx = tx;
+            by = ty;
+            do
+            {
+                x = tx;
+                y = ty;
+                if ((s16)func_800A44E0((x << 6) & 0xFFC0, (y << 6) & 0xFFC0, *(s16 *)(q + 0x88),
+                                       (s16)(*(u16 *)(p + 0xE) << 9)) != 0)
+                {
+                    break;
+                }
+                /* EVERY `*(s16 *)(p + 0xE) * 2' SITE GETS ITS OWN NAME --
+                   k5 here, k4 below, `k' only in case 3; the two COMPONENT
+                   sites that used to share `k2' are array refs now and have
+                   no name at all (see the component block below). One shared
+                   `k' has 23 references across 36 insns in the `.lreg' dump
+                   and takes $a1 for the whole function; the target recomputes
+                   a FRESH temp at each site. k2 alone was 104 -> 87, k4 alone
+                   104 -> 94, the pair 104 -> 73, k5 73 -> 68. Do not fold k4
+                   and k5 back together -- partsweep enumerated all five
+                   partitions of {k2,k4,k5} and none helped; and writing THESE
+                   two reads as array refs as well is exactly inert at 28. */
+                k5 = *(s16 *)(p + 0xE) * 2;
+                h = func_800BCB04((((x + *(s16 *)(k5 + (s32)D_8006CCD8)) << 6) + 0x20) & 0xFFE0,
+                                  (((y + *(s16 *)(k5 + (s32)D_8006CCE8)) << 6) + 0x20) & 0xFFE0,
+                                  (s16)(*(u16 *)(q + 0x88) - 0x20));
+                if (h >= 0x201)
+                {
+                    break;
+                }
+                if ((s16)(h - *(u16 *)(q + 0x88)) < -0x3F)
+                {
+                    break;
+                }
+                i++;
+                k4 = *(s16 *)(p + 0xE) * 2;
+                tx = tx + *(u16 *)(k4 + (s32)D_8006CCD8);
+                ty = ty + *(u16 *)(k4 + (s32)D_8006CCE8);
+                bx = tx;
+                by = ty;
+            } while (i < 8);
+            /* `r', NOT A SECOND NAME `tt': THE STACK TARGET VECTOR'S POINTER
+               AND THE LOCKED-ON ACTOR RECORD ARE ONE LOCAL. They live in the
+               two mutually exclusive arms of `if (*(u8 **)(q + 0x60) != NULL)'
+               -- `r' in the locked-on arm and in case 3, this pointer in the
+               walk arm -- so the ranges are provably disjoint and the merge is
+               a pure partition change. THE TARGET KEEPS BOTH IN $a2 (target
+               177 `lh $v0, 0xA($a2)' in the locked-on arm, target 346
+               `sh $a1, 0x2($a2)' in the walk arm), and with two names the
+               merged allocno's register was reachable only by a device that
+               cost the join block six rows. 16 -> 2 rows as a single change,
+               and it is what let the `rr++; rr--;' pair and the `if (rr)'
+               duplicated arm both be DELETED. See THE r/tt MERGE in the
+               header for why two names could not get there.
+               The instruction-free barrier that used to sit after this
+               assignment (worth 3 rows for three visits) IS INERT NOW:
+               deleting it reads 650 w / 0. The two nested `do { } while (0)'
+               round the three `b->unk_*' statements below (worth 11 rows for
+               one visit) are INERT NOW TOO, same 650 w / 0, and are gone. */
+            r = (u8 *)&targ;
+            /* THE TABLE READ IS AN ARRAY REF, `D_8006CCD8[*(s16 *)(p+0xE)]',
+               NOT `*(s16 *)(k2 + (s32)D_8006CCD8)' WITH A NAMED `k2'. THIS IS
+               WORTH 26 ROWS (54 -> 28) AND IT IS THE LARGEST SINGLE CHANGE
+               EVER MEASURED ON THIS BODY. c0 alone 54 -> 48, c1 alone
+               54 -> 36, the two together 28.
+               WHY, AND IT INVERTS THIS PARK'S OWN STANDING EXPLANATION. The
+               park read the residue here as "the D_8006CC** SYMBOL is in $v0
+               and the k2/address chain in $v1, exactly swapped from the
+               target", and concluded that `k2' had to be made single-set.
+               Making it single-set (k2/k3, one per site) is EXACTLY INERT --
+               confirmed again on this body. The fault was that `k2' EXISTED:
+               a named local is a pseudo that local_alloc ranks against the
+               symbol's own temp, and it won $v0. An array ref gives the index
+               no name at all, so each site gets an anonymous temp with the
+               target's own live range, and the whole $v0/$v1 rotation and
+               the component-1 $v1/$a0 rotation close together.
+               `k2 = *(s16 *)(p + 0xE);' with `D_8006CCD8[k2]' -- the array
+               ref but keeping a name for the unscaled index -- also reads 28,
+               so it is the `* 2' plus the byte-offset add that was the
+               problem, not the name as such. The declaration-free form is
+               kept because it is the shorter program.
+               The SAME change at the walk loop's two sites (`k5' and `k4') is
+               EXACTLY INERT at 28, singly and together, so those keep the
+               byte-offset spelling and `k4'/`k5' stay. `s32 k2;' and `s32 d;'
+               are both deleted now and deleting them is inert.
+               Swapping the c0 and c1 statement order is 66.
+               WHAT THE COMPONENT LOCALS ARE STILL WORTH, re-measured on the
+               28-row body's predecessor: c1 inline is 71 against 54, so c1
+               still carries ~17 rows; c0 inline and c2 inline are both
+               exactly inert.
+               Inside one big `*(s16 *)(tt + 0xN) = ...' statement the whole
+               RHS is truncated to HImode, force_to_mode rewrites the
+               sign_extend of the table read away, and the read comes out
+               `lhu' where the target has `lh'. Splitting the store off keeps
+               the `lh'. On THIS body, reverting one at a time:
+                 c1 inline -> 79 rows   (c1 carries all 18 rows)
+                 c0 inline -> 61 rows, histogram gains `lh-1 lhu+1'
+                                        (c0 buys the opcode, not a row)
+                 c2 inline -> 61 rows, histogram UNCHANGED (c2 is INERT and
+                                        may be deleted without re-measuring)
+               The group was worth 2 rows at the 118-row stage, which is where
+               the 118 -> 116 figure in the park header comes from. Keep c1;
+               keep c0 for the opcode; c2 is symmetry only. */
+            c0 = ((s32)(bx << 16) >> 10) + ((D_8006CCD8[*(s16 *)(p + 0xE)] + 1) << 5);
+            *(s16 *)(r + 0x2) = c0;
+            c1 = ((s32)(by << 16) >> 10) + ((D_8006CCE8[*(s16 *)(p + 0xE)] + 1) << 5);
+            *(s16 *)(r + 0x6) = c1;
+            c2 = *(u16 *)((u8 *)b + 0xA) + 0x20;
+            *(s16 *)(r + 0xA) = c2;
+            /* ALL THREE ARE `abs()' NOW, AND THE THIRD ONE IS WHAT THE PARK
+               SPENT TWO VISITS CALLING "the one non-register fault".
+               `abs()' is ONE RTL insn whose template carries its own branch,
+               so it does not split the basic block and it keeps its own
+               `nop'; a hand `if (d < 0)' splits the block AND gives reorg a
+               fillable delay slot, so it is one word SHORT and it leaves
+               `i = 1' / the out[] giv init at the bottom of the block
+               instead of floated to the top as the target has them.
+               The third `abs()' alone is 651 w / 80 on the displaced-pair
+               61-row body -- it only pays once the TWO SURPLUS WORDS in case
+               6's release loop are gone (see the zg hoist below) and the
+               locked-on join block has been rebuilt above. Reading the
+               difference off the LOCAL -- `abs((s16)c0 - b+0x2)' -- was
+               exactly inert on the previous body. */
+            out[0] = abs(*(s16 *)(r + 0x2) - *(s16 *)((u8 *)b + 0x2));
+            out[1] = abs(*(s16 *)(r + 0x6) - *(s16 *)((u8 *)b + 0x6));
+            out[2] = abs(*(s16 *)(r + 0xA) - *(s16 *)((u8 *)b + 0xA));
+            *(s16 *)(p + 0x12) = out[0];
+            for (i = 1; i < 3; i++)
+            {
+                /* `out[i] > p+0x12', NOT `p+0x12 < out[i]'. expand_expr's
+                   `binop:' reaches operand 0 first, so the written order
+                   decides which of the two loads comes out first, and the
+                   target loads `out[i]' first (`lh $v1,0x18($a0)' at target
+                   192 in the locked-on copy, `lh $v1,0x18($a3)' at 386 in the
+                   walk copy). 2 rows at each of the two copies, 14 -> 10. */
+                if (out[i] > *(s16 *)(p + 0x12))
+                {
+                    *(s16 *)(p + 0x12) = out[i];
+                }
+            }
+            *(s16 *)(p + 0x12) = *(s16 *)(p + 0x12) >> 5;
+            if (*(s16 *)(p + 0x12) == 0)
+            {
+                *(s16 *)(p + 0x12) = 1;
+            }
+            /* TWO NESTED `do { } while (0)' USED TO WRAP THESE THREE
+               STATEMENTS AND WERE WORTH 11 ROWS (25 -> 14) WITH THE WALK
+               POINTER NAMED `tt'. They bought the same thing the r/tt merge
+               buys -- `tt' takes $a2 and the out[] giv $a3, as the target has
+               them -- by re-weighting `tt's allocno priority through
+               flow.c:2128's `reg_n_refs += loop_depth'. With ONE name for the
+               walk pointer and the actor record, the register is right without
+               them: DELETING BOTH WRAPPERS IS 650 w / 0, EXACTLY INERT.
+               Kept for the record, measured on the `tt' body: depth 1 inert,
+               depth 2 fourteen, depth 3 fourteen (saturated), depth 4 sixty-
+               seven; the same wrapper round the three COMPONENT stores instead
+               was 651 w / 52, at depth 2 666 w / 85, both together 651 w / 42;
+               `tt++; tt--;' inert at every stage. */
+            b->unk_0C = (*(s32 *)(r + 0x0) - b->unk_00) / *(s16 *)(p + 0x12);
+            b->unk_10 = (*(s32 *)(r + 0x4) - b->unk_04) / *(s16 *)(p + 0x12);
+            b->unk_14 = (*(s32 *)(r + 0x8) - b->unk_08) / *(s16 *)(p + 0x12);
+            *(s16 *)(p + 0xA) = 8;
+            *(s16 *)(p + 0x10) = 0;
+            *(s16 *)(p + 0x16) = 0;
+        }
+        break;
+    case 2:
+        *(s16 *)((u8 *)b + 0x2) = *(u16 *)((u8 *)b + 0x2) + *(u16 *)((u8 *)b + 0xE);
+        *(s16 *)((u8 *)b + 0x6) = *(u16 *)((u8 *)b + 0x6) + *(u16 *)((u8 *)b + 0x12);
+        *(s16 *)((u8 *)b + 0xA) = *(u16 *)((u8 *)b + 0xA) + *(u16 *)((u8 *)b + 0x16);
+        func_s27_800241F8(p, b);
+        if (*(s16 *)(p + 0x10) >= *(s16 *)(p + 0x12))
+        {
+            func_800A56E0(0x300);
+            *(s16 *)(p + 0x10) = 0;
+            *(s16 *)(p + 0x16) = 0;
+            *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+        }
+        break;
+    case 3:
+        if (*(s16 *)(p + 0x10) >= 8)
+        {
+            *(s16 *)(p + 0x10) = 0;
+            *(s16 *)(p + 0x16) = 0;
+            *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+            r = *(u8 **)(*(u8 **)(q + 0x60) - 0x18);
+            *(s16 *)((u8 *)b + 0x2) = *(u16 *)(r + 0x2);
+            *(s16 *)((u8 *)b + 0x6) = *(u16 *)(r + 0x6);
+            if ((*(u32 *)(*(u8 **)(q + 0x60) + 0x1C) & 0x40000) != 0)
+            {
+                *(s16 *)((u8 *)b + 0xA) = *(u16 *)(r + 0xA) + 0x10;
+            }
+            else
+            {
+                *(s16 *)((u8 *)b + 0xA) = *(u16 *)(r + 0xA);
+            }
+            /* `i = 7' BEFORE `k = 0x10', WHICH THE `for' INIT CANNOT EXPRESS
+               IN THAT ORDER -- so the init is hoisted out of the `for'. The
+               target emits `addiu $s0,$zero,0x7' at 488 and
+               `addiu $v1,$zero,0x10' at 489; written `k = 0x10;' first the
+               two come out the other way round. 2 rows, 10 -> 8.
+               `for (i = 7, k = 0x10; i > 0; i--)' measures the same 8 and is
+               the same program; this spelling was kept as the plainer one. */
+            i = 7;
+            k = 0x10;
+            for (; i > 0; i--)
+            {
+                *(s16 *)(p + 0x1A + i * 2) = k;
+                k += 0x10;
+            }
+            *(s16 *)(p + 0x1A) = 0;
+            for (i = 9; i >= 0; i--)
+            {
+                *(s32 *)(p + 0x2C + i * 4) =
+                    (s32)func_s27_8002443C(p, b, (s16)(i * -0x19), (s16)i);
+            }
+        }
+        break;
+    case 4:
+        for (i = 9; i >= 0; i--)
+        {
+            t = *(u8 **)(*(u8 **)(p + 0x2C + i * 4) + 0xC);
+            *(u32 *)(t + 0xC) = *(u32 *)(t + 0xC) + 0x40404;
+        }
+        if (*(s16 *)(p + 0x16) >= 0x20)
+        {
+            *(s16 *)(p + 0x16) = 0;
+            *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+        }
+        break;
+    case 5:
+        if (*(s16 *)(p + 0x16) >= 0x20)
+        {
+            *(s16 *)(p + 0x16) = 0;
+            *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+        }
+        break;
+    case 6:
+        for (i = 9; i >= 0; i--)
+        {
+            t = *(u8 **)(*(u8 **)(p + 0x2C + i * 4) + 0xC);
+            *(u32 *)(t + 0xC) = *(u32 *)(t + 0xC) + 0xFFFBFBFC;
+        }
+        if (*(s16 *)(p + 0x16) >= 0x20)
+        {
+            /* THE CALL PASSES A THIRD ARGUMENT, `q', AND THAT IS THE LAST TWO
+               ROWS. The target emits `addu $a2, $s7, $zero' (target 560, in
+               the `bnez's delay slot) and then `lw $a0, 0x60($a2)'; every
+               other read of `q + 0x60' in the function is `lw $v0, 0x60($s7)'
+               straight off $s7, so this site alone wants `q' in a register of
+               its own, and $a2 is the THIRD ARGUMENT REGISTER.
+               WHY IT PRODUCES BOTH WORDS AT ONCE. `expand_call' emits
+               `(set (reg:SI 6 a2) (reg q))' for the third argument; cse then
+               puts hard $a2 into `q's equivalence class and `canon_reg'
+               rewrites the FIRST argument's address, so the load comes out
+               `lw $a0, 0x60($a2)' rather than off $s7. The copy is now the
+               first insn of the `bnez's fall-through block and does not trap,
+               so reorg lifts it into the delay slot, where it costs no word --
+               which is why the body is 650 both with the `nop' and with the
+               `addu'. A plain `lw' cannot be lifted there (`may_trap_p').
+               NOTHING IN PLAIN C REACHES THIS, AND THAT IS MEASURED. Every
+               spelling of a reg-reg copy is folded by cse's `canon_reg' --
+               `t = q', `m = q', `n = q', `mm = q', a fresh `qq = q' declared
+               first or last, `t = *(u8 **)(q + 0x60)',
+               `e6 = *(u8 **)(q + 0x60)', `__asm__("" :: "r"(q))' before the
+               call and the register tie `__asm__("" : "=r"(q) : "0"(q))' are
+               ALL EXACTLY INERT; `do { } while (0)' round the call is 10 at
+               depth 1 and 2, and a cancelled pair on `q' is 112.
+               `func_s27_80024050' IS LANDED IN THIS UNIT WITH TWO PARAMETERS
+               (`u8 *p, u8 k', 39 words, 0 differing) and never reads $a2, so
+               the third argument is DEAD in the callee. That is consistent
+               with an old-style (non-prototype) definition in the original TU,
+               which imposes no arity check on a later call; the alias
+               declaration above is this project's own recipe for exactly that
+               and leaves the landed definition alone. All ten functions in the
+               unit were re-verified with the alias declaration present and all
+               ten are still 0 differing. */
+            func_s27_80024050_3(*(u8 **)(q + 0x60), p[0x9], q);
+            *(s16 *)(p + 0x16) = 0;
+            *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+            for (i = 9; i >= 0; i--)
+            {
+                e = *(u8 **)(p + 0x2C + i * 4);
+                /* THE `i++; i--;' CANCELLED PAIR THAT USED TO SIT HERE IS
+                   DELETED, AND DELETING IT IS WORTH 7 ROWS (61 -> 54) ON THIS
+                   BODY. It was worth 2 rows when it was found (refsweep, on
+                   the 124-row body) and it is a REGRESSION now: it held `i'
+                   and the release loop's giv in the wrong registers, so `e'
+                   sat in $a1 against the target's $a0 and the giv in $a0
+                   against $a1. An `e++; e--;' pair here instead also reads
+                   54, at any of four positions, and so does e-pair plus
+                   i-pair; the i-pair alone is 61. Fewest devices wins, so
+                   nothing is here now. `zg++; zg--;' is 64. */
+                if (e != NULL)
+                {
+                    /* THE D_800814A0 READ IS HOISTED ABOVE THE e+0x1E
+                       READ-MODIFY-WRITE, AND THAT IS THE TWO SURPLUS WORDS
+                       THIS BODY CARRIED FOR THREE VISITS. The target
+                       INTERLEAVES the two read-modify-writes --
+                       `lhu e+0x1E / lw D / ori / ori / sh e+0x1E / sw D' --
+                       so each load's delay is filled by the other chain's
+                       `ori'. Written as two sequential RMWs the body emits
+                       `lhu / nop / ori / sh' then `lw / nop / ori / sw': TWO
+                       REAL nops, +2 words in this region, which the
+                       whole-body histogram hid because the two abs template
+                       nops were missing elsewhere (see THE REGION HISTOGRAM
+                       at the top). Hoisting just the D_800814A0 read into a
+                       fresh `zg' removes both: 650/61 -> 648/52 as a single
+                       change. Five other spellings of the same hoist all give
+                       648 words: both reads hoisted with the ors separate 55,
+                       both reads with or-and-store 52, `zg' as `s32' 52, only
+                       the e+0x1E read 56, stores in the other order 56.
+                       The statement order of the three statements is still
+                       right: the five other orders measured 62, 62, 62, 62,
+                       64 against 61 on the previous body. */
+                    zg = D_800814A0;
+                    *(s16 *)(e + 0x1E) = *(u16 *)(e + 0x1E) | 0x8000;
+                    D_800814A0 = zg | 0x8000;
+                    *(s32 *)(p + 0x2C + i * 4) = 0;
+                }
+            }
+        }
+        break;
+    case 7:
+        if (*(s16 *)(p + 0x14) == 0)
+        {
+            /* the five other orders measured 68, 68, 72, 72, 78. */
+            D_8008346C = 0;
+            *(s16 *)(p - 0x2) = *(u16 *)(p - 0x2) | 0x8000;
+            D_800814A0 |= 0x8000;
+        }
+        break;
+    case 8:
+        *(s16 *)((u8 *)b + 0x2) = *(u16 *)((u8 *)b + 0x2) + *(u16 *)((u8 *)b + 0xE);
+        *(s16 *)((u8 *)b + 0x6) = *(u16 *)((u8 *)b + 0x6) + *(u16 *)((u8 *)b + 0x12);
+        *(s16 *)((u8 *)b + 0xA) = *(u16 *)((u8 *)b + 0xA) + *(u16 *)((u8 *)b + 0x16);
+        func_s27_800241F8(p, b);
+        if (*(s16 *)(p + 0x10) >= *(s16 *)(p + 0x12))
+        {
+            *(s16 *)(p + 0x10) = 0;
+            *(s16 *)(p + 0x16) = 0;
+            *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+        }
+        break;
+    case 9:
+        if (*(s16 *)(p + 0x10) >= 8)
+        {
+            *(s16 *)(p + 0xA) = 7;
+            *(s16 *)(p + 0x10) = 0;
+            *(s16 *)(p + 0x16) = 0;
+        }
+        break;
+    }
+    *(s16 *)(p + 0x14) = 0;
+}
