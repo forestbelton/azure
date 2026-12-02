@@ -1366,6 +1366,84 @@
        this is the exact trap its own docstring warns about, reached from
        the other side.
 
+   ## THE CROSS-TYPE MERGE CROSS IS CLOSED -- AND THE CENSUS GATE PASSES
+   ## ILLEGAL CELLS (2026-12-02)
+
+   Closed at 1517 + 211 + 1440 cells on the 250 body.  NO WORD-EXACT CELL
+   BELOW 250.  Round 1: every ordered (victim, survivor) pair over 37 locals x
+   (37 locals + 5 parameters), 947 of 1517 measured and 570 genuine type errors
+   (sampled six and read off the compiler: `aggregate value used where an
+   integer was expected', `request for member in something not a structure',
+   `invalid type argument of ->').  515 of the 947 are new cross-type coverage;
+   the 432 same-type cells reproduce the park's closed 384 as the cross's own
+   control.  Round 2, re-run on a legal inert round-1 cell, is a FIXED POINT:
+   identical candidate set, no new cell.  Canary (1288,250) every 64.
+
+   THE SHORTLIST IS TWO NAMES, NOT THREE, AND IT SHRANK BY EXACTLY THE NAME THE
+   LAST VISIT SPENT.  Only `hb' ($a1, 10 refs, len 22) and `t' ($a0, 11 refs,
+   len 12) cross 0 calls while holding a caller-saved register; every other
+   allocno that wins a hard register crosses >= 2 calls and is callee-saved.
+   `ha' was the third entry on the 283 body and the merge already in this body
+   consumed it.  Both shortlist names pay NOTHING: the best cell touching either
+   in either role is 1288/251, one row WORSE.
+
+   AND THE ZERO-IS-NOT-A-LIVENESS-FACT CHECK, DONE PROPERLY: `tx', `ty', `i',
+   `tx2', `ty2' have NO `Register N used' line at all (per-number grep, count 0
+   each), so their 0 is an absent allocno, not a liveness fact.  Separately `g'
+   and `g2' DO have `.lreg' lines (2 refs/586 insns, 3 refs/1586 insns) but
+   appear in no `.greg' disposition at all: REG_EQUIV, no hard register.  That
+   is the addressing-shape mechanism showing up in the allocator -- also not a
+   liveness fact.
+
+   *** FOUR CELLS LAND WORD-EXACT BELOW 250 AND ALL FOUR PASS THE CENSUS GATE.
+   *** THEY ARE REJECTED PURELY ON SEMANTICS, AND THAT IS THE IMPORTANT PART:
+   *** THE CENSUS AND SHAPE TESTS WILL NOT CATCH THEM NEXT TIME.
+
+       cell                merge alone   composed    lui   D_8008333C shape
+       h1 > oy1  + g5      1286 / 249    1288 / 243   53   8 HI, 3x3w + 5x2w
+       h1 > ox1  + g5      1286 / 250    1288 / 244   53   same class
+       h1 > dx   + g5      1286 / 253    1288 / 247   53   same class
+       ty2 > r2  + g5+g6   1283 / 261    1288 / 247   53   8 HI, 4x3w + 4x2w
+
+   For comparison the live body is 53 `lui' and 8 HI / 2x3w + 6x2w, and the
+   target is 53 `lui' and 8 HI / 8x3w.  So these cells are census-exact on all
+   six symbols, read the right `lui' count, AND THEIR SHAPE MOVES TOWARD THE
+   TARGET -- census-clean, shape-improving and row-better, all at once.  The
+   gate was built to catch a wrong opcode class; it cannot see a wrong program.
+
+   `h1 > oy1' AT 1288/243 IS A SEVEN-ROW FACE OF THE SAME ACCUMULATOR
+   PROHIBITION the park already warns about at 1288/249, and it has THREE
+   independent breaks:
+     1. `h1' is written at body line 289 and `oy1' is read at 293 and 305 --
+        read-after-write.
+     2. `&h1' is the `s32 *' accumulator of `func_lo16_8001C5E4' at 344 and
+        363, so `&oy1' goes in as `s32 *' and the callee's four-byte
+        read-modify-write of `acc' and `acc+2' writes two bytes past an `s16'.
+     3. `oy1 = ny << 16' truncated to 16 bits is identically 0.
+   `h1 > ox1' has the same three (`ox1' read at 291 and 302, after h1's write
+   at 289).  `h1 > dx' has the width breaks plus a worse alias: line 344 is
+   `func_lo16_8001C5E4(&a, &b, 0, &dx, &dy, &h1, &hs)', so the merge passes ONE
+   address as both the `ox' argument and the `acc' argument of a single call.
+   `ty2 > r2' is a read-after-write on a parameter (`ty2' written at 310,
+   `r2' read at 315).
+
+   EIGHTEEN FREE DECLARATION REMOVALS, all legal, all exactly 1288/250 -- word-
+   exact, row-exact, one declaration fewer: `tx' and `ty' each into `k', `w' or
+   `dir2'; `tx2' and `ty2' each into `k', `w', `dir', `cnt', `d' or `r1'.
+   Screened per pair by reference position: `tx'/`ty' are dead after loop 1
+   (last refs 121, 119) and the survivors' first refs (127, 190, 243) are SETS;
+   `tx2'/`ty2' are set at 309/310 and the survivors' last references are all
+   before that.  Width-safe because every use of all four is already `(s16)',
+   which is the same fact as their having no allocno.  They buy nothing and
+   round 2 proves they ENABLE nothing, but they are free if the declaration
+   list should ever be shorter.
+
+   ONE DEAD END NAMED SO IT IS NOT RE-OPENED: `hb > ny' reads 1247/307, FORTY-
+   ONE words short.  Its composed estimate of 184 rows is a fantasy -- the whole
+   remaining site axis supplies about nine words and every other payer one or
+   two, so nothing on this park can pay 41.  A composed estimate is only worth
+   reading when the words exist to pay it.
+
    ## THE ORDERING AXIS IS CLOSED, AND `find_reg' WAS NEVER CHOOSING
    ## (2026-12-02, on the 400 body, re-based onto 250)
 

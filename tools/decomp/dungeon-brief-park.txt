@@ -2848,3 +2848,44 @@ which it fails.
   with the spliced unit exactly -- proved on `func_lo16_8001AC4C`. Worth 80x on
   every sweep of that park; do it in your harness until the tool carries
   multi-line typedefs itself.
+
+* **THE CENSUS AND SHAPE TESTS CANNOT SEE A WRONG PROGRAM -- THEY CATCH A WRONG
+  OPCODE CLASS. CHECK LEGALITY SEPARATELY, EVERY TIME.** This is the limit of
+  the "run the census on a sweep's own best answer" rule above, and it was found
+  the hard way: on `func_lo16_8001AC4C`, **four cells landed word-exact below the
+  live body and all four PASSED the census gate** -- exact on all six symbols,
+  the right `lui` count, **and an addressing shape that moved TOWARD the
+  target**. Census-clean, shape-improving and row-better at once, and every one
+  of them semantically wrong. The best was **seven rows better** than the body.
+  So the two gates are necessary and not sufficient: they were built to catch a
+  compiler artefact, and a merge that aliases two live values is not an
+  artefact. **Screen every merge cell by reference position (is the survivor
+  read after the victim is written?) and by every address-taken use of either
+  name, before you look at its rows.**
+
+* **A MERGE CELL'S WIDTH BREAKS COMPOUND WITH ITS ALIASING BREAKS, AND A
+  PROHIBITED NAME REAPPEARS WEARING EVERY OTHER NAME.** The forbidden
+  accumulator narrowing has a 1288/249 face as a width change and a **1288/243**
+  face as a merge into a different name -- same underlying name, seven rows
+  instead of one, with three independent breaks stacked: a read-after-write, an
+  `s32 *` callee doing a four-byte read-modify-write two bytes past an `s16`,
+  and `x = y << 16` truncating to identically zero. A third cell passes **one
+  address as both the `ox` argument and the `acc` argument of a single call**.
+  When a name is prohibited, **the prohibition travels to every cell that merges
+  anything into it or it into anything** -- record the name, not just the cell.
+
+* **A COMPOSED ESTIMATE IS ONLY WORTH READING WHEN THE WORDS EXIST TO PAY IT.**
+  A merge cell read 1247/307 -- **forty-one words short** -- and its composed
+  row estimate of 184 looked like the best number on the park. It is a fantasy:
+  the whole remaining site axis supplied about nine words and every other payer
+  one or two, so nothing on that function could pay 41. **Price the payers
+  before extrapolating a word-short cell**, or the gap-to-prize ranking inverts
+  and sends an agent after the worst cell on the board.
+
+* **AN ALLOCNO WITH NO `.greg` DISPOSITION IS NOT THE SAME AS ONE WITH NO
+  ALLOCNO.** Two kinds of absence look identical in a careless grep, and neither
+  is a liveness fact. A name with **no `Register N used` line at all** never
+  became an allocno. A name **with** an `.lreg` line but appearing in no `.greg`
+  disposition got a `REG_EQUIV` and no hard register -- on this park that is the
+  addressing-shape mechanism showing up in the allocator. Check which of the two
+  you have with a per-number grep and a count, not by reading a zero.
