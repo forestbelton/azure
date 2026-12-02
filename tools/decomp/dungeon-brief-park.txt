@@ -2536,3 +2536,57 @@ which it fails.
   change in the SAME park the cast was 774/116 and the declaration was
   **779/323**. Same two spellings, opposite verdicts, for the same reason read
   from opposite ends. **Measure both; neither result licenses the other.**
+
+* **DECLARATION ORDER IS A LEVER AND NO TOOL IN `tools/decomp` SWEEPS IT.**
+  Worth **14 rows, word-exact, pure C** on `func_lo16_8001AC4C` -- two
+  relocations, 300 -> 292 -> 286 -- and the axis had never been searched on any
+  park in this project. Mechanism: `alter_reg` assigns stack slots walking the
+  pseudos in order, and `allocno_compare` (global.c:587) breaks a tie on the
+  allocno INDEX, which is the order the pseudos are CREATED -- i.e. the
+  declaration list. Reordering uninitialised block-scope declarations cannot
+  change what the function computes, so there is nothing to gate.
+  **Precondition: check the body actually spills** (that body has eleven spill
+  slots). Sweep it to a FIXED POINT over single relocations AND transpositions,
+  and re-sweep after every structural change -- it moved three times on that
+  park. One find there was a THRESHOLD, not a point: every slot after a given
+  declaration read the same figure.
+
+* **A `do { } while (0)` NEST'S DEPTH IS THE DEVICE, IT IS NON-MONOTONE, AND
+  DEPTH 1 CAN BE A REGRESSION -- SO NO SINGLE-WRAPPER SWEEP CAN FIND ONE AND
+  devsweep's GREEDY NESTING CANNOT REACH IT.** Measured on two separate
+  statements of one body: one reads 288 at depth 1 (**two rows worse than no
+  device at all**), 285 at depths 2, 3 and 4; the other reads 284 at depth 1
+  (inert), **283 at depth 2 -- a strict peak** -- and 286 at depths 3 and 4,
+  three rows worse than nothing. The first wrapper costs rows and the second
+  pays. An earlier cell on the same park had depth 1 and 2 equal, which is why
+  "depth is not the device" was briefed and is wrong in general: **measure
+  depths 1..4 and expect a peak, not a saturation.** This is the second
+  structural blind spot in `devsweep` (the first: it never permutes an existing
+  nest).
+
+* **ON A BODY THAT IS WORD-EXACT *BY COMPENSATION*, THE RELOCATION CENSUS IS A
+  HARD CONSTRAINT AND THE ROW COUNT IS ONLY A PROXY -- SO REJECT A LOWER-ROW
+  CELL THAT LOSES CENSUS.** A 1288/276 cell was rejected in favour of 1288/283
+  because it had 52 `lui` against the target's 53, a symbol census of 6/6
+  against 8/8, and an addressing shape of 3 three-word materialisations plus 3
+  two-word against the target's 8 three-word. **A body at 0 aligned rows must
+  match every word and therefore every `lui`**, so rows bought by deleting
+  address materialisations the target HAS are a debt, not progress. Decode
+  opcode 0x0F from the 32-bit word inside the function's symbol range to check
+  this in one pass; do not count symbol names in the two disassembly columns,
+  because the candidate's text has no symbol names at all.
+  And the companion finding, which no census and no opcode histogram can see:
+  that body reaches one symbol as 1 x `lui/addiu/lh` plus 7 x `lui/lh %lo`
+  where the target uses 8 x `lui/addiu/lh` -- **seven words short on addressing
+  SHAPE at identical relocation counts.**
+
+* **A POINTER-TO-A-GLOBAL'S WORD COST IS A FUNCTION OF ITS ASSIGNMENT ANCHOR,
+  NOT OF HOW MANY SITES USE IT.** The same four sites measured 1286/289 from
+  one anchor and 1296/254 from another -- two words SHORT and eight words LONG
+  for identical sites -- because a pointer whose live range dies inside the
+  region wins a hard register and the symbol is materialised once, while one
+  spanning a call chain is rematerialised at each use. So such a pointer does
+  not need a word-payer, it needs a placement; and on that park every placement
+  that earned rows did so by removing materialisations the target has. **Vary
+  the anchor before concluding the pointer is too expensive**, and note that a
+  one-anchor search tool cannot see a two-pointer space at all.
