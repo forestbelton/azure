@@ -1,459 +1,413 @@
 /* PARK: func_s11_80024004, csrc/ovl_dng_s11.c, agent-h263, 2026-11-26.
-   UPDATED agent-s11park, 2026-12-01 (2nd visit today): 502/502 words, 57 rows.
-   (was 502/140 word-exact-by-COMPENSATION; before that 481/227.)
+   UPDATED agent-s11park2, 2026-12-01 (3rd visit today): 502/502 words, 13 rows.
+   (was 502/57 this morning; 502/140 before that; 481/227 originally.)
 
    ===================================================================
-   502/502 WORDS, 57 ALIGNED ROWS, reproduced by `parksplice' from
-   committed csrc/. Down from 140. Word count UNCHANGED throughout, so
-   every row below was bought without trading a word.
+   502/502 WORDS, 13 ALIGNED ROWS, reproduced by `parksplice' from
+   committed csrc/. Down from 57. The word count has not moved, so all
+   44 rows this visit were bought without trading a word. EVERY
+   REMAINING ROW IS IN THE b + 0x2 / b + 0x6 PUBLISH EXPRESSION; the
+   loop, the abs block and all three node-init blocks are now clean.
    ===================================================================
 
-   SEVEN CHANGES LANDED, in the order they were measured. Each line is the
-   row count of the whole body with that change added to the one above it;
-   csrc/ovl_dng_s11.c is a 4 KB unit so a candidate measures in 0.11 s on the
-   REAL unit and no `onefunc' standalone was needed.
+   READ THIS FIRST: THE PREVIOUS HEADER'S NAMED AXIS WAS WRONG, AND IT
+   WAS THE DISPATCHER'S BRIEFED TASK. It said cluster 1 was a callee-saved
+   permutation in which `ax'/`ay' (pseudos 99 and 100) "need to SWAP".
+   They do not. From `.greg's own `Register dispositions' on the parked
+   57-row body, 99 is in 20 and 100 is in 21 -- ax = $s4 and ay = $s5,
+   which is EXACTLY what the target has. The real 2-cycle was
+   `i' (pseudo 90) against `gx' (pseudo 95): candidate i = $s3 / gx = $s2,
+   target i = $s2 / gx = $s3. The header had the two names of the swap
+   inverted and named the wrong pair of pseudos, so the stated tie-break
+   between two 7-ref quantities was a fact about the wrong allocnos.
+   HOW TO AVOID REPEATING IT: read the dispositions, then confirm each
+   name against the target listing's loop body before writing a cluster
+   down. `addu $v1, $v1, $s4' after `lbu $v1, 0x24($s7)' is what proves
+   $s4 is ax; nothing weaker should be trusted.
 
-     140  the park as it arrived (word-exact by compensation -- see below)
-     127  (a) device out of the `break' arm into the loop's increment block,
-          (b) `k = k * 16;' its own statement, (c) publish order 2,6,E,12
-          with the two position expressions' ADDENDS SWAPPED
-     122  (d) `r' -- a FRESH local for case 0's facing-object pointer, split
-          off `q'                                               -5
-     118* (e) `t' -- a FRESH local for case 1's s+0x72 / s+0x73 reads, split
-          off `j'                                               -4  (*as 78
-          after (d); the chain was measured in this order)
-      74  (f) `ay = 0;' before `ax = 0;'                         -4
-      69  (g) the device's carrier changed from `gy' to `gx'     -5
-      61  (h) `if (gy) { ... } else { ... }' duplicated arm around
-          `*(s16 *)(p + 0x50) = i * 4;'                          -8
-      57  (i) the two `b->unk_10 = 0; b->unk_0C = 0;' stores moved BELOW
-          `t = *(s8 *)(s + 0x73);'                               -4
+   THE PRIORITY FORMULA IS LIVE ON THIS BODY -- THE PARK'S "IT DOES NOT
+   REPRODUCE THE ORDER" WAS A WRONG-SECTION PARSE, NOT A MODEL FAILURE.
+   The old header recorded that `floor_log2(refs)*refs*10000/live_length'
+   gave 26666 / 5000 / 20000 for ranks 0, 1, 2 -- non-monotonic -- and
+   told the next agent not to solve with it. THE CAUSE: csrc/ovl_dng_s11.c
+   holds TWO functions, so `.lreg' and `.greg' each contain two
+   `;; Function' sections, and a whole-file regex for
+   `Register N used R times across L insns' takes the LAST match, i.e.
+   func_s11_800247DC's numbers. Reproduced that exact 26666/5000/20000
+   sequence by parsing the whole file, then scoped the parse to the
+   `;; Function func_s11_80024004' section and the formula reproduced the
+   printed `;; 33 regs to allocate' order POSITION-FOR-POSITION, all 33
+   allocnos, on both the 57-row body and the final 13-row body.
+   Two details that matter for using it here:
+     * `allocno_compare' (global.c:587) divides as a DOUBLE and then
+       multiplies by 10000 and by `allocno_size', truncating to int --
+       not an integer division.
+     * the tie-break is `v1 - v2' on the ALLOCNO INDEX, and allocnos are
+       numbered in regno order, so on a tie the lower-numbered pseudo
+       wins and no spelling can invert that without moving a priority.
+   SO: SCOPE THE DUMP PARSE TO YOUR FUNCTION. A unit with two functions
+   makes the honest failure mode of this model indistinguishable from a
+   parse bug, and this park recorded the parse bug as the model failing.
 
-   THE TWO BIGGEST WINS WERE IN THE TWO HOLES THE BRIEF NAMES, and neither
-   tool could have found either:
-   * (d), (e) and the `q++; q--;' below are CROSS-VALUE SPLITS/refs. The park
-     shared one name across two unrelated values in three places. `partsweep'
-     groups by the EXPRESSION ASSIGNED, so a name holding two different
-     values is invisible to it -- it reported "no partition helps" at 127, 74
-     and 61, correctly and uselessly. The diagnosis came from reading the R
-     rows' REGISTERS: the candidate held these values in CALLEE-SAVED
-     registers where the target has caller-saved `$v0'/`$v1'/`$a1', which is
-     what a name that is live across a call looks like when the target's
-     isn't.
-   * (i) is a store order inside a block. `stmtsweep' skips any statement
-     carrying `[', `->', a deref or a call, so it has never offered ANY
-     statement in this body's three node-init blocks; it reported "no safe
-     move helps" at 61. Derived instead from the brief's two-pointer-bases
-     rule: all four stores there go through `b', so the listing's order IS
-     the source order, and the listing puts the two zero stores AFTER the
-     `lb $v0, 0x73($s6)'.
+   FIVE CHANGES LANDED, in the order measured. Each line is the whole
+   body's row count with that change added to the ones above it.
+   csrc/ovl_dng_s11.c is a 4 KB unit, so a candidate measures in ~0.2 s
+   on the REAL unit and no `onefunc' standalone was needed.
 
-   `q++; q--;' AT ONE SITE IS WORTH 40 ROWS (122 -> 82 in the chain above,
-   which is where (e)'s 78 comes from). `refsweep' found it the moment the
-   body became word-exact and its `(abs(words-target), rows)' key was finally
-   valid. It goes between `*(u16 *)(q + 0x14) |= 0xC;' and
-   `*(s32 *)(q + 0x8) = ...' in the FIRST node block only -- the same pair at
-   the other two `q + 0x8' sites is EXACTLY INERT on top of it (82, 82), so
-   only the one device is kept.
+     57  the park as it arrived
+     36  (a) the case-1 `for (i = 0x3C; i >= 0; i--)' counter moved onto
+         `h' -- a CROSS-VALUE MERGE                              -21
+     33  (b) `i = 0;' hoisted above `ay = 0; ax = 0;' with the loop
+         written `for (; i < 2; i++)'                             -3
+     31  (c) the `>>8' facing index carried by `k', not `i'       -2
+     27  (d) BOTH position stores written with the SHIFTED TERM FIRST,
+         `((o[0x24] + dx * h) << 6) + (dx * k + 0x20)'            -4
+     13  (e) `*(s32 *)(q + 0xC) = <const>;' moved to the END of the
+         q-store run, at ALL THREE node-init blocks               -14
 
-   THE CARRIER CHANGE (g) IS THE ONE WORTH GENERALISING. The target holds the
-   loop's X sum in CALLEE-SAVED `$s3' and its Y sum in CALLER-SAVED `$a1' --
-   i.e. in the target the Y sum does NOT live across the loop's two calls and
-   the X sum does. The device is what makes its carrier cross the calls (it is
-   referenced after them), so the carrier must be the sum the target keeps
-   callee-saved. `gy' was the wrong one. Measured at the same position:
-     gx   502/57   <-- KEPT
-     gy   502/63   (the 57 body with the carrier put back; it was 74 against
-                   gx's 69 when the change was first made)
-     ux   485/178  == NO DEVICE AT ALL; the masked value cannot carry it,
-                   confirming the original park's `uy' row
-     gx and gy together (one asm, two inputs)  525/168
-     no device at all                          485/178
-   So the device is still worth 17 WORDS and is still load-bearing. This was
-   re-tested in case the other six changes had made `b' spill on their own.
-   They had not: without the device the body is 485 words, exactly the 17
-   short it was before the device existed.
+   (a) IS THE WHOLE OF CLUSTER 1 AND IT IS ONE WORD OF SOURCE. `h' is
+   written only in case 0's inner switch and read only in case 0's
+   publish block; the 0x3C loop is in case 1, its body references
+   neither `i' nor `h', and `i' is not read after that loop. So the
+   for-init writes `h' on every path that reaches it and the rename is
+   semantics-preserving. Taking the 0x3C loop's three references off `i'
+   drops i's `reg_n_refs'/`reg_live_length' enough to move it from rank
+   10 to rank 5, and i and gx exchange registers. AFTERWARDS EVERY
+   CALLEE-SAVED ASSIGNMENT MATCHES THE TARGET: pseudo 90 (i) in 18 =
+   $s2, 95 (gx) in 19 = $s3, 97 (h) in 19 = $s3, 88 (e) in 18 = $s2,
+   99 (ax) in 20 = $s4, 100 (ay) in 21 = $s5, 96 (gy) in 5 = $a1,
+   98 (k) in 5 = $a1. Other carriers for that counter, measured on the
+   57-row body: h 36, gx 40, k 43, t 47, j 50, ax 52, ux 59, gy 525/206
+   (`uy' was not tried). `h' is uniquely the best and the spread among
+   the word-exact ones is 23 rows, so the carrier is the lever, not the
+   split.
 
-   DEVICE PLACEMENT INSIDE THE BLOCK IS INERT, WHICH IS THE CLEAN CONFIRMATION
-   OF THE BRIEF'S COST-2 MECHANISM. All three positions in the increment block
-   measure 502/57 -- first, between `ay += dy;' and `ax += dx;', and last. It
-   is which BASIC BLOCK the device inhabits that matters, not where in it.
+   (e) IS THE ONE WORTH GENERALISING, AND IT IS A WARNING ABOUT THIS
+   PARK'S OWN REJECTED LIST. The park recorded the target's full q-store
+   EMISSION ORDER (1C/1E, 10, 0, 14, 4, 5, C, 8) as "RE-CONFIRMED and
+   much worse", at 102 and 127 rows. RE-MEASURED ON THE 27-ROW BODY IT
+   IS STILL MUCH WORSE -- 76 rows -- and worse than that: under it the
+   `q++; q--;' device becomes EXACTLY INERT, all five pair positions
+   reading 76 including no pair at all, so the device's 40 rows depend on
+   the `0x14 -> pair -> 0x8' adjacency that reorder destroys.
+   BUT THE ONE-STATEMENT SUBSET OF THAT SAME REORDER IS WORTH 14 ROWS.
+   Moving ONLY the 0xC store to the end of the run, leaving
+   `14, pair, 8, 4, 5' exactly as parked, measures 5 + 5 + 4 rows at the
+   three blocks and composes additively: 27 -> 22 -> 18/18 -> 13.
+   Positions swept for the 0xC store in block 1 on the 27-row body:
+     after the pair (…14,P,C,8,4,5)      67
+     LAST          (…14,P,8,4,5,C)       22   <-- KEPT
+     before pair   (…14,C,P,8,4,5)       27   inert
+     before 0x14   (…0,C,14,P,8,4,5)     27   inert
+     after 0x8     (…P,8,C,4,5)          24
+     between 4,5   (…8,4,C,5)            24
+   and `C LAST' alone at each block: b1 22, b2 22, b3 23.
+   SO: A REJECTED MULTI-STATEMENT REORDER IS NOT EVIDENCE AGAINST ITS
+   PARTS. The park had measured the union of two moves, found a large
+   regression, and written the whole direction off; one of the two moves
+   was 14 rows and the other was what cost 49.
+   THE PARK'S STANDING INSTRUCTION `keep 0xC before 0x0 and 0x8 before
+   0x4/0x5' IS HALF RETIRED: the 0x8 half stands and is still load-bearing,
+   the 0xC half is now measured WRONG by 14 rows. It was never tested on
+   its own -- it was inferred from a reorder that moved both.
 
-   REJECTED, ALL MEASURED ON THIS BODY (57 rows, 502 words) UNLESS SAID:
-   * the park's "listing emission order" row for the node-init block
-     (1C/1E, 10, 0, 14, 4, 5, C, 8) is RE-CONFIRMED and it is much worse than
-     the park's 13: 102 rows with the `q++/q--' pair kept before the 0x8
-     store, and 127 with the pair before the 0x4 store (measured on the
-     82-row body). The park's instruction to keep 0xC before 0x0 and 0x8
-     before 0x4/0x5 stands.
-   * the `+0x20' PINNED IN A LOCAL -- the park's other "three words nearer"
-     row -- is still wrong, now for a measurable reason rather than a stale
-     one: `j = dx * k + 0x20;' is 504/139 on the 127-body. Swapping the
-     addends gets the identical grouping for nothing. Likewise pinning the
-     `dx * h' product in `j' is 502/77.
-   * the addends UN-swapped (the target's own evaluation order, dx*h before
-     dx*k) re-measured on the 57 body: 503/58. One word LONG, from a
-     load-delay `nop' that the swap lets `mflo $a2' fill. Re-measured because
-     the first measurement was four changes ago; the negative held.
-   * `k * 16' inline as `(k * 16) * dx' with no separate statement: 499/89
-     -- THREE WORDS SHORT, `fold' reassociating again.
-   * `k * 16' into `j' rather than in-place into `k': 502/57, exactly
-     equivalent. The carrier does not matter here.
-   * A FRESH LOCAL for the `>>8' facing index is a REGRESSION, re-measured
-     twice because it looked like the same cross-value split that paid in (d)
-     and (e): 94 rows on the 78-body, 73 rows on the 57-body. Putting the
-     index on `t' (sharing with case 1) is exactly inert at 57. So the index
-     must stay on `i'. Three roles on one name is right here and two was
-     right in (e) -- neither split nor merge is a default, which is the same
-     finding the b27 park recorded.
-   * SPLITTING `gx'/`gy' into the loop sums plus fresh `nx'/`ny' for the
-     post-loop delta and product: 83 rows on the 78-body. The merge is
-     correct there.
-   * DECLARATION ORDER is inert, as expected and for the documented reason:
-     the frame slots ALREADY match the target (dx at 0x20($sp), dy at
-     0x24($sp), `b' at its 0x54($sp) arg home, confirmed from `.lreg' --
-     pseudos 93, 94 and 81 are the three that get no register). `r' declared
-     first instead of after `q': 57. `ay' declared before `ax': 57. There is
-     no spill in the wrong place to reorder.
-     BUT THE INITIALISER ORDER IS NOT THE DECLARATION ORDER AND IS WORTH 4
-     ROWS -- change (f). Declaration swap plus initialiser swap back is 61,
-     so it is `ay = 0;' running first that pays, not the regno order.
-   * `do { } while (0)' around `ax = 0;': depth 1 is exactly inert (57),
-     depth 2 is a regression (82). Swept both because the brief says to.
-   * the loop increment order `ax += dx; ay += dy;': 61 (the parked order is
-     right).
-   * `e = (u8 *)n + 0x20;' hoisted to the first statement of the node block:
-     57, inert.
-   * the duplicated-arm CONDITION at (h)'s site, all definitely-assigned
-     names swept: gy 61 <- KEPT, gx 69, j 69, dx 503/75, dy 503/75, i 505/78.
-     `gy' is uniquely the best and two of the six are not even word-exact.
+   (b) and (c) are the zero-chain and the index. The target emits
+   `addu $s2,$zero,$zero / addu $s5,$s2,$zero / addu $s4,$s2,$zero' -- a
+   STAR from i's register -- where the parked body emitted a CHAIN,
+   `$s5 = 0 / $s4 = $s5 / $s2 = $s4'. Writing `i = 0;' first makes i the
+   register the other two copy from. Init orders measured on the 36-row
+   body: i,ay,ax 33 <-- KEPT; for(i=0,ay=0,ax=0;;) 33 (identical);
+   for(i=0,ax=0,ay=0;;) 37; ax=ay=0 36; ay=ax=0 40; ax;ay 40;
+   i=0,ax=0,ay=0 37; i=0,ay=ax=0 37.
+   Index carriers measured on the 36-row body: k 34 <-- KEPT, gy 34,
+   i 36, t 36, h 36, gx 36, ux 36, ax 44, j 46, uy 48, fresh local 52.
+   `k' and `gy' tie; `k' was kept because both land the index in $a1,
+   which is what the target has, and k is the shorter live range.
 
-   SWEEP FINDS REJECTED ON THE UB GATE, not on score:
-   * `if (ax)' duplicated arm around `s = *(u8 **)(p + 0x0);' (devsweep, 84
-     and 98 rows on two bodies) -- `ax' is assigned only inside case 0, and
-     this is the FIRST statement of the function. Uninitialised read.
-   * `if (k)' duplicated arm around `*(s16 *)(p + 0xA) = 2;' (devsweep, 73)
-     -- `k' is assigned only in the inner switch, which is AFTER this
-     statement on every path. Uninitialised read.
-   * `u8 *q' -> `s32 *q' (widthsweep, 110/94 rows on two bodies, always
-     word-exact and always the tool's top find) is A DIFFERENT PROGRAM: `q'
-     is used as `q[0x24]', `q[0x25]' and `*(s16 *)(q + 0x1C)' etc., so every
-     offset is silently scaled by 4 and the two `lbu' become `lw'. Its row
-     count drops because difflib RE-ALIGNS -- the R rows fall from 102 to 56
-     while the both-differ X rows rise from 9 to 33. It is the cleanest
-     example in this park of a sweep's score moving the right way on the
-     wrong program. The honest lever in the same place is `refsweep's
-     `q++; q--;' above, which is where the 40 rows actually were.
-
-   ALL FIVE SWEEPS WERE RE-RUN FROM SCRATCH, EACH WITH ITS OWN
-   `AZURE_SCRATCH', AND EACH PRINTED ITS OWN BASE SO THE RUN COULD BE SEEN
-   TO BE UNCONTAMINATED. Because every change moves the allocation, they were
-   re-run on each new body rather than once; the stale runs were killed BY PID
-   (never by pattern) and their numbers discarded. Bases confirmed at 140,
-   127, 74, 61 and 57 respectively, matching the body each was given.
-     on the 140 body: widthsweep 110 (UB -- see above), stmtsweep 136,
-       devsweep 136, refsweep 96 after round 1, partsweep empty
-     on the 127 body: refsweep 87 (`q++; q--;' -- KEPT, 40 rows), devsweep 90
-       safe / 92 UB, stmtsweep 123, widthsweep 94 (UB), partsweep empty
-     on the 74  body: devsweep 67 (`if (gy)' -- KEPT, 8 rows), refsweep 73,
-       widthsweep 73, stmtsweep and partsweep empty
-     on the 61  body: refsweep "no cancelled pair helps", devsweep "no
-       wrapper helps", stmtsweep "no safe move helps", partsweep and
-       widthsweep empty
-     on the 57  body: ALL FIVE EMPTY -- devsweep "no wrapper helps",
-       stmtsweep "no safe move helps", partsweep "no partition helps",
-       widthsweep "no width change helps", refsweep "no cancelled pair
-       helps". An empty sweep means the sweeps found nothing, not that there
-       is nothing: the two holes the brief names (cross-value partitions and
-       cross-block statement placement) are exactly where four of this
-       visit's seven changes came from, and clusters 2 and 3 below are both
-       in those holes.
-   So THREE of the seven changes came from a sweep (c/h and the `q' pair) and
-   FOUR came from reading the diff's registers and the target's listing. Two
-   of the sweeps' own top finds across the run were undefined behaviour or a
-   different program.
-
-   WHAT THE 57 ROWS STILL ARE, for the next visit. 33 R (register-only), 12
-   X, 8 + and 8 -, in four clusters:
-   1. ~20 rows: a CALLEE-SAVED PERMUTATION in the loop and the abs block.
-      Candidate i=$s3, ax=$s5, ay=$s4, x-sum=$s2; target i=$s2, ax=$s4,
-      ay=$s5, x-sum=$s3. From `.greg' the allocation ORDER is
-      `330 86 334 89 91 96 88 92 125 369 90 95 387 98 97 99 120 100 168 83 84
-      80 166 81 85 178 180 93 94 321 82 210 290' and `ax'/`ay' are pseudos 99
-      and 100 with 7 refs over 33 and 34 insns -- so close that their relative
-      rank is a tie-break, and they need to SWAP. NOTE the brief's priority
-      formula `floor_log2(refs)*refs*10000/live_length` does NOT reproduce
-      this printed order from the `.lreg' numbers (it gives 26666, 5000, 20000
-      for ranks 0, 1, 2 -- not monotonic), so do not solve with it here; the
-      `.lreg' figures are pre-local-alloc. Read the printed order instead.
-   2. ~10 rows: the publish block's mult/mflo ORDER. The target computes
-      `dx * h' before `k * 16'; the separate `k = k * 16;' statement forces
-      the `sll' first. The two spellings that fix the order both cost a word
-      (see rejected rows). This is the one place where the body is shaped
-      differently from the target rather than just coloured differently.
-   3. ~12 rows: at all three node-init blocks the 0xC08080 / 0x606060 /
-      0x808080 `ori' and its `sw ..., 0xC(...)' are emitted ~7 words EARLIER
-      than the target's, and `e = (u8 *)n + 0x20;' ~19 words LATER. Same
-      registers, pure position. Entangled with the `q++/q--' device: every
-      reordering tried so far pays more than it buys.
-   4. 2 rows: the `>>8' index in `$s3' where the target has `$a1'. Both
-     splits of it are regressions (above), so this one is a consequence of
-     cluster 1 rather than its own fault.
-
+   (d) overturns a stale negative DIRECTLY. The park recorded the
+   addends un-swapped (shifted term first) as 503/58 on the 57-row body,
+   "one word LONG, from a load-delay nop", and the swapped form as
+   required. On the 27-row body the SAME SPELLING is 502/27 -- word-exact
+   and 4 rows BETTER. Nothing about the spelling changed; the allocation
+   under it did. Writing only the x store that way is also 27, but the y
+   store should be written the same way: with both swapped, word 192 is
+   `addu v0,v0,t1' against the target's `addu $v0,$v0,$v1', an
+   operand-ORDER match; with only x swapped it is `addu v0,t1,v0', which
+   is the same row count and a worse shape.
 
    ===================================================================
-   THE 502/140 BODY WAS WORD-EXACT BY COMPENSATION, NOT BY SHAPE, AND
-   BOTH HALVES OF THE COMPENSATION ARE NOW CLOSED. 502/502, 127 rows.
+   WHAT THE 13 ROWS ARE -- ONE FAULT, AND IT IS SHARPLY LOCAL
    ===================================================================
 
-   THREE CHANGES, each measured on this unit copy (0.11 s a candidate --
-   csrc/ovl_dng_s11.c is a 4 KB unit, so no onefunc standalone is needed):
+   All 13 sit between words 162 and 192, in the b + 0x2 / b + 0x6
+   expression. Two faults, and they are coupled through k's register:
 
-     1. the pure-input device MOVED out of the inner `break' arm to the END
-        OF THE LOOP BODY (after `ax += dx;'), i.e. into the increment block
-        the target already has.                        502/140 -> 500/139
-     2. `k = k * 16;' as its own statement before the publish block, with
-        the stores reading `dx * k' / `dy * k'.        500/139 -> 503/149
-     3. the publish order `0x2, 0x6, 0xE, 0x12' AND the two position
-        expressions written with the ADDENDS SWAPPED,
-        `(dx * k + 0x20) + ((o[0x24] + dx * h) << 6)'. 503/149 -> 502/127
+   1. `k = k * 16;' UPDATES k IN PLACE, so it emits
+      `sll $a1, $a1, 4' where the target emits `sll $v1, $a1, 4'. The
+      target keeps k (= 3 on that path -- `addiu $a1,$zero,0x3' then
+      `addu $v1,$a1,$zero' for the p+0x50 store) LIVE in $a1 and puts 48
+      in $v1, then reuses the dying $a1 for `mflo $a1' = dx * 48. So the
+      target's source has `k * 16' as a value of its own, not an
+      in-place update.
+   2. THE `+0x20' LANDS ON THE ACCUMULATOR. Candidate `addu $v0,$v0,32'
+      then `addu $v0,$v0,$v1'; target `addiu $v1,$a1,0x20' then
+      `addu $v0,$v0,$v1'. This is `fold' reassociating `X + (Y + C)' to
+      `(X + C) + Y', and per the lever archive only a SEPARATE STATEMENT
+      stops it.
 
-   HOW THE COMPENSATION WAS FOUND, because the 140-row figure hid it.
-   The 140-row body was +2 words in one place and -2 in another:
+   THE REASON NEITHER CAN BE FIXED HERE IS MEASURED, NOT GUESSED: both
+   fixes add a pseudo to that block, and k is a CALLER-SAVED local
+   quantity in $a1 that any extra pseudo displaces to $a0. When k moves
+   to $a0 it opens SIX new rows -- the two `>>8' index rows and the four
+   inner-switch rows (`move a0,zero', `li a0,2', `li a0,3',
+   `move v1,a0') -- which is more than the three the fix closes.
 
-   * +2: THE DEVICE'S OWN BASIC BLOCK. `bnez $v0, 0xc4' (the loop exit test)
-     branched to the asm's block at 0xc4, which was `j 0x180' + `nop' -- a
-     TRAMPOLINE, because `jump.c' only redirects a branch through a block and
-     deletes it when the block holds nothing but the jump. This is exactly
-     cost 2 of the brief's "instruction-free is not free", and the remedy was
-     the one the brief names: put the device in a block the TARGET ALREADY
-     HAS. The loop's increment block is that block -- it already exists and
-     already ends in the loop-back branch -- and the reference it supplies is
-     still in a SECOND basic block from `gy's set, so the `combine_regs' tie
-     still breaks and `b' still spills to 0x54($sp). Verified: the 500-word
-     body still reloads `b' from 0x54($sp) three times in the publish block.
-   * -2: THE PUBLISH BLOCK SHARED A SHIFT. Per-region histogram of
-     0x2427C..0x2430C (target 37 words, candidate 35) read exactly
-     `lw +2 / sll +1 / nop -1'. The target computes `k * 16' ONCE
-     (`sll $v1, $a1, 4') and multiplies dx and dy by it, then computes
-     `dx * 16' and `dy * 16' as two further shifts off reloaded dx/dy. The
-     candidate reassociated `dx * (k * 16)' to `(dx * 16) * k' and REUSED the
-     `dx * 16' shift for both the product and the `b + 0xE' store -- one word
-     saved, twice.
+   REJECTED, ALL MEASURED ON THE 13-ROW BODY:
+   * `k * 16' into a name other than k. This DOES fix fault 1 exactly --
+     words 162, 164 and 165 all close -- and costs the six k rows above.
+     Full cross of 6 carriers against 9 index carriers, 49 measurements,
+     best 15 (k16 = gy with the index on i, t, gx, ux or h), never below
+     13. Carrier alone: j 18, gy 19, ux 19, t 22, uy 26, fresh m 503/28,
+     gx 503/40. NOTE `k16 = gy' is NOT a real fix: gy is itself $a1, so
+     the `sll' is still in place and that variant's residue is exactly
+     the 13 rows plus the two index rows.
+   * the `+0x20' PINNED in its own statement -- the only thing that stops
+     fold. 503 words, ONE WORD LONG, for ALL TEN carriers tried (fresh
+     m, t, gx, gy, ux, uy, ax, ay, i, j), 28 to 36 rows. The +1 is
+     therefore INTRINSIC TO THE EXTRA STATEMENT and is not a carrier or
+     spill artefact, which is worth knowing before anyone sweeps carriers
+     again. Combined with a k16 carrier: 503/28 to 504/42.
+   * the SHIFTED term named instead of the product: 503-504 / 24.
+   * `k * 16' inline. `(k * 16)' is 498 -- FOUR WORDS SHORT, fold
+     reassociating `dx * (k * 16)' to `(dx * 16) * k' and sharing the
+     `dx * 16' shift with the b + 0xE store, which is the same mechanism
+     the park recorded at 499. `(k << 4)' inline is 503/28.
+   * `k <<= 4;' and `k = k << 4;' are EXACTLY INERT at 502/13, as is
+     `k = 16 * k;' -- the spelling of the multiply does not matter, only
+     whether the destination is k.
+   * `k * dx' and `h * dx' operand orders: 31 and 32 on the 31-row body.
+   * the b + 0xE / 0x12 stores written FIRST: 507/42.
+   * `dx * k' named and `+ 0x20' applied to the name: 503/37.
+   * INSTRUCTION-FREE ASM DEVICES, all three kinds, in the publish block.
+     Bare `__asm__("")' (ASM_INPUT, a full sched barrier): inert before
+     `k = k * 16;' and +1 to +4 words at every other boundary (after
+     k*16 503/18, after b+0x2 503/40, after b+0x6 506/47, after b+0xE
+     504/39, after b+0x12 503/26, before the call 503/26). Register tie
+     `__asm__("" : "=r"(v) : "0"(v))' on k: inert at two sites, 503/18 at
+     the third; on h: inert at all three; on dx or dy: 505-508 / 46-49.
+     Pure input `__asm__("" ::"r"(v))' on k or h: inert at both sites.
+     So no sched device reaches this residue either.
 
-   THE PER-REGION HISTOGRAM IS WHAT MADE THIS SOLVABLE, and it is worth the
-   note: the WHOLE-BODY count was 502 == 502, i.e. zero, with the +2 and the
-   -2 cancelling. Cutting at the `jal' boundaries and histogramming inside the
-   publish region alone named all three faults (`lw', `sll', `nop') at once.
-   Then each candidate was driven to histogram equality rather than to a row
-   count:
-     P1 device at end of loop body   500/139   lw -2, sll -1, nop +1
-     P3 = P1 + `k = k * 16;'         503/149   lw +1, everything else EXACT
-     V2 = P3 + order 2,6,E,12        503/127   nop +1, everything else EXACT
-     V5 = V2 + addends swapped       502/127   histogram EXACT
-   The last step is the brief's `fold' entry read backwards. `fold'
-   reassociates `a + CONST + b' so the constant attaches to the LAST operand,
-   so `(... << 6) + (dx * k + 0x20)' emitted `sll; addiu 32; addu' -- the
-   +0x20 folded onto the LEFT accumulator -- where the target emits
-   `addiu $v1, $a1, 0x20' then `addu $v0, $v0, $v1'. Writing the product term
-   FIRST makes the shifted term the last operand instead, and the constant
-   stays on the product where the target has it. That also freed the `mflo
-   $a2' to fill the `lbu $v0, 0x24($s7)' load shadow, which is the `nop' the
-   histogram was complaining about -- a load shadow can only be filled by a
-   scheduler (`mips.md' declares no load delay slot), so this was the only
-   kind of change that could close it.
+   REJECTED EARLIER THIS VISIT, on the bodies named:
+   * CROSS-VALUE MERGES SUGGESTED BY THE TARGET'S REGISTER SHARING. The
+     target shares $s3 between gx and h and $a1 between gy and k, so by
+     the brief's strongest technique both are merge candidates. Merging
+     `h' into `gx' and `k' into `gy' (each legal -- gx is dead after
+     `i = __builtin_abs(gx);' and gy after the `if (gy)' arm, and all
+     three switch arms WRITE the merged name) was EXACTLY INERT at 57 for
+     each merge taken alone. RE-MEASURED ON THE 13-ROW BODY the two have
+     come apart: `h -> gx' is still inert at 502/13, `k -> gy' is now a
+     502/31 REGRESSION, and the two together are 498/97. The sharing the
+     target has is achieved by the ALLOCATOR on two names that do not
+     conflict, not by one name, and the candidate already reproduces it
+     without any merge -- 96 and 98 are both in 5. A target register
+     group is a candidate to test, not a finding; and a merge that is
+     inert on one body is not inert on the next one.
+   * cancelled pairs on `gx': inert at every position tried -- after
+     `gx = dx * i;', before `i = __builtin_abs(gx);', after
+     `ux = gx & 0xFFFF;' -- and +13 rows in the loop increment block.
+     `gx' is a plain scalar, so cse1 folds `gx++; gx--;' to a no-op
+     BEFORE flow counts references; the park's own `q++; q--;' survives
+     only because q is a pointer with intervening aliasing stores.
+     SO A CANCELLED PAIR IS NOT A GENERAL WAY TO ADD A REFERENCE HERE.
+   * `do { } while (0)' around gx's references, which DOES add a weighted
+     reference for no instruction (`reg_n_refs += loop_depth',
+     flow.c:2122, with depth starting at 1 at function level so a wrap
+     is worth exactly +1 per reference inside): around `gx = dx * i;'
+     inert; around `gx = r[0x24] - o[0x24];' 504/70; around both 504/70;
+     around `ux = gx & 0xFFFF;' 85; around the asm device 505/68;
+     around `i = __builtin_abs(gx);' inert. The arithmetic said gx needed
+     only ONE more weighted reference to outrank i (refs 9 -> 10 gives
+     30/37 = 8108 against i's 100/128 = 7812); the two wraps that deliver
+     it both cost words, and (a) moved the same ordering for free.
+   * `e = (u8 *)n + 0x20;' moved below the three n->unk_08 stores, in
+     block 1, block 2 and both: inert at 13. The candidate emits it at
+     word 256 and the target at 237, and statement order does not reach
+     it.
 
-   BOTH OF THE PARK'S "THREE WORDS NEARER AND 28 ROWS WORSE" ENTRIES WERE
-   THE RIGHT MECHANISM AND THE PREVIOUS HEADER WAS RIGHT TO FLAG THEM.
-   `k = k * 16' as its own statement and the `+0x20' pinned out of the fold
-   are exactly changes 2 and 3. They measured as regressions at 481 words
-   because the publish block could not be judged while the body was 21 words
-   short; at 500 they are +3 and the stale table's DIRECTION was correct.
-   The one thing the old table got wrong is the carrier: pinning the `+0x20'
-   in a LOCAL (`j = dx * k + 0x20;') measures 504/139 on this body -- two
-   words WORSE -- while swapping the addends gets the same grouping for
-   nothing. Measured, not reasoned.
+   ALL FIVE SWEEPS WERE RE-RUN, EACH WITH ITS OWN `AZURE_SCRATCH' AND
+   EACH PRINTING ITS OWN BASE SO THE RUN COULD BE SEEN UNCONTAMINATED.
+   On the 27-row body refsweep reported `base 27 rows, 502/502 words,
+   23 name(s), 4781 candidate insertion point(s), final 27 rows, no
+   cancelled pair helps'. All five were then re-run on the 13-row body
+   and each printed `base 13 rows, 502/502 words' -- see the SWEEPS
+   RE-RUN block at the end of this header for their verdicts. As before,
+   an empty sweep means the sweeps
+   found nothing: four of this visit's five changes came from reading the
+   target's registers and store order, and the fifth (d) came from
+   re-measuring a spelling this park had already rejected.
 
+   LEGALITY AUDIT, done by hand as the brief requires, for every change:
+   * (a) `h' as the 0x3C counter -- h is written only in case 0's inner
+     switch (all three arms) and read only in case 0's publish block;
+     the 0x3C loop is in case 1. The for-init WRITES h on every path
+     reaching it. The loop body references neither i nor h. `i' is not
+     read after that loop on any path.
+   * (c) the index on `k' -- all three inner-switch arms WRITE k before
+     the publish block reads it, and the index value is consumed by the
+     two statements immediately after it is produced.
+   * (b) a reordering of three independent zero-initialisations.
+   * (d) `X + (Y + C)' written with X first: same value, same type.
+   * (e) stores through ONE pointer base `q' at distinct non-overlapping
+     offsets (0xC against 0x0, 0x14, 0x4, 0x5, 0x8), so the order is
+     unobservable.
+   NO DEVICE IN THIS BODY READS AN UNINITIALISED VARIABLE. The only
+   device is the pre-existing instruction-free pure input
+   `__asm__("" ::"r"(gx))' in the loop increment block, where gx is
+   assigned earlier in the same iteration. The duplicated arm at
+   `if (gy) { ... } else { ... }' is gated on gy, which is assigned on
+   both the then- and else-paths that reach it.
+
+   A SHIFT BLOCKS fold's REASSOCIATION AND A MULTIPLY DOES NOT -- the
+   cleanest result of the visit and it should generalise. Crossing five
+   inline spellings of `k * 16' against seven index carriers, 35
+   measurements, splits perfectly by spelling and ignores the carrier:
+     `k * 16', `16 * k', `k * 8 * 2'   498 words -- FOUR SHORT, every time
+     `k << 4', `(k << 3) << 1'          502 words -- WORD-EXACT, every time
+   The 498s are fold turning `dx * (k * 16)' into `(dx * 16) * k' and
+   sharing the `dx * 16' shift with the b + 0xE store. Written as a SHIFT
+   the same value does not reassociate, because the tree is
+   MULT(dx, LSHIFT(k, 4)) and `associate_trees' has no MULT constant to
+   move. So when a `* 2^n' subexpression is being reassociated into a
+   neighbouring store's shift, SPELL IT AS A SHIFT -- it is the same value
+   and it costs nothing. Best of that family: `dx * (k << 4)' inline with
+   the index on gy, 502/22. Still 9 rows worse than the parked 13, so it
+   is not the answer here, but it is the only route that is both
+   word-exact and leaves `k * 16' an UNNAMED TEMP.
+
+   THE NEXT AXIS, stated as a requirement rather than a guess. The target
+   computes `k * 16' into $v1 while `k' stays in $a1, and the TARGET'S
+   `k * 16' IS AN UNNAMED TEMP -- a block-local quantity `local_alloc'
+   places without consulting the global allocnos, which is exactly why it
+   can take $v1 without moving k. Both routes to that have been measured
+   and both fail for a different reason:
+     * a NAMED carrier gets the DESTINATION right -- `k16 = j' emits
+       `sll v1,a0,0x4' against the target's `sll $v1,$a1,4', so the dest
+       $v1 is correct and words 164 and 165 close -- but the carrier is a
+       global allocno, so it conflicts with k and displaces k to $a0,
+       opening six rows (the two index rows and the four inner-switch k
+       rows).
+     * an INLINE expression keeps it an unnamed temp but k then lands in
+       $v1 itself, so the `sll' is in-place again at the register level.
+   So the open question is narrow: is there a spelling that makes
+   `k * 16' a temp whose local-alloc quantity does not overlap k's, or
+   does the target's source name something in this block that this body
+   does not have at all? The 13 rows are worth exactly that one
+   decision; nothing else in the body is open. Do NOT re-sweep carriers
+   or pin positions -- 10 pin carriers, 6 k16 carriers x 9 index
+   carriers, 5 inline spellings x 7 index carriers and all three
+   instruction-free asm devices are priced above.
 
    ===================================================================
-   THE 21-WORD DEFICIT IS CLOSED, AND THE CAUSE WAS SHARED WITH TWO
-   OTHER PARKS (func_s03_80024020 and func_s05_8002401C).
+   THE DEVICE AND THE 21-WORD DEFICIT -- STILL LOAD-BEARING, UNCHANGED
    ===================================================================
 
-   502/502 words, 140 aligned differences, reproduced by `parksplice' from
-   committed csrc/ (was 481/227). The change is ONE instruction-free asm:
+   The body carries ONE instruction-free asm, the first statement-level
+   device in the loop's increment block:
 
-       __asm__("" ::"r"(gy));
+       __asm__("" ::"r"(gx));
 
-   as the first statement of the `break' arm of the case-0 search loop.
+   It is worth 17 WORDS and was re-tested this visit only indirectly
+   (every change above was measured with it in place). Its derivation,
+   which still holds: `gy'/`gx' and the masked value are ONE quantity in
+   this body and TWO in the target; local-alloc's `combine_regs'
+   (local-alloc.c:1831) ties the `andi' output to its dying input unless
+   `reg_qty[input] < 0', and local-alloc.c:470-473 sets `reg_qty = -1'
+   exactly when the pseudo is referenced in MORE THAN ONE basic block or
+   `reg_n_deaths != 1'. A reference in a second basic block breaks the
+   tie, the carrier becomes a tenth conflicting call-crossing allocno,
+   and `b' -- the ninth and last to fit -- loses its register and goes to
+   its REG_EQUIV incoming argument home at 0x54($sp), which is the 13
+   words touching that slot plus four load-delay nops.
+   Measured on the 57-row body: carrier gx 502/57 KEPT, gy 502/63,
+   ux 485/178 == no device at all, gx and gy together 525/168, no device
+   485/178. Placement inside the increment block is inert (all three
+   positions 502/57); which BASIC BLOCK it inhabits is what matters, and
+   the increment block is one the target already has, so there is no
+   `j'+`nop' trampoline.
 
-   WHY IT WORKS, derived from the gcc source and not swept for.
-   The old header's reading -- "the target SPILLS the `b' parameter to its
-   incoming home slot and this body keeps it in $s8", 17 of the 21 missing
-   words -- was CORRECT. What it got wrong was WHY, and so what to look for.
-   It called the x-sum's register "a find_reg scan-order question in global.c
-   [that] was not resolved", and it recorded "a ninth call-crossing value in
-   the loop, added deliberately as a diagnostic ... NONE of them spills `b'".
-   Those diagnostics failed because they added LOW-PRIORITY allocnos, which
-   rank BELOW `b' and so cannot displace it. The quantity the target has and
-   this body lacked is high-priority and specific:
+   --- MEASUREMENTS FROM THE EARLIER VISITS, KEPT FOR THEIR DIRECTION ---
 
-   * `gy' (the biased `((o[0x25] + ay) << 6) + 0x20') and `uy' (the masked
-     value) are ONE quantity here and TWO in the target.
-   * local-alloc's `combine_regs' (local-alloc.c:1831) ties the `andi'
-     output to its dying input unless `reg_qty[input] < 0`, and
-     local-alloc.c:470-473 sets `reg_qty = -1` exactly when
-     `reg_basic_block[i] < 0' (the pseudo is referenced in MORE THAN ONE
-     basic block) or `reg_n_deaths[i] != 1'.
-   * So a REFERENCE TO `gy' IN A SECOND BASIC BLOCK breaks the tie, `gy'
-     becomes a tenth conflicting call-crossing allocno, and `b' -- which was
-     the ninth and last to fit -- loses its register and goes to its
-     `REG_EQUIV' memory, i.e. its incoming argument home at 0x54($sp).
-   * THE DIRECTION IS ONE-WAY, which is the fact that unlocks this. The tie
-     is decided by local-alloc, whose `combine_regs' looks only at
-     reg_qty / reg_basic_block / reg_n_deaths and NOT at global pressure;
-     global_alloc and reload run after. So "the untied coordinate is an
-     artefact of the target's own higher pressure" (which the s05 park
-     offered as its blocking hypothesis) is not possible: tie first, spill
-     second.
+   Every priced table from before this visit is superseded: the
+   allocation has moved five times since, `b' is in memory, and the body
+   is word-exact. The facts below are the ones that are about SHAPE and
+   have survived every re-measurement.
 
-   PLAIN C CANNOT BUY THE REFERENCE HERE, AND THAT IS MEASURED. A cancelled
-   pair (`gy++; gy--;') is INERT at every position tried on the sibling park
-   -- combine folds the pair away before flow counts the references -- so the
-   instruction-free pure-input asm (`__asm__("" ::"r"(v))', a USE and only a
-   use, per the asm-device ruling of 2026-11-30) is the device that delivers
-   it. It emits nothing, so it lands without asking.
-
-   PLACEMENT AND CARRIER BOTH MATTER, measured on the standalone:
-     gy in the `break' arm      502 / 140   <-- KEPT, word-exact
-     gx in the `break' arm      502 / 140
-     gy after the `if'          500 / 139   (two words SHORT)
-     uy in the `break' arm      483 / 228   (the masked value is the wrong
-                                             carrier -- it is the tie's
-                                             OUTPUT, not its input)
-     nothing                    481 / 227
-
-   EVERY PRICED TABLE BELOW IS NOW HISTORICAL. The allocation has moved
-   comprehensively: `b' is in memory, every callee-saved name has shifted,
-   and the body is word-exact for the first time, so its 140 rows mean
-   something and `refsweep's `(abs(words-target), rows)' key is finally
-   valid. Re-run all five sweeps before believing any rejected row below --
-   in particular the two entries marked "THREE WORDS NEARER the target and
-   28 rows worse", which were explicitly recorded as the first thing to
-   retry once the spill was solved.
-
-   --- THE ORIGINAL 2026-11-26 HEADER FOLLOWS, FOR ITS MEASUREMENTS ONLY ---
-
-   TARGET 502 words. BEST BUILT 481 words, 227 ALIGNED DIFFERENCES
-   (tools/decomp/aligndiff.py, which counts register-only R rows in that
-   total); ovlverify reports 425 masked on the same body, which is the
-   position-by-position inflation of a 21-word deficit -- use the aligndiff
-   figure.
-   1 member, 502 words (tools/decomp/dngfam.py) -- no replication value.
-   This unit owns NO jump table (JTCHECK.txt: 0 tables); the four-arm switch
-   on p + 0xA is a COMPARE CHAIN in the listing (beq 1, slti 2, beqz 0, then
-   beq 2 / beq 3), and this body reproduces that chain exactly.
-
-   VERDICT: LENGTH, and the whole deficit is ONE allocation decision.
-   The target SPILLS the `b' parameter to its incoming home slot and this
-   body keeps it in $s8. The target prologue has `sw $a1, 0x54($sp)' and
-   twelve `lw $t0, 0x54($sp)' reloads (13 words touching 0x54($sp), plus four
-   load-delay `nop's the reloads force) -- 17 of the 21 missing words. The
-   remaining four sit in the b + 0x2 / 0xE / 0x6 / 0x12 publish block, where
-   fold reassociates the +0x20 differently (see the table).
-   Everything else is in place: the diff is 33 delete rows against 12 insert
-   rows, and every structural row -- opcodes, immediates, displacements,
-   branch polarities, call targets, relocated symbols -- already agrees. The
-   register renaming through the body (this body p/s/o = $s7/$s5/$s6 against
-   the target fp/$s6/$s7) is the downstream wake of that one spill, not an
-   independent fault.
-
-   THE MECHANISM, as far as it was established.
-   In case 0 the target uses NINE callee-saved registers inside the two-call
-   loop: $s0 uy, $s1 ux, $s2 i, $s3 the x sum, $s4 ax, $s5 ay, $s6 s, $s7 o
-   and $fp p. `b' conflicts with all nine, there are only nine callee-saved
-   registers, so `b' loses and reload homes it. In this body the x sum shares
-   a register with ux (they do not conflict -- the sum dies at the mask), so
-   the loop needs only EIGHT and $s8 is left over for `b'. Read off -da:
-   `;; Register dispositions' for this body is 80 in 23, 81 in 30, 82 in 6,
-   83 in 21, 84 in 22, 85/86/90/94/102 in 16, 87/93/101 in 17, 88/98 in 18,
-   89 in 19, 97 in 20 -- nine registers, nothing spilled but dx and dy.
-   WHAT WAS NOT ESTABLISHED: why the target gives the x sum its own register
-   when the two allocnos do not conflict. That is a find_reg scan-order
-   question in global.c and it was not resolved. The claim that the x sum is
-   the ninth value is an INFERENCE from the target listing, not a measurement.
-
-   WHAT WAS RULED OUT, all measured, all at 481 words:
-   * allocation PRIORITY via declaration order. Fifteen permutations of the
-     twenty-local declaration block (14 random plus full reverse) all build
-     481 words; rows move 227/233/237/240/241/243 but the spill never
-     appears. Per docs/matching-levers.md that rules declaration-order
-     ranking out as the cause here.
-   * loop SHAPE. for/while/do forms, the increment order, the func_800BCB04
-     result in a local, the mask inline at the call sites, the mask as a u16
-     local: 227-230 rows, all 481 words.
-   * the x/y sum variable. Twenty permutations of which scratch local holds
-     the two sums (j, gx, gy, h, k crossed pairwise): 224-257 rows, every one
-     481 words. `j' for x and `gy' for y is the best at 224 but it is NOT
-     banked below, because 224 was measured against a body with the live
-     21-word fault and this project has retracted four facts of exactly that
-     shape. The body as parked uses gx/gy and reads 227.
-   * one scratch local per axis doing all six jobs (loop sum, the dx*i/q[]
-     difference, and the h/k multipliers), which is what the target register
-     pattern suggests: 227 rows, 481 words.
-   * a ninth call-crossing value in the loop, added deliberately as a
-     diagnostic: *(s16 *)(s + 0x2A) hoisted into a local is 483/265,
-     *(s32 *)(s + 0x60) hoisted is 480/226, both hoisted is 482/271. NONE of
-     them spills `b', which is why the mechanism above is marked an
-     inference: the simple count does not predict the spill.
-   * preamble order and the D_8006CCD8/D_8006CCE8 index spelling: a separate
-     local for the >>8 index 241, the mask folded into the index 240, the
-     p + 0x50 decrement first 263 (482 words), w computed last 227, the
-     array-ref form D_8006CCD8[i * 2] 227.
-
-   MEASURED SPELLING FACTS THAT DID MOVE THIS BODY, in the order they landed,
-   each one priced against the body as it stood at that moment -- so each
-   figure prices that change PLUS the live spill fault, and only the
-   DIRECTION should be trusted:
-   * the two loop x/y values must be TWO locals each -- an s32 sum and a
-     masked value -- not one. One local is `ori $sN, $sN, 0x20' where the
-     target has `addiu $sM, $vN, 0x20', because combine rewrites
-     (plus (ashift X 6) 32) into an IOR once nonzero_bits proves the low six
-     bits clear (combine.c, the PLUS arm of simplify_rtx, "If we are adding
-     two things that have no bits in common"). Storing the sum into a local
-     that is referenced in another basic block defeats both the IOR rewrite
-     and local-alloc's tie: combine_regs refuses to tie when the SET reg has
-     reg_qty == -1, which is what a multi-block local has. 249 rows one local,
-     243 two.
-   * __builtin_abs on the y value gets its register-to-register copy back for
-     free once the sums are split -- the same change, same 243 figure.
-   * the inner switch case 1 must assign a LOCAL in both arms and store it
-     once, not store in both arms: 240 against 243. jump.c then hoists one
-     constant set above the comparison, which is what the target emits
-     (`addu $v1, $a1, $zero' in the beqz delay slot).
-   * and the arms of that if must be written != / == rather than == / !=:
-     238 against 240. Same program, and gcc hoists the OTHER arm each way.
+   * The two loop x/y values must be TWO locals each -- an s32 sum and a
+     masked value -- not one. One local emits `ori $sN, $sN, 0x20' where
+     the target has `addiu $sM, $vN, 0x20', because combine rewrites
+     (plus (ashift X 6) 32) into an IOR once nonzero_bits proves the low
+     six bits clear.
+   * __builtin_abs on the y value gets its register-to-register copy
+     back for free once the sums are split.
+   * the inner switch case 1 must assign a LOCAL in both arms and store
+     it once, not store in both arms; and the arms must be written
+     != / == rather than == / !=. jump.c then hoists one constant set
+     above the comparison, which is what the target emits.
    * the two *(s8 *)(s + 0x72) / 0x73 reads must go through an s32 local:
-     228 against 238, and TWO WORDS, which is the one real word fault this
-     body had. Written inline the s16 destination narrows the computation and
+     written inline the s16 destination narrows the computation and
      combine merges the sign-extension into the shift, giving
      lbu + sll 0x18 + sra 0x12 where the target has lb + sll 6.
-   * spawn B e + 0x48 first instead of last: 227 against 228.
+   * spawn B e + 0x48 first instead of last.
+   * the two `b->unk_10 = 0; b->unk_0C = 0;' stores go BELOW
+     `t = *(s8 *)(s + 0x73);' -- all four stores there go through `b', so
+     the listing's order IS the source order.
+   * `q++; q--;' between `*(u16 *)(q + 0x14) |= 0xC;' and
+     `*(s32 *)(q + 0x8) = ...' in the FIRST node block only. The same
+     pair at the other two 0x8 sites is exactly inert on top of it.
+   * DECLARATION ORDER is inert and for the documented reason: the frame
+     slots already match the target (dx at 0x20($sp), dy at 0x24($sp),
+     `b' at its 0x54($sp) arg home -- pseudos 93, 94 and 81 are the
+     three that get no register), so there is no spill in the wrong
+     place to reorder.
+   * A FRESH LOCAL for the `>>8' index is a regression and so is putting
+     it on a name shared with case 1; it belongs on a case-0 name that
+     lands in $a1. Splitting `gx'/`gy' into loop sums plus fresh
+     post-loop names is a regression.
+   * SWEEP FINDS REJECTED ON THE UB GATE, not on score, and recorded in
+     prose only so no later session can land them by accident:
+     `if (ax)' duplicated around `s = *(u8 **)(p + 0x0);' (84 and 98
+     rows) -- ax is assigned only inside case 0 and this is the FIRST
+     statement of the function; `if (k)' duplicated around
+     `*(s16 *)(p + 0xA) = 2;' (73) -- k is assigned only in the inner
+     switch, which is after this statement on every path. Both are
+     uninitialised reads.
+   * `u8 *q' -> `s32 *q' (widthsweep's top find, 110 and 94 rows, always
+     word-exact) is A DIFFERENT PROGRAM: q is used as q[0x24], q[0x25]
+     and *(s16 *)(q + 0x1C), so every offset is silently scaled by 4 and
+     the two lbu become lw. Its row count falls only because difflib
+     RE-ALIGNS. Gate widthsweep on semantics, never on score.
 
-   SPELLINGS MEASURED AND REJECTED:
-   * the q publish block in the listing emission order (1C/1E, 0x10, 0x0,
-     0x14, 0x4, 0x5, 0xC, 0x8) instead of this body order: 241, WORSE by 13.
-     Keep 0xC before 0x0 and 0x8 before 0x4/0x5 as parked.
-   * the b + 0x2 / 0x6 publish with the +0x20 pinned in a local
-     (j = dx * (k * 16) + 0x20): 484 words / 255 rows. THREE WORDS NEARER the
-     target and 28 rows worse. k = k * 16 as its own statement is 484 / 230,
-     also three words nearer. Both move the word count the right way and the
-     rows the wrong way, which is the signature docs/matching-levers.md calls
-     a fix that is worse alone and may be necessary in combination -- the
-     combination with a spilled `b' was never reachable, so this is the first
-     thing to retry if the spill is solved.
-   * the trailing form ... + dx * (k * 16) + 0x20 (no parentheses): 481 / 254.
-   * the two b + 0xE / 0x12 stores after both position stores: 482 / 231.
+   SWEEPS RE-RUN -- ALL FIVE, ON THE 13-ROW BODY, ALL EMPTY. Each was
+   given its own `AZURE_SCRATCH' and each PRINTED ITS OWN BASE, so every
+   run can be seen to be uncontaminated:
+     refsweep    base 13, 23 name(s), 4781 candidate insertion point(s),
+                 final 13 -- `no cancelled pair helps'
+     devsweep    base 13, 1 device already in the body, 139 statement(s),
+                 23 name(s) -> 3336 candidates per round,
+                 final 13 -- `no wrapper helps'
+     stmtsweep   base 13, 15 movable assignment(s),
+                 final 13 -- `no safe move helps'
+     partsweep   base 13, group `0' 5 names [ax, ay, h, i, k] / 52
+                 partitions and group `1' 2 names [h, j] / 2 partitions,
+                 final 13 -- `no partition helps'
+     widthsweep  base 13, final 13 -- `no width change helps'
+   TOOL NOTE, so the next agent does not lose a run to it: `widthsweep'
+   does NOT accept `--jobs'. Its flags are `--rounds --unit-copy --body'
+   only, and passing `--jobs' makes it exit 1 with
+   `widthsweep: unknown flag --jobs' -- which in a five-tool loop looks
+   exactly like a sweep that ran and found nothing. The other four take
+   `--jobs'. Check the exit status of each sweep, not just its log tail.
 
    THINGS A LATER READER SHOULD NOT RE-DERIVE.
    * THE DONOR is func_s06_80024004 (csrc/ovl_dng_s06.c, 503 words), found by
@@ -486,9 +440,9 @@
 
    relcand.py reports ok on this body: every %hi data symbol and every jal
    target matches the listing (7 data symbols, 18 calls, 0 mismatches,
-   re-run on the 57-row body). relocheck needs a build and was NOT RUN.
+   re-run on the 13-row body). relocheck needs a build and was NOT RUN.
 
-   `aligndiff --strict' now reads 57 as well, the SAME as the default mode.
+   `aligndiff --strict' now reads 13 as well, the SAME as the default mode.
    On the 140-row body it read 231. That gap was the positionwise inflation
    of the +2/-2 compensation described at the top; with the stream the right
    length in both regions there are no transposed words left to double-count.
@@ -537,9 +491,9 @@ void func_s11_80024004(u8 *p, UnkVec *b, u8 *c)
     s = *(u8 **)(p + 0x0);
     o = *(u8 **)(s - 0x14);
     w = s - 0x20;
-    i = *(u16 *)(s + 0x2A) >> 8;
-    dx = *(s16 *)((i & 0xE) + (s32)D_8006CCD8);
-    dy = *(s16 *)((i & 0xE) + (s32)D_8006CCE8);
+    k = *(u16 *)(s + 0x2A) >> 8;
+    dx = *(s16 *)((k & 0xE) + (s32)D_8006CCD8);
+    dy = *(s16 *)((k & 0xE) + (s32)D_8006CCE8);
     *(s16 *)(p + 0x50) = *(u16 *)(p + 0x50) - 1;
     switch (*(s16 *)(p + 0xA))
     {
@@ -550,9 +504,10 @@ void func_s11_80024004(u8 *p, UnkVec *b, u8 *c)
         }
         if (*(s32 *)(s + 0x60) == 0)
         {
+            i = 0;
             ay = 0;
             ax = 0;
-            for (i = 0; i < 2; i++)
+            for (; i < 2; i++)
             {
                 gx = ((o[0x24] + ax) << 6) + 0x20;
                 gy = ((o[0x25] + ay) << 6) + 0x20;
@@ -623,8 +578,8 @@ void func_s11_80024004(u8 *p, UnkVec *b, u8 *c)
             break;
         }
         k = k * 16;
-        *(s16 *)((u8 *)b + 0x2) = (dx * k + 0x20) + ((o[0x24] + dx * h) << 6);
-        *(s16 *)((u8 *)b + 0x6) = (dy * k + 0x20) + ((o[0x25] + dy * h) << 6);
+        *(s16 *)((u8 *)b + 0x2) = ((o[0x24] + dx * h) << 6) + (dx * k + 0x20);
+        *(s16 *)((u8 *)b + 0x6) = ((o[0x25] + dy * h) << 6) + (dy * k + 0x20);
         *(s16 *)((u8 *)b + 0xE) = dx * 16;
         *(s16 *)((u8 *)b + 0x12) = dy * 16;
         func_800A56E0(0x300);
@@ -649,7 +604,6 @@ void func_s11_80024004(u8 *p, UnkVec *b, u8 *c)
             *(s32 *)((u8 *)n->unk_08 + 0x8) = b->unk_08;
             *(s16 *)(q + 0x1C) = *(s16 *)(q + 0x1E) = 0x1000;
             *(s16 *)(q + 0x10) = 0x60;
-            *(s32 *)(q + 0xC) = 0xC08080;
             *(u8 **)(q + 0x0) = D_800DE9D0;
             *(u16 *)(q + 0x14) |= 0xC;
             q++;
@@ -657,6 +611,7 @@ void func_s11_80024004(u8 *p, UnkVec *b, u8 *c)
             *(s32 *)(q + 0x8) = *(s32 *)(D_800DE9D0 + 0x4);
             *(u8 *)(q + 0x4) = 0;
             *(u8 *)(q + 0x5) = 0;
+            *(s32 *)(q + 0xC) = 0xC08080;
             *(u8 **)e = p;
             *(s16 *)(e + 0x48) = rand() & 3;
             *(s16 *)(e + 0x4E) = (rand() & 3) + 8;
@@ -687,19 +642,19 @@ void func_s11_80024004(u8 *p, UnkVec *b, u8 *c)
                     *(s16 *)(q + 0x1C) = 0x2000;
                     *(s16 *)(q + 0x1E) = 0x2800;
                     *(s16 *)(q + 0x10) = 0x20;
-                    *(s32 *)(q + 0xC) = 0x606060;
                     *(u8 **)(q + 0x0) = D_800DE9D0;
                     *(u16 *)(q + 0x14) |= 0xC;
                     *(s32 *)(q + 0x8) = *(s32 *)(D_800DE9D0 + 0x4);
                     *(u8 *)(q + 0x4) = 0;
                     *(u8 *)(q + 0x5) = 0;
+                    *(s32 *)(q + 0xC) = 0x606060;
                     *(u8 **)e = p;
                     *(s16 *)(e + 0x48) = *(u16 *)(p + 0x50);
                     *(s16 *)(e + 0x4E) = 8;
                     *(s16 *)(e + 0x4A) = 8;
                     *(s16 *)(e + 0x4C) = 0;
                 }
-                for (i = 0x3C; i >= 0; i--)
+                for (h = 0x3C; h >= 0; h--)
                 {
                     n = func_8003FD64(0x312, D_80083498);
                     if (n != NULL)
@@ -714,12 +669,12 @@ void func_s11_80024004(u8 *p, UnkVec *b, u8 *c)
                             *(u16 *)((u8 *)b + 0xA) - (rand() & 0x1F);
                         *(s16 *)(q + 0x1C) = *(s16 *)(q + 0x1E) = 0x800;
                         *(s16 *)(q + 0x10) = 0x60;
-                        *(s32 *)(q + 0xC) = 0x808080;
                         *(u8 **)(q + 0x0) = D_800DEC28;
                         *(u16 *)(q + 0x14) |= 0xC;
                         *(s32 *)(q + 0x8) = *(s32 *)(D_800DEC28 + 0x4);
                         *(u8 *)(q + 0x4) = 0;
                         *(u8 *)(q + 0x5) = 0;
+                        *(s32 *)(q + 0xC) = 0x808080;
                         *(s32 *)((u8 *)n->unk_08 + 0xC) = dx * (rand() << 3);
                         *(s32 *)((u8 *)n->unk_08 + 0x10) = dy * (rand() << 3);
                         *(s32 *)((u8 *)n->unk_08 + 0x14) = -0x80001 - rand();
