@@ -1,11 +1,39 @@
-/* ***** CURRENT FIGURE: 873 / 873 WORDS, **5 ALIGNED DIFFERENCES**, partition
-   2 register / 0 immediate / 1 opcode / 2 position; ovlverify 8 differing
-   masked.  THE BODY BELOW IS THE TWELFTH VISIT'S CELL (A) WITH ITEM 41's `dp'
-   DELETED FROM STATE 3 (agent-s65m, 2026-12-02, THIRTEENTH visit) -- ONE
-   deletion, three rows, and the five locals plus `k3' are now the whole
-   declaration delta (`u32 *dp;' is gone).  Every "873 / 8" in the prose below
-   is cell (A) WITH `dp', every "873 / 9" cell (B), "873 / 10" the eleventh
-   visit's body and "873 / 11" the one before it.
+/* ***** CURRENT FIGURE: 873 / 873 WORDS, **2 ALIGNED DIFFERENCES**, partition
+   2 register / 0 immediate / **ZERO opcode** / **ZERO position**; ovlverify 2
+   differing masked.  `aligndiff --breakdown' prints its own note on it --
+   right word count, no opcode and no position rows, so the body is
+   STRUCTURALLY COMPLETE and its whole residue is allocation.  THE BODY BELOW
+   IS THE FIFTEENTH VISIT's ITEM 99 CELL WITH THE FLAT ARM's POINTER NAMED
+   (`u8 *b') AND THE k4 CONSUMER FED BOTH `k4' AND THAT NAME (agent-s65p,
+   2026-12-02, SIXTEENTH visit).  **THE TWO ROWS ARE 150 AND 537** -- the two
+   FLAT arms' dead `lhu 0x98' in `$v0' where the target uses `$v1' -- and
+   NOTHING else in the function differs.  Read every older figure against its
+   own body: "873 / 5" is the fifteenth visit's, "873 / 8" the twelfth's cell
+   (A) with `dp', "873 / 9" cell (B), "873 / 10" the eleventh visit's body and
+   "873 / 11" the one before it.
+
+   ***** SIXTEENTH VISIT, 2026-12-02 (agent-s65p): THE ONE WORD IS RECOVERED
+   AND THE OPCODE ROW WENT WITH IT.  **READ ITEMS 104-111 BEFORE ANYTHING
+   ELSE.**  Four things to carry:
+     * **THE GATE FIRES WHEN THE FLOAT ASM's OWN DEPENDENCE PUSHES THE CHAIN
+       FORWARD** (item 104).  Giving the priority-(1) k4 consumer a LOG_LINK on
+       the flat arm's first producer makes sched1 pick the `lui %hi' LAST in
+       its backward walk, so the `high' is `next_active_insn (target_label)'
+       and `relax_delay_slots' deletes it.  The fifteenth visit's two routes
+       were both the wrong direction -- see item 106 for why a boost cannot
+       work and a dependence can.
+     * **THE POINTER HAS TO BE NAMED** (item 105).  Feeding the asm
+       `D_800814A8' does fire the gate but reload splits the load and emits a
+       `move', so the cell reads 874 / 11.  With `u8 *b' naming the value one
+       pseudo serves the asm and both reads, and the `move' is gone.
+     * **ROWS 150 AND 537 ARE NOW THE WHOLE RESIDUE AND THEY ARE PRICED THREE
+       WAYS** (item 107).  The read swap closes either arm for +2 position
+       rows, every in-block device closes state 3's for +2 and state 2's for
+       +4, and both swaps together is 873 / 4 with ZERO register rows.  Each
+       is a worse row count than the 873 / 2 below.
+     * **ITEM 93's INERT LIST WAS RE-CROSSED ON THIS BODY AND IS STILL INERT**
+       (item 108).  Thirteen state-2 cells, every figure item 93 recorded
+       reproducing shifted by the new base's own rows.
 
    ***** FIFTEENTH VISIT, 2026-12-02 (agent-s65o): THE BODY IS UNCHANGED AT
    873 / 5, THE RELOAD AXIS IS CLOSED BY DUMP, AND STATE 3's THREE COLOUR ROWS
@@ -4692,6 +4720,288 @@
    I ran no build, no sweep and no permuter.
    **NOT a landing: 5 rows, not 0.**
 
+  104. **THE WORD IS RECOVERED, AND THE GATE IS OPENED BY A DEPENDENCE RATHER
+       THAN BY A PRIORITY.  873 / 873, 2 ROWS, 2 register / 0 immediate / ZERO
+       opcode / ZERO position.**  The cell is item 99's, plus two edits in
+       state 3's FLAT arm only -- name the pointer and feed the k4 consumer
+       that name:
+           `b = (u8 *)D_800814A8;'
+           `__asm__("" : : "r"(k4), "r"(b));'
+           `c = *(u8 **)(b - 0x14);'
+           `*(volatile u16 *)(b + 0x98);'
+           `cv = 0x80E080;'
+           `*(u32 *)(c + 0xC) = cv;'
+       Why it works, read off `.sched' for that block.  sched1 schedules a
+       block BACKWARD, so the pick at the LARGEST T is the insn emitted FIRST,
+       and `relax_delay_slots' only tests the first one.  The k4 consumer has
+       no consumer of its own, so `INSN_REF_COUNT' is 0, it is in the ready
+       list from T-1, it loses every sort at priority (1), and it is picked
+       LAST.  Reading `b' makes it a CONSUMER of the `lw %lo', so the `lw %lo'
+       is not ready until the asm is picked and the `lui %hi' not until one
+       step after that -- the two boosted insns are driven to the END of the
+       walk, i.e. to the FRONT of the block:
+           ready list at T-6: 1395 (1), now 1395       <- the asm
+           ready list at T-7: 1393 (7f000001), now 1393 <- lw %lo
+           ready list at T-8: 1390 (7f000001), now 1390 <- lui %hi
+       so the emitted arm is `lui %hi / lw %lo / <asm> / li / lw -0x14 /
+       lhu 0x98 / ori / sw', `next_active_insn (1387)' IS the `high', and
+       reorg.c:4118 deletes it against the delay slot's copy.  The arm emits
+       SIX words and they are the target's but for row 537.
+  105. **THE POINTER MUST BE NAMED, AND THE CELL THAT PROVES IT IS THE
+       FIFTEENTH VISIT's OWN 874 / 11.**  Item 100's "consumer asm reads `k4'
+       and `D_800814A8'" cell is the same device with the value spelled as the
+       global rather than as a local pointer.  **It fires the gate too** -- its
+       `.greg' flat arm opens `(note DELETED) (note DELETED) (note DELETED)'
+       and the `high' is gone -- but reload serves the asm's input out of `$t2'
+       and then copies, so the block reads
+           lui %hi / lw t2,%lo / <asm> / move v0,t2 / li / lw -0x14 / lhu / ori
+       and the `move' is the word the `high' gave back.  Naming the value
+       `u8 *b' puts ONE pseudo (`reg/v 97') under the asm and both reads, the
+       copy disappears, and the arm is six words.  The lesson is general for
+       this unit: a device that has to consume a global's VALUE should consume
+       a named local that holds it, not the global.
+  106. **WHY THE FIFTEENTH VISIT's TWO NAMED ROUTES ARE BOTH SHUT, AND WHY
+       THIS ONE IS NOT.**  Route 1 was "raise that asm's sched1 priority
+       without lengthening `k4'".  It cannot be reached at all:
+       `schedule_insn' (sched.c:2616) returns before touching the ready list
+       when `LOG_LINKS (insn) == 0', and `adjust_priority' is only ever called
+       on a `prev' reached THROUGH those links -- so an insn with no consumer
+       in the block is never offered the `birthing_insn_p' boost, whatever its
+       destination.  And the boost would be the wrong direction anyway: a
+       boosted insn WINS its sorts, is picked at a SMALL T, and is therefore
+       emitted LATE, which is the opposite of what the gate needs.  Measured
+       as a control, with a single-set `s32 k5' output on the consumer and a
+       second input-only asm reading `k5' to give it a consumer:
+           `"=r"(k5) : "r"(k4)' + `"" : : "r"(k5)', flat statement 1
+                                              874 / 10  2/7/0/1 -- BIT-IDENTICAL
+                                                        to item 99's cell
+           the same pair at flat statement 2  874 / 10  2/7/0/1
+           the same with the second asm also reading the global
+                                              875 / 12  3/7/0/2
+       The chain floats as ONE unit: the no-consumer tail is picked last, the
+       boosted head one step after it, and BOTH land ahead of the `high'.
+       Route 2 was "a device whose consumer is an EXISTING flat-arm insn".
+       That is shut from the other side -- an asm whose output is tied to `c'
+       or to `cv' has the STORE as its consumer, so it is picked at T-2 and
+       emitted next to the store, k4 then outlives `cv''s birth, and the cell
+       is item 100's 873 / 7:
+           `"=r"(c) : "0"(c), "r"(k4)', flat statement 1   873 / 7  2/0/1/4
+           the same at statement 2                         873 / 7  2/0/1/4
+           `"=r"(cv) : "0"(cv), "r"(k4), "r"(b)' before the store
+                                                           873 / 6  1/0/1/4
+       **The route that works is neither: keep the consumer a pure float and
+       give it a LOG_LINK on the block's first producer.**  A float with a
+       producer is pushed backward through the walk and DRAGS its producers
+       with it, which is the only motion that puts a boosted insn first.
+  107. **WHAT ROWS 150 AND 537 ARE WORTH ON THIS BODY -- THREE PRICES, ALL
+       WORSE THAN 873 / 2.**  Both rows are item 92's one fault twice: `b'
+       dies AT the dead `lhu' in sched1's order (`.sched' prints
+       `REG_DEAD (reg/v:SI 97)' on that insn), the temp is born there, the
+       ranges do not overlap and `find_free_reg' hands the temp the base's
+       `$v0'.  Measured on this base:
+           state 3's flat arm, volatile read before the `c' load
+                                              873 / 3  1 register / 2 position
+           state 2's flat arm, same swap      873 / 3  1 register / 2 position
+           BOTH swaps                         873 / 4  **ZERO register** /
+                                                       4 position
+           state 3, any in-block device that holds `b' live past the dead read
+                                              873 / 3  1 register / 2 position
+           state 2, the same                  873 / 5  1 register / 4 position
+       The swap's two rows are the `lw -0x14' and the `lhu' transposed (item
+       91's price, unchanged).  The DEVICE's two rows are different and worth
+       knowing: they are the `ori' displaced to word 536 from the target's 538,
+       because the device is an eighth insn in a seven-insn, seven-cycle block
+       and the priority-(1) `ori' floats into the slack -- item 93's mechanism,
+       in its new place.  Eight separate devices were measured and ALL EIGHT
+       print the same two rows:
+           `"" : : "r"(b)' after `cv = 0x80E080'            873 / 3  1/0/0/2
+           the same after the store                         873 / 3  1/0/0/2
+           the same also reading `c', `cv', or both         873 / 3  1/0/0/2 x4
+           `"=r"(c) : "0"(c), "r"(b)' after the volatile read
+                                                            873 / 3  1/0/0/2
+           `"=r"(cv) : "0"(cv), "r"(b)' before the store    873 / 3  1/0/0/2
+  108. **ITEM 93's INERT LIST, RE-CROSSED AGAINST THIS BODY: STILL INERT, AND
+       ITS 873 / 8 FAMILY STILL COSTS FOUR POSITION ROWS.**  Thirteen cells on
+       STATE 2's flat arm, with `u8 *b2' naming the pointer and `u16 vq2' the
+       dead read, state 3 left as the body above.  Base is 873 / 2.
+         INERT -- 873 / 2, bit-identical to the base:
+           `b2' named, both reads through it, no device
+           + `__asm__("" : : "r"(b2));' after both reads
+           + `__asm__("" : "=r"(b2) : "0"(b2), "r"(vq2));'
+           `cv2 = 0x800000; cv = cv2 | 0xE080;'
+         REGISTER ROW 150 CLOSED, FOUR POSITION ROWS -- 873 / 5, 1/0/0/4:
+           + `__asm__("" : : "r"(b2), "r"(vq2));' after both reads
+           + the same after `cv = 0x80E080'
+           + the same AFTER the store
+           + `__asm__("" : "=r"(cv) : "0"(cv), "r"(b2), "r"(vq2));'
+           + the same cv-tie reading only `b2'
+           + `__asm__("" : "=r"(c) : "0"(c), "r"(vq2), "r"(b2));'
+           + the `cv2' split AND the cv-tie reading `b2'
+         ROW 150 KEPT AND FOUR POSITION ROWS -- 873 / 6, 2/0/0/4:
+           + the cv-tie reading only `vq2'
+           + `__asm__("" : : "r"(vq2));' alone
+       Every figure item 93 recorded reproduces, shifted only by the base's own
+       rows (its 873 / 5 base became 873 / 2, its 873 / 8 became 873 / 5, its
+       873 / 9 became 873 / 6).
+       **ONE REFINEMENT, AND IT IS A PAIR: item 93's "four position rows" for
+       state 2 becomes TWO when state 2's arm ALSO carries a float asm.**  With
+       `b2' named, `__asm__("" : : "r"(b2));' as the arm's second statement AND
+       a second `"r"(b2)' asm after `cv = 0x80E080', after the store, or a
+       `c'-tie reading `b2' after the volatile read, row 150 closes at
+       873 / 3, 1 register / 2 position -- the same price state 3 pays.  Three
+       cells, all three the same figure.  Neither half is worth anything alone
+       (the float alone is inert, the device alone costs four), which is this
+       park's fifth paired change.  It still does not beat 873 / 2, and state 2
+       and state 3 closed together is 873 / 4 either way.
+       **So the re-cross is a clean NEGATIVE for state 2** -- there is no inert entry in item 93 that this body turns
+       into a find.  The park's other two re-cross candidates: the second tie's
+       `cv'-input variants were re-crossed by item 90's own table and by
+       `H.raw.arm' below, and the park has no `txc' spelling to re-cross.
+  109. **THE SWAP's TWO POSITION ROWS CANNOT BE GIVEN BACK BY sched2, AND THE
+       ONE EXIT IS NOW NAMED AND UNREACHABLE.**  Item 94 said this from the old
+       base; here is the trace on the new one.  With the volatile read first in
+       SOURCE, sched1 emits `lhu' then `lw -0x14', `local_alloc' sees `b' live
+       past the dead read and hands the temp `$v1' -- the target's register --
+       and sched2's own ready list then reads
+           ready list at T-3: 2276 (1) 1398 (2) 1401 (2), now 1401 1398 2276
+       with 1398 the `lhu' and 1401 the `lw -0x14'.  EQUAL priority (each has
+       exactly one load above it), so the choice falls through
+       `rank_for_schedule's class test to `INSN_LUID', which IS sched1's order,
+       and 1401 is picked first and therefore emitted LAST.  **The class test
+       is the only exit and it is unreachable from C**: class 1 needs
+       `insn_cost (candidate, link, last_scheduled_insn) != 1', i.e. the last
+       scheduled insn must be a NON-ASM consumer of the `lw -0x14' -- and
+       `mips.h's `ADJUST_COST' plus `insn_cost's clamp make every anti- and
+       output-link cost 1 (class 3), while an ASM consumer sets
+       `LINK_COST_FREE' and forces cost 1 outright.  The only non-asm consumer
+       of `c' in that block is the STORE, and the store is what occupies T-1,
+       so it can never be `last_scheduled_insn' when the two loads are sorted.
+       Adding an asm after the store does not help for exactly that reason, and
+       the cell says so: 874 / 12, 1/6/0/5.
+  110. **CELLS MEASURED AND REJECTED ON THIS BODY, beyond items 106-108.**  All
+       on the standalone, base 873 / 2 re-confirmed between groups.
+           colour arm left RAW, flat arm as item 104          873 / 5  2/0/1/2
+             (that is the FIFTEENTH visit's figure exactly -- `anded + tie 2'
+              is still load-bearing, and the pair is still a pair)
+           flat arm's asm reading only `b', no `k4'           874 / 12  2/7/0/3
+           the asm at flat statement 2 or 3 instead of 1      873 / 2 both
+           `__asm__("" : "=r"(b) : "0"(b), "r"(k4));' at statement 1
+                                                              873 / 2
+           the same tie at statement 2, 3 or 4                874 / 13  2/7/1/3
+           `b' made live OUT of the arm (`"" : : "r"(b)' after the `if')
+                                                              873 / 4  4/0/0/0
+             -- `b' leaves `$v0' for `$a3' and takes the whole arm with it
+           the same with a tie instead of an input asm        873 / 2 (the
+             tie's output is dead and the insn is deleted, item 102's rule)
+           volatile read through the global, `c' load through `b'
+                                                              873 / 2
+           `c' load through the global, volatile read through `b'
+                                                              873 / 2
+           `b' declared `u16 *' with both reads cast          873 / 2
+           `b++; b--;' after the volatile read, and after the store
+                                                              873 / 2 both
+           volatile read moved after `cv = 0x80E080'          873 / 2
+           volatile read moved after the STORE                874 / 14  1/8/0/5
+           naming the dead read `u16 vq' in state 3 and feeding it INSIDE the
+             arm                                              873 / 4 to 873 / 6
+             (2 to 4 register rows -- feeding it inside the arm COSTS rows,
+              unlike in state 2 where the same devices are free)
+           swapped arm + a `b' self-tie BETWEEN the volatile read and the `c'
+             load, to drop the `c' load's sched2 priority to 1
+                                                              873 / 3  1/0/0/2
+             -- the tie does NOT drop it: `.sched2' prints the tie at
+             priority 2 and the `c' load at 2 + 1 - 1 = 2, and worse, the tie
+             SERIALISES the two loads so they are never sorted against each
+             other at all (`lhu' T-5, tie T-4, `c' load T-3).  The same tie
+             before the volatile read is the same figure, and the same tie also
+             carrying `k4' is 874 / 14.
+  111. NOT WORTH A COMPILE, in addition to the fifteenth visit's list.  Any
+       further asm device inside state 3's flat arm: the block is seven insns
+       in seven cycles, an eighth adds a cycle, and the only insn that can
+       occupy the step after the `lhu' is one whose `INSN_LUID' is above the
+       `ori''s, which displaces the `ori' -- that is items 107's eight cells
+       and it is a derivation, not a sample.  Any attempt to raise the `ori''s
+       priority from C: `priority' (sched.c) walks LOG_LINKS, i.e. PRODUCERS,
+       and the `ori''s only producer is the `li' of a constant, which has none
+       of its own, so the `ori' is priority 1 in every spelling of
+       `cv = 0x80E080'.  And any attempt to reach `$v1' for the dead read
+       without a live-range overlap: `$v0' is held in that block by `b' and by
+       nothing else, so the overlap IS the only lever.
+
+   WHAT I HELD CONSTANT.  Facts 1-32 and items 23-103 are untouched except
+   where an item above says otherwise.  Every cell varied ONLY state 3's flat
+   arm, state 2's flat arm, and one instruction-free asm at the head of
+   `case 3:'.  State 1, state 4, state 3's `+0x60' block, state 3's and state
+   2's colour blocks, the three `0xFF' store positions and every prototype,
+   arity, alias, declared width and struct field are byte-identical to the
+   fifteenth visit's.  Every `__asm__' in the body and in every cell is
+   instruction-free, so no asm-with-an-instruction decision is owed.
+   **TWO THINGS DID MOVE AND BOTH NEED SAYING OUT LOUD.**  The function's
+   declaration block gained `u8 *b;' and `s32 k4;' (after `s32 k3;'), and
+   state 3 gained TWO statements -- the `__asm__("" : "=r"(k4));' at the head
+   of `case 3:' and the `b = (u8 *)D_800814A8;' plus its consumer asm in the
+   flat arm, against one statement removed there.  **STATE 3's ARM STATEMENT
+   COUNT HAS CHANGED, so `linkcheck' IS OWED** on this body even though the
+   word count is unchanged at 873 and `jtbl_s65_80024048' is still five
+   entries.
+
+   NEW NAMED NEXT STEP -- TWO ROWS, ONE FAULT, AND IT IS AN ALLOCATION
+   QUESTION ONLY.
+     1. **Do not look for another device in either flat-arm block.**  Item 111
+        is a derivation over the whole device class, and items 107 and 108
+        between them measure twenty-one of them.  The two rows need `b' and the
+        dead read's temp to OVERLAP without a transposition, and nothing inside
+        those blocks can do both.
+     2. **MAKING THE DEAD READ's TEMP NON-LOCAL IS ALREADY MEASURED AND IT IS
+        INERT.**  I tried it before writing this: name the dead read `u16 vq'
+        in state 3's flat arm and consume it in the SUCCESSOR block, so
+        `global_alloc' prices it with `b' already holding `$v0' from
+        `local_alloc'.  Four cells, every one BIT-IDENTICAL to the body above
+        at 873 / 2 with rows 150 and 537 unchanged -- `vq' named and never
+        consumed, `vq' consumed by an input asm after the `if', the same by a
+        tie also reading `b', and both arms' reads named at once.  The temp
+        takes `$v0' whichever allocator hands it out.  So the axis is closed
+        and the remaining lever really is only the live-range overlap.
+     3. **If 2 fails, hand the permuter THIS body.**  The fifteenth visit's two
+        permuter runs were on the 873 / 5 and on cell (B); neither had zero
+        opcode and zero position rows, and the permuter's whole value is on a
+        residue that is purely allocation.
+     4. **`devsweep' IS ALREADY A NEGATIVE ON THIS BODY** -- it confirmed the
+        standalone at 2 rows / 873 words, found 0 devices already present,
+        enumerated 5681 candidates per round over 299 statements and 18 names,
+        and printed "final 2 rows, 873/873 words -- no wrapper helps".
+        `refsweep', `stmtsweep' and `widthsweep' were launched on the same body
+        in the same chain and were still running when I wrote this up; their
+        verdicts land in `.agentwork/s65p/sw/log.txt', which is written by a
+        detached `setsid' shell and survives my session.  **Read that file
+        before re-running any of the three.**
+     5. Do NOT re-run items 106-108, the five sweeps on the OLD bodies, reload
+        (item 95), `mostly_true_jump' for state 3's gate (item 101), or a `cv'
+        tie in either flat arm (item 102).
+
+   GATE (agent-s65p, 2026-12-02).  BEFORE: `parksplice.py func_s65_8002458C'
+   into a private copy of `git show HEAD:csrc/ovl_dng_s65.c' reported
+   "873 words, 5 aligned differences", and `aligndiff --breakdown' on the
+   `onefunc' standalone built from that splice reported 873/873, 5 rows,
+   partition 2/0/1/2 with rows 150, 522(-), 523(X), 527(+), 537 -- the parked
+   figure, reproduced before anything was changed.  Item 99's cell was then
+   reproduced exactly on it (874/873, 10 rows, 3 independent, rows 150, 534(+),
+   537) before any new cell was measured.  AFTER: a FRESH `parksplice' of the
+   park AS WRITTEN into a second pristine copy reports "873 words, 2 aligned
+   differences", and `aligndiff --breakdown' on that unit copy reports 873/873,
+   2 rows, partition 2 register / 0 immediate / 0 opcode / 0 position, rows 150
+   and 537, with the breakdown's own STRUCTURALLY COMPLETE note.  `ovlverify'
+   over all FIVE definitions in that unit copy, named literally (exit 0):
+   func_s65_8002405C 42/42 0 differing, func_s65_80024104 184/184 0,
+   func_s65_800243E4 67/67 0, func_s65_800244F0 39/39 0, and
+   func_s65_8002458C 873 words / **2 differing (masked)**, down from 8.
+   `clang-format -style=file:.clang-format --output-replacements-xml' on that
+   spliced copy: 0 replacements.  `csrc/', `include/', `splat/' and `tools/'
+   are unmodified -- I never edited them and worked only in private copies
+   under `.agentwork/s65p/' with their own `AZURE_SCRATCH' and `TMPDIR'.
+   I ran no build and no permuter.
+   **NOT a landing: 2 rows, not 0.  Word-exact, zero opcode, zero position.**
+
 
 DECLARATIONS
 typedef struct UnkDngS65Pt
@@ -4733,6 +5043,8 @@ void func_s65_8002458C(u8 *p, UnkVec *v, UnkSlot *s)
     s32 k;
     s32 k2;
     s32 k3;
+    u8 *b;
+    s32 k4;
     s32 arr[2];
     SVECTOR a;
     SVECTOR w;
@@ -4985,17 +5297,19 @@ void func_s65_8002458C(u8 *p, UnkVec *v, UnkSlot *s)
         }
         break;
     case 3:
+        __asm__("" : "=r"(k4));
         if (*(s16 *)(p + 0x20) >= 7)
         {
             if (*(s16 *)(p + 0x20) < 0xD)
             {
                 c = *(u8 **)(D_800814A8 - 0x14);
                 *(volatile u16 *)(D_800814A8 + 0x98);
-                k3 = *(volatile u16 *)(p + 0x20);
+                k3 = *(volatile u16 *)(p + 0x20) & 1;
                 cv = 0x800000;
+                __asm__("" : "=r"(cv) : "0"(cv));
                 __asm__("" : "=r"(cv) : "0"(cv), "r"(k3));
                 cv |= 0xE080;
-                if ((k3 & 1) != 0)
+                if (k3 != 0)
                 {
                     cv = 0x709070;
                 }
@@ -5003,8 +5317,10 @@ void func_s65_8002458C(u8 *p, UnkVec *v, UnkSlot *s)
             }
             else
             {
-                c = *(u8 **)(D_800814A8 - 0x14);
-                *(volatile u16 *)(D_800814A8 + 0x98);
+                b = (u8 *)D_800814A8;
+                __asm__("" : : "r"(k4), "r"(b));
+                c = *(u8 **)(b - 0x14);
+                *(volatile u16 *)(b + 0x98);
                 cv = 0x80E080;
                 *(u32 *)(c + 0xC) = cv;
             }
