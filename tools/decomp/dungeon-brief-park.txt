@@ -2120,3 +2120,37 @@ which it fails.
   scheduler must take it whatever its priority is. A second, independent
   unboosting carrier agreed. **A dead-mechanism body is a control; a body that
   merely scores differently is not.**
+
+* **A CANCELLED PAIR BUYS A *REFERENCE*; A CONFLICT IS A *LIVE-RANGE* FACT. THIS
+  IS WHY refsweep CAN COME BACK EMPTY EIGHT VISITS RUNNING ON A BODY THAT HAS A
+  BIG CHANGE AVAILABLE.** Discovered on `func_s62_80024DAC`: the change that
+  paid a two-word debt works by putting a reference to one name **inside an
+  else branch where another allocno is live**, so `.greg` gains the conflict
+  pair and the two quantities can no longer collapse onto one register -- proved
+  from two bodies differing only by that change. A `b++; b--;` or a dead
+  `b = 0;` at the same spot both read 1128/395, i.e. nothing. **refsweep's
+  entire space is cancelled pairs, so it cannot reach a conflict at all.** When
+  the residue looks like two values sharing a register that the target keeps
+  apart, the lever is a real USE in a region where the other value is live --
+  reach for the live range, not the reference count.
+
+* **A LEGALITY VERDICT THAT RESTS ON OUR STRUCT LAYOUT IS A CLAIM ABOUT THE
+  TARGET, AND THE LISTING SETTLES IT.** A visit rejected a store reordering as
+  illegal because two fields overlapped in `include/structs.h`. The target
+  itself emits the stores in the rejected order, and the function writes both
+  offsets off the same base, so the overlap is in the original program --
+  `anti_dependence` cannot have moved it either, because both addresses vary so
+  neither `MEM_IN_STRUCT_P` exclusion can fire. The change was worth rows.
+  **Before calling a reordering illegal, check the ROM for the order you are
+  about to reject**; and treat a header struct as a guess that the listing can
+  overturn (`UnkVec` is almost certainly not six `s32` -- the target pairs
+  0x0&0x2, 0x4&0x6, 0x8&0xA, 0x14&0x16). Changing a shared header is a
+  cross-unit decision, so record the evidence and leave `include/` alone.
+
+* **DO NOT PRICE A CHANGE FROM ITS ALONE FIGURE ON A BODY THAT HAS COMPOSED.**
+  On the 36 -> 4 pass, leave-one-out on the FINAL body read 59, 1128/395, 6,
+  76, 19, 6, 6 where the same seven changes alone read 34, 34, 32, 79, 406, 88,
+  34. Four of the seven are worth far more at the end than alone, and one is a
+  two-word regression alone. **The leave-one-out figure on the current body is
+  the only one that means anything**, and a park that records only alone-figures
+  is recording the weaker number.
