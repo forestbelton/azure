@@ -1322,8 +1322,348 @@
    not exist as a name yet.
 
    ===================================================================
-   WHERE VISIT 4 SHOULD START
+   VISIT 4b, 2026-12-02 -- 140 -> 127, ALL OF IT PLAIN C
    ===================================================================
+
+   LIVE BODY: 774 words, 774 target, 127 ALIGNED ROWS.  Three changes against
+   the committed 774 / 140 body, no device added, no new local, no cast, no
+   width, and one device DELETED:
+
+       140 / 774   committed
+       130 / 774   + `rn->unk_0C = 1;' moved ONE statement later       (-10)
+       128 / 774   + the first search loop's `idx' update split in two  (-2)
+       127 / 774   + the second search loop's `j' update split in two   (-1)
+       127 / 774   + the `idx++; idx--;' pair DELETED (byte-identical)
+
+   All three are derived from the target's own stream and each is written up
+   at its site in the body.  VERIFIED FROM A PRISTINE SPLICE of committed
+   `csrc/': `parksplice' -> 774 words, 127 aligned differences; `ovlverify'
+   -> target 774 words, candidate 774 words; `relcand' ok (4 data symbols, 31
+   calls, 0 mismatch); `parkcheck' 6 parks 0 bad; `clang-format' no
+   replacements.
+
+   THE TWO SPLITS ARE THE SAME LEVER TWICE, AND IT IS THE HOLE THE BRIEF
+   NAMES.  `x = (x + 1) % N;' makes gcc compute the sum into a TEMP
+   (`addiu $v0,$s2,0x1' / `div $zero,$v0,$v1' / `mfhi $s2'); written as
+   `x = x + 1; x = x % N;' it updates IN PLACE, which is the target's stream
+   exactly (`addiu $s2,$s2,0x1' at 0x8001A344, `div $zero,$s2,$v1' at
+   0x8001A34C).  **`stmtsweep' reports ZERO movable assignments in this entire
+   body** -- every assignment in it carries a `[', a `->', a deref or a call,
+   which are exactly what it skips -- and it does not consider a chained or
+   compound assignment at all, so no sweep in the toolbox can reach either
+   split.  THIRTEEN OTHER SPLITS WERE MEASURED ON THE 127 BODY AND NONE PAYS:
+   `d = (d + 2) & 6', `d = (dd + 2) & 7', `D_8001F668 += 1', `fl[idx] -= 1',
+   `*cc -= 1', `*cn -= 1', `nn = 1 << g->unk_14' then `- 4', the two
+   `func_800A6DA4' sums for `rx'/`ry' and the one for `rh' are all EXACTLY
+   INERT at 774 / 127; `mm' split is 774 / 130, the initial
+   `idx = (rand & 0xFFFF) % N' split is 774 / 132 and the `cx' split is
+   776 / 187.  So the lever is specifically the IN-PLACE increment of a value
+   the loop carries, not "split any expression".
+
+   AND THE `idx++; idx--;' PAIR HAS GONE STALE, which is the brief's
+   re-price-every-kept-device rule paying in the inert direction.  It was
+   worth 1 row at 774/155.  On the 127 body the two bodies with and without it
+   are not merely equal-scoring -- their 774-word instruction streams are
+   BYTE-IDENTICAL (same md5) -- so it is deleted.
+
+   THE MOVE'S MECHANISM, AND IT IS ONE FAULT WEARING TWO FACES -- A MISSING
+   REGISTER MOVE AND A SURPLUS LOAD-SHADOW `nop'.  The target materialises
+   the constant 1 ONCE and then COPIES IT between the two halfword stores:
+
+       8001A4A4  addiu $t2, $zero, 0x1
+       8001A4A8  sh    $t2, 0xC($t1)        room->unk_0C = 1
+       8001A4AC  addu  $t1, $t2, $zero      <-- the copy
+       8001A4B0  sh    $t1, 0xC($v1)        rn->unk_0C = 1
+
+   With the two stores ADJACENT in the source the candidate gave both of them
+   ONE register (`li v0,1' then `sh v0,12(s0)' / `sh v0,12(a0)'), so it was
+   short exactly that `addu' -- the whole-body histogram's `addu -1'.  Across
+   the same stretch it carried TWO `nop's where the target has one real insn
+   and one `nop': the target fills the `lbu' shadow at 0x8001A48C with the
+   `rn' chain's `addu $v1, $v1, $t0' and then pays its own `nop' at
+   0x8001A4CC, while the candidate padded BOTH -- the `nop +1'.  Separating
+   the two stores with the unrelated `D_8001F6A8' store splits the live range
+   of the constant, gcc emits the copy, and THE COPY TAKES THE SLOT THE
+   SECOND `nop' WAS PADDING (it comes out as `move t1,t2' at 0x8001A4CC).  So
+   one change supplies the missing instruction and consumes the surplus one.
+   The 0x8001A48C shadow is still a `nop' on the candidate side and still the
+   `addu' on the target's -- that row is not closed, it is only no longer a
+   WORD, because the two `nop' counts now balance.  Measured, whole-body:
+
+       774 / 140   addu -1  lhu -1  lw +3  nop +1  or +1  sh -1  sll -1  sra -1
+       774 / 130   lhu -1  lw +3  or +1  sh -1  sll -1  sra -1
+
+   -- `addu -1' and `nop +1' close TOGETHER, which is what says they are one
+   fault.  Per region the five nonzero regions and their nets are UNCHANGED
+   (8 at -1, 23 at +2, 24 at -1, 25 at -1, 27 at +1); what changes is region
+   27's composition, from `addu -1  nop +1  or +1' to `or +1' alone.  Region
+   27 is now ONE ROW: the candidate spells the `cnt[nxt]' subscript add as
+   `or v1,v1,v0' where the target has `addu $a0,$a0,$v0'.  Both are legal (the
+   base is 4-aligned and the subscript is 0..3, so combine proves the bits
+   disjoint); it is not a word.
+
+   HONEST NOTE ON THE MOVE'S SHAPE, because the brief's store-order rule cuts
+   the other way here.  In the TARGET the two `unk_0C' stores ARE adjacent
+   (0x8001A4A8 and 0x8001A4B0) and the `D_8001F6A8' store comes after them at
+   0x8001A4C4.  The 130 body emits `sh' room, `sb' D_8001F6A8, `sh' rn -- so
+   the move buys the copy and the `nop' at the cost of a store ORDER that the
+   target does not have, and those are position rows inside the 130.  It is
+   still the right trade by both tests: the gate is words and the body stays
+   774 with a cleaner histogram, and the metric is rows and it is ten better.
+   The reason the order does not have to match is also in the brief: one base
+   here is a SYMBOL (`D_8001F6A8') and the other a POINTER (`rn'), and sched
+   disambiguates that pair and will move one across the other, so the target's
+   listing order is no evidence about the target's source order.  **No
+   adjacent-stores order reaches 130**: every permutation with
+   `room->unk_0C' immediately followed by `rn->unk_0C' measures 132 or worse,
+   and `refsweep' on the 140 body had already shown that a pure REFERENCE
+   inserted between them (a cancelled pair) buys nothing -- it takes a real
+   statement with a real effect to split the live range.
+
+   THE RECORDED LEAD -- `sh1 = 1;' NAMED INSIDE THE CARVE LOOP -- IS REFUTED,
+   AND THE WAY IT IS REFUTED IS THE POINT.  It was recorded at 776 / 128 on
+   the 140 body: twelve rows better, two words long, both words landing in
+   region 27 as `nop +2'.  On the MOVED body it is EXACTLY INERT:
+
+       body                                   words / rows
+       ------------------------------------   ------------
+       committed                              774 / 140
+       + `sh1' alone                           776 / 128
+       + the statement move alone              774 / 130   <-- LIVE
+       + both                                  774 / 130
+
+   So `sh1' was never a twelve-row lever.  Ten of its twelve rows ARE the
+   statement move's ten -- it reached them by giving the scheduler a spare
+   insn inside the loop, at two words -- and the other two cost the two words.
+   With the move in place it buys nothing at any price.  **A two-word price on
+   a recorded lead is a reason to look for the SAME ROWS somewhere free, not
+   only for a partner that pays the price.**  `sh1' was never in the park
+   body -- it lived only in the previous visit's working copy -- and it should
+   not be added now.
+
+   THE 776 / 128 CELL IS A BASIN, NOT A SPELLING, AND THAT IS WORTH KNOWING
+   IF A FREE WORD EVER TURNS UP.  With the two `unk_0C' stores ADJACENT (the
+   140 order) and ANY redundant second set of a pointer inserted between them
+   or just above them, the body lands on exactly 776 words / 128 rows:
+
+       `rn = &base[nxt];' repeated between the two stores      776 / 128
+       `cn = &cnt[nxt][...]' repeated there                    776 / 128
+       `room = &base[idx];' repeated there                     776 / 128
+       `sh1 = 1;' named in the loop (the recorded lead)        776 / 128
+
+   -- four unrelated spellings, one cell.  So 128 rows is reachable at a
+   fixed price of two words, and nothing found so far buys those two words
+   back for less than eight rows (`devsweep's three wrappers, 774 / 136, and
+   that cell is compensation).  Stacking any of those redundant sets ON TOP of
+   the move is 774 / 130 (inert) or 774 / 141, and putting one after the
+   `D_8001F6A8' store is 777 or 778 words -- so the move and the basin are
+   alternatives, not a pair.  `cx = 1;' used as a carrier for the second store
+   with the stores adjacent is 774 / 140, i.e. exactly the committed body.
+
+   HOW THE MOVE WAS FOUND, because no sweep offers it.  The success block's
+   nine statements were enumerated exhaustively: all 360 legal permutations of
+   the six statements from `cn = &cnt[nxt][...]' to `rn->unk_0C = 1' (times
+   duplicated-arm / plain `rn'), then a local search over all nine with the
+   `D_8001F6A8' stores included.  Best word-exact cells:
+
+       774 / 130   S1 S2 S3 S4 S5 S7 S6 S8 S9     <-- LIVE, and it is the move
+       774 / 131   S2 S6 S3 S1 S4 S5              (a four-statement rotation)
+       (the same single-move-and-swap search was RE-RUN on the 127 body after
+       the two splits landed and the live order is still the local optimum)
+       774 / 132   best cell with PLAIN `rn' and no duplicated arm
+       774 / 136   best cell inside the six-statement space alone
+
+   (S1 `cn' assign + its pair, S2 the `if (y)' arm, S3 `*cc = *cc - 1',
+   S4 `*cn = *cn - 1', S5 `room->unk_0C', S6 `rn->unk_0C', S7/S8 the two
+   `D_8001F6A8' stores, S9 the counter bump.  The constraint set is S1 before
+   S4, S2 before S6, S9 after S7 and S8; every other order is legal because
+   `cnt' is a local array, `base[]' and `D_8001F6A8' are distinct globals, and
+   both `unk_0C' stores write the same constant so even an idx == nxt alias
+   is order-insensitive.)  `stmtsweep' moves a simple ASSIGNMENT in its block;
+   `rn->unk_0C = 1' is a store through a pointer, so it is outside that space,
+   and it is outside every other sweep's space too.
+
+   THE TWO SWEEPS LEFT RUNNING ON THE 776 / 128 BODY BOTH FINISHED AND BOTH
+   ARE SUPERSEDED.  `refsweep' paid the two words back with an `rx++; rx--;'
+   pair at 774 / 139; `devsweep' paid them with three `do { } while (0)'
+   wrappers at 774 / 136 -- and that cell is COMPENSATION: its region 20 reads
+   `addiu -1  j -1', i.e. it buys region 27's two `nop's by DELETING two words
+   the target has.  Both are worse than 130 and neither is in the body.  The
+   full subset table of devsweep's three devices plus refsweep's pair on the
+   776 / 128 body, for the record, is 775 / 135, 775 / 138, 776 / 134,
+   774 / 139 alone and 774 / 136 for all three devices; every cell that
+   includes the `rx' pair with any device is 772 or 773 words.
+
+   A THIRD $s6 ROUTE, MEASURED AND REFUTED ON THE 130 BODY -- AND IT IS THE
+   ONE THE CLUSTER'S SHAPE ASKS FOR.  The 23/24/25 histogram says the target
+   re-reads `y' (`lhu 0x80($sp)') and re-extends it (`sll'/`sra') inside the
+   inner loop while the candidate keeps the extended value in $s6 and reloads
+   the `cnt' base from a spill slot instead.  The extension is a LOOP
+   INVARIANT in the candidate, and `loop.c:804' only makes a movable of a
+   pseudo with `n_times_set == 1' -- so giving `y' a SECOND SET inside the
+   carve `do' loop should stop the hoist outright, and unlike the park's
+   refuted route 2 it does not need the carrier to survive cse, because the
+   extension stays anonymous.  It does stop it and it costs SIX WORDS:
+
+       `y++; y--;' after the `lim' pair, in the loop     780 / 306
+       `y++; y--;' after `cc = &cnt[idx][...]'           780 / 337
+       `y++; y--;' just above `i--;'                     780 / 294
+       `x++; x--;' after the `lim' pair                  777 / 198
+       both `x' and `y' pairs after the `lim' pair       784 / 341
+
+   So the hoist is not a defect the candidate can simply give up: un-hoisting
+   the extension costs three words per coordinate.  **Route 3 is refuted on
+   PRICE, which is a different refutation from routes 1 and 2** (route 1 cost
+   five words on the carrier, route 2 was inert because cse deleted the
+   carrier before `loop.c' saw the second set).  Whatever closes 23/24/25 has
+   to move `room' into the 0xA0 spill slot and `cnt + idx*4' into a register
+   -- which is what the target does at 0x8001A3B4..0x8001A3B8 (`addu $v1' then
+   `sw $v1, 0xA0($sp)' for `room', keeping `$s7' for the `cnt' base) and the
+   candidate does exactly backwards (`addu $s0' keeps `room' in a register and
+   `lw $t1, 0xA0($sp)' reloads the `cnt' base).  That is the pair to price
+   next, and it is an allocation decision about `room', not about `y'.
+   Region 23 says the same thing from the other end: the target emits ONE
+   `addiu $t1, $sp, 0x20' (`&fl') and spills only that, to 0xA8; the candidate
+   emits that AND `addiu $t2, $sp, 0x30' (`&cnt') and spills BOTH, which is
+   the `addiu +1  sw +1'.
+
+   AND THE OBVIOUS WAY TO FREE THAT REGISTER IS CLOSED: `room' CANNOT BE
+   DELETED.  Its carve-loop role is a single read (`room->unk_0C = 1'), so the
+   brief's "sometimes the name IS the fault" lever applies on its face -- and
+   it is seven or eight words SHORT every way it is spelled, because the live
+   name across the two calls is what stops the address being recomputed:
+
+       `base[idx].unk_0C = 1' and the set deleted        767 / 168
+       `D_800E2970_s[idx].unk_0C = 1' and the set deleted 769 / 175
+       the set MOVED to immediately above its own use     766 / 181
+
+   So the 0x8001A3B4 `addu' plus its spill is a shape the candidate has to
+   KEEP; what has to change is which of the two values ends up in 0xA0($sp).
+
+   AND THE `move_movables' insn_count DOUBLING IS REFUTED AT A SECOND
+   POSITION, not just the one visit 3 tried.  The brief's free doubling wants a
+   statement that already sits above the outer loop written as the first
+   statement of an INNER loop, and it only works when the emitted code comes
+   out BYTE-IDENTICAL.  `base = D_800E2970_s;' is still the only candidate
+   (`idx' and `d' are both re-assigned inside the loop, so neither is a
+   movable at all).  Visit 3 measured it inside the `for (i = 0; ...)' search
+   loop at 796 / 491; inside the carve `do' loop it is 785 / 337 at the top of
+   the body and 785 / 337 one statement lower.  Eleven words either way, so
+   the inner hoist is not giving the pointer back unchanged and the doubling
+   is unreachable on this body.
+
+   WIDTHS RE-PRICED ON THE 130 BODY, because `s16 d' was taken at 204 rows and
+   the allocation has moved 74 since: `s16 d' 774 / 130, `u16 d' 774 / 130
+   (identical), `s32 d' 774 / 131 -- and `s32' is worse in SHAPE too, moving
+   region 27 to `lh +1  lhu -1  or +1'.  `s16' stands.  Four spellings of the
+   `cn' address were also measured and three are exactly inert
+   (`cnt[nxt] + k', `&cnt[nxt][0] + k', `(u8 *)cnt + nxt * 4 + k' all
+   774 / 130; `&cnt[0][nxt * 4 + k]' is 774 / 132), so region 27's `or' is not
+   reachable by re-spelling the subscript.
+
+   LEAVE-ONE-OUT, RUN TWICE -- ON THE 130 BODY AND AGAIN ON THE 127 BODY.
+   Every remaining device still pays on both; the `idx' pair is the only one
+   that went inert, and it is deleted:
+
+       device dropped              on 130      on 127
+       -------------------------   ---------   ---------
+       the `room' pair             774 / 140   774 / 137
+       the `lim' pair              774 / 140   774 / 137
+       the `q' pair                774 / 136   774 / 133
+       the `cn' pair               774 / 131   774 / 128
+       the `idx' pair              774 / 131   774 / 127  <-- INERT, DELETED
+       either `nr' pair            764 / 318   764 / 315
+       both `nr' pairs             763 / 317   763 / 314
+       `if (y)' arm -> plain `rn'  775 / 161   (not re-run)
+
+   The arm's condition was swept on the 130 body: `if (x)' is the next best at
+   774 / 135 and the other twelve names measure 775 to 779 words, so `if (y)'
+   stands.
+
+   ===================================================================
+   WHERE VISIT 5 SHOULD START
+   ===================================================================
+
+   **The live body is WORD-EXACT at 774/127 and carries NO compensation.  Its
+   whole-body histogram is `lhu -1  lw +3  or +1  sh -1  sll -1  sra -1' with
+   no `nop' and no `addu' imbalance anywhere, and its five nonzero regions are
+   8 at -1, 23 at +2, 24 at -1, 25 at -1 and 27 at +1 -- 23/24/25 is the $s6
+   dispute (zero words, a large share of the rows), region 8 is the missing
+   copy and region 27 is the one `or'/`addu' encoding row.  The permuter has
+   been run on 149 and on 140 only; THE 127 BODY HAS NEVER BEEN PERMUTED, and
+   on this park a permuter run has paid on two of the three occasions it has
+   been tried.**
+
+   ROW CLASSES AT 774 / 127, from `aligndiff --breakdown': **46 register-only,
+   32 immediate/displacement, 9 opcode, 40 position**, and of the 127 rows
+   **116 are independent and 11 are branch displacements** -- derivative of
+   the position rows, not faults of their own.  So the honest residue is 116,
+   and the two biggest classes are register assignment and position.
+
+   ALL FIVE SWEEPS ARE COMPLETE NEGATIVES ON THE 130 BODY, run serially in one
+   chain, every one printing base 130 rows / 774 words: `refsweep' 28 names /
+   6146 insertion points, "no cancelled pair helps"; `devsweep' 124 statements
+   / 3596 candidates a round, "no wrapper helps"; `stmtsweep' **0 movable
+   assignments**; `widthsweep' "no width change helps"; `partsweep' four
+   same-expression groups (`&D_800E2970_s[idx]' over rc/room, `0' over i/nr,
+   `D_800E2970_s' over base/q, and the `% N' expression over idx/j), "no
+   partition helps".
+
+   AND ALL FIVE ARE COMPLETE NEGATIVES ON THE 127 BODY AS WELL, re-run in a
+   second serial chain after the two splits and the pair deletion, every one
+   printing base 127 rows / 774 words: `refsweep' 28 names / 6146 points, "no
+   cancelled pair helps"; `devsweep' 125 statements / 3625 candidates a round,
+   "no wrapper helps"; `stmtsweep' **0 movable assignments** again;
+   `widthsweep' "no width change helps" (and it now SKIPS `fl' and `dd'
+   outright because their addresses are taken); `partsweep' three groups --
+   the `(idx + 1) % N' group is gone from its list, because splitting the
+   update changed the expression text it groups on, which is a small warning
+   about reading its group list as the partition space.  **So the sweeps have
+   now returned nothing on four successive word-exact bodies of this function
+   (149, 140, 130, 127), and all three of visit 4b's changes came from outside
+   their space.**  That is the measured case for not spending another visit on
+   them before a permuter run or more hand placement.
+
+   SO THE SPACE THAT IS LEFT IS THE ONE THE BRIEF NAMES FOR THIS EXACT
+   SITUATION: with every sweep empty on a word-exact body, what remains is
+   placement a sweep cannot express.  Visit 4b's three changes were all in
+   that space (a store moved past another store, and two compound assignments
+   split), and the register reading below says where the rest of it is.
+
+   THE REGISTER RESIDUE, READ THE WAY THE BRIEF PRESCRIBES -- by which hard
+   register the TARGET keeps each value in, taken off the aligned dump rather
+   than guessed.  The dominant map is an IDENTITY on three registers and a
+   permutation on four:
+
+       target $s0 <- candidate $s0   (44 agreements)
+       target $s1 <- candidate $s1   (48)
+       target $s2 <- candidate $s2   (23)
+       target $fp <- candidate $s7   (`d')
+       target $s7 <- candidate $a3   (the SECOND search loop's index)
+       target $s3 <- candidate $s5   (`cc')
+       target $s6 <- candidate $t1   (a RELOAD: the `cnt' base)
+
+   TWO READINGS FALL OUT OF THAT, AND ONE OF THEM IS ALREADY MEASURED:
+
+     * **The second search loop's index is in a CALLER-SAVED register in the
+       candidate and a callee-saved one in the target.**  `j' is local to the
+       `if (i <= 0)' arm and crosses no call, and `global.c:927' makes that
+       gate BINARY -- zero calls crossed means the caller-saved set is
+       available, and `find_reg's ascending scan then takes $a3.  For the
+       target to hold the same index in $s7 its live range must cross a call,
+       which is what a CROSS-VALUE MERGE with `nxt' would give (`nxt = j;' is
+       the arm's last statement, so `nxt' is the obvious partner and it is
+       legal -- the merged name's first appearance in its new role is a WRITE
+       on every path).  MEASURED: 774 / 132, five rows worse, with or without
+       the now-dead `s32 j;' declaration.  So the merge is REFUTED, but the
+       calls-crossed reading is not -- what is wanted is a live range that
+       crosses a call, and `nxt' is not the only way to get one.
+     * **The $s6 dispute is really a `room'-versus-`cnt-base' dispute** and
+       the three refutations above (named carrier, lost register, second set)
+       are all about the wrong value.  See the section above it.
+
+   (The visit-3 text below is kept as written; its live-body figures are two
+   bodies stale.)
 
    **The live body is WORD-EXACT at 774/149 and carries NO compensation.  All
    149 remaining rows are register assignment and instruction order, and the
@@ -1380,9 +1720,20 @@
        is **EXACTLY INERT**, measured on both the 773/158 and the 774/166
        bodies (combine deletes the copy).  MEASURED AND REJECTED; the copy
        needs a reason to survive cse, not just a name.
-     * **region 27, the `*cc' load shadow.**  Still one `nop' the target
-       fills with the third insn of the `rn' chain.  Unchanged from visit 3,
-       and it cancels against region 8 in the total.
+       VISIT 4b re-measured it on the 127 body with two MORE carriers, both
+       chosen so the test reads the CARRIER and not `rh' (the brief's
+       `use_crosses_set_p' shape): `cy = rh; if ((s16)cy < 5)' and
+       `cx = f(...) + 5; rh = cx; if (cx < 5)' are BOTH 774 / 127 with a
+       BYTE-IDENTICAL per-region histogram, so region 8 is unmoved, not
+       merely equal-scoring.  Carrying it in the live `rw' instead is
+       774 / 151.  Four spellings now, same answer.
+     * **region 27 is down to ONE ROW and it is an ENCODING difference.**
+       Since visit 4b's statement move the region reads `or +1' alone: the
+       candidate spells the `cnt[nxt]' subscript add as `or v1,v1,v0' where
+       the target has `addu $a0,$a0,$v0'.  Four spellings of the `cn' address
+       do not move it.  The `*cc' load shadow is still a `nop' on the
+       candidate side and the `rn' chain's `addu' on the target's, but the two
+       bodies' `nop' COUNTS now balance, so that row is no longer a word.
 
    AFTER THAT: **the 774/149 body has never been permuted** -- the run that
    produced visit 3b's four changes was on the 774/183 body, and its own base
@@ -1639,17 +1990,24 @@
         `D_800EA000_s' store -- the cross-jump blocker, detailed below.  This
         is the only asm.  ITS POSITION IN THAT ARM IS WORTH A WORD; see
         VISIT 3 item 2.
-     2. EIGHT cancelled pairs over SEVEN names: TWO `nr++; nr--;' after the
+     2. SIX cancelled pairs over FIVE names: TWO `nr++; nr--;' after the
         two remaining `nr' pairs' site, ONE `room++; room--;', ONE
-        `lim++; lim--;', ONE `i++; i--;' at the top of the init loop, ONE
-        `q++; q--;' after the `do { } while (0)', ONE `cn++; cn--;' after
-        `cn = &cnt[nxt][...]' and ONE `idx++; idx--;' in the first search
-        loop.  Every carrier is assigned by a statement that dominates its
-        pair -- `nr', `i' and `idx' in the same block above, `room', `q' and
-        `cn' two statements or fewer above, `lim' at the top of the function
-        -- so none of them is the uninitialised-read class.  Six of the seven
-        SATURATE AT ONE pair and `nr' needs exactly TWO; see the saturation
-        table below.
+        `lim++; lim--;', ONE `q++; q--;' after the `do { } while (0)' and ONE
+        `cn++; cn--;' after `cn = &cnt[nxt][...]'.  Every carrier is assigned
+        by a statement that dominates its pair -- `nr' in the same block
+        above, `room', `q' and `cn' two statements or fewer above, `lim' at
+        the top of the function -- so none of them is the
+        uninitialised-read class.  Four of the five SATURATE AT ONE pair and
+        `nr' needs exactly TWO; see the saturation table below.
+        *** TWO PAIRS HAVE BEEN DELETED AND NEITHER SHOULD COME BACK.  The
+        `i++; i--;' at the top of the init loop made `bl->biv_count' 3 and
+        `loop.c:3961' then refused the target's strength-reduced `cnt[i]' giv
+        (see the comment on the init loop in the body).  The
+        `idx++; idx--;' in the first search loop went EXACTLY INERT under
+        visit 4b's three changes -- byte-identical streams, not just equal
+        scores.  Visit 4b's leave-one-out re-priced every surviving pair on
+        BOTH the 130 and the 127 body and all of them still pay; the table is
+        in VISIT 4b. ***
      3. ONE bare `do { q->unk_00 = 2; } while (0);' and ONE `if (y)'
         duplicated arm -- on `rn = &base[nxt];' since visit 3c, NOT on
         `*cc = *cc - 1;' -- plain C, both gated (the do-while has no
@@ -1714,7 +2072,9 @@ s32 func_lo16_80019AF8(void)
                THIS body it overshoots to 771.  Do not widen it. */
     s16 cy;
     s16 d; /* NOT s32 -- 1 row.  See WIDTHS: visit 1 priced `u16' and `s32'
-              and never tried `s16'. */
+              and never tried `s16'.  RE-PRICED on visit 4b's 130 body:
+              `u16' is identical at 774/130, `s32' is 774/131 AND worse in
+              shape (region 27 gains `lh +1  lhu -1'). */
     s32 lim;
     s32 nr;
     s32 i;
@@ -1985,13 +2345,28 @@ s32 func_lo16_80019AF8(void)
                 {
                     break;
                 }
-                idx = (idx + 1) % (D_8001F664 * *(s32 *)D_8001F660);
-                /* Cancelled pair, 1 row and 0 words.  GATED: `idx' is
-                   assigned on the line above AND unconditionally before this
-                   loop.  SATURATES AT ONE (two pairs also 149).  Found by
-                   `refsweep' round 1 on the 774/155 body. */
-                idx++;
-                idx--;
+                /* VISIT 4b: THIS UPDATE IS TWO STATEMENTS, NOT ONE, AND THE
+                   SPLIT IS TWO ROWS.  Written `idx = (idx + 1) % N;' gcc
+                   computes the sum into a TEMP (`addiu $v0,$s2,0x1' then
+                   `div $zero,$v0,$v1'); split in two it updates IN PLACE,
+                   which is the target's shape exactly -- `addiu $s2,$s2,0x1'
+                   at 0x8001A344 then `div $zero,$s2,$v1' at 0x8001A34C.  The
+                   same split on the second search loop's `j' is one more row
+                   and the two together are 774/130 -> 774/127.  `stmtsweep'
+                   reports ZERO movable assignments in this whole body and
+                   does not consider a chained or compound assignment at all,
+                   so this is outside every sweep's space; the thirteen other
+                   splits in the body were measured and are inert or worse
+                   (table in VISIT 4b). */
+                idx = idx + 1;
+                idx = idx % (D_8001F664 * *(s32 *)D_8001F660);
+                /* THE `idx++; idx--;' PAIR THAT USED TO BE HERE IS GONE.  It
+                   was worth 1 row at 774/155 and it is EXACTLY INERT on the
+                   127 body -- and not merely equal-scoring: the two bodies'
+                   instruction streams are BYTE-IDENTICAL (774 words, same
+                   md5).  A device with nothing left to buy does not belong in
+                   the source, so it is deleted rather than kept with a
+                   note. */
             }
             if (i >= D_8001F664 * *(s32 *)D_8001F660)
             {
@@ -2063,8 +2438,32 @@ s32 func_lo16_80019AF8(void)
                         *cc = *cc - 1;
                         *cn = *cn - 1;
                         room->unk_0C = 1;
-                        rn->unk_0C = 1;
+                        /* VISIT 4b: `rn->unk_0C = 1;' SITS BELOW THE FIRST
+                           `D_8001F6A8' STORE, NOT ABOVE IT, AND THE ONE PLACE
+                           IS TEN ROWS -- 774/140 with the two `unk_0C' stores
+                           adjacent, 774/130 with this one statement between
+                           them.  Adjacent, gcc gives both stores the SAME
+                           register for the constant 1 (`li v0,1' then two
+                           `sh v0'), so the body was short the target's
+                           `addu $t1,$t2,$zero' at 0x8001A4AC -- the copy that
+                           gives the second store its own register -- and it
+                           padded TWO slots with `nop' across that stretch
+                           where the target pays only one.  Split, gcc emits
+                           the copy AND the copy takes the second slot
+                           (`move t1,t2' at 0x8001A4CC): the whole-body
+                           histogram loses `addu -1' and `nop +1' in the same
+                           step, which is what proves they were one fault.
+                           Region 27 goes from
+                           `addu -1  nop +1  or +1' to `or +1' alone.  Legal:
+                           `D_8001F6A8' and `D_800E2970_s' are distinct
+                           globals, so the two stores cannot alias.  The
+                           exhaustive permutation table for this block is in
+                           the header (VISIT 4b); no sweep can offer this
+                           move, because `stmtsweep' varies the position of a
+                           simple ASSIGNMENT and this is a store through a
+                           pointer. */
                         D_8001F6A8[D_8001F668 * 2] = idx;
+                        rn->unk_0C = 1;
                         D_8001F6A8[D_8001F668 * 2 + 1] = nxt;
                         D_8001F668 = D_8001F668 + 1;
                         break;
@@ -2089,7 +2488,14 @@ s32 func_lo16_80019AF8(void)
                     {
                         break;
                     }
-                    j = (j + 1) % (D_8001F664 * *(s32 *)D_8001F660);
+                    /* VISIT 4b: split in two, same lever as the first search
+                       loop's `idx' update above -- one row.  The INITIAL
+                       `j = (idx + 1) % N;' must NOT be split the same way
+                       (774/132), and merging `j' into `nxt' so the index
+                       lands in a callee-saved register the way the target's
+                       does is 774/132 as well. */
+                    j = j + 1;
+                    j = j % (D_8001F664 * *(s32 *)D_8001F660);
                 }
                 nxt = j;
             }
