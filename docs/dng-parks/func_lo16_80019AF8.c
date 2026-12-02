@@ -2,48 +2,634 @@
    BODY LEFT IN THIS UNIT.
    PARKED by agent h191, batch 35, 2026-11-25.
 
-   *** LIVE BODY: 774 words / 774 target / 102 ALIGNED ROWS -- VISIT 8, AND
-   THE 102 IS A SHAPE CHOICE OVER A MEASURED 100.  Read VISIT 8 below first;
-   it is the newest section.  THE UNIT CHANGED UNDER THAT VISIT and every
-   figure above it is scoped to the old one: commit 6de4cb1d landed
-   `func_lo16_8001A768' with an `s32' return and `s32' parameters where this
-   park declared `s16 func_lo16_8001A768(s16 *, s16, s16, s8 *, u8 *, s32,
-   s16)', `parksplice' now drops five of the park's declarations, and the
-   committed 774/107 body measures **773 words / 109 rows** against the unit
-   as it stands.  So the park was one word SHORT before visit 8 touched it and
-   needed TWO word-payers rather than one.
-   FOUR CHANGES against the committed body, two of them on axes NO TOOL IN
-   `tools/decomp' SEARCHES: `s8 *pc' MOVED DOWN THE DECLARATION BLOCK (3 rows,
-   a threshold rather than a point), a NAME SPLIT giving the DC34 tail loop its
-   own `q2' (one word SHORT, 5 rows), and its two +1-word payers -- a
-   `do'-`while (0)' on the `lim' pair and DROPPING visit 6's `ncc' hoist, both
-   of which also improve the shape.  Residue: FOUR nonzero regions, 23 at +2,
-   24 at +0, 25 at -1, 26 at -1, net zero words, 98 independent rows, and only
-   8 opcode-class rows.  REGION 27 IS CLOSED. ***
+   *** LIVE BODY: 774 words / 774 target / 89 ALIGNED ROWS, AND THE CENSUS IS
+   EXACT ON EVERY CLASS THE PARK TRACKS -- `subu' 0/0, `or' 0/0, `lui' 57/57
+   and `nop' 74/74.  THREE CHANGES against the committed 774/102 body, each
+   one statement:
+
+       words / rows   change                                      visit
+       ------------   ------------------------------------------   -----
+       774 / 102      committed, re-measured from a pristine
+                      splice                                         8
+       775 / 102      + `(s16)' on func_lo16_8001A768's RETURN
+                        -- PAYEE                                      9
+       774 / 101      + visit 8's `do'-`while (0)' on the `lim'
+                        pair REPLACED by the bare pair -- PAYER       9
+       774 /  89      + `s8 *pc' MOVED OUT OF THE OUTER
+                        DECLARATION BLOCK into a nested block
+                        opened AFTER `idx = y * W + x;'             9b
+
+   READ THESE TWO SECTIONS FIRST: VISIT 9b (the twelve-row scope change, from
+   a concurrent agent, with its own full write-up committed at
+   `docs/dng-parks/bodies/func_lo16_80019AF8_scope_774_89.NOTES.txt') and
+   VISIT 9 (the cast and the nine axes swept around it).  Both are below and
+   both were re-verified here from a pristine splice.
+
+   THE TWO LEVERS ARE INDEPENDENT AND NEITHER IS SEARCHED BY ANY TOOL.
+   The cast is the extension the target performs: region 26's rows had the
+   target doing `sll $v0,$v0,16' / `sra $s0,$v0,16' before the `bltz' where we
+   emitted a bare `move'.  Commit 6de4cb1d landed that callee with an `s32'
+   return where this park declared `s16', so the extension stopped being
+   reachable through the prototype -- PARK ROT that cost a ROW as well as the
+   word visit 8 found.  **REGION 26 IS CLOSED** by it.
+   The scope change is DECLARATION SCOPE, which is a different lever from
+   DECLARATION ORDER: stack slot offset is strictly monotone in pseudo number
+   (`reload1.c:759'), so permuting the declaration list only redistributes
+   pseudos within the declared range and can never carry a declared local
+   across a BODY TEMP -- and two of the three slots in the fault it closes are
+   the sign-extension temps of `x' and `y' created by expanding the `idx'
+   statement.  That is why this park's 1584-cell declaration-order fixed point
+   was real and useless for it, and why the wider permutation re-based on this
+   body (10912 cells) is a fixed point too.
+
+   RESIDUE: net zero words; regions 23/24/25 are UNTOUCHED by the scope change
+   and still read +2 (`addiu +1  sw +1'), -1 and -1; the twelve spill-slot
+   rotation rows at candidate words 107/110/118/122/146/169/256/267/275/288/
+   328/341 are CLOSED, 0 of 12 still differing.  What is left is concentrated
+   in words ~500-620 (slots 0xA0/0xA8, the `&fl'/`&cnt' address temps) and is
+   displacement-and-schedule shaped rather than a clean permutation.
+
+   VERIFIED HERE FROM A PRISTINE SPLICE AFTER PLACING THE BODY: 774 words /
+   **89 aligned differences** in the real unit; `ovlverify' target 774 /
+   candidate 774, 144 differing (masked) against 156 at 101 and 158 at 102;
+   `relcand' ok, 4 data symbols, 31 calls, 0 mismatch; `parkcheck' 0 bad;
+   `braceaudit' 34 comments in span, all balanced.  The standalone agrees at
+   774/89 on both the commented and the comment-stripped body. ***
 
    *** THE CENSUS AND THE SHAPE DECIDED THIS BODY, NOT THE ROW COUNT, and the
    numbers are on the record.  Decoded from the 32-bit words inside the
    function's symbol range, candidate against target:
 
-       body                 words / rows   subu   addu   or    lui
-       ------------------   ------------   ----   ----   ---   -----
-       TARGET                       774      0     84     0      57
-       LIVE                     774 / 102    0     86     0      57
-       measured, NOT taken      774 / 100    1     86     0      57
-       REJECTED on census       774 / 101    0     86     0      58
+       body                 words / rows   subu   addu   or    lui   nop
+       ------------------   ------------   ----   ----   ---   ---   ---
+       TARGET                       774      0     84     0     57    74
+       LIVE (visit 9b)          774 /  89    0     85     0     57    74
+       visit 9's cast body      774 / 101    0     85     0     57    74
+       visit 8's body           774 / 102    0     86     0     57    75
+       measured, NOT taken      774 / 100    1     86     0     57    75
+       REJECTED on census       774 / 101    0     86     0     58    75
 
-   The 774/100 body is two rows better and emits ONE `subu' where the target
-   has NONE anywhere in this function; at zero aligned rows every opcode must
-   match, so an opcode class the target has nowhere is a word that can never
-   match -- a known-wrong instruction rather than an unexplained row.  That is
-   this park's own precedent: VISIT 7 deleted the `cn' pair at EQUAL rows
-   because it carried the body's only `or'.  The live body pays its word with
-   a `nop' instead (75 against the target's 74), which is an extra instance of
-   a class the target HAS.  The 774/101 cell is one row better still and is
+   THE CAST BODY WAS THE FIRST IN THIS PARK WITH NO SURPLUS `nop', AND THE
+   SCOPE CHANGE IS CENSUS-NEUTRAL ON TOP OF IT.  Both read `addu +1  lhu -1
+   lw +3  sh -1  sll -1  sra -1' -- eight units of mismatch against visit 8's
+   twelve -- and 108 positional mnemonic mismatches against visit 8's 109,
+   decoded word by word.  So the twelve rows the scope change closes are
+   pure DISPLACEMENT: not one of the 774 decoded words changes class.
+
+       aligndiff's partition      visit 8   the cast   LIVE (89)
+       ------------------------   -------   --------   ---------
+       register-only                  37        38         38
+       immediate/displacement         23        22         10
+       opcode                          8         9          9
+       position (insert/delete)       34        32         32
+       independent                    98        97         85
+       branch displacements            4         4          4
+
+   -- the scope change takes thirteen rows off the IMMEDIATE/DISPLACEMENT
+   class and nothing else, which is what a stack-slot renumbering looks like.
+   The one metric that moved the wrong way is the OPCODE class, 8 -> 9 at the
+   cast; that is a re-pairing artefact and not a new wrong instruction,
+   because the candidate still has NO mnemonic class the target lacks, the
+   whole-body delta is strictly smaller in every class, and the body gains an
+   aligned run at words 584..600 that visit 8's did not have.
+
+   The 774/100 body is one row better than the live one and emits ONE `subu'
+   where the target has NONE anywhere in this function; at zero aligned rows
+   every opcode must match, so an opcode class the target has nowhere is a
+   word that can never match -- a known-wrong instruction rather than an
+   unexplained row.  That is this park's own precedent: VISIT 7 deleted the
+   `cn' pair at EQUAL rows because it carried the body's only `or'.  The
+   774/101 cell in the last row is a DIFFERENT 101 from the live one and is
    rejected for a different reason: 58 `lui' against 57, i.e. it deletes an
    address materialisation the target performs.  Rows are the proxy; shape and
    census are the constraint.  Both rejected bodies are written out in VISIT 8
    and either is a four-line edit away. ***
+
+   ===================================================================
+   VISIT 9b, 2026-12-02 -- 101 -> 89 ON ONE SCOPE CHANGE, AND DECLARATION
+   SCOPE IS A DIFFERENT LEVER FROM DECLARATION ORDER
+   ===================================================================
+
+   THIS CHANGE CAME FROM A CONCURRENT AGENT AND ITS FULL WRITE-UP IS COMMITTED
+   SEPARATELY at `docs/dng-parks/bodies/func_lo16_80019AF8_scope_774_89.c' and
+   its `.NOTES.txt' (commit fa015c0b).  Read those for the slot table and the
+   legality screen.  What is recorded here is the change, the mechanism, and
+   the re-verification done when the body was placed in this park.
+
+   THE CHANGE IS ONE EDIT on the 774/101 body: `s8 *pc' is DELETED from the
+   outer declaration block and re-declared in a NESTED BLOCK that opens AFTER
+   `idx = y * *(s32 *)D_8001F660 + x;', with the `if (*pc > 0) ... else ...'
+   region re-indented into it.  The bare `__asm__("")' stays exactly where it
+   was, inside the moved region.  774/101 -> **774/89**, ZERO words.
+
+   THE MECHANISM, AND IT RETIRES A CLAIM THIS PARK MADE TWICE.  Stack slot
+   offset is STRICTLY MONOTONE IN PSEUDO NUMBER -- `reload1.c:759' walks
+   `alter_reg (i, -1)' over the pseudos ASCENDING, before any spilling -- and
+   all eleven slots in this function obey it with no exception:
+
+       slot   pseudo   what it is
+       ----   ------   ----------------------------------------
+       0x78      81    `s16 x'
+       0x80      82    `s16 y'
+       0x88      96    `s32 lim'
+       0x8C      97    `s8 *pc'          <- the only DECLARED one of the three
+       0x90     182    sign-extension temp of `s16 y'
+       0x94     188    sign-extension temp of `s16 x'
+       0x98     222    body temp
+       0x9C     252    body temp
+       0xA0     613    `&fl' / `&cnt' address temp
+       0xA4     796    body temp
+       0xA8     799    body temp
+
+   Pseudos 182 and 188 are created by EXPANDING the `idx' statement, so NO
+   DECLARATION LIST CAN REACH THEM.  Permuting the outer block only
+   redistributes the numbers 80..110 among themselves; narrowing a SCOPE
+   creates the pseudo later and carries it ACROSS a body temp.  The candidate
+   had `pc'(97) < sx(y)(182) < sx(x)(188) and the target has
+   sx(y) < sx(x) < `pc' -- so the twelve rows were never a 3-cycle of
+   declarations, they are ONE DISPLACEMENT of `pc' from below the two temps to
+   above them, which only APPEARS as a 3-cycle of offsets.
+
+   THE GUARD WAS WATCHED FIRING: the same block opened ONE STATEMENT EARLIER,
+   above `idx = ...', reads **774/101 -- exactly the old base**.  So the lever
+   is not "a narrower block" but "a pseudo created after the sign-extend
+   temps".  `s8 *pc = &fl[idx];' as an initialiser instead of a separate
+   assignment is also 774/89.
+
+   RE-VERIFIED HERE AFTER PLACING THE BODY: pristine `parksplice' -> 774 words
+   / 89 aligned differences; `ovlverify' 774/774, 144 differing (masked);
+   `relcand' 0 mismatch; the comment-stripped body measures 774/89 too, so no
+   park comment is load-bearing.  Census unchanged from the cast body on every
+   class (`subu' 0, `or' 0, `lui' 57/57, `nop' 74/74, histogram `addu +1
+   lhu -1  lw +3  sh -1  sll -1  sra -1'), and the twelve rows come entirely
+   off `aligndiff's IMMEDIATE/DISPLACEMENT class, 23 -> 10.
+
+   WHAT IT DOES NOT TOUCH: regions 23, 24 and 25 are unchanged, so everything
+   VISIT 9 records about them still stands, and route 1 is still the only
+   change ever measured here that closes region 23.
+
+   AND EVERY AXIS VISIT 9 SWEPT WAS RE-PRICED ON THIS BODY -- see the
+   RE-PRICED ON 89 rows in the tables below.  The answer did not move on any
+   of them, which is itself the result worth carrying: a sibling park had a
+   split swing from +9 rows to -13 across four allocation moves, and this
+   allocation move is a twelve-row one.
+
+   ===================================================================
+   VISIT 9, 2026-12-02 -- 102 -> 101, AND THE ROW CAME OFF THE RESIDUE'S OWN
+   ROWS AFTER FOUR AXES WERE SWEPT TO EXHAUSTION AND CAME BACK EMPTY
+   ===================================================================
+
+   THIS VISIT'S OWN BODY: 774 words, 774 target, 101 ALIGNED ROWS, two changes,
+   written out in the top block; visit 9b then took it to 89.  The visit ran
+   **51,391 measured cells across ten axes** with 733 non-compiling (all of
+   them type-incompatible merges, malformed casts, and pairs or splits of `pc'
+   outside its new nested block), a canary re-read after every name of every
+   sweep, and **NOT ONE of the four axes it was dispatched on produced a cell
+   that beats its base, on any of the three bodies**.  The row came from
+   reading region 26's two instruction streams side by side.
+
+   ===================================================================
+   THE CHANGE: A CAST AT A USE, WHICH NO TOOL IN `tools/decomp' SWEEPS
+   ===================================================================
+
+   REGION 26 WAS -1 WORD WITH `addu +1  sll -1  sra -1' AND THE ROWS SAY WHY.
+   Target words 586 and 587 are `sll $v0, $v0, 16' and `sra $s0, $v0, 16',
+   and 589 is `bltz $s0'; the candidate had `move s3,v0' and `bltz s3'.  So
+   the target SIGN-EXTENDS func_lo16_8001A768's return before testing it, and
+   that extension is the whole of region 26.  Commit 6de4cb1d landed that
+   callee as `s32 func_lo16_8001A768(...)' where this park had declared `s16',
+   so the extension stopped being reachable through the prototype -- the same
+   park rot visit 8 recorded as one word and two rows, which also cost THIS
+   row and was not noticed because the park had no cast axis.
+
+   THE PLACEMENT IS THE WHOLE LEVER, and a narrowed declaration is nowhere
+   near it:
+
+       spelling                                       words / rows
+       --------------------------------------------   ------------
+       `(s16)' on the RETURN                 <- KEPT    775 / 102
+       `(s16)' at the `nxt >= 0' test                   775 / 104
+       `(s16)' in the func_lo16_8001AC4C argument       775 / 104
+       return + test                                    775 / 102
+       return + AC4C argument                           775 / 102
+       test + AC4C argument                             775 / 106
+       all three                                        775 / 105
+       `s16 nxt' AT THE DECLARATION                     779 / 309
+       `s16 nxt' + the cast on the return               779 / 309
+       `s16 nxt' + dropping the `(s16)' on the seed     779 / 309
+
+   -- the brief's "a narrowed declaration and a cast at a use are not
+   interchangeable" at its widest spread yet: five words and 207 rows between
+   the two spellings of the same narrowing.
+
+   AND THE PAYER IS A DELETION.  Visit 8's `do'-`while (0)' round the `lim'
+   pair was its +1-word payer for the `q2' split; the cast pays that word
+   instead, so the wrapper has nothing left to buy.  Measured on the cast
+   body:
+
+       payer                                       words / rows
+       -----------------------------------------   ------------
+       the wrapper KEPT + a second bare pair below   774 / 101
+       a bare pair below `cc = &cnt[idx][...]'       774 / 101
+       the wrapper REPLACED by the bare pair <- KEPT 774 / 101
+       no pair here at all                           774 / 111
+       a second pair INSIDE the wrapper              775 / 102
+       the wrapper nested to depth 2                 775 / 102
+       a pair on `nr' at the same anchor             775 / 102
+       a pair on `d'                                 781 / 127
+       a pair on `idx'                               780 / 302
+
+   **THE THREE 774/101 SPELLINGS WERE DECODED WORD BY WORD AND ARE ONE BODY:
+   774 words EQUAL, 0 DIFFERING.**  So the wrapper is pure source noise on
+   this body and the spelling to keep is the one carrying ONE device instead
+   of two -- this park's own precedent for preferring the cell that REMOVES a
+   device at equal rows, now with byte equality behind it rather than a
+   histogram.
+
+   ===================================================================
+   VISIT 9's LEAVE-ONE-OUT ON THE 774/101 BODY
+   ===================================================================
+
+       dropped                            on the live body
+       --------------------------------   ---------------------------
+       the `nn' hoist                     774 / 112   (worth 11)
+       the `lim' PAIR                     774 / 111   (worth 10)
+       the `q' pair                       774 / 107   (worth 6)
+       the `nr' carrier on `*cn'          774 / 106   (worth 5)
+       the `(s16)' cast on the `idx' seed 774 / 104   (worth 3)
+       the `i = 4' move                   774 / 104   (worth 3)
+       `pm'                               774 / 103   (worth 2)
+       the `mm' hoist                     774 / 101   EXACTLY INERT
+       the bare `__asm__("")'             774 / 101   INERT -- kept
+       the `(s16)' cast on the RETURN     773 / 103   one word SHORT
+       the `q2' SPLIT                     775 / 106   one word LONG
+       the 16-bit `rh'                    771 / 111
+       BOTH hoists (`nn' and `mm')        774 / 115
+       either `nr' pair                   765 / 301
+       both `nr' pairs                    764 / 300
+
+   **`mm' IS EXACTLY INERT ALONE AND WORTH 3 ROWS ONCE `nn' IS GONE** -- the
+   brief's contingent-device shape, on this park, in the direction that says
+   do not delete it: it is also the only reference to `pm', which is worth 2.
+   Every other inherited device still pays and none of them moved more than a
+   row from visit 8's figures.
+
+   ===================================================================
+   JOB 1 -- THE NAME-SPLIT AXIS, SWEPT TO EXHAUSTION AND CLOSED.  4539 CELLS,
+   0 NON-COMPILING, NOT ONE CELL BEATS THE BASE AT ANY WORD COUNT
+   ===================================================================
+
+       sweep                                 base       cells  result
+       -----------------------------------   ---------   -----  ------------
+       single split, EVERY split point of
+         EVERY local, suffix AND prefix      774 / 102     414  min = BASE
+         re-priced on the cast body          774 / 101     414  min = BASE
+         RE-PRICED ON 89                     774 /  89     412  min = BASE
+       3-way split of one local (all
+         ordered pairs of split points)      774 / 102    1315  min = BASE
+         re-priced on the cast body          774 / 101    1315  min = BASE
+         RE-PRICED ON 89                     774 /  89    1318  min = BASE
+       CROSS-LOCAL composition of splits     774 / 102    2198  min = BASE
+         RE-PRICED ON 89                     774 /  89    2206  min = BASE
+       the NEW declaration's SLOT: the 9
+         distinct inert splits x 34 slots    774 / 102     612  min = BASE
+
+   **AND THE AXIS IS INSENSITIVE TO THE TWELVE-ROW ALLOCATION MOVE.**  On the
+   89 body the sweep returns the SAME SEVENTEEN inert cells in the same order,
+   the same -1-word floor (`dd' k=1 at 773, now 91), the same +1-word floor
+   (`i' k=1 at 775, now 103), and the same deepest losses.  That matters
+   because the brief's standing warning is that a split's sign can invert
+   across an allocation move -- here a twelve-row move left every cell's
+   RELATIVE position unchanged, so the negative is a property of the body's
+   partition structure and not of one allocation.  The four non-compiling
+   cells on the 89 body are prefix-form splits of `pc', whose declaration is
+   now inside a nested block that the fresh outer declaration cannot serve.
+
+   31 splittable locals (`fl' and `cnt' excluded -- a "split" of an array is a
+   second ARRAY, not a second pseudo), every occurrence boundary, in BOTH the
+   suffix form (occurrences k..n renamed) and the prefix form (1..k-1), which
+   give the same partition with the two pseudos declared the other way round.
+   **THE EIGHT NAMES VISIT 8 NAMED AS NEVER SPLIT ARE ALL IN IT** -- `idx',
+   `x', `y', `i', `j', `cc', `cn', `base' -- and so is every other local.
+   Canary after each of the 31 names, 0 non-compiling in 4539 cells.
+
+   SEVENTEEN CELLS ARE EXACTLY INERT AND THEY ARE EXACTLY THE NATURAL
+   DISJOINT-REGION SPLITS: `cx', `cy' and `rc' at the boundary between the two
+   mutually exclusive arms of `if (*pc > 0)'; `r' at the second
+   `r = func_800A6D30()'; `i' at three of its loops; `q' at the counting loop;
+   `y' at its last region.  So the compiler ALREADY hands those regions
+   separate quantities and a fresh name buys nothing there.  Everything else
+   is far worse -- the best cell one word SHORT is 773/104 (and that cell is
+   ILLEGAL: it drops `dd = d;' before `&dd' is passed), the best one word LONG
+   is 775/116, and the deepest cells lose 26 words.
+
+   AND THE NEW DECLARATION'S SLOT IS FLAT WHERE THE SPLIT IS INERT.  612 cells
+   produce only FOUR distinct outcomes (101, 116, 122, 173) and every inert
+   split is inert at all 34 slots.  Visit 8 closed declaration order to a
+   fixed point for the 33 declarations the body HAS; this closes it for the
+   34th that a split would add.
+
+   **SO THE AXIS SATURATES AT THE ONE SPLIT THE BODY ALREADY CARRIES, AND IT
+   SATURATES FOR A REASON RATHER THAN BY COINCIDENCE.**  Re-priced on the new
+   allocation it is the same answer, which is the sibling park's "re-price
+   after every allocation move" run and come back negative -- worth recording
+   as such, because a negative measured on ONE allocation is what that sibling
+   showed to be worthless.
+
+   ===================================================================
+   JOB 2 -- THE MERGE MIRROR: THE FULL CROSS, SAME-TYPE AND CROSS-TYPE IN ONE
+   SWEEP, AND IT IS A CLEAN NEGATIVE ON BOTH BODIES
+   ===================================================================
+
+       cross                            base       ordered  compiled  result
+       ------------------------------   ---------   -------  --------  -----
+       every ordered pair A -> B        774 / 102      930       488   = BASE
+       re-priced on the cast body       774 / 101      930       488   = BASE
+       RE-PRICED ON 89                  774 /  89      930       480   = BASE
+
+   Delete local A, rename its references into B, keep B's declaration and
+   type.  The 442 that do not compile are the type-incompatible half, which is
+   the cross-type space the brief says to run rather than shortlist.
+
+   THE SHORTLIST THE BRIEF ASKS FOR, read off THIS function's own `;; Function
+   func_lo16_80019AF8' section of `.lreg'/`.greg', with `Register N used'
+   CHECKED TO EXIST so a zero is "crosses no call" and not "no allocno":
+
+       local  pseudo  refs  crosses  hard reg
+       -----  ------  ----  -------  --------------------------------
+       rc       86     18      0     3  $v1   <- caller-saved, no call
+       cn       90      9      0     3  $v1   <-
+       rn       92      9      0     5  $a1   <-
+       j       100     28      0     7  $a3   <-
+       nn      103      2      0     3  $v1   <-
+       mm      104      2      0     2  $v0   <-
+       r       109      6      0     3  $v1   <-
+       q        87     10      1    16  $s0
+       nxt     102     29      1    19  $s3
+       rh      108     12      2    21  $s5
+       base     85     16      3     8  $t0
+       cc       89     12      3    21  $s5
+       d        95     18      3    30  $fp
+       rw      107      9      3    30  $fp
+       room     84     23      4    16  $s0
+       i        99     73      5    17  $s1
+       pc       97     12      7    --  SPILLED (no disposition)
+       idx     101     83     13    18  $s2
+       y        82     19     15    --  SPILLED
+       x        81     27     16    --  SPILLED
+       nr       98     40     18    23  $s7
+       g        83      9     18    --  SPILLED
+       lim      96     23     25    --  SPILLED
+       dd, qq, pm, cx, cy, rx, ry, q2      NO ALLOCNO AT ALL
+
+   SEVEN of the 23 register locals are the shortlist and every one of their
+   2 x 22 merges was measured.  The eight with no allocno are the warning the
+   brief records: `pm' is deleted because cse propagates `&g->unk_16' into its
+   one use, `cx'/`cy'/`rx'/`ry' are carried by post-cse block temps, `dd' is
+   address-taken, and `q2' and `qq' never become quantities -- a `crosses 0'
+   read off any of them would have been a fabricated row in the table.
+   Five locals are allocnos that got NO hard register -- `x', `y', `g', `lim'
+   and `pc' have no `Register N in ...' disposition, so global_alloc failed to
+   place them.  (This sentence originally added "which is the same fact as
+   `greg's `Spilling reg 9.' / `10.' / `65.''.  It is NOT: those are reload
+   choosing the HARD registers $t1, $t2 and $lo, all below
+   FIRST_PSEUDO_REGISTER, and there is no `Register N now on stack.' line in
+   the dump at all.  Corrected in the DECLARATION ORDER section.)
+
+   The best +1-word merge is 775/104 (`nn' -> `dd') and the best -1-word is
+   773/122 (`nr' -> `cn'), so no merge composes with anything.  **`q2' -> `q'
+   reads 775/107, which reproduces visit 8's own leave-one-out figure for the
+   `q2' split TO THE ROW** -- the cross's own check that this visit's harness
+   measures what the park measured.
+   AND THE MIRROR THE PARK ASKED FOR IS ALREADY MAXIMALLY APPLIED: the body
+   ALREADY shares `cx', `cy' and `rc' across the two mutually exclusive arms
+   of `if (*pc > 0)', and `rn' across both arms of `if (y)'.  There is no
+   arm-pair in this body holding two different values under two names.
+
+   ===================================================================
+   JOB 3 -- THE TWO-SIDED PAIR GRID: 5611 CELLS WITH `(words, rows)' KEPT,
+   3612 COMPOSITIONS, AND THE MINIMUM IS ONE ROW WORSE THAN THE BASE
+   ===================================================================
+
+       grid                              base       cells  result
+       ------------------------------   ---------   -----  -----------------
+       every cancelled pair at every
+         statement anchor               774 / 102    5611  min 101, see below
+         re-priced on the cast body     774 / 101    5549  min 100, see below
+         RE-PRICED ON 89                774 /  89    5441  min  88, see below
+       `+k'-word x `-k'-word pair
+         compositions, k = 1, 2, 3      774 / 102    2499  min 103
+         re-priced on the cast body     774 / 101    2707  min 111
+         RE-PRICED ON 89                774 /  89    2707  min  99
+       pair x a `-k'-word change from
+         OUTSIDE the pair axis          774 / 102    1113  min 105
+         re-priced on the cast body     774 / 101    1220  min 104
+         RE-PRICED ON 89                774 /  89    1180  min  92
+
+   -- 10286 two-sided compositions over three bodies, 0 non-compiling, and the
+   minimum on every one of them is WORSE than its own base.  On the 89 body
+   the k=1 grid cannot even start well, because the -1-word pair cell that
+   paid at 101 (`lim++; lim--;' before `cc = ...') is now IN the body and the
+   best remaining -1-word cell is 109.
+
+   181 anchors x 31 names (179 on the new body), the anchors derived from the
+   text so a pair is never inserted between a controlling expression and its
+   block, canary after each of the 31 names, 0 non-compiling in 11160 cells.
+
+   THE ONLY SUB-BASE SINGLE CELL ON ANY OF THE THREE BODIES IS `refsweep's
+   ROUND-0 FIND, REPRODUCED AND REJECTED FOR THE FIFTH TIME: `cn++; cn--;'
+   between `cn = &cnt[nxt][...]' and `if (y)' is 774/101 on visit 8's body,
+   **774/100 on the cast body and 774/88 on the 89 body**, and censused all
+   three times it carries **`or' 1 against the target's 0**.  On the new body its histogram is otherwise the
+   best this park has seen -- `lhu -1  lw +3  or +1  sh -1  sll -1  sra -1' --
+   which makes it the sharpest form of the rule: a cell can improve six
+   classes and still be unadoptable because of a seventh the target has
+   NOWHERE.  The only other sub-base cells are `dd++; dd--;' above
+   `room->unk_0C = 1;' at 776/100 and above `rn = &base[nxt];' at 775/101,
+   both census-clean and both off-word, with no partner on either side (the
+   best -1-word cell on the new body is 773/121 and the best -2 is 772/118,
+   because the `lim' pair that used to be the -1-word payer is now IN the
+   body).
+
+   THE TWO-SIDED RESULT IS THE STRONGEST STATEMENT THE AXIS HAS PRODUCED HERE:
+   2450 of the 2499 compositions land WORD-EXACT and the minimum is **103, one
+   row WORSE than the base**.  The best available two-sided pair is
+   `dd++; dd--;' before `rn->unk_0C = 1;' (775/102) composed with
+   `lim++; lim--;' before `cc = &cnt[idx][...]' (773/103) -- and that `lim'
+   cell is the SAME -1-word cell the cast composes with at 101.  **So the pair
+   axis HAD the payer and no winner to spend it on; what it was missing was a
+   +1-word change costing ZERO rows, and a cancelled pair cannot be one.**
+   That is the precise shape of why refsweep could come back empty eight
+   visits running on a body with a row available.
+
+   AND THE PARK'S STANDING 776/98 OFFER IS CLOSED.  The near-miss -- a `dd'
+   pair immediately above `room->unk_0C = 1;', 776/98 on the old-unit 774/99
+   body -- re-measures **776/101** here, and the "-2-word change from OUTSIDE
+   the pair axis" it asked for now exists and was run: route 1 in the outer
+   `do' is 772/116 and the composition is **774/116**.  The offer does not pay.
+
+   ===================================================================
+   THE OTHER SIX AXES VISIT 9 RAN
+   ===================================================================
+
+       axis                                     base      cells  nc  result
+       --------------------------------------   ---------  -----  --  -------
+       `constsweep.py', NEVER RUN ON THIS PARK  774 / 102     36   0  negative
+       the same axis WIDENED: every literal,
+         every occurrence-suffix, six anchors,
+         three carrier widths                   774 / 102   1731   0  = BASE
+       the WRAPPER axis on a NEW one-word-short
+         body (`lim' pair alone, 773/103)       773 / 103   4124   1  floor
+                                                                      774/103
+       CAST AT A USE: every assignment's RHS
+         and every call expression, six widths  774 / 101    756  60  min 100,
+                                                                      ILLEGAL
+         the same on visit 8's body             774 / 102    756  60  see below
+       CAST AT AN ARGUMENT or a binary OPERAND
+         (26 argument + 78 operand positions
+         x six widths) -- the form that reaches
+         regions 24 and 25's fault class        774 / 101    624   0  min 100,
+                                                                      ILLEGAL
+       BOTH cast forms RE-PRICED ON 89           774 /  89   1380  60  min 88,
+                                                                      ILLEGAL
+       STATEMENT PLACEMENT across the 23/24/25
+         boundary: all 120 orders of the five
+         statements between the search loop and
+         the inner `do', x 4 slots for
+         `base = D_800E2970_s;'                 774 / 102    480   0  = BASE,
+                                                                      20-way
+       route 1 RE-BASED on the new unit: the
+         `cb = cnt;' SET POSITION at every
+         statement anchor                       774 / 102    181   0  773/109
+       the TWO-POINTER route-1 space            774 / 102     24   0  777/171
+
+   THE WRAPPER SWEEP IS THE ONE WORTH READING, because it is the comparison
+   that decided the payer.  A wrapper is a +1-word payer, so the body to sweep
+   it on is one word SHORT -- and the pair grid produced a NEW one with a clean
+   census (`lim++; lim--;' before `cc = ...', 773/103, `lui' 57/57, no alien
+   mnemonic, `nop' already back to parity).  4124 cells over 129 statements x
+   (one `do'-`while (0)' + the duplicated arm over 31 locals) later, its floor
+   is **774/103, TWO ROWS WORSE THAN THE CAST**.  `break;' statements were
+   excluded from the `do'-`while (0)' form, where a `break' would leave the
+   wrapper instead of the enclosing loop.
+
+   THE CAST SWEEP'S OWN FLOOR FAILS A TEST ITS SWEEP DOES NOT APPLY -- AND FOR
+   A FOURTH KIND OF REASON.  Visits 7 and 8 rejected three sweep floors on the
+   CENSUS (a `subu', a 58th `lui', an `or').  This one fails on LEGALITY: its
+   best cells are 776/100 and 775/101 and every one of them casts the RHS of
+   `cn = &cnt[nxt][((dd + 4) & 7) >> 1];' to `(s8)', `(s16)' or `(u8)' --
+   **TRUNCATING A POINTER**.  The next is `(u8)' on the A768 return at
+   773/103, which truncates the -1 "not found" sentinel so `if (nxt >= 0)' can
+   never be false.  **A cast sweep's floor is SYSTEMATICALLY illegal in a way
+   a cancelled-pair sweep's is not, because narrowing is a semantic change and
+   a cancelled pair is not.**  Run on visit 8's body the same sweep has a
+   word-exact floor of 774/101 at `y = (s8)(idx / *(s32 *)D_8001F660);', whose
+   census is CLEAN (`lui' 57/57, no alien) but whose histogram is visit 8's --
+   twelve units of mismatch and `nop +1' -- and whose legality rests on `y'
+   being at most 3 at run time rather than on the program.  Composed onto the
+   visit-9 body it is EXACTLY INERT (774/101), so the two routes to 101 are
+   the same row reached differently, and the one taken is the one that does
+   not narrow a value.
+   **AND THE SWEEP FOUND THE ADOPTED CELL TOO**: `(s16)' on the A768 call is
+   775/102 in its own table on visit 8's body, ranked below the illegal cells
+   by a row-first ordering.  So the cast axis IS mechanisable; it had simply
+   never been swept, and its floor needs a legality screen the way a
+   word-exact body needs a census.
+   THE ARGUMENT/OPERAND FORM BEHAVES THE SAME WAY AND IS THE ONE THAT MATTERS
+   FOR WHAT IS STILL OPEN: 624 cells, 0 non-compiling, and its only sub-base
+   cells are `(s8)'/`(s16)' on `cnt[0]' in the func_lo16_8001A768 argument at
+   776/100 -- a pointer truncation again.  The useful negative in it is that
+   `(s16)' on the `0' arguments of func_800A6DA4 is 773/107, a clean -1-word
+   cell at six rows' cost, which is the only payer the axis offers and has no
+   winner to spend it on.
+
+   STATEMENT PLACEMENT IS A 20-WAY PLATEAU, NOT A POINT.  20 of the 120 orders
+   read 774/102 and the rest 105 or worse; the whole lever is that `i = 4;'
+   must sit ABOVE `nxt = (s16)idx;', and `base = D_800E2970_s;' is flat across
+   all four of its slots.  So the park's "the `i = 4' move, worth 3 rows" is a
+   THRESHOLD like the `pc' relocation and nothing finer is reachable.  The two
+   `func_800A6D30' calls were NOT transposed: that would change the RNG
+   sequence and is not a placement question.
+
+   ===================================================================
+   ROUTE 1 RE-BASED, AND THE TWO-POINTER SPACE THAT REGION 23 ACTUALLY WANTS
+   ===================================================================
+
+   ROUTE 1 IS A DIFFERENT CHANGE ON THE NEW UNIT THAN THE PARK RECORDS: it is
+   now ONE word short, not two, and FLAT in the number of uses.
+
+       `cb = cnt;' position                      1 use    2 uses   3 uses
+       ---------------------------------------  --------  -------  -------
+       top of the inner `do' (4 anchors, all)   773/109   773/109  773/109
+       the outer `do', after `room = &base[idx]' 774/112  772/163  772/116
+       set and NEVER USED                       774/102   --       --
+       the `nr < 2' arm                         771/156   --       --
+
+   Its census at 773/109 is `addu +2  lhu -1  lw +1  nop +2  sh -1  sll -2
+   sra -2': **REGION 23 IS CLOSED**, exactly as the park says, and the surplus
+   `lw' falls from +3 to +1 -- but regions 24/25/26/27 open to +3/-2/-1/-1 and
+   it is eight rows behind.  Composed with the cast it is 774/107.
+
+   AND THE TWO-POINTER SPACE IS REFUTED ON PRICE, WHICH MATTERS BECAUSE IT IS
+   THE SHAPE REGION 23 ACTUALLY WANTS.  Read off the rows: target word 553 is
+   `addiu $s6, $sp, 0x30' and 554 is `addu $s7, $s6, $v1', so the target forms
+   `&cnt[0][0]' INSIDE the outer loop and keeps it in a CALLEE-SAVED register,
+   then forms `&cnt[idx][0]' from it.  Our build HOISTS `&cnt[0][0]' to the
+   loop preheader -- which IS region 23 -- and SPILLS it (`addiu t2,sp,48' +
+   `sw t2,160(sp)', which is region 23's entire `addiu +1  sw +1'), then
+   RELOADS it at each use (`lw t1,160(sp)', `lw t2,160(sp)'), which is the
+   whole-body `lw +3'.  **The park's route 1 only ever varied ONE pointer.**
+   Writing BOTH -- `u8 (*cb)[4] = cnt' and `u8 *cr = cb[idx]' -- over three
+   `cb' positions x two `cr' positions x four use subsets is **777 to 779
+   words and 167 to 317 rows**: the second pointer costs four to six words.
+   So the mechanism is read correctly and no C spelling of it is affordable.
+   What the residue wants is for the hoisted address to have a SHORTER live
+   range, so its priority clears a callee-saved register; neither naming it
+   nor referencing it more does that, which is exactly what route 1's
+   flatness in the number of uses says.
+
+   ===================================================================
+   AND ALL THREE REMAINING REGIONS ARE ONE DIAGNOSIS: `loop.c' CARRIES AN
+   INVARIANT OUT OF THE INNER `do' THAT THE TARGET RECOMPUTES INSIDE IT
+   ===================================================================
+
+   REGION 23 is `&cnt[0][0]', hoisted to the loop preheader and spilled where
+   the target forms it inside the outer loop and keeps it in $s6 (above).
+   REGIONS 24 AND 25 ARE THE SAME SHAPE WITH A SIGN EXTENSION.  Candidate
+   words 562/563 are `sll a0,a0,0x10' / `sra s6,a0,0x10' -- the `s16'-to-`s32'
+   conversion of `y' for the func_lo16_8001A768 argument -- and they sit in
+   REGION 24, before the `jal func_lo16_8001A710'.  The target's are words
+   581/582, `sll $a2, $t2, 16' / `sra $a2, $a2, 16', in REGION 25, and they
+   operate on a value it has just RELOADED NARROW: target 561/562 `sh $a0,
+   0x80($sp)' / `sh $a1, 0x78($sp)' spill both halfwords and 575 `lhu $t2,
+   0x80($sp)' brings one back.  So the target spills `y' narrow and
+   re-extends at the use, we extend once into a callee-saved register and
+   `move a2,s6' at the use.  That is region 24's `sh -1  lw +2' and region
+   25's `lhu -1  lw +1  sll -1  sra -1' together, and it is the same fault
+   class region 26 had before the cast closed it.
+
+   `(s32)y' IS LOOP-INVARIANT IN THE INNER `do', WHICH IS WHY IT IS HOISTED,
+   AND DE-INVARIANTING IT IS MEASURED AND CATASTROPHIC.  `loop_invariant_p'
+   refuses to move anything whose source register is SET inside the loop, so a
+   cancelled pair on `y' inside the inner `do' would stop the hoist -- and the
+   two-sided grid measured exactly that at every anchor in the loop:
+
+       `y++; y--;' anchor inside the inner `do'     words / rows
+       -----------------------------------------   ------------
+       before `cc = &cnt[idx][...]'                  780 / 285
+       before the func_lo16_8001A768 call            781 / 271
+       before `cn = &cnt[nxt][...]'                  776 / 122
+       anywhere in the `if (nxt >= 0)' tail          779 / 269
+       before `i--' / `d = (d + 2) & 6'              780 / 272
+
+   five to seven words LONG and 20 to 220 rows worse, because the same set
+   also de-invariants the `y * (0x40 / D_8001F664)' arithmetic and the arm
+   test.  The park's route 2 (`y' recomputed inside the inner `do', 782/281)
+   is the explicit form of the same thing and is already refuted.  **So the
+   mechanism behind the whole remaining residue is read and BOTH source-level
+   handles on it -- naming the value, and giving it a second set -- are priced
+   and unaffordable.  What is not tried is reaching `move_movables' any other
+   way.**
 
    ===================================================================
    VISIT 8, 2026-12-02 -- THE UNIT CHANGED UNDER THIS VISIT, AND THE BODY IS
@@ -143,14 +729,31 @@
    DECLARATION ORDER, THE FIRST SWEEP OF IT ON THIS PARK: 3 ROWS
    ===================================================================
 
-   THE PRECONDITION IS MET AND HERE IS THE EVIDENCE.  Three slots spill, read
-   off this function's OWN `greg' section: `Spilling reg 9.', `Spilling reg
-   10.' and `Spilling reg 65.', each printed twice because reload iterates.
-   So `alter_reg' really is handing out stack slots here, and it walks the
-   pseudos in creation order while `allocno_compare' (global.c:587) breaks a
-   priority tie on the allocno INDEX -- that same order.  Reordering
+   THE PRECONDITION IS MET, BUT **NOT FOR THE REASON THIS SECTION ORIGINALLY
+   GAVE, AND THE WRONG REASON WAS ASSERTED TWICE.**  This paragraph used to
+   read `Spilling reg 9.', `Spilling reg 10.' and `Spilling reg 65.' in the
+   `.greg' as THREE SLOTS SPILLING.  It is not: each triple follows
+   `;; Need 2 regs of class GR_REGS', `;; Need 1 reg of class LO_REG' and
+   `;; Need 1 reg of class MD_REGS', and 9, 10 and 65 are HARD registers
+   ($t1, $t2, $lo), all three below FIRST_PSEUDO_REGISTER (80 here), so they
+   cannot be pseudos.  There is NO `Register N now on stack.' line anywhere
+   in the dump -- 0 in `greg', 0 in `lreg'.  That is reload CHOOSING its
+   reload registers.
+   The precondition is nevertheless met, from the right line: `alter_reg'
+   hands out ELEVEN stack slots in this function (0x78, 0x80, 0x88, 0x8C,
+   0x90, 0x94, 0x98, 0x9C, 0xA0, 0xA4, 0xA8), and the five declared locals
+   with no `Register N in ...' disposition -- `x', `y', `g', `lim' and `pc' --
+   are the quantities global_alloc failed to place.  `alter_reg' walks the
+   pseudos in CREATION order and `allocno_compare' (global.c:587) breaks a
+   priority tie on the allocno INDEX, which is that same order.  Reordering
    uninitialised block-scope declarations cannot change what the function
    computes, so there is nothing to gate and no device to price.
+   **AND THE SWEEP BELOW IS A REAL FIXED POINT THAT CANNOT REACH THE BIGGEST
+   SLOT FAULT IN THIS FUNCTION.**  Stack slot offset is strictly monotone in
+   pseudo number (`reload1.c:759'), so permuting this list only redistributes
+   pseudo numbers within the declared range -- it can never carry a declared
+   local across a BODY TEMP.  Declaration SCOPE can, and that is the twelve
+   rows 774/101 -> 774/89.  See the superseded comment above `s32 nr'.
 
    THE SWEEP, over single relocations AND transpositions, to a fixed point:
 
@@ -2954,6 +3557,124 @@
    WHERE VISIT 6 SHOULD START -- *** DONE.  SEE VISIT 6 AT THE TOP. ***
    ===================================================================
 
+   *** WHERE VISIT 10 SHOULD START.  The live body is 774/89 ON THE UNIT AS
+   IT STANDS AFTER COMMIT 6de4cb1d; if another sibling lands in `ovl_dng_lo16'
+   first, re-measure the committed body from a pristine splice before trusting
+   any figure here -- that is how visit 8's base moved under it and how visit
+   9 found its row.  Residue: net zero words, 85 independent rows, 4 branch
+   displacements, `lui' 57 against 57, no `subu', no `or', and `nop' EXACT at
+   74/74.  REGIONS 8, 26 AND 27 ARE CLOSED and the twelve-row spill-slot
+   rotation is closed; regions 23 at +2 (`addiu +1  sw +1'), 24 at -1
+   (`addiu -1  lw +2  sh -1  sw -1') and 25 at -1 (`addu +1  lhu -1  lw +1
+   sll -1  sra -1') are UNTOUCHED by visit 9b and are what is left, together
+   with a displacement-and-schedule residue in words ~500-620 (slots
+   0xA0/0xA8, the `&fl'/`&cnt' address temps, pseudos 613/796/799).
+   THE TWO LOWER-ROW CELLS STILL ON THE RECORD AND NOT TAKEN are in WHY 102
+   AND NOT THE 100 in visit 8: a 774/100 emitting a `subu' the target has
+   nowhere, and a 774/101 with 58 `lui' against 57.  Do not re-derive either.
+   WHAT VISIT 9 CLOSED AND MUST NOT BE RE-RUN -- **51,391 measured cells
+   across ten axes**, each measured on the base it is quoted against, and the
+   six biggest measured AGAIN on the 774/89 body, where every one returned the
+   same answer with the same internal ordering:
+     * the NAME-SPLIT axis, EXHAUSTIVELY: every split point of every one of
+       the 31 splittable locals in both the suffix and the prefix form, 3-way
+       splits, cross-local compositions, and the new declaration's slot --
+       4539 cells, 0 non-compiling, minimum = the base at every word count,
+       and the same answer re-priced on the 774/101 allocation.  Seventeen
+       cells are exactly inert and they are the natural disjoint-region
+       splits; the axis saturates at the one split the body carries.
+     * the MERGE MIRROR, the FULL ordered cross, same-type AND cross-type:
+       930 pairs, 488 compiling, minimum = the base on both bodies.  The
+       `crosses N call(s)' shortlist is tabulated in VISIT 9 with the
+       no-allocno locals called out, so do not rebuild it.
+     * the TWO-SIDED PAIR GRID: 5611 cells on visit 8's body and 5549 on this
+       one with `(words, rows)' kept for every cell, plus 3612 compositions
+       over k = 1, 2, 3 whose minimum is ONE ROW WORSE than the base.  Its
+       only sub-base single cell is `refsweep's `cn' pair, rejected on the
+       `or' for the fourth time.
+     * `constsweep.py' and a widened version of its axis (1767 cells).
+     * the WRAPPER axis on a new, clean-census one-word-short body (4124
+       cells, floor 774/103 -- two rows worse than the cast that was taken).
+     * the CAST-AT-A-USE axis, on both bodies and in two forms: assignment
+       RHS and whole call expression (756 cells each), then argument and
+       operand positions (624 cells).  **Its floor is systematically ILLEGAL**
+       -- pointer truncations and a truncated -1 sentinel -- which is the
+       fourth distinct kind of test a sweep floor fails in this park.
+     * STATEMENT PLACEMENT across the 23/24/25 boundary, 480 cells: a 20-way
+       plateau at the base, the lever being only that `i = 4;' sits above
+       `nxt = (s16)idx;'.
+     * ROUTE 1 re-based on the new unit (set position at all 181 anchors) and
+       the TWO-POINTER route-1 space (24 cells) -- refuted on price, 773/109
+       and 777 to 779 words respectively.
+     * the park's standing 776/98 OFFER: it is 776/101 here and the -2-word
+       change from outside the pair axis that it asked for composes to
+       774/116.
+     * AND THE 89 RE-PRICING IS ITSELF A RESULT.  Six axes were re-run on the
+       774/89 body -- single splits (412 cells), 3-way splits (1318),
+       cross-local split compositions (2206), the full merge cross (480
+       compiling of 930), both cast forms (1380) and the whole pair grid
+       (5441 compiling of 5611) -- **and every one returned the base as its
+       minimum, with the same internal ordering it had on the 102 and 101
+       bodies**: the same 17 inert splits, the same `dd' k=1 floor one word
+       short, the same illegal pointer-truncation cast floor, the same
+       `refsweep' `or' cell as the only sub-base pair cell.  A twelve-row
+       allocation move did not move any of them.  That is worth recording in
+       the direction the brief does NOT usually warn about: the standing rule
+       is that a negative can invert after an allocation move, and here six
+       negatives measured on three different allocations did not.
+   WHAT IS OPEN, in order:
+   (1) REGIONS 24 AND 25 ARE THE SAME CLASS OF FAULT REGION 26 WAS, AND THAT
+       ONE FELL TO ONE CAST.  Both are -1 word with a sign-extension deficit.
+       Read the rows: target 575 is `lhu $t2, 0x80($sp)' and 581/582 are
+       `sll $a2, $t2, 16' / `sra $a2, $a2, 16', so the target SPILLS `y' as a
+       halfword and RE-EXTENDS it at the func_lo16_8001A768 argument, where we
+       emit `move a2,s6' from one extended copy kept in a callee-saved
+       register.  Region 24's `sh -1' is the matching store.  The cast sweep
+       as written reaches an assignment's RHS, a whole call expression, an
+       argument and a binary operand -- it does NOT reach a cast INSIDE a
+       subscript or a field store, and it cannot express "do not let cse keep
+       one extended copy".  That is where the next row is.
+   (2) REGION 23's SPILL OF `&cnt[0][0]' -- the mechanism is now READ and both
+       source routes are refuted on price (VISIT 9's last section).  What is
+       untried is shortening the hoisted address's live range WITHOUT naming
+       it, i.e. stopping `loop.c's `move_movables' from carrying it to the
+       preheader at all.  Priority is
+       `floor_log2(refs)*refs*10000/live_length' and the hoist makes
+       live_length the whole outer loop; route 1's flatness in the number of
+       uses says refs is not the lever.  No axis this park has swept touches
+       that decision.
+   (3) **DECLARATION SCOPE ON EVERY OTHER LOCAL.**  Visit 9b's lever is new to
+       this project and only ONE name has been tried with it, because `pc' was
+       the only spilled declared local that CAN be narrowed (`x', `y', `lim'
+       and `g' are live function-wide).  But the lever is not confined to
+       spilled locals: narrowing any local's scope moves its pseudo across
+       whatever body temps the intervening statements create, so it reorders
+       stack slots AND allocno indices.  The displacement residue in words
+       ~500-620 sits on slots 0xA0 and 0xA8 (pseudos 613, 796, 799 -- the
+       `&fl'/`&cnt' address temps), and no declared local currently sorts
+       above them; a scope narrowing is the only source-level way to put one
+       there.  Nothing in this park has tried it.
+   (4) The permuter has NEVER been imported on a body below 774/104, and the
+       live body is FIFTEEN rows below that one.  Visit 8's run was worth
+       nothing as found and everything in its rejected +1-word cluster, which
+       is exactly where the cast would have shown up had the printer been able
+       to emit it.
+   (5) The route-1 line composed with the cast is 774/107 (pre-9b), and route
+       1 is still the only change ever measured here that CLOSES REGION 23.
+       It has NOT been re-based on the 89 body, and since 9b changed the slot
+       layout rather than regions 23/24/25, route 1's own region map on the
+       new base is unknown.
+   AND TWO THINGS NOT TO UNDO: the bare `__asm__("")' is INERT and STAYS (the
+   -52-word cross-jumping cliff is only proved not to fire on this
+   allocation, and 9b moved the block it sits in without moving it), and
+   nothing in this body reads an uninitialised local -- re-read why the `ncc'
+   pair went before reintroducing one.
+   AND ONE AXIS THAT IS NOW GENUINELY SPENT: the wider DECLARATION-ORDER
+   permutation, re-based on the 89 body's 32 outer declarations -- 992 single
+   relocations plus 9920 3-cycles, 10912 cells, 0 non-compiling, no
+   word-exact cell below 89.  Do not spend anything there. ***
+
+   SUPERSEDED BY VISIT 9, KEPT FOR THE 102 FIGURES:
    *** WHERE VISIT 9 SHOULD START.  The live body is 774/102 ON THE UNIT AS IT
    STANDS AFTER COMMIT 6de4cb1d; if another sibling lands in `ovl_dng_lo16'
    first, re-measure the committed body from a pristine splice before reading
@@ -3609,26 +4330,42 @@ s32 func_lo16_80019AF8(void)
               `u16' is identical at 774/130, `s32' is 774/131 AND worse in
               shape (region 27 gains `lh +1  lhu -1'). */
     s32 lim;
-    /* VISIT 8: THIS DECLARATION'S POSITION IS WORTH 3 ROWS AND IT IS THE
-       FIRST DECLARATION-ORDER FIND IN THIS PARK.  `alter_reg' hands out stack
-       slots walking the pseudos in CREATION order and `allocno_compare'
-       (global.c:587) breaks a priority tie on the allocno INDEX, which is
-       that same order -- so the declaration list is an allocation lever, and
-       reordering uninitialised block-scope declarations cannot change what
-       the function computes.  Precondition confirmed from this function's own
-       `greg' section: three slots spill, `Spilling reg 9.', `Spilling reg
-       10.' and `Spilling reg 65.'
-       IT IS A THRESHOLD, NOT A POINT.  Declared where it used to be, between
-       `UnkDngRoom2970 *q' and `u8 *qq', the body is 773/109; moved to ANY
-       slot from here to last in the block it is 773/106, and the mirror move
-       of `s32 lim' up above the pointers, plus six transpositions of `pc'
-       against an `s32', read the same.  Thirty-seven cells beat the base in
-       round 0 on the old unit and they are ONE equivalence class: what the
-       allocation cares about is that `pc' sits BELOW the `s32' group, not
-       where exactly.  The sweep reached a fixed point on six bodies and on
-       BOTH units, always through this same relocation.  See DECLARATION
-       ORDER in the header. */
-    s8 *pc;
+    /* *** SUPERSEDED: `s8 *pc' IS NO LONGER IN THIS BLOCK.  Visit 8 put a
+       comment here pricing `pc's position among these declarations at 3 rows
+       and calling it "the first declaration-order find in this park".  The
+       3 rows were real and the sweep behind them was a genuine fixed point --
+       1584 cells per round, six bodies, both units -- but `pc' has since left
+       the outer block altogether for a nested one (see its declaration below
+       the `idx' assignment), which is worth TWELVE rows, so the figure this
+       comment carried is not a property of the live body.  Kept as the
+       pointer to the two corrections it forces:
+       FIRST, DECLARATION ORDER AND DECLARATION SCOPE ARE DIFFERENT LEVERS.
+       Stack slot offset is strictly monotone in PSEUDO NUMBER
+       (`reload1.c:759' walks `alter_reg (i, -1)' over the pseudos ASCENDING,
+       before any spilling) and all eleven slots in this function obey it.
+       Permuting this list only redistributes pseudo numbers WITHIN the
+       declared range, so it can never carry a declared local across a BODY
+       TEMP; narrowing a scope can, because it creates the pseudo later.  Two
+       of the three slots in the fault `pc's move closed are the
+       sign-extension temps of `x' and `y' that expanding
+       `idx = y * *(s32 *)D_8001F660 + x;' creates (pseudos 182 and 188), and
+       no declaration list can reach them.  That is exactly why the 1584-cell
+       fixed point was real AND useless for this fault, and the wider
+       permutation on the new body is a fixed point too: 992 single
+       relocations plus 9920 3-cycles, 10912 cells, no word-exact cell below
+       the base.
+       SECOND, `Spilling reg 9.' / `10.' / `65.' IS NOT THREE PSEUDO SPILLS
+       AND THIS PARK ASSERTED THAT TWICE.  Re-read off this function's own
+       `;; Function' section: each triple follows `;; Need 2 regs of class
+       GR_REGS', `;; Need 1 reg of class LO_REG' and `;; Need 1 reg of class
+       MD_REGS', and 9, 10 and 65 are HARD registers ($t1, $t2, $lo) -- all
+       three below FIRST_PSEUDO_REGISTER, which is 80 here, so they cannot be
+       pseudos at all.  There is NO `Register N now on stack.' line anywhere
+       in the dump (grepped: 0 in `greg', 0 in `lreg', 0 in the whole file).
+       So that is reload CHOOSING its reload registers, not global_alloc
+       spilling quantities.  What IS true is that `alter_reg' hands out
+       eleven stack slots here, which is the precondition the comment wanted;
+       it was stated from the wrong line. *** */
     s32 nr;
     s32 i;
     s32 j;
@@ -3779,106 +4516,110 @@ s32 func_lo16_80019AF8(void)
             for (x = 0; x < *(s32 *)D_8001F660; x++)
             {
                 idx = y * *(s32 *)D_8001F660 + x;
-                pc = &fl[idx];
-                if (*pc > 0)
                 {
-                    rx = func_800A6DA4(0, (u16)(0x40 / *(s32 *)D_8001F660 / 2 - 1)) +
-                         x * (0x40 / *(s32 *)D_8001F660);
-                    ry = func_800A6DA4(0, (u16)(0x40 / D_8001F664 / 2 - 1)) + y * (0x40 / D_8001F664);
-                    rw = func_800A6DA4(0, (u16)(0x40 / *(s32 *)D_8001F660 / 2 - 1));
-                    rh = func_800A6DA4(0, (u16)(0x40 / D_8001F664 / 2 - 1)) + 5;
-                    /* VISIT 6: no `(s16)' cast -- `rh' IS `s16' now, so the
-                       cast the body carried here is redundant and dropping it
-                       is free (774/109 either way).  Do NOT widen `rh' and
-                       keep the cast instead: that is the 774/116 body. */
-                    if (rh < 5)
+                    s8 *pc;
+
+                    pc = &fl[idx];
+                    if (*pc > 0)
                     {
-                        rh = 5;
-                    }
-                    if (func_lo16_80017584(rx - 2, ry - 2, rw + 9, rh + 4) == 0)
-                    {
-                        D_800E2970_s[idx].unk_0A = 1;
-                        func_lo16_80017668(rx - 2, ry - 2, rw + 9, rh + 4, (u16)(idx + 1));
-                        room = &D_800E2970_s[idx];
-                        /* VISIT 7: THE `room++; room--;' PAIR THAT USED TO BE
-                           HERE IS GONE.  It was worth 6 rows on the 774/197
-                           body and it is EXACTLY INERT on the 107 one -- and
-                           not merely equal-scoring: with it removed the whole
-                           instruction stream is BYTE-IDENTICAL, so `aligndiff
-                           -v' output diffs clean against the body that keeps
-                           it.  Deleted rather than kept with a note, the same
-                           way visit 5 deleted the `idx' pair and visit 7 the
-                           `cn' one. */
-                        room->unk_00 = rx + 1;
-                        room->unk_02 = ry + 1;
-                        room->unk_04 = rw + 3;
-                        room->unk_06 = rh - 2;
-                        nr++;
-                        nr--;
-                        nr++;
-                        nr--;
-                        room->unk_08 = func_800A6D30() & 0x60;
-                        /* THE REAL `nr++' GOES BELOW THIS CALL, NOT ABOVE IT,
-                           AND IT IS THE WORD THE TWO HOISTS GIVE AWAY.  The
-                           target emits `addiu $s7,$s7,0x1' at 0x80019EEC --
-                           region 11, i.e. AFTER the `jal func_800A6D30' for
-                           `unk_08' -- and above the call the candidate's
-                           `nr++' instead fills region 10's load shadow, which
-                           the target leaves as a `nop'.  Moving it closes both
-                           regions 10 and 11.
-                           ALONE THIS IS A REGRESSION: 775 words / 180 rows on
-                           the 183 body -- ONE WORD LONG -- so it is only ever
-                           takeable with the two hoists.  The two cancelled
-                           pairs STAY ABOVE the call: moving the whole group
-                           down is 774/165 against 774/155. */
-                        nr++;
-                        *pc = 2;
-                        *(s32 *)cnt[idx] += 0x1010101;
+                        rx = func_800A6DA4(0, (u16)(0x40 / *(s32 *)D_8001F660 / 2 - 1)) +
+                             x * (0x40 / *(s32 *)D_8001F660);
+                        ry = func_800A6DA4(0, (u16)(0x40 / D_8001F664 / 2 - 1)) + y * (0x40 / D_8001F664);
+                        rw = func_800A6DA4(0, (u16)(0x40 / *(s32 *)D_8001F660 / 2 - 1));
+                        rh = func_800A6DA4(0, (u16)(0x40 / D_8001F664 / 2 - 1)) + 5;
+                        /* VISIT 6: no `(s16)' cast -- `rh' IS `s16' now, so the
+                           cast the body carried here is redundant and dropping it
+                           is free (774/109 either way).  Do NOT widen `rh' and
+                           keep the cast instead: that is the 774/116 body. */
+                        if (rh < 5)
+                        {
+                            rh = 5;
+                        }
+                        if (func_lo16_80017584(rx - 2, ry - 2, rw + 9, rh + 4) == 0)
+                        {
+                            D_800E2970_s[idx].unk_0A = 1;
+                            func_lo16_80017668(rx - 2, ry - 2, rw + 9, rh + 4, (u16)(idx + 1));
+                            room = &D_800E2970_s[idx];
+                            /* VISIT 7: THE `room++; room--;' PAIR THAT USED TO BE
+                               HERE IS GONE.  It was worth 6 rows on the 774/197
+                               body and it is EXACTLY INERT on the 107 one -- and
+                               not merely equal-scoring: with it removed the whole
+                               instruction stream is BYTE-IDENTICAL, so `aligndiff
+                               -v' output diffs clean against the body that keeps
+                               it.  Deleted rather than kept with a note, the same
+                               way visit 5 deleted the `idx' pair and visit 7 the
+                               `cn' one. */
+                            room->unk_00 = rx + 1;
+                            room->unk_02 = ry + 1;
+                            room->unk_04 = rw + 3;
+                            room->unk_06 = rh - 2;
+                            nr++;
+                            nr--;
+                            nr++;
+                            nr--;
+                            room->unk_08 = func_800A6D30() & 0x60;
+                            /* THE REAL `nr++' GOES BELOW THIS CALL, NOT ABOVE IT,
+                               AND IT IS THE WORD THE TWO HOISTS GIVE AWAY.  The
+                               target emits `addiu $s7,$s7,0x1' at 0x80019EEC --
+                               region 11, i.e. AFTER the `jal func_800A6D30' for
+                               `unk_08' -- and above the call the candidate's
+                               `nr++' instead fills region 10's load shadow, which
+                               the target leaves as a `nop'.  Moving it closes both
+                               regions 10 and 11.
+                               ALONE THIS IS A REGRESSION: 775 words / 180 rows on
+                               the 183 body -- ONE WORD LONG -- so it is only ever
+                               takeable with the two hoists.  The two cancelled
+                               pairs STAY ABOVE the call: moving the whole group
+                               down is 774/165 against 774/155. */
+                            nr++;
+                            *pc = 2;
+                            *(s32 *)cnt[idx] += 0x1010101;
+                        }
+                        else
+                        {
+                            *pc = 0;
+                            cx = x * (0x40 / *(s32 *)D_8001F660) + (func_800A6D30() & 7) + 6;
+                            cy = y * (0x40 / D_8001F664) + (func_800A6D30() & 7) + 6;
+                            rc = &D_800E2970_s[idx];
+                            rc->unk_00 = cx;
+                            rc->unk_02 = cy;
+                            D_800EA000_s[(cy << g->unk_14) + cx].unk_02 = func_800A6D30() & 0x60;
+                        }
                     }
                     else
                     {
-                        *pc = 0;
                         cx = x * (0x40 / *(s32 *)D_8001F660) + (func_800A6D30() & 7) + 6;
                         cy = y * (0x40 / D_8001F664) + (func_800A6D30() & 7) + 6;
                         rc = &D_800E2970_s[idx];
                         rc->unk_00 = cx;
+                        /* THE BLOCKER SITS ONE STATEMENT EARLIER THAN IT USED TO,
+                           AND THAT IS WORTH A WORD OF SHAPE.  The target
+                           cross-jumps EXACTLY ONE insn of these two copies -- the
+                           final `sh $v0, 0x2($v1)' at .Llo16_8001A0CC -- and keeps
+                           the other 50.  With the `__asm__("")' as the LAST
+                           statement of this arm that one `sh' cannot merge either,
+                           so the body carried two of them (region 14 read `sh +1').
+                           Moved ABOVE the D_800EA000_s store the merge covers that
+                           one `sh' and stops at the asm: 776/193 -> 775/192.
+                           VISIT 7: ON THE 107 BODY THIS DEVICE IS EXACTLY INERT
+                           AND THE STREAM IS BYTE-IDENTICAL WITHOUT IT -- 774/107
+                           either way, same whole-body and per-region histograms,
+                           `aligndiff -v' output diffs clean.  It is KEPT anyway,
+                           as a GUARD rather than as a device: the park's own
+                           visit-1 line says removing it was worth MINUS 52 WORDS
+                           (738 against 790) because cross-jumping then merged
+                           about fifty insns of these two copies.  What has changed
+                           is that the two copies' register allocation has diverged
+                           far enough that `jump.c' no longer finds an identical
+                           insn run to merge, which is the allocation-moved rule
+                           cutting the other way.  Re-converge the two copies and
+                           the 52-word cliff is back, so this one is not safely
+                           deletable on the strength of one inert measurement.
+                           FLAGGED FOR A DECISION, not deleted. */
+                        __asm__("");
                         rc->unk_02 = cy;
                         D_800EA000_s[(cy << g->unk_14) + cx].unk_02 = func_800A6D30() & 0x60;
                     }
-                }
-                else
-                {
-                    cx = x * (0x40 / *(s32 *)D_8001F660) + (func_800A6D30() & 7) + 6;
-                    cy = y * (0x40 / D_8001F664) + (func_800A6D30() & 7) + 6;
-                    rc = &D_800E2970_s[idx];
-                    rc->unk_00 = cx;
-                    /* THE BLOCKER SITS ONE STATEMENT EARLIER THAN IT USED TO,
-                       AND THAT IS WORTH A WORD OF SHAPE.  The target
-                       cross-jumps EXACTLY ONE insn of these two copies -- the
-                       final `sh $v0, 0x2($v1)' at .Llo16_8001A0CC -- and keeps
-                       the other 50.  With the `__asm__("")' as the LAST
-                       statement of this arm that one `sh' cannot merge either,
-                       so the body carried two of them (region 14 read `sh +1').
-                       Moved ABOVE the D_800EA000_s store the merge covers that
-                       one `sh' and stops at the asm: 776/193 -> 775/192.
-                       VISIT 7: ON THE 107 BODY THIS DEVICE IS EXACTLY INERT
-                       AND THE STREAM IS BYTE-IDENTICAL WITHOUT IT -- 774/107
-                       either way, same whole-body and per-region histograms,
-                       `aligndiff -v' output diffs clean.  It is KEPT anyway,
-                       as a GUARD rather than as a device: the park's own
-                       visit-1 line says removing it was worth MINUS 52 WORDS
-                       (738 against 790) because cross-jumping then merged
-                       about fifty insns of these two copies.  What has changed
-                       is that the two copies' register allocation has diverged
-                       far enough that `jump.c' no longer finds an identical
-                       insn run to merge, which is the allocation-moved rule
-                       cutting the other way.  Re-converge the two copies and
-                       the 52-word cliff is back, so this one is not safely
-                       deletable on the strength of one inert measurement.
-                       FLAGGED FOR A DECISION, not deleted. */
-                    __asm__("");
-                    rc->unk_02 = cy;
-                    D_800EA000_s[(cy << g->unk_14) + cx].unk_02 = func_800A6D30() & 0x60;
                 }
             }
         }
@@ -4057,7 +4798,8 @@ s32 func_lo16_80019AF8(void)
                    add devsweep's `if (pc)' arm around the search loop's
                    `idx = (idx + 1) % ...': alone that is 774/196, but stacked
                    on this pair it is 774/208. */
-                lim++; lim--;
+                lim++;
+                lim--;
                 cc = &cnt[idx][(u16)d >> 1];
                 if (*cc != 0)
                 {
