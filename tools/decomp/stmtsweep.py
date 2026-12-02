@@ -216,8 +216,15 @@ def main():
                       % (func, orows, ow))
                 measure = m1
             else:
+                # FIVE specifiers, FOUR arguments -- this branch died with
+                # `TypeError: not enough arguments for format string' instead of
+                # reporting the fallback, so a disagreeing standalone killed the
+                # sweep rather than slowing it.  THIRD instance of this exact
+                # bug in the sweeps (refsweep and devsweep had it too), all
+                # three in the "standalone disagrees" path that only runs when
+                # something else has already gone wrong.
                 print("%s: standalone measures %d/%d against the unit's %d/%d --"
-                      " NOT using it" % (orows, ow, rows, w))
+                      " NOT using it" % (func, orows, ow, rows, w))
 
     print("%s: base %d rows, %d/%d words" % (func, rows, w, tw))
     # ORDER BY WORD GAP FIRST, THEN ROWS -- and never gate on `ww == tw'.
