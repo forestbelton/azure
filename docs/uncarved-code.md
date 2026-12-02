@@ -296,3 +296,74 @@ addressable, and the largest block of genuinely uncarved code in the project.
 5. `textbin` is **not** the right transition here, unlike dungeon's 45 copies:
    the clusters are 688,404 bytes of code inside an 8,323,072-byte region, so
    typing the whole region as `.text` would be false. Carve the clusters.
+
+---
+
+# The loader table, as far as it has been read (2026-12-02)
+
+`file = (lba - base) * 2048`, base **3077** for town.bin (span LBA 3077..11324)
+and **12310** for dungeon.bin (span 12310..25891). Step is `nsec_stride * 2048`.
+
+## *** `csrc/unk_154BC.c` READS BOTH CONTAINERS, BRANCHING ON ITS `arg0` ***
+
+This is why it was never counted as a dungeon loader — it looks like a town
+loader. Two call sites, each with a three-way LBA:
+
+```
+site 1   func_8003F6D4(k, arg1, D_800814F0, n),  k = 0x1A
+    arg0 >= 0x3A :  n = (arg0 - 0x3A) * 43 + 0x1B8D    -> TOWN
+    arg0 <  0x3A :  n = (arg0 - 1)    * 43 + 0x56D6    -> DUNGEON
+
+site 2   func_800437A4, nsec 0x11
+    arg0 == 0x38 :  n = 0x426D                         -> DUNGEON
+    arg0 >= 0x3A :  n = (arg0 - 0x3A) * 43 + 0x1BA7    -> TOWN
+    arg0 <  0x3A :  n = (arg0 - 1)    * 43 + 0x56F0    -> DUNGEON
+```
+
+| loader | base LBA | nsec | container | file offset | step |
+|---|---|---|---|---|---|
+| `unk_154BC` s1 `arg0<0x3A` | 0x56D6 | 0x1A | dungeon | 0x1360000 | 0x15800 |
+| `unk_154BC` s2 `arg0<0x3A` | 0x56F0 | 0x11 | dungeon | 0x136D000 | 0x15800 |
+| `unk_154BC` s2 `arg0==0x38` | 0x426D | 0x11 | dungeon | 0x092B800 | — |
+| `unk_154BC` s1 `arg0>=0x3A` | 0x1B8D | 0x1A | **town** | 0x07C4000 | 0x15800 |
+| `unk_154BC` s2 `arg0>=0x3A` | 0x1BA7 | 0x11 | **town** | 0x07D1000 | 0x15800 |
+| `ovl_dng_lo16.c:508` | 0x399D | 0x0C | dungeon | 0x04C3800 | 0x6000 |
+| `ovl_dng_lo16.c` 2nd | 0x3F5E | 0x01 | dungeon | 0x07A4000 | 0x800 |
+| `ovl_dungeon_8009F644.c` | per `docs/dungeon-map.md` | 0xC/0x18/0x24 | dungeon | carved | — |
+| `ovl_dungeon_800A4B88.c` | `(a-1)*12 + 0x607F` | 0xC | dungeon | carved | — |
+
+**Every one of the five newly-derived dungeon bases lands inside one of the
+five regions still typed `bin`** — `0x04C3800`, `0x07A4000` and `0x092B800` in
+`0x02AC590..0x0995000`; `0x1360000` and `0x136D000` in `0x134EF00..0x1829800`.
+Independent confirmation that those regions are where the uncarved code is, and
+that `textbin` was correctly withheld from them.
+
+**Both town bases land inside the `bin, assets` region** (`0x20b000..0x9fb000`):
+`0x07C4000` and `0x07D1000`, adjacent to codemap's devkit band at
+`0x07f0000..0x083f000` and inside its `0x8001????` band at
+`0x02a8800..0x08d9000`.
+
+## Two cautions on these formulas
+
+1. **`arg0`'s range is not bounded here.** Site 1's dungeon branch is
+   `(arg0 - 1) * 43`, so the family runs as far as `arg0` does, and banks past
+   the end of a real family hold texture records rather than code. Apply
+   `dungeon_objects.py`'s membership test per predicted bank — the head word
+   must be a pointer into the object's own load window, at a word that is
+   `addiu $sp, $sp, -N` — rather than trusting the formula's range.
+2. **`dest` is a caller-supplied parameter (`arg1`), not a constant**, unlike
+   the two carved loaders. Load addresses must be traced from the callers to
+   get a segment `vram`; `codemap.py` reports a load-address band per object
+   independently, so use it as the cross-check and report disagreement rather
+   than preferring either.
+
+## Still unread
+
+* `csrc/unk_19434.c` — `func_8003F6D4(0x10, 0, &buf, addr)` where `addr` comes
+  from `D_8006E7F0[arg0]->unk_00->unk_04` and advances `+= 0x10` in a loop: a
+  streaming reader.
+* `csrc/unk_12DEC.c` — three sites, `(p->unk_00 & 0x7FFFFF) + (i << 11)`: a
+  generic streamer.
+
+Both look like data streamers rather than code loaders. "Looks like" is not a
+finding; their LBAs need checking against the container windows.
