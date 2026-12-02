@@ -237,6 +237,15 @@ def main():
     # line inside any function body is at depth > 0 and is never considered,
     # so this cannot drag another function's statements in.
     #
+    # CORRECTION, SAME NIGHT: the failure that motivated this pass was NOT
+    # purely a placement problem. The park also still carried a now-wrong
+    # prototype of the landed function; once that was deleted, parksplice
+    # dropped five declarations and the extern ended up in the unit's OWN top
+    # block -- which `preamble_end()' already keeps -- so the standalone
+    # compiles and agrees with the unit WITHOUT this pass. Verified by
+    # reverting it: 774 words / 102 aligned either way. This pass is therefore
+    # belt-and-braces against the class, not the fix for a live failure, and
+    # the commit that added it overstated the case.
     # SINGLE-LINE DECLARATIONS ONLY, DELIBERATELY. I tried extending this to
     # collect multi-line typedef/struct blocks as well -- func_lo16_8001AC4C's
     # standalone fails for exactly that reason, its park declaring a

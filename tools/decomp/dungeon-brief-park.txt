@@ -2692,3 +2692,35 @@ which it fails.
   — net zero** — and the −7 was the miscounted shape gap all along. Before
   building a lever for a persistent regional gap, re-derive the gap with a
   second, independently-written counter.
+
+* **A SWEEP'S FLOOR CELL IS NOT A RESULT UNTIL IT PASSES A TEST THE SWEEP DOES
+  NOT APPLY. RUN THE CENSUS AND THE ALIEN-MNEMONIC CHECK ON ITS OWN BEST
+  ANSWER.** On `func_lo16_80019AF8`'s final visit, **three independent searches
+  each beat the live body by a row or two and each failed one of the two shape
+  tests**: the permuter's word-payer by emitting a `subu` where the target has
+  none, a wrapper sweep's floor cell by a 58th `lui` against the target's 57,
+  and `refsweep`'s round 0 by bringing back an `or` that an earlier visit had
+  deleted for exactly that reason. Every one was word-exact and lower-row.
+  The check is two commands: decode opcode 0x0F for the `lui` count, and
+  histogram the mnemonics for any class the target has **nowhere** in the
+  function. The live body's own word is paid with a `nop` -- 75 against 74 --
+  an extra instance of a class the target HAS, which is the shape of an
+  acceptable payment.
+
+* **`refsweep` TAKES ITS ROUND-0 CELL AS THE BASE FOR ROUND 1, SO EVERYTHING IT
+  PRINTS AFTER A FIND IS SCOPED TO THAT CELL -- INCLUDING ITS `final` LINE.**
+  If you reject the round-0 find, its `final N rows` figure is measured on a
+  body you are not keeping and is unusable. On the park above, round 0 found a
+  cell the census rejects, so the run had to be stopped and the `final` line
+  discarded. **Read the round-0 line before the final line**, and if you reject
+  it, re-run from the body you actually hold.
+
+* **A PARK'S OWN STALE PROTOTYPE IS A LANDING HAZARD, NOT JUST PARK ROT.** When
+  a sibling lands, the unit gains the real signature and the park's copy
+  becomes wrong -- and a future splice could reinstate it over the correct one.
+  `parksplice` drops it as rot, which hides the problem rather than fixing it.
+  **Delete the park's declaration when the sibling lands**; the cost of leaving
+  it is a body that compiles against the wrong signature. One of these cost a
+  word and two rows tonight, and it was caught only because an agent re-ran its
+  CLOSING verification from a pristine splice instead of trusting its opening
+  figure.
