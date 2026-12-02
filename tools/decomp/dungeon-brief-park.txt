@@ -2440,3 +2440,29 @@ which it fails.
   `END DECLARATIONS */` that two parks do not contain, so it audited their TOP
   HEADERS and reported two false positives. Header braces are irrelevant, since
   the count starts at the signature.
+
+* **CORRECTION TO THIS BRIEF'S OWN TIE ENTRY: `rank_for_schedule` ONLY DECIDES
+  WHO IS `ready[0]` GOING IN. `schedule_select` (sched.c:2683-2742) THEN PICKS,
+  WITHIN A GROUP OF EQUAL `INSN_PRIORITY`, THE MEMBER WITH THE LARGEST
+  `potential_hazard` -- SO A LOAD ALWAYS BEATS A NON-LOAD THERE, WHATEVER THE
+  LUIDs.** The earlier entry ("a sched1 priority tie falls through to
+  `INSN_LUID`") is right about `rank_for_schedule` and was right on the park it
+  came from, where both insns carried the `0x7f000001` boost. It is NOT the
+  whole story when a load is in the group: LUID never gets a say. On
+  `func_s65_8002458C` a park had spent a visit on the LUID reading and the fix
+  was to make the LOAD UNREADY until the other insn was picked -- done with a
+  `"memory"` clobber, through a volatile read's anti-dependence.
+  That landed the function at 873/0, and the companion facts are worth the same
+  line: **`priority()` walks PRODUCERS**, so splitting a constant assignment and
+  tying BETWEEN the halves makes the consumer's producer the tie and lifts it
+  out of priority 1 -- "it is priority 1 in every spelling" was true of every
+  spelling of the SINGLE assignment and false of the split. And the tie must be
+  written on the EXISTING name: a fresh temp is block-local and takes a
+  different register.
+
+* **A `"memory"` CLOBBER COUNTS AS INSTRUCTION-FREE FOR THE ASM-DEVICE POLICY.**
+  It is a dependence declaration to the compiler, not an instruction, and the
+  word count is the proof -- `func_s65_8002458C` landed at 873 words with two of
+  them. So a clobber lands under the standing policy without a decision, the
+  same as a bare `__asm__("")` or a register tie. What still needs a decision is
+  an asm with an actual INSTRUCTION in its template.
