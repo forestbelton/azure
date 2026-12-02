@@ -1,6 +1,13 @@
 /* func_lo16_80019AF8 -- ovl_dng_lo16, 774 target words.  THE LARGEST SINGLE
    BODY LEFT IN THIS UNIT.
    PARKED by agent h191, batch 35, 2026-11-25.
+
+   *** LIVE BODY: 774 words / 774 target / **116 ALIGNED ROWS** -- VISIT 5b.
+   Read VISIT 5 below first; it is the newest section and it carries the four
+   changes that took 127 -> 116 across two permuter runs, and the
+   dump-confirmed refutation of the calls-crossed register lever visit 4b
+   named. ***
+
    VISIT 2, 2026-12-01: the 36-word gap is CLOSED AND OVERSHOT.  Read the new
    header; most of visit 1's residue table below is now stale and is marked.
 
@@ -1581,24 +1588,308 @@
    stands.
 
    ===================================================================
-   WHERE VISIT 5 SHOULD START
+   VISIT 5, 2026-12-02 -- 127 -> 119, THE PERMUTER ON THE 127 BODY, AND THE
+   CALLS-CROSSED LEVER REFUTED ON PRICE WITH THE MECHANISM CONFIRMED
    ===================================================================
 
-   **The live body is WORD-EXACT at 774/127 and carries NO compensation.  Its
-   whole-body histogram is `lhu -1  lw +3  or +1  sh -1  sll -1  sra -1' with
-   no `nop' and no `addu' imbalance anywhere, and its five nonzero regions are
-   8 at -1, 23 at +2, 24 at -1, 25 at -1 and 27 at +1 -- 23/24/25 is the $s6
-   dispute (zero words, a large share of the rows), region 8 is the missing
-   copy and region 27 is the one `or'/`addu' encoding row.  The permuter has
-   been run on 149 and on 140 only; THE 127 BODY HAS NEVER BEEN PERMUTED, and
-   on this park a permuter run has paid on two of the three occasions it has
-   been tried.**
+   LIVE BODY: 774 words, 774 target, **116 ALIGNED ROWS**.  FOUR changes
+   against the committed 774/127 body, all four from permuter runs and all
+   four in plain C -- no device added, no cast but one, no width change:
 
-   ROW CLASSES AT 774 / 127, from `aligndiff --breakdown': **46 register-only,
-   32 immediate/displacement, 9 opcode, 40 position**, and of the 127 rows
-   **116 are independent and 11 are branch displacements** -- derivative of
-   the position rows, not faults of their own.  So the honest residue is 116,
-   and the two biggest classes are register assignment and position.
+       127 / 774   committed
+       122 / 774   + `*cn = *cn - 1;' carried through the DEAD `nr'    (-5)
+       120 / 774   + `s16 *pm = &g->unk_16;' dereferenced in `nr < 2'  (-2)
+       119 / 774   + `i = 4;' moved two statements earlier             (-1)
+       116 / 774   + `nxt = (s16)idx;' instead of `nxt = idx;'         (-3)
+
+   The first three came from a run on the 127 body, the fourth from a second
+   run on the 119 body.  Each is written up at its site in the body with its
+   own measured table.  VERIFIED FROM A PRISTINE SPLICE of committed `csrc/':
+   `parksplice' -> 774 words, 116 aligned differences; `ovlverify' -> target
+   774 words, candidate 774 words; `relcand' ok (4 data symbols, 31 calls, 0
+   mismatch); `parkcheck' 5 parks 0 bad; `clang-format --dry-run --Werror'
+   clean; no trailing whitespace.
+
+   LEAVE-ONE-OUT ON THE 116 BODY -- every change and every inherited pair
+   still pays, and TWO OF THEM PAY MORE THAN WHEN THEY WERE TAKEN:
+
+       dropped                      on 116
+       --------------------------   ---------
+       the `nr' carrier on `*cn'    774 / 121   (worth 5, unchanged)
+       `pm'                         774 / 118   (worth 2, unchanged)
+       the `i = 4' move             774 / 119   (worth 3, was 1)
+       the `(s16)' cast on `nxt'    774 / 119   (worth 3)
+       the `lim' pair               774 / 126   (worth 10)
+       the `cn' pair                774 / 117   (worth 1)
+
+   And the rows visit 5 REJECTED were re-crossed on the 116 body and all three
+   are still rejected: `base[idx]' -> `D_800E2970_s[idx]' is 774/124,
+   `base[j]' -> `D_800E2970_s[j]' is 776/120, and the calls-crossed `j' lever
+   is 777/139.
+
+   THE PERMUTER RUN, AND ITS RANKING INVERTED FOR THE SIXTH TIME ON THIS
+   PROJECT AND THE SECOND TIME ON THIS FUNCTION.  Re-imported from the 127
+   body (`permimport --source' on an `onefunc' standalone) and run 5 minutes
+   at 4 jobs: **base=5490**, 12913 iterations, 43.0/s, best=4670, 45 finds.
+
+       the find's own score    its words / rows      rank by score
+       -------------------     ----------------      -------------
+       4670  (best score)      773 / 129             1 of 45
+       5455-4                  774 / 122  <- ADOPTED 41 of 45
+       5455-3                  774 / 124             42 of 45
+       5430-1                  774 / 125  <- ADOPTED 37 of 45
+       5375-2                  774 / 126  <- ADOPTED 22 of 45
+
+   -- the adoptable find ranked **41st of 45 by score**, and the top-scoring
+   find LOSES A WORD.  Of the 45 finds only **15 are word-exact**; the other
+   30 run 772 to 782 words.  Screening cost nothing: each find's own
+   `source.c' under its `output-NNNN-N' directory is a ONE-FUNCTION file,
+   because the import source was a standalone, so `aligndiff` runs on each in
+   **0.11 s** -- all 45 screened on words and rows in under a minute, against
+   `measure_finds.py`'s whole-unit splice.  **And the permuter's own base.c
+   measures 774/127 through that same path, which is what makes the screen
+   trustworthy.**
+   (DO NOT write that directory glob in park prose with a star immediately
+   followed by a slash: those two characters end this comment, and `parkcheck'
+   then reports the file's real terminator hundreds of lines later as a stray
+   one.  It cost a round trip here.  Spell the directory out, as above.)
+
+   READING THE FINDS AS C IS NOT OPTIONAL AND IT PAID AGAIN.  `output-5325-2',
+   774/130, had **DELETED THE ENTIRE CARVE BLOCK** -- the `do' loop, the
+   direction search, both `D_8001F6A8' stores and the `i <= 0' arm, about 60
+   lines -- and was still word-exact and only 3 rows worse than the park.  A
+   screen on numbers alone would have ranked it sixth of the word-exact finds.
+   `output-4930-1' (774/129) only moves `*cn = *cn - 1;' up four statements and
+   is a legitimate but worse placement.
+
+   HOW TO READ A FIND AS C AT ALL, because this cost half an hour.  The
+   permuter reprints the whole function with its own pycparser printer (2-space
+   indent, `*((s32 *) X)' for `*(s32 *)X', comments GONE), so `diff' against
+   the park body is pure formatting noise and `permcheck.py's normalised
+   statement diff drowns in it too.  **Print the BASE through the same
+   printer** and the diffs come out one hunk each:
+
+       import sys; sys.path.insert(0, 'vendor/decomp-permuter')
+       from src import ast_util            # cwd must be vendor/decomp-permuter
+       ast_util.to_c(ast_util.parse_c(open('nonmatchings/FUNC/base.c').read()))
+
+   1. THE `*cn' DECREMENT THROUGH `nr' -- 5 ROWS, AND THE CARRIER'S IDENTITY
+   IS THE ENTIRE LEVER.  `nr = *cn; *cn = nr - 1;' in place of
+   `*cn = *cn - 1;'.  This looks like visit 4b's in-place-split lever and it
+   is NOT: every other carrier for exactly the same two statements is
+   **EXACTLY INERT**.  A fresh `s32'/`s16'/`u8' local, and the dead-here `cy',
+   `cx', `rx', `ry', `r', are all 774/124 on the pm/i4 body -- as are
+   `*cn = *cn; *cn = *cn - 1;', `*cn -= 1;' and `(*cn)--;'.  `mm' and `rh' are
+   774/130, `pc' 774/142, `rw' 774/148, `q' 774/196, `y' 779/285, `x' 772/250,
+   and `nn', `j', `rc' and `dd' lose word-exactness outright.  `nr' pays in
+   either statement order.  So what moved is **`nr's own allocno**, not the
+   shape of the decrement, and the honest generalisation is the brief's
+   cross-value-merge one: **a DEAD local used as scratch inside a loop is a
+   register lever, and which dead local you pick is the whole measurement.**
+   An `nr++; nr--;' pair added in the same loop on top of this is exactly
+   inert, which says `nr' already has everything that loop can give it.
+   GATE: `nr's last read is `D_80081468h[3] = nr;' / `if ((s16)nr < 2)' above
+   the whole arm and nothing below reads it, so this is legal.  `*cn' is
+   `u8 *' and `nr' is `s32'; `*cn - 1' promotes to int and truncates on store
+   exactly as `nr - 1' does.
+
+   2. `pm' -- 2 ROWS, AND IT HAS TO BE A DEREFERENCED POINTER.  The permuter
+   produced it as `s16 *new_var = &g->unk_16;' hoisted above
+   `func_lo16_80017560()' with `mm = (1 << *new_var) - 4;'.  Characterised on
+   the cn/i4 body (774/121 without it):
+
+       `s16 *pm;' declared, never set or used            774 / 121  inert
+       `pm = &g->unk_16;' set, `*pm' never used          774 / 121  inert
+       `gm = g->unk_16; mm = (1 << gm) - 4;' (s32 temp)  774 / 121  inert
+       `u16 *pm' set and dereferenced                    774 / 120
+       the dead `s8 *pc' cast and dereferenced           774 / 120
+       the dead `u8 *qq' cast and dereferenced           774 / 120
+       `s16 *pm' set and dereferenced          <- KEPT   774 / 119
+
+   So it is not "an extra local" and not "a temp for the field read": it is a
+   live `s16 *' whose deref is what the loads get re-ordered around.  POSITION
+   is free over a RANGE -- above `nn', above `mm', and hoisted clear out of the
+   arm above `func_lo16_80017560()' are all 774/119 -- but at the top of the
+   function beside `g = (UnkDngLo16Grid *)D_8008333C;' it is 776/135, so the
+   range has an edge.  The DECLARATION's position is free (last in the block is
+   also 774/119).  Also measured: a second pointer `pn = &g->unk_14' for `nn'
+   on top of `pm' is exactly inert at 774/119, and `pn' INSTEAD of `pm' (i.e.
+   the same device on `unk_14') is 774/121 -- `unk_16' specifically.
+
+   THE SECOND RUN, ON THE 119 BODY -- base=5280, 15242 iterations, 42.3/s,
+   best=4605, 34 finds, 6 minutes at 4 jobs.  **Only FIVE of the 34 finds are
+   word-exact**, and the one that pays ranked 14th of 34 by score:
+
+       output-5145-1   774 / 116  <- ADOPTED, as `nxt = (s16)idx;'
+       output-5235-1   774 / 119  SEMANTICALLY WRONG -- see below
+       output-4720-1   774 / 129
+       output-5240-2   774 / 129
+       output-5255-1   774 / 129
+
+   AND THE SECOND RUN PRODUCED THE SECOND WRONG BODY OF THE DAY, THIS ONE
+   SCORING EXACTLY LEVEL WITH THE PARK.  `output-5235-1' (774/119, the same
+   as the base it was found on) **deletes `u8 *cn' and reuses the `s16 *pm'
+   from change 2 as the `cnt' pointer**: `pm = &cnt[nxt][((dd + 4) & 7) >> 1];'
+   then `nr = *pm; *pm = nr - 1;'.  That is a 16-bit load and a 16-bit STORE
+   into a `u8 cnt[0x10][4]' array -- it clobbers the neighbouring counter.  A
+   screen on numbers alone would have read it as "equal to the park and
+   therefore harmless"; it is a different program.  Together with visit 5's
+   first run (`output-5325-2' had deleted the whole carve block) that is two
+   wrong bodies out of 79 finds in one visit, one of them at parity.
+
+   3. `i = 4;' MOVED TWO STATEMENTS EARLIER -- 1 ROW WHEN TAKEN, 3 ON THE
+   116 BODY, AND THE LEVER IS ONLY
+   "NOT ADJACENT TO THE LOOP HEADER".  Above `y = idx / ...', between `y' and
+   `x', and between `x' and `nxt' are all 774/119; after `nxt = idx;' and at
+   its old place immediately above the `do' are 774/120.
+
+   THE THREE ARE NOT INDEPENDENT AND THE FULL SUBSET TABLE SAYS SO -- one
+   pair is ANTI-additive and a fourth find is only good ALONE:
+
+       change(s)                      words / rows
+       ----------------------------   ------------
+       (committed)                    774 / 127
+       cn-via-nr                      774 / 122
+       base[idx] -> D_800E2970_s[idx] 774 / 124   (`output-5455-3')
+       pm                             774 / 125
+       i = 4 moved                    774 / 126
+       cn + pm                        774 / 120
+       cn + i4                        774 / 121
+       cn + bare-subscript            774 / 124   <- 2 rows WORSE than cn alone
+       bare + pm                      774 / 122
+       bare + i4                      774 / 122
+       pm + i4                        774 / 124
+       cn + pm + i4         <- LIVE   774 / 119
+       bare + pm + i4                 774 / 120
+       cn + bare + pm                 774 / 122
+       cn + bare + i4                 774 / 122
+       all four                       774 / 120
+
+   **`output-5455-3' is a real 3-row find on the committed body and a 1-row
+   REGRESSION on the live one.**  It replaces `base[idx].unk_0A' with
+   `D_800E2970_s[idx].unk_0A' in the first search loop -- the same
+   delete-the-name lever as visit 3b's `q' find, at a second site, and legal
+   because `base = D_800E2970_s;' is unconditional above it.  It and the
+   `cn'-via-`nr' change are competing for the same thing; **do not stack them,
+   and re-cross `output-5455-3' if the `cn' change is ever dropped.**  On the
+   live body `base[j]' -> `D_800E2970_s[j]' in the SECOND search loop is
+   776/123, i.e. two words long.
+
+   ===================================================================
+   JOB 2 -- VISIT 4b's CALLS-CROSSED LEVER: MECHANISM CONFIRMED OFF THE
+   DUMP, REFUTED ON PRICE AT THREE WORDS
+   ===================================================================
+
+   Visit 4b's register reading said the second search loop's index sits in
+   caller-saved `$a3' where the target uses `$s7', and that `global.c:927's
+   calls-crossed gate is binary, so the question is whether that index can be
+   made to cross a call.  **BOTH HALVES ARE NOW ANSWERED AND THEY ANSWER
+   DIFFERENTLY: it CAN, and it costs words.**
+
+   FIRST, THE READING IS CONFIRMED OFF THE `.lreg'/`.greg' DUMP OF THE LIVE
+   BODY, not inferred.  `j' is pseudo **99**: `Register 99 used 28 times
+   across 18 insns; GR_REGS or none' -- **NO `crosses N calls' clause at all**
+   -- and `;; Register dispositions:' reads `99 in 7', i.e. `$a3'.  That is
+   exactly the gate: zero calls crossed, `used1' comes from `fixed_reg_set',
+   and `find_reg's ascending scan takes the lowest free caller-saved register.
+
+   SECOND, A LIVE RANGE THAT CROSSES THE CALLS WAS CONSTRUCTED WITHOUT
+   CHANGING SEMANTICS, AND IT FIRES.  Write `j = idx;' above the direction-
+   search `do' loop and the arm's initialiser as `j = (j + 1) % N;': `idx' is
+   not touched between, so the value is identical, nothing is hoisted, and
+   only a COPY is added -- but `j' is now live across
+   `func_lo16_8001A710', `func_lo16_8001A768' and `func_lo16_8001AC4C'.  On
+   that body the dump reads `Register 100 used 32 times across 103 insns;
+   dies in 2 places; **crosses 3 calls**' and `100 in 19' -- **$s3, a
+   callee-saved register.**  The gate did exactly what `global.c:927' says.
+
+   THIRD, EVERY ROUTE TO IT IS WORDS LONG:
+
+       `j = idx;' after `nxt = idx;'                      777 / 143
+       `j = idx;' after `room = &base[idx];'              777 / 142
+       `j = idx;' after `i = 4;'                          777 / 143
+       `j = idx;' after `y = idx / ...'                   777 / 144
+       `j = idx;' as the first statement of the `do'      777 / 142
+       the same with the arm's update ALSO split in two   777 / 144
+       the FULL hoist `j = (idx + 1) % N;' above the `do' 775 / 150 (two posns)
+       --- control ---
+       `j = idx;' above the `do' with the arm's init
+         LEFT ALONE (a dead store, no range extension)    774 / 119  INERT
+
+   **The control is what makes this a mechanism result rather than a price
+   result.** The extra statement by itself is exactly inert; the three words
+   appear only when the range actually spans the calls.  So the cost is the
+   calls-crossed range, not the statement.
+
+   AND EVEN WHEN IT FIRES IT TAKES THE WRONG REGISTER.  The target wants
+   `$s7' (regno 23); the lever delivers `$s3' (regno 19), because there is no
+   `REG_ALLOC_ORDER' on MIPS and `find_reg' scans ASCENDING, so `j' gets the
+   lowest callee-saved register not already held across its range.  Reaching
+   `$s7' would need the four below it occupied as well -- a second, separate
+   condition that nothing here tests.  **So this is the same shape of
+   refutation as the park's $s6 route 3: the mechanism is right, the price is
+   three words, and it is three words in the direction that loses
+   word-exactness.**  Do not re-derive the gate; it is settled.  The merge
+   with `nxt' (774/132) and this (777/142) are now the two measured routes.
+
+   ===================================================================
+   WHERE VISIT 6 SHOULD START
+   ===================================================================
+
+   **The live body is WORD-EXACT at 774/116 and carries NO compensation, AND
+   THE ELEVEN ROWS VISIT 5 TOOK OFF MOVED NO REGION.  Re-measured on the 116
+   body, the whole-body histogram is still `lhu -1  lw +3  or +1  sh -1
+   sll -1  sra -1' -- byte-identical to the 127 one, no `nop' and no `addu'
+   imbalance anywhere -- and the five nonzero regions are still 8 at -1, 23 at
+   +2, 24 at -1, 25 at -1, 27 at +1.  Their compositions at 116 are
+   8 `addu -1'; 23 `addiu +1  sw +1'; 24 `addiu -1  lw +2  sh -1  sw -1';
+   25 `addu +1  lhu -1  lw +1  sll -1  sra -1'; 27 `or +1'.  So 23/24/25 is
+   still the $s6 dispute (zero words net, a large share of the rows), region 8
+   is still the missing copy and region 27 is still the one `or'/`addu'
+   encoding row.  Visit 5's eleven rows all came out of the register-assignment
+   and position classes without touching the five faults.**
+
+   CUT THE REGIONS AT EACH SIDE'S OWN `jal's, NOT AT THE TARGET'S INDICES.
+   There is no region tool in `tools/decomp'; cutting both streams at the
+   TARGET's jal positions pairs misaligned words and printed **every region at
+   net +0** on this body, which reads like a clean cancellation and is an
+   artefact.  Cut candidate at the candidate's jals and target at the
+   target's, region k to region k, and the park's map comes back exactly.
+
+   ROW CLASSES AT 774 / 116, from `aligndiff --breakdown': **42 register-only,
+   33 immediate/displacement, 9 opcode, 32 position**, and of the 116 rows
+   **105 are independent and 11 are branch displacements** -- derivative of
+   the position rows, not faults of their own.  So the honest residue is 105.
+   The three tracks across visit 5 (127 -> 119 -> 116):
+
+       class                      127   119   116
+       ------------------------   ---   ---   ---
+       register-only               46    42    42
+       immediate/displacement      32    32    33
+       opcode                       9     7     9
+       position (insert/delete)    40    38    32
+       independent                116   108   105
+       branch displacements        11    11    11
+
+   **The 11 branch displacements have not moved in three bodies**, which is
+   what they are supposed to do -- they are derivative.  Note that the last
+   change traded 6 POSITION rows for 2 opcode and 1 immediate rows: a step
+   that is 3 rows better overall can be worse in a class, so do not read any
+   single class as a target.
+
+   THE PERMUTER HAS NOW BEEN RUN ON 183, 149, 140, 127 AND 119, and **it has
+   paid on four of those five** (visit 2b's arm swap 29 rows, visit 3b's four
+   changes 28 rows, visit 5's three changes 8 rows, visit 5b's cast 3 rows;
+   only the 140 run came back with nothing adoptable, out of 55 finds).  THE
+   116 BODY HAS NEVER BEEN PERMUTED and that is the cheapest unfinished work
+   in the park; both of visit 5's runs were 5-6 minutes at 4 jobs, so a longer
+   one is untried too.  Screen the way visit 5 did: `permimport --source' an
+   `onefunc' file, and then every find's own `source.c' is a one-function file
+   that `aligndiff' measures in **0.11 s**, so all of them can be screened on
+   WORDS AND ROWS in under a minute.  **Screen ALL of them, never the top N by
+   score**: on this function the adoptable find has now ranked 13th of 22,
+   41st of 45 and 14th of 34, and the two runs in visit 5 produced 79 finds of
+   which only 20 were word-exact at all.
 
    ALL FIVE SWEEPS ARE COMPLETE NEGATIVES ON THE 130 BODY, run serially in one
    chain, every one printing base 130 rows / 774 words: `refsweep' 28 names /
@@ -1658,6 +1949,14 @@
        the now-dead `s32 j;' declaration.  So the merge is REFUTED, but the
        calls-crossed reading is not -- what is wanted is a live range that
        crosses a call, and `nxt' is not the only way to get one.
+       *** CLOSED IN VISIT 5.  The reading is CONFIRMED off the `.lreg'/`.greg'
+       dump (`j' is pseudo 99, no `crosses' clause, `99 in 7' = $a3) and the
+       gate FIRES when the range is extended (`j = idx;' above the `do' plus
+       `j = (j + 1) % N;' in the arm puts it in $s3, `crosses 3 calls'), but
+       every route costs words: 777/142..144 for the semantics-preserving copy
+       at five positions, 775/150 for the full hoist, against a CONTROL (the
+       same statement with no range extension) that is exactly inert at
+       774/119.  Refuted on PRICE.  See JOB 2 in VISIT 5. ***
      * **The $s6 dispute is really a `room'-versus-`cnt-base' dispute** and
        the three refutations above (named carrier, lost register, second set)
        are all about the wrong value.  See the section above it.
@@ -2060,6 +2359,15 @@ s32 func_lo16_80019AF8(void)
     u8 *qq;
     u8 *cc;
     u8 *cn;
+    /* VISIT 5: `pm' IS THE THIRD CHANGE AND IT IS A POINTER, NOT A TEMP.  It
+       is set and dereferenced inside the `nr < 2' arm below (see its site) and
+       it is worth 2 rows.  The declaration's POSITION here is free -- declared
+       last in the block instead it is the same 774/119 -- but the TYPE and the
+       deref are not: `u16 *pm' is 774/120, an `s32' value temp
+       (`gm = g->unk_16; mm = (1 << gm) - 4;') is EXACTLY INERT at 774/121, and
+       declaring or even assigning `pm' without dereferencing it is inert too.
+       See VISIT 5 in the header. */
+    s16 *pm;
     /* `rn' is VISIT 3's first change and it is worth TWO WORDS.  It must be
        assigned EARLY -- immediately after `cn', BEFORE the `if (y)' arm -- so
        that cse shares the `nxt * 4' it computes with the one `cnt[nxt]' needs.
@@ -2302,8 +2610,20 @@ s32 func_lo16_80019AF8(void)
            POSITION IS THE LEVER: here (between `q->unk_02' and `q->unk_0A')
            is 774/166 for `nn' alone against 774/174 one statement later and
            774/171 one statement earlier. */
+        /* VISIT 5: `pm' -- A POINTER TO `g->unk_16', SET AND DEREFERENCED, AND
+           IT IS WORTH 2 ROWS (774/121 -> 774/119).  Found by the permuter on
+           the 127 body as `new_var' and then characterised: what pays is a
+           fresh `s16 *' that is DEREFERENCED.  `s16 *pm;' declared and never
+           set, set and never dereferenced, or replaced by an `s32' value temp
+           are all EXACTLY INERT at 774/121; `u16 *pm' is 774/120; reusing the
+           dead `s8 *pc' or `u8 *qq' with a cast is 774/120.  POSITION is free
+           over a range -- here, one statement lower immediately above `mm',
+           and hoisted right out of the arm above `func_lo16_80017560()' are
+           all 774/119 -- but NOT at the top of the function next to
+           `g = (UnkDngLo16Grid *)D_8008333C;', which is 776/135. */
+        pm = &g->unk_16;
         nn = (1 << g->unk_14) - 4;
-        mm = (1 << g->unk_16) - 4;
+        mm = (1 << *pm) - 4;
         q->unk_0A = 1;
         q->unk_04 = nn;
         q->unk_06 = mm;
@@ -2373,10 +2693,38 @@ s32 func_lo16_80019AF8(void)
                 break;
             }
             y = idx / *(s32 *)D_8001F660;
-            x = idx % *(s32 *)D_8001F660;
-            nxt = idx;
-            room = &base[idx];
+            /* VISIT 5: `i = 4;' SITS HERE, NOT IMMEDIATELY ABOVE THE `do'
+               LOOP, AND THE MOVE IS 1 ROW.  Found by the permuter on the 127
+               body.  Measured on the cn/pm body: here, one line lower (after
+               `x = idx % ...') and one line HIGHER (above `y = ...') are all
+               774/119; after `nxt = idx;' and at its old place immediately
+               above the `do' is 774/120.  So the lever is only "not adjacent
+               to the loop header", and `stmtsweep' cannot offer it -- the
+               statement it would have to move past carries a `/' on a deref
+               and the whole body reports ZERO movable assignments. */
             i = 4;
+            x = idx % *(s32 *)D_8001F660;
+            /* VISIT 5b: THE `(s16)' CAST HERE IS 3 ROWS AND IT IS FREE OF
+               WORDS -- it adds no `sll'/`sra' pair, so combine folds the
+               extension and only the allocation moves.  SAFE: `idx' is a grid
+               index in [0, 15] on every path (N = D_8001F664 * D_8001F660 is
+               at most 4*4, `idx' is always `% N' or a callee's grid index), so
+               the truncation is lossless.
+               The permuter found this as a fresh `short new_var;' with
+               `new_var = idx; nxt = new_var;', and the CARRIER IS NOT THE
+               LEVER: `nxt = (s16)idx;' with no new local is the same 774/116,
+               as is `(s32)(s16)idx', as is carrying it through the dead `cx',
+               `cy', `rx' or `ry'.  What does NOT work: `nxt = idx; nxt = nxt;'
+               is exactly inert at 774/119, a `u8'/`s8' carrier and `dd' lose
+               word-exactness, and `s16 nxt;' in the declaration block -- the
+               width change `widthsweep' would have to propose -- is 779/323.
+               So this is a 16-bit truncation on ONE assignment, not a width.
+               THE CAST PAYS AT THIS ASSIGNMENT ONLY: `idx = (s16)nxt;' at the
+               tail of the carve loop is 775/117, `nxt = (s16)j;' in the
+               `i <= 0' arm is 775/120, and either without this one is 775/120.
+               */
+            nxt = (s16)idx;
+            room = &base[idx];
             do
             {
                 /* Cancelled pair, 10 rows and 0 words.  GATED: `lim' is
@@ -2436,7 +2784,32 @@ s32 func_lo16_80019AF8(void)
                             rn = &base[nxt];
                         }
                         *cc = *cc - 1;
-                        *cn = *cn - 1;
+                        /* VISIT 5: THE DECREMENT GOES THROUGH `nr', AND THE
+                           CARRIER'S IDENTITY IS THE WHOLE LEVER -- 5 ROWS.
+                           GATED: `nr' is DEAD from here on.  Its last read is
+                           `D_80081468h[3] = nr;' / `if ((s16)nr < 2)' above
+                           this whole arm, and nothing below reads it, so the
+                           carve block may use it as scratch.  `*cn' is `u8 *'
+                           and `nr' is `s32', and the arithmetic is identical:
+                           `*cn - 1' promotes to int and truncates on store
+                           exactly as `nr - 1' does.
+                           THIS IS NOT THE EXPRESSION SPLIT.  Every OTHER
+                           carrier for the same two statements is EXACTLY
+                           INERT -- a fresh `s32'/`s16'/`u8' local, and the
+                           live-but-dead-here `cy', `cx', `rx', `ry', `r' are
+                           all 774/124 on the pm/i4 body, as are
+                           `*cn = *cn; *cn = *cn - 1;', `*cn -= 1;' and
+                           `(*cn)--;' -- while `mm' and `rh' are 774/130, `pc'
+                           774/142, `rw' 774/148, `q' 774/196, and `nn', `j',
+                           `rc' and `dd' lose word-exactness.  Only `nr' pays,
+                           in either statement order (`nr = *cn - 1; *cn = nr;'
+                           is also 774/119), so what moved is `nr's own
+                           allocno, not the shape of the decrement.  An
+                           `nr++; nr--;' pair added in this loop ON TOP of
+                           this is exactly inert, which says `nr' already has
+                           everything the loop can give it. */
+                        nr = *cn;
+                        *cn = nr - 1;
                         room->unk_0C = 1;
                         /* VISIT 4b: `rn->unk_0C = 1;' SITS BELOW THE FIRST
                            `D_8001F6A8' STORE, NOT ABOVE IT, AND THE ONE PLACE
