@@ -536,7 +536,7 @@ u32 func_800A07D0u(s32, s32, s32, s32) __asm__("func_800A07D0");
 void func_800A6D60(s32);
 void func_lo16_8001CCEC(s16 d, s16 *ox, s16 *oy, s16 *p);
 s32 func_lo16_8001CE14(s16 a, s16 b, s16 c);
-s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags);
+s16 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags);
 extern s32 D_8001F664;
 extern s8 D_8001F66C[];
 s32 func_lo16_8001ABC8(s16 x, s16 y);
@@ -2982,7 +2982,7 @@ s32 func_lo16_8001ABC8(s16 x, s16 y)
     return 0;
 }
 
-s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
+s16 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
 {
     UnkDngLo16Walk a;
     UnkDngLo16Walk b;
