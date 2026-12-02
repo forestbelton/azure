@@ -2236,3 +2236,36 @@ which it fails.
   lever is real and is fully exploited on this block. It remains worth one dump
   on any NEW park whose residue is "the target hoists something out of a loop
   and we do not", but there is nothing left to find among these six.
+
+* **THE SPILL-REGISTER DIAGNOSTIC HAS NOW BEEN RUN ON ALL SIX PARKS. Two spill
+  NOTHING, three are explained, and one is NEGATIVE -- do not re-derive these.**
+  `Spilling reg N.` read from each park's own `greg` dump off an `onefunc.py`
+  standalone:
+
+      func_lo16_800165B8   reg 8              explained (the 12 words at that
+                                              register already MATCH the target)
+      func_lo16_8001A768   reg 10, reg 65     explained (the target's uses of
+                                              reg 10 are RELOADS -- closed the park)
+      func_s62_80024DAC    none               nothing spills at all
+      func_s65_8002458C    none               nothing spills at all
+      func_lo16_80019AF8   reg 10, 65, 9      **checked and NEGATIVE, see below**
+      func_lo16_8001AC4C   reg 11             the live ~130-row fault
+
+  **`func_lo16_80019AF8` is not a spill-register fault.** Candidate against
+  target over all 774 words, every register within 15: `t1` 101/100, `t2`
+  83/85, `v0` 366/351, `v1` 167/176, `s0` 67/79, `a3` 12/4, `s8` 7/11. Compare
+  `func_lo16_8001AC4C`, where the same table reads `$t2` **157 against 6** and
+  `$t3` **0 against 140** -- that is what the fault looks like when it is
+  present. The mild `v0 +15 / s0 -12` tilt is the park's already-diagnosed
+  "target keeps values in callee-saved registers where we use caller-saved",
+  not a reload question.
+
+* **AND THE TRAP IN THAT COMPARISON, WHICH FABRICATED A FINDING ON MY FIRST
+  RUN: `$fp`, `$s8` AND `$30` ARE THE SAME REGISTER, AND THE TWO SIDES SPELL IT
+  DIFFERENTLY.** The candidate's disassembly prints `s8` and the target
+  listing prints `$fp`. A pattern that counts one spelling and not the other
+  reports an 11-count delta on a register whose real delta is 4 -- and it reads
+  exactly like "the target allocates something here and we never do", which is
+  a plausible, wrong, structural finding. **Normalise the aliases before
+  counting.** `tools/decomp/regcmp.py` does this and is the tool to use; it
+  prints candidate, target and delta per register off `ovlverify --raw`.
