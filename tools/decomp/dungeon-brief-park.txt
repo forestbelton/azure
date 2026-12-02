@@ -3060,3 +3060,40 @@ which it fails.
   paying for a pair (measure by SUBSET), but a device measuring strictly WORSE
   than its absence has no such defence. **Re-price every device on the body you
   hold, and read the sign, not the memory of the sign.**
+
+* **A TOTAL `lui` COUNT CAN PASS WHILE THE PER-SYMBOL CENSUS FAILS. THE GATE MUST
+  BE PER SYMBOL.** On `func_lo16_80019AF8` at 85 rows I had been gating on
+  opcode 0x0F totalling **57 against 57 -- exact** -- and calling the census
+  clean for a dozen cells. `shape2.py` per symbol says otherwise: **total
+  symbol-HI is 56 against the target's 55**, and `D_8001F668` is **HI 3 against
+  2**, with **2 folded-lhu against 1 and 4 folded-sh against 2**. Both counts are
+  true at once, because a plain constant materialisation is a `lui` that is not a
+  symbol `%hi`: the candidate turned one of the target's two non-symbol `lui`
+  into a symbol HI. **Run `shape2.py` on both streams and diff per symbol; the
+  opcode total is necessary and not sufficient.** The sibling park's work used
+  the per-symbol gate from the start, which is why it caught a 52-against-53 that
+  a total would have missed by compensation.
+
+* **AND THAT SURPLUS IS A LEAD, NOT JUST A GATE FAILURE.** The candidate makes
+  **three more lo-carrying accesses to one global than the target** -- one extra
+  halfword load and two extra halfword stores -- which is four extra words paid
+  for somewhere else, since the body is word-exact. A per-symbol surplus on a
+  WORD-EXACT body means the body is **exact by compensation**, and the surplus
+  names the statement to attack: the target is keeping that value in a register
+  across the region where this body reloads and restores it.
+
+* **"ALL THESE REGIONS ARE ONE DIAGNOSIS" IS A CLAIM TO DECODE, NOT INHERIT.** A
+  park closed with "regions 24, 25 and 26 are one fault class -- the target
+  spills narrow and re-extends at the use". Decoded on the live body:
+  - **Region 25 fits**, exactly: target `lhu $10,128($sp)` where the candidate
+    does `lw $10,160($sp)`, and the target has **two** `sll`/`sra` extend pairs
+    where this body has one. Most of its remaining rows are a **one-word
+    displacement** around that single fault, not independent faults.
+  - **Region 24 does not.** Its 69 differing rows are dominated by an
+    **addressing-materialisation** difference -- the target folds `%lo` into the
+    load (`lw $3,%lo(sym)($9)`) where the candidate materialises separately --
+    which is the class `shape2.py` measures, a different mechanism with different
+    levers.
+  Dispatching region 24 on the spill-narrow mechanism would have spent an agent's
+  run on the wrong axis. **Decode a handful of each region's rows before
+  believing a region grouping.**
