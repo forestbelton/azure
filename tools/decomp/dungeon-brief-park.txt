@@ -1572,12 +1572,19 @@ resort, flag every one". It is now split on a line that is easy to apply:
   the rate was **0 in 15576**. Three other agents' sweeps were running at the
   time, so **the budget is machine-wide and your own second process can be what
   tips it** -- this is not any of the known scratch/tmp collisions.
-  **The danger is the shape of the failure:** a sweep written
-  `if result is None: continue` turns a dropout into a silent hole in its own
-  coverage and still prints "DONE". An agent's own sweep had exactly that bug
-  and its first two runs were discarded. **So: print every missing measurement
-  and COUNT them, and do not believe an empty result that does not report zero
-  missing.** Prefer serial runs; if you must overlap, re-run the gaps.
+  **THE DAMAGE LANDS ON NEGATIVES, NOT ON FINDS -- verified in the tools.**
+  Neither `refsweep` nor `devsweep` drops a dropout silently: both substitute
+  the sentinel `(999, 0, 1)` when `aligndiff`'s first line will not parse
+  (`devsweep.py:254`, `refsweep.py:199`). A 999-row sentinel loses every
+  comparison, so **a dropped candidate can never be ACCEPTED as a find** -- it
+  can only hide what that candidate would have scored. So a sweep's FIND is
+  safe under concurrency; its EMPTY RESULT is not. Neither tool counts or
+  prints the sentinel, so the hole is invisible afterwards.
+  **Therefore: a sweep negative taken while anything else was running is
+  "coverage not earned", not a negative.** Re-run it serially before recording
+  it, and if you write your own sweep, COUNT the sentinels and print a coverage
+  line. An agent's hand sweep had the weaker `if result is None: continue`
+  form, which can hide a find as well -- its first two runs were discarded.
 * **AND THE REVERSE OF THE PAIRED-CHANGES RULE: TWO INDIVIDUALLY POSITIVE
   CHANGES CAN BE STRONGLY NEGATIVE TOGETHER.** On `func_lo16_80019AF8` a
   devsweep device that genuinely PASSES the UB gate measures one row better

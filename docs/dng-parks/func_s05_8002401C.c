@@ -1,4 +1,18 @@
 /* PARK: func_s05_8002401C, csrc/ovl_dng_s05.c, agent-h244, 2026-11-26.
+
+   DISPATCHER, 2026-12-01: THE PERMUTER IS A NEGATIVE ON THIS BODY.
+   permimport --source from a pristine splice of the 842/4 body, then
+   permrun --minutes 3 --jobs 6:
+
+       base=180  best=180  rate=34.9/s  6281 iterations  found=none
+
+   base is a real number, so the run was valid.  permrun's own protocol is
+   that three minutes decides what forty would, so the long run was not
+   started.  The remaining 4 rows are not reachable by respelling this body,
+   which agrees with the hand result: 40 cancelled-pair probes, both register
+   ties, four asm placements and three arm re-associations all measured
+   against them.  The sched2 ready-list reading named in this park is the
+   remaining route.
    UPDATED agent-xpark, 2026-12-01: 825/363 -> 847/192 (5 words OVER).
    UPDATED agent-s05nop, 2026-12-01: 847/192 -> **842 / 842 WORD-EXACT,
    107 ALIGNED ROWS** (93 register-only + 7/7), reproduced from a PRISTINE
