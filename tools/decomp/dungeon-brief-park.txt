@@ -2416,3 +2416,27 @@ which it fails.
   narrowing at a use, and vice versa. The cast is also the safer of the two
   where the value is provably in range: it truncates one read rather than every
   one.
+
+* **NEVER PUT AN UNBALANCED `{` OR `}` IN A BODY COMMENT. `find_definition`
+  COUNTS BRACES, SO ONE LONE CLOSER TRUNCATES THE DEFINITION FOR EVERY TOOL
+  THAT USES IT -- AND THE FAILURE READS AS A CLEAN NEGATIVE.** I wrote
+  "refsweep's printed anchor was just `}`" into a park body while recording how
+  a find's position had been resolved. `find_definition` then reported the
+  definition as **280 lines instead of 423**, ending nine lines into the
+  comment's own block. The permuter afterwards ran at a REAL base (13880,
+  `IMPROVED` to 11675, 70 outputs) and `measure_finds` printed
+  `no find beats the park` **having measured ZERO candidates** -- every one died
+  identically at `syntax error before 'else'`, because the find's body is pasted
+  onto a tail read from the wrong offset, so `return 0; }` is followed by a
+  dangling `else`. Nothing in that output says "I measured nothing".
+  **So: if a sweep or a find-measuring run reports nothing helping and shows no
+  per-candidate numbers, check that candidates were measured at all.**
+  What is and is not affected: `aligndiff` and `ovlverify` on a whole spliced
+  unit never touch span offsets and are sound; the five sweeps and
+  `measure_finds` all split head/fn/tail through `find_definition` and are void.
+  `tools/decomp/braceaudit.py` checks every comment inside each park's span and
+  prints the span's line count -- run it after writing body prose.
+  **And scope that audit to the SPAN**: my first version split on a literal
+  `END DECLARATIONS */` that two parks do not contain, so it audited their TOP
+  HEADERS and reported two false positives. Header braces are irrelevant, since
+  the count starts at the signature.
