@@ -1,0 +1,649 @@
+You are decompiling PSX game code in /home/case/projects/azure. Work ONLY in
+that repo. Your job: land @NFAM@ FUNCTIONS, byte-exact, in ONE OWN PRIVATE COPY
+of ONE unit. You are one of five agents running right now.
+
+## RUN EVERY TOOL UNDER `uv run' -- PLAIN `python3' SILENTLY MEASURES NOTHING
+
+    uv run python3 tools/decomp/aligndiff.py ...     # YES
+    python3 tools/decomp/aligndiff.py ...            # NO
+
+`tools/decomp/cfuncs.py' imports `tree_sitter', which is in the project venv
+(`.venv/') and NOT in the system python. Every tool that COMPILES a candidate
+goes through cfuncs, so under plain `python3' they all fail the same way:
+
+    cfuncs: No module named 'tree_sitter' -- run this under `uv run'
+
+and the failure arrives as `NO placement compiles' / `did not compile' /
+`SKIP', which reads as a BROKEN PARK rather than a broken invocation. On
+2026-11-30 a bare `parkresidue.py' reported all 52 parks unmeasurable --
+"52 skipped" -- and the same command under `uv run' measured all 52 at 0
+skipped. Prefix EVERY tools/decomp invocation with `uv run'.
+
+## Your functions -- all in csrc/@UNIT@.c, in this order
+
+@TASKS@
+    UNIT       csrc/@UNIT@.c
+    LISTINGS   asm/nonmatchings/@UNIT@/<func>.s
+    TOTAL      @TOTWORDS@ words of body, worth @TOTYIELD@ after replication
+
+**DO THEM IN THE ORDER LISTED.** The order is deliberate: it is highest
+replication yield per word of body first. If your run is cut short, that order
+means the most valuable work is already banked. Do not reorder to "warm up" on
+the easy one.
+
+They are all in the same unit, so you make ONE copy and they accumulate in it.
+That is a real advantage and the reason the brief is shaped this way: the
+second function usually needs no new declarations because the first already
+brought its symbols in, and by the third you know the unit's idioms. Expect
+later functions to go faster than earlier ones, not slower.
+
+**LANDING ONE IS A SUCCESS. Land what you can and report precisely.** Four
+landed and one measured park beats five rushed bodies, and a body that reaches
+`0 differing` is never undone by the next one failing -- re-verify the whole
+list at the end (one command, below) and report each separately.
+
+## Why these, and why they are worth more than their word count
+
+DUNGEON.BIN was carved into 116 code objects on 2026-11-22. They are not 116
+separate programs: the banked room scripts statically link a shared library,
+so the same function appears, relinked, in up to 216 objects. 1199 of the
+block's 2575 stubs are exact copies of a sibling.
+
+Each function above is the REPRESENTATIVE of a family. When it lands I
+replicate your body into the other members mechanically, so the list is worth
+@TOTYIELD@ words, not @TOTWORDS@.
+
+**THE BIG FAMILIES ARE GONE.** Early in this sweep a 31-word body could have
+17 copies and deserved the same fight as a 500-word one. 7.3% of what is left
+is recoverable by replication, down from 13.4%, and most families now have
+TWO members. So the honest guidance is now the plain one: a function is worth
+roughly its own word count, your list is longer than earlier batches' because
+of that, and the way to finish it is the twin search rather than a long fight
+on any one body.
+
+    python3 tools/decomp/dngfam.py <func>        # that family's member list
+
+**DO NOT TOUCH THE OTHER MEMBERS.** Do not open their units, do not try to
+land them, do not "helpfully" do the copies. The replication is mine and it is
+mechanical. Your unit's copy of your listed functions, nothing else.
+
+## Setup, exactly
+
+    cd /home/case/projects/azure
+    mkdir -p @WORKDIR@/sp
+    cp csrc/@UNIT@.c @WORKDIR@/@UNIT@.c
+    export AZURE_SCRATCH=@WORKDIR@/sp
+
+**KEEP THE BASENAME `@UNIT@.c`.** `ovlverify.py` picks which unit (and so
+which compiler flags, which container ELF and which listing directory) from
+the source file's BASENAME. A copy called `work.c` silently resolves against
+the wrong container and prints plausible nonsense instead of failing.
+
+**SET `AZURE_SCRATCH`.** `asmlib` derives its intermediate `.s`/`.o` path from
+the basename, and five agents sharing one path corrupt each other's compiles.
+The failures are loud and misleading -- `unrecognized opcode 'macro'`, `junk
+at end of line`, `symbol already defined` on unrelated functions -- and look
+like a defect in your source. They are not.
+
+**`tools/cdkgcc -da` WRITES ITS DUMPS TO THE CURRENT DIRECTORY**, so a probe
+run from the repo root drops `probe.c.lreg`, `probe.c.greg` and the rest into
+the repo. `cd` into `@WORKDIR@` first, or pass absolute `-I` paths and run it
+from there, and check `git status` afterwards. An agent that leaves those
+files behind puts them in the dispatcher's next commit.
+
+**KEEP EVERY WORKING FILE INSIDE `@WORKDIR@/`.** That directory is yours.
+
+## NEVER RUN `make`, `make splat`, `make containers`, OR ANY BUILD
+
+`make` re-runs splat, which DELETES `asm/nonmatchings/` and rewrites it. That
+destroys the ground truth every other agent is measuring against, including
+yours. The verifier compiles your file itself; you do not need a build. The
+integration build is mine.
+
+Also do not run the permuter (`permrun.py`/`permimport.py`). Its jobs are a
+machine-wide budget and with five agents live it is mine to spend. If you
+cannot land a function, park it and report the residue; I run searches.
+
+## The verifier is the only thing that counts
+
+    python3 tools/decomp/ovlverify.py @WORKDIR@/@UNIT@.c <func>
+
+It prints `target N words, candidate M words, K differing`. **Landed means
+`0 differing` AND candidate words == target words.** Anything else -- a build
+that links, an agreeing word count alone, a body that "looks right" -- is not
+a landing.
+
+It takes SEVERAL names and compiles the unit once, so re-verifying the whole
+list costs barely more than one function:
+
+    python3 tools/decomp/ovlverify.py @WORKDIR@/@UNIT@.c @FUNCLIST@
+
+**RUN THAT AFTER EVERY LANDING, NOT ONLY AT THE END.** Adding a definition
+can change what an earlier one compiles against -- a reconciled prototype, a
+new declaration that shadows, a typedef that changes a field width -- and an
+earlier function silently coming unstuck is the one failure this shape of work
+adds. It has happened. The final numbers in your report must come from this
+command, run last, with every body in place.
+
+On anything over ~200 words size the residue with
+
+    python3 tools/decomp/aligndiff.py @WORKDIR@/@UNIT@.c <func>
+
+which aligns the two streams before counting; `ovlverify` compares word N
+against word N, so one transposed pair misses twice and inflates the number.
+`ovlverify --raw` shows unmasked bytes, which is how you prove a `%hi`/`%lo`
+the verifier masked is really a relocation and not a constant address.
+
+## Getting a first draft
+
+**DO NOT ASSUME YOUR UNIT IS FRESH -- IT ALMOST CERTAINLY IS NOT.** This
+paragraph used to say every function was still `INCLUDE_ASM` and the unit had
+no declaration block. That was true for the first few batches and is now
+wrong for most units: by batch 15 a typical carved unit has fifteen to thirty
+LANDED functions and a declaration block of a hundred lines or more
+(`ovl_dng_b26` had 20 and 126 when an agent was handed it under the old
+wording). Check, because three things follow from it:
+
+* **Read the unit's own landed bodies before you go looking elsewhere.** The
+  best twin is often two listings away in your own file, and it has already
+  absorbed this bank's relink.
+* **Most of your declarations are already there.** Add only what is missing,
+  append to the ONE existing block, and never start a second one.
+* **A park may exist for a function in your unit**, and it may carry a priced
+  fact table for the whole unit rather than just that function. `ls
+  docs/dng-parks/` for your tag before you start.
+
+Run `grep -c INCLUDE_ASM csrc/@UNIT@.c` against the number of `glabel`s in
+`asm/nonmatchings/@UNIT@/` if you want the split.
+
+    tools/m2c asm/nonmatchings/@UNIT@/<func>.s
+
+That prints a first draft against `ctx.c`'s type context. Read
+`docs/m2c-pitfalls.md` before you trust it. Get it compiling, then measure,
+then work the residue.
+
+## RUN `dngtwin.py` FIRST. IT SEES THE 2,500 LANDED CARVED BODIES `xsibs` CANNOT.
+
+    python3 tools/decomp/dngtwin.py --unit @UNIT@
+
+For each remaining stub it ranks the CARVED bodies already landed in
+`csrc/ovl_dng_*.c` by opcode-sequence similarity, and prints the file to open.
+A hit here is better than a resident twin by construction: a landed carved
+sibling has already absorbed the relink -- the bank-local facing table, the
+`func_80047784` byte-table call, whatever device its allocation needed -- so
+the only thing left is your delta.
+
+**WHY THIS IS A SEPARATE TOOL AND NOT A FLAG ON `xsibs`.** `xsibs` builds its
+landed side out of the REFERENCE IMAGES: `nm -n` for symbols, `objdump -h`
+for the section map, image bytes for instructions. 115 of the 116 carved
+objects are OVERLAYS SHARING ONE RAM WINDOW at 0x8017xxxx or 0x8002xxxx -- all
+at the same addresses, all in the one dungeon.bin ELF -- so `nm -n`
+interleaves 115 objects' symbols at colliding addresses and the "a function
+ends at the next symbol" rule measures from one object's symbol to a
+different object's. Measured: `xsibs`'s landed pool is 3,366 functions, of
+which 189 are carved, and all 189 are `func_lo16_*` -- the one carved segment
+outside the shared slot. Every landed body in the 115 banked objects, around
+2,500 functions, is absent from every `xsibs` run. `dngtwin` compares LISTING
+AGAINST LISTING instead, which works because splat regenerates a landed
+function's listing too.
+
+**HOW TO READ ITS RATIO.** 1.000 = same control flow, different registers or
+constants, so expect to change operands and nothing else. 0.90-0.99 = a few
+instructions' delta. 0.75-0.90 = same kind of routine, real differences,
+worth reading. Below 0.75 = a lead, read the call sequence instead.
+
+A row marked `[CLONE -- run dngclone]` is an exact `dngfam` family member: do
+not read it, land yours and let `dngclone.py` write the other. A row marked
+`[STILL A STUB]` is assembly, not an answer -- but it tells you two stubs are
+one job, which is worth knowing before you measure the same residue twice.
+
+**AND A RATIO IS A REASON TO OPEN THE C, NEVER TO COPY IT.** The twin's
+`do { } while (0)`, its spread stores and its split statements are fixes for
+ITS allocation. Strip them, compile, measure, and add back only what your own
+listing asks for. See STRIP THE TWIN'S DEVICES BEFORE YOU COPY THEM below.
+
+## THEN `xsibs.py`, FOR THE RESIDENT TWIN.
+
+    python3 tools/decomp/xsibs.py @UNIT@ --min-words 18 --ratio 0.70 --top 200
+
+It compares each of the unit's stubs against every function LANDED ANYWHERE
+in the project -- read out of the reference images, so it does not need a
+listing to have survived -- on the opcode stream with registers, immediates
+and jump targets masked. That is exactly what survives a relink.
+
+It compares against every function landed anywhere in the project, which for
+the RESIDENT overlays -- dungeon.bin's own 0x800894A0 code, town.bin,
+main.bin, slus_006.14 -- is exactly right and is what it is for. Two agents
+independently reported it as the most useful first command and for eleven
+batches it was. It is now the SECOND command, because the pool it cannot
+reach is the one that has already absorbed the relink. Run both: a function
+with no carved sibling often has a resident one, and the reverse.
+
+**`--min-words 18`, NOT THE 40 THE TOOL'S OWN EXAMPLES USE.** A 22-word
+forwarder has a twin too: `func_b28_80174460` and `func_b28_801744B8` both
+came back "none found" in a brief rendered at 40 and both sit at ratio 0.900
+to a landed 24-word body. The floor costs one flag and hid two twins.
+
+**`ovlverify` CANNOT SEE WHICH DATA SYMBOL A RELOCATED LOAD NAMES, SO THE
+LISTING IS THE ONLY AUTHORITY FOR A RELINKED TABLE'S IDENTITY.** It masks the
+relocated fields, which is correct and which means a dress site loading the
+WRONG bank-local table measures 0 differing. `func_b31_801716F4` has three
+dress sites and its 0x80000 arm must load `D_8017555C` where the other two
+load `D_80175554`; writing one table at all three also measures 365 words and
+0 aligned differences, and `--raw` does not help -- the relocation COUNT is
+unchanged by a wrong symbol of the same kind. So read every `%hi`/`%lo` pair
+out of your listing and check the symbol, even when the body is already at 0.
+`tools/decomp/relocheck.py` audits this across the block.
+
+**WHEN `xsibs` NAMES A RESIDENT TWIN, INVERT THE INDEX BEFORE USING IT.**
+(`dngtwin` now does this for you in the common case. This grep still finds
+the sibling whose own ratio to you is below `dngtwin`'s floor but which names
+your resident twin in its header, so it is the fallback, not a duplicate.)
+Three agents have now found that the resident function `xsibs` names is the
+WRONG body to start from, because a carved sibling has already absorbed the
+relink -- and one grep finds it, because every carved landing names its own
+twin in its header:
+
+    grep -rn "func_800D07C8" csrc/ovl_dng_*.c
+
+`func_s17_80024188` (351 words) is the case to remember: `xsibs` offered
+`func_800D07C8` at 0.750 and the right body was the landed
+`func_b14_80173B4C`, which that grep finds in one shot. It landed on the
+first compile. Do this before you read the resident original, every time.
+
+**A RATIO IS A LEAD, NOT A PROMISE, AND A MISS IS NOT A VERDICT.** 0.9x means
+a starting body with deltas to read off your own listing, not an answer. And
+when `xsibs` finds NOTHING, that is useful too -- it says go straight to plain
+decompilation rather than hunting. But before you accept a miss:
+
+**A FUNCTION WITH NO WHOLE-BODY TWIN CAN STILL HAVE A LANDED TWIN FOR ITS
+FIRST EIGHTY WORDS.** `func_b02_80173560` came back empty at ratio 0.40 and
+its state 0 is the landed `func_b14_8017293C`'s head verbatim;
+`func_b02_80174AD4`'s entire prologue is `func_800B8FC8`'s. Both landed. The
+way to find that is to grep the CALLEE SET -- pick four or five
+`func_800xxxxx` your listing calls and find a landed body that calls the same
+ones in the same order:
+
+    grep -ln "func_800A9A0C" csrc/ovl_dungeon*.c csrc/ovl_dng_*.c
+
+Shape similarity cannot see a partial match. The callee set can.
+
+**THE RECIPE, which has now found a twin six times that `xsibs` scored below
+threshold.** Take four or five of the most distinctive symbols out of your
+listing, `grep -ln` each ONE AT A TIME over the landed side, and INTERSECT the
+file lists:
+
+    for s in func_800A94A0 func_800DA840 func_800A05A4 D_8006DE24; do
+        grep -ln $s csrc/ovl_dungeon*.c csrc/ovl_dng_*.c
+    done | sort | uniq -c | sort -rn | head
+
+The file in every list has the function; then grep those same symbols inside
+it to find which one. `func_b18_80172AB4` is 422 words and its twin is 316 --
+a size ratio shape matching cannot see past -- and it landed on the FIRST
+COMPILE because the twin's comment already carried four measured spelling
+facts. That one grep was worth 499 of that agent's 844 words.
+
+**PICK THE SYMBOLS THE *TAIL* USES, not just the callees.** For
+`func_b35_801728C4` the `func_800xxxxx` callees found nothing and the two
+distinctive globals `D_800E3DE8` and `D_8008346C` found it at once, because
+those are what the shared teardown touches.
+
+## IF THE RESIDUE IS A WHOLE BLOCK IN THE WRONG PLACE, CHECK WHICH ARM IS THE `then`
+
+Two agents reached this independently in one batch. When a body is the right
+word count (or one off) and the residue is a block emitted in the wrong
+position, the likeliest cause is that a two-arm gate is written with the arms
+the wrong way round -- `if (x == 0) { A } else { B }` where the target has
+`if (x != 0) { B } else { A }`. It costs 7 and 17 aligned differences in the
+two measured cases, with every row being the moved block and the inverted
+branch. Check that before anything else; it is one character.
+
+## FIND THE RESIDENT TWIN FIRST. IT IS USUALLY THE WHOLE ANSWER.
+
+This is the single most useful fact about this block. The banked room scripts
+are relinked copies of code that ALSO EXISTS in the resident dungeon overlay
+at 0x800894A0 -- and that overlay is **100% decompiled**. So for most of these
+functions the body is already written, in C, with a comment explaining what
+made it land.
+
+Nine of the first ten functions landed on or near the first compile this way.
+Known pairs so far:
+
+    func_b01_80171C34 <- func_800D92C0      func_b03_80173358 <- func_800DA014
+    func_b03_80170A28 <- func_800D8728      func_b07_80171570 <- func_800D904C
+    func_b03_801736F4 <- func_800DA398      func_b03_80171DA0 <- func_800CA788
+    func_b01_80172800 <- func_800D9C18      func_b02_80174574 <- func_800DA660
+
+**A LANDED `ovl_dng_*` SIBLING CAN BE A BETTER TWIN THAN THE RESIDENT
+ORIGINAL**, and 857 functions into the sweep it usually is. It has already
+absorbed the relink -- the bank-local facing table, the `func_80047784`
+byte-table call, an inverted gate, whatever device the allocation needed -- so
+the only thing left to find is the delta. `func_b03_8017139C` landed on the
+first compile as `func_b07_80171570` plus five words; `func_b03_80171F64`
+landed with NO new declarations because its 113-word sibling had already
+brought every symbol into the unit. **And the best twin can be inside your own
+unit, two listings away:** `func_b01_80174070` -- 994 words of yield -- landed
+in 74 seconds as an already-landed neighbour in the same file differing in one
+branch opcode. Check `csrc/ovl_dng_*.c`, YOUR OWN COPY FIRST, before you go to
+the resident overlay.
+
+How to find yours: read your listing's call sequence, then grep the resident
+units -- and the landed carved ones -- for a function that calls the same
+things in the same order.
+
+    grep -ln "func_800A9A0C" csrc/ovl_dungeon*.c csrc/ovl_dng_*.c
+
+`docs/dungeon-map.md` and the landed bodies in `csrc/ovl_dng_*.c` (each with a
+comment naming its own twin) are the other way in.
+
+The differences are small and local: an extra arm, a bank-local table in place
+of a resident one, an inverted gate, one constant. **But RE-MEASURE the twin's
+named spellings rather than assuming them.** On `func_b03_80170A28` all three
+of the twin's facts held -- 3, 15 and 132 aligned differences when spelled
+otherwise -- and on `func_b07_80171570` the gate turned out to be the twin's
+*inverted*, worth 2 words and 46 differences to get wrong. The allocation can
+also run the OTHER way: `func_b09_80171320` is a landed family's function with
+its common tail written ONCE instead of duplicated, and spelled the siblings'
+way it is 74 differences out -- three functions have needed references ADDED,
+that one needed them REMOVED. Put your own numbers in your comment, not the
+twin's.
+
+## IF YOUR LISTING OPENS WITH `.section .rodata`, IT OWNS A JUMP TABLE
+
+Look at the top of each listing. If it starts with a `.section .rodata` block
+defining a `jtbl_<tag>_xxxxxxxx` before the `.section .text`, that function's
+`switch` compiles to a JUMP TABLE and the table is part of your unit's rodata.
+
+**That is now supported and it was not until 2026-11-23.** 105 of the 116
+carved objects have a `.rodata` subsegment of their own, so cc1psx emits your
+table at the ROM's address. Before that it appended a second copy past the
+code and the container came out longer -- while `ovlverify` reported
+`0 differing`, because it measures a function's own words and never its
+rodata. `docs/dng-sweep.md` has the whole story.
+
+What it means for you:
+
+* **Write the `switch` as a `switch`.** The table's entries tell you which
+  cases share an arm; `tools/decomp/dngfam.py` is not involved, just read the
+  `.word`s at the top of your own listing. Cases that fall to `default` need
+  no label of their own.
+* **SAY IN YOUR REPORT THAT THE FUNCTION OWNS A TABLE**, and give the entry
+  list. I check the container, you cannot, and a table is the one thing a
+  clean `ovlverify` can still be wrong about.
+* The one object still unsupported is `ovl_dng_lo16`. If that is your unit and
+  a function of yours owns a table, park it and say so rather than fighting it.
+
+A unit may also carry `const u8 D_<tag>_xxxxxxxx[] = { ... }` arrays near its
+functions. Those are its rodata between the tables, they are deliberate, and
+their POSITION IN THE FILE IS LOAD-BEARING -- cc1psx emits rodata in function
+order. Do not move one, do not reorder them, and do not make one `static`.
+
+## WHEN THE RESIDUE IS A REGISTER SWAP, READ `-da` RATHER THAN SWEEPING
+
+If your body is the right length and the differences are all one pair of
+locals holding each other's callee-saved register, that is
+`allocno_compare`'s ranking and there is arithmetic for it. Do NOT sweep
+spellings:
+
+    tools/cdkgcc -da -S -O2 -G0 -o probe.s probe.c      # in YOUR directory
+
+`.lreg` and `.greg` give every allocno's reference count and live length, and
+`global.c` ranks on `floor_log2(n_refs) * n_refs / live_length`. One
+two-second compile tells you which side needs lifting and by how much.
+
+`func_b28_8017357C` is the worked example: `p` at 3*9/198 = 0.1364 against
+`b`'s 2*5/74 = 0.1351, a margin of one part in a hundred. That ruled out the
+obvious device -- a `do { } while (0)` around the state bump, which is where
+an earlier lever puts it -- BEFORE compiling it, because that statement
+references `p` and `p` is the wrong side. Wrapping a statement that
+references `b` moved it.
+
+**And the fix does not transfer between bodies of the same twin.**
+`func_b44_80174110` and `func_b44_80174438` are the same pair of banked tails;
+one measures 0 with the shared tail written once or twice, the other needs it
+twice. A twin's documented FACTS carry over; its allocation fix is priced per
+body. `docs/matching-levers.md` has the entry and its amendment -- read both,
+because the devices also fail outright when the competition is local-alloc's
+rather than global's.
+
+## Where the callees are already written
+
+The resident dungeon overlay is 100% decompiled. Anything your function calls
+at `0x800xxxxx` already has a real definition with a real signature:
+
+    grep -n "func_800ABDBC" csrc/ovl_dungeon*.c
+
+Read the definition and copy its signature rather than inventing one. Note
+that several are K&R-style with an arity the call sites disagree with; the
+project's fix for that is a unit-local alias declaration, which leaves the
+landed definition alone:
+
+    s32 func_80096100_4(u8 *, UnkVec *, u8 *, u8 *) __asm__("func_80096100");
+
+A `func_@TAG@_xxxxxxxx` callee is a sibling inside your own object and is
+still an `INCLUDE_ASM` stub -- just declare it.
+
+**ONE SIGNATURE PER UNIT, AND IT MUST FIT EVERY USE IN IT.** Your functions
+share a file, and two of them may use the same callee. Two agents once landed
+the same callee with different arities and both verified -- taking a
+function's address does not depend on its signature -- and the conflict only
+appeared when the bodies met. Before you add a declaration, grep your copy for
+that symbol; if a declaration is already there and disagrees with what you
+want, reconcile it and RE-VERIFY EVERY FUNCTION IN THE UNIT, then say so in
+your report under item 4.
+
+## Read these
+
+* `docs/landing-a-function.md` -- THE CONTRACT. It is written for one function;
+  apply it once per function on your list. Two of its steps are overridden
+  here and only two: you do not run the permuter (above), and the landing gate
+  is `ovlverify` + your report rather than `make check` (the build is mine).
+* `docs/m2c-pitfalls.md` -- before you trust the first draft.
+* `docs/matching-levers.md` -- ~1100 measured compiler behaviours. SEARCH IT
+  BEFORE SWEEPING SPELLINGS BY HAND:
+  `python3 tools/decomp/leverindex.py --grep <opcode or idiom>`.
+  Most of what you will hit is already in there. Do not read it end to end.
+* `docs/overlays.md` -- these units are `-G0`, and that is not cosmetic.
+
+## House rules
+
+* C style: Allman braces, 4 spaces, `(u8 *)p` with no space after the cast.
+  Before reporting, run
+  `clang-format -style=file:/home/case/projects/azure/.clang-format -i @WORKDIR@/@UNIT@.c`
+  and confirm a re-run reports no replacements.
+* New extern/function declarations go in ONE block at the TOP of your copy,
+  after `#include "common.h"` and before the first `INCLUDE_ASM`. Add to that
+  one block as you go; do not start a second.
+* Keep types honest. If a struct field's offset and width are all you know, a
+  cast through `u8 *` is fine. Do not invent a struct you cannot witness.
+* **STRIP THE TWIN'S DEVICES BEFORE YOU COPY THEM.
+
+A twin's comment may name a `do { } while (0)`, a duplicated arm, an `if (1)`
+or a reference bump. Those are ALLOCATION FIXES for THAT body's register
+pressure, not facts about the shape. A relinked copy usually has different
+pressure, so the first thing to compile is the twin's body with every device
+REMOVED -- then add one back only if a measurement asks for it.
+
+Two agents hit this in one batch. One copied a twin's shared `goto` exit
+label and paid 32 aligned differences; four plain `return -1;` statements
+measured 0, because reorg rebuilds the shared block by itself. Another found
+its twin was line-for-line correct with one callee swapped and landed at 0
+differing only after deleting BOTH of the twin's devices.
+
+The same split applies to a twin's STATEMENTS versus its LABELS and LOCALS:
+copy the statements, re-derive the labels, the shared locals and the devices.
+
+RE-MEASURE A PLAUSIBLE FACT BEFORE YOU WRITE IT DOWN.
+
+When a body lands on the first compile, every spelling in it is UNMEASURED --
+you chose them, they worked, and you do not know which ones mattered. Do not
+write them up as levers. `ovlverify` on one name takes a couple of seconds,
+so flip the two or three that look load-bearing and SAY WHICH ONES WERE FREE:
+
+    "Measured and free at 91 words / 0 differing, so it is NOT the reason
+     this lands: the two tail stores in the other order."
+
+An agent that did this on five first-compile landings found TWO of its five
+plausible facts were free. A comment that claims a lever the next agent then
+builds on is worse than no comment at all, because the next agent will spend
+its budget preserving something that never mattered -- and the comments in
+this tree are the only record of what has actually been measured.
+
+IF A CALLEE HAS A REAL NAME, USE IT.** Before declaring
+  `s32 func_80069EF8();`, check:
+
+      grep -iE "= 0x80069ef8;" splat/common_syms.txt
+
+  That one is `rand`, and 129 sites across 21 units had been writing the
+  address instead. `RotTransPers`, `RotTransSV`, `RotTransPers4`, `AddPrim`,
+  `SetPolyG4`, `PushMatrix`, `PopMatrix`, `SetRotMatrix`, `SetTransMatrix`
+  and `RotMatrix` were all being spelled as addresses too. The real name
+  needs NO declaration -- it comes from `common.h` -- and it tells the next
+  reader what the code does, which an address never will.
+* **`common_syms.txt` AND NOTHING ELSE.** Do NOT take a name from
+  `splat/<container>_symbol_addrs.txt`. Every name in `common_syms.txt` is a
+  resident library or BIOS routine at 0x8003c9f8..0x8006a3a8, below the
+  overlay slot, so it is valid whichever overlay is mapped. The
+  per-container files name code INSIDE the slot at 0x80088760..0x800f7700,
+  and an address in there is different code depending on which overlay is
+  loaded: `plt_dm_kicked = 0x80098A98` is a true name of TOWN.BIN's code and
+  a LIE in a dungeon unit, because when DUNGEON.BIN is mapped that address is
+  dungeon code.
+  It would LINK, the symbol exists, and the bytes would be identical -- so
+  neither the build nor `ovlverify` can catch it. The name would be the only
+  false thing in the file. `tools/decomp/symsafe.py` audits for exactly this.
+* A NEW TYPEDEF NAME MUST NOT COLLIDE WITH ONE ANOTHER AGENT IS INVENTING
+  RIGHT NOW. You cannot see the other four. Check both places before naming
+  one, and prefer a name that says which function it belongs to:
+
+      grep -ho 'UnkDng[A-Za-z0-9_]*' csrc/ovl_dng_*.c docs/dng-parks/*.c 2>/dev/null | sort -u
+
+* Put a short comment above EACH landed function giving its word count,
+  `0 differing`, and -- when you had to fight for it -- the ONE spelling fact
+  that made it land and what the wrong spellings cost. Measured numbers only;
+  never write a mechanism you did not verify. If function three landed because
+  function one was already there, say that in function three's comment.
+* **A MISSING register-to-register COPY IS USUALLY A PARAMETER THAT DIES AT
+  ITS COPY, AND THE FIX IS FREE.** Read this before reaching for any device.
+  If `h = p` is the last use of the parameter `p`, regmove folds `p = $a0`
+  into it, your alias chain is one pseudo short and every callee-saved name
+  after it sits one position early. Keeping `p` live past the copy -- most
+  naturally by REUSING THE PARAMETER AS THE LOOP CURSOR instead of
+  introducing a separate one -- makes the copy survive.
+  `func_b09_801745BC` went from a 19-difference PARK to 145/145 at 0
+  differing on that one change, with every other spelling in its park table
+  already correct; `func_b09_80174800` in the same unit is 73 words / 15
+  differences with a separate cursor and 74 words / 0 written this way.
+  It costs no words, invents no statement, and is the more natural C.
+  Tell the two failures apart off the residue before choosing a fix:
+  an extra or missing `move` with every later register displaced is a WRONG
+  PSEUDO COUNT, and a reference bump is the wrong tool for it; the same
+  pseudos with two callee-saved names exchanged is a WRONG PRIORITY, which is
+  what a bump is for.
+* A decomp device is allowed and `docs/landing-a-function.md` says how to
+  annotate one. Prefer a plain-C device (a `do { x; } while (0)` reference
+  bump, a duplicated arm) to an `__asm__` one, and record the plain scores you
+  rejected.
+  **`if (1)` IS NOT A SUBSTITUTE FOR `do { } while (0)` IN A REFERENCE BUMP.**
+  `flow.c:2122` counts a reference once per ENCLOSING LOOP, and `if (1)` is
+  not a loop: on `func_b21_80172538` the `do`-wrapper lands at 0 differing and
+  `if (1)` around the same statement is 7, the same as no device at all. Use
+  `if (1)` for a pure scheduling barrier, not for an allocation priority.
+  **AND DO NOT PRESENT A DEVICE'S SCOPE AS A MEASURED FACT** unless you
+  measured the alternatives. On that same function three different scopes all
+  measure 0 differing, so the target does not constrain the choice; say that
+  in the comment instead of implying the kept scope is the macro's.
+* **MOST PLAIN-C "DEVICES" ARE PROBABLY MACRO RESIDUE, AND THAT IS A SEARCH
+  HINT.** We compile what the preprocessor emitted; the macro layer is gone
+  and unrecoverable in principle. `do { ... } while (0)` is the canonical
+  macro body, `if (1)` and a duplicated arm under an always-true guard are
+  what a configuration macro collapses to, and a value referenced more times
+  than the C needs is what a macro evaluating its argument repeatedly gives
+  for free.
+  So when a residue is `allocno_compare` wanting more references on one
+  value, do not sweep statements looking for one to wrap. Ask which COHERENT
+  UNIT OF WORK around that value would have been a macro -- a whole gate, a
+  whole publish, a whole teardown -- and wrap that. The macro boundary tells
+  you both where the braces go and how many references you get. That is why
+  `func_b28_8017357C` needed its wrapper around the `func_800AA888` call and
+  not around the state bump three lines up.
+  Say which you think it is in the comment: "device" if you could not find the
+  spelling, "macro residue" if you think you did and the macro is just not
+  recoverable.
+
+## If one will not land
+
+A precise failure is worth more than a stalled agent, and on a multi-copy
+representative a measured residue is a real asset. **Give one function a
+bounded fight, then park it and move to the next on your list** -- the next
+one is independent and may be a twin away. Do not spend your whole run on the
+hardest of the five. Write your best body to
+
+    docs/dng-parks/<func>.c
+
+**BUT CHECK WHETHER A FAMILY MEMBER IS ALREADY PARKED FIRST.**
+
+    python3 tools/decomp/dngfam.py <func>     # every member of the family
+    ls docs/dng-parks/                        # is any member already there?
+
+`func_s20_80026010` and `func_s21_80025BA0` are one family -- the same
+170-word body -- and they sit in TWO park files, written by two agents, at 23
+and 16 aligned differences. Each file's header says the other member "is
+still an `INCLUDE_ASM`, so there was no landed sibling to read": both agents
+found the twin STUB and neither looked for a PARK on it. That is an
+agent-run of duplicated measurement. If a member is already parked, UPDATE
+THAT FILE -- new body, new figure, your rejected spellings appended to its
+table -- rather than writing a second one. Landing either member lands both.
+
+If your figure came from a different C SHAPE than the existing park's, keep
+BOTH tables and say which shape each belongs to. The disagreement is
+evidence: those two parks look like they contradict each other on whether the
+array-ref or the integer address form matches, and the resolution -- one
+tested the array ref off the SYMBOL, the other off a POINTER LOCAL hoisted
+into the preheader -- is a third spelling neither agent tried. You only see
+that with both tables in front of you.
+
+Write the file **the moment it is your best, not at the end of your run.** `/tmp` is not
+durable -- a cleanup once took four finished functions and five unit copies
+with it. Rewrite that file each time your best improves. Do not `git add` it.
+A parked function must NOT be left spliced into your copy: revert it to its
+`INCLUDE_ASM` stub so the rest of your unit still verifies.
+
+Its header is hand-written and is the point. Give it the word counts, the
+aligned difference count, exactly which instructions differ, the copy count
+from `dngfam.py`, the mechanism if you know it, and **every spelling you
+measured and rejected with its score**. Put the declarations your body needs
+between literal `DECLARATIONS` / `END DECLARATIONS` lines inside that header
+comment -- a tool reads them, and a park whose declarations live only in your
+final report cannot be compiled from the repo at all. Do not write an inner
+`/*` anywhere in the header; it ends the comment early. Then:
+
+    python3 tools/decomp/parkcheck.py
+
+## Report back -- a per-function table, then the detail, no transcript
+
+Start with ONE table, one row per function on your list:
+
+    func | target words | candidate words | differing | LANDED or PARKED
+
+Those numbers must come from the final all-at-once `ovlverify` run. Then:
+
+1. For each landed function: the complete body as ONE code block, with its
+   comment, STRIPPED OF ANY SPLICE MARKERS you used while working. One code
+   block per function, each labelled with its name.
+2. The ONE declaration block your copy now has, complete, as a code block --
+   not per function, the final state of it. A body whose two new typedefs went
+   unreported has cost a round trip before.
+3. Any prototype of an ALREADY-LANDED function you had to change or reconcile,
+   with the callers you re-measured. That can move code outside your unit, so
+   say it loudly.
+4. For each parked function: the residue and the path of its park file, and
+   confirm its stub is back in your copy.
+
+Confirm in the report: your copy's path, that `csrc/` is unmodified, and that
+clang-format leaves your copy untouched.
+
+**Send a one-line interim message the moment EACH function lands**, before you
+write anything else up. With several functions in flight those lines are what
+survives if your run is cut off, and they are how I start integrating before
+you finish.
