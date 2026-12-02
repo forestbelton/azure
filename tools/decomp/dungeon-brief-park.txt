@@ -2508,3 +2508,31 @@ which it fails.
   function our `0x50($sp)` holds one local and the target's `0x50($sp)` holds a
   different one. Never match a slot across the two streams, and never infer "the
   target spills X here" from the offset our X uses.
+
+* **THE PERMUTER'S *REJECTED* FINDS CARRY INFORMATION: A REGION IT KEEPS HITTING
+  ONE WORD OFF THE GATE IS EVIDENCE OF A PAIR.** On `func_lo16_80019AF8`'s
+  116 -> 109, **not one surviving find was adoptable in either of two
+  30-minute runs** -- both halves of the landing came out of finds that FAILED
+  the word gate. The permuter hit one region FIVE times from five angles and
+  every one was exactly one word LONG (775/108, 775/110, 775/111 twice,
+  775/113); it hit another THREE times, every one exactly one word SHORT
+  (773/117). Composed: 774/109. **A numbers-only screen closes that run as a
+  negative** -- its best adoptable cell was a tie with the park.
+  So when you screen finds, do not only ask which are word-exact: **cluster the
+  near-misses by region and by sign of the word gap.** A `+1` cluster and a `-1`
+  cluster in different regions is the shape of a pair the permuter cannot
+  propose, because each half fails the gate on its own. Also useful: several
+  word-short spellings in one region are often THE SAME WORD, not additional
+  ones -- two of them stacked measured the same 773/117, so do not stack them.
+
+* **A NARROWED DECLARATION AND A CAST AT A USE ARE NOT INTERCHANGEABLE IN
+  EITHER DIRECTION, AND THE REASON IS WHETHER A SECOND *VALUE* EXISTS.** A
+  narrowed local must be STORED truncated, so the wide source and the narrow
+  local are genuinely two values and a copy between them survives cse. A cast
+  at a use truncates only the read and creates no second value, so combine
+  deletes the copy. On `func_lo16_80019AF8` the declaration paid 8 rows where
+  four explicit carriers were all exactly inert (each made a second NAME for
+  one VALUE) and a cast was inert in all four placements -- while on a sibling
+  change in the SAME park the cast was 774/116 and the declaration was
+  **779/323**. Same two spellings, opposite verdicts, for the same reason read
+  from opposite ends. **Measure both; neither result licenses the other.**
