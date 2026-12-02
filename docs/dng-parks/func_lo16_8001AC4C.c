@@ -1,7 +1,19 @@
 /* func_lo16_8001AC4C -- ovl_dng_lo16, 1288 target words (listing directive
-   0x1420).  WORD-EXACT.  NOT LANDED: 276 aligned rows remain.
+   0x1420).  WORD-EXACT.  NOT LANDED: 266 aligned rows remain.
 
-       built 1288 words, target 1288 words, 276 aligned differences
+       built 1288 words, target 1288 words, 266 aligned differences
+
+   2026-12-02e: 276 -> 266 ON ADDRESSING SHAPE, the last named gap on this
+   park.  `UnkDngLo16Grid *g' is assigned IN THE FUNCTION'S FIRST BLOCK and
+   used at ONE of the eight `D_8008333C' sites, which makes that site the
+   target's three-word `lui' / `addiu' / `lh' materialisation instead of the
+   two-word folded one, and a fourth cancelled pair `DP4' pays the word back
+   for free.  THE SHAPE GAP IS EIGHT WORDS, NOT SEVEN -- the tool that said
+   seven was pairing each `%hi' with the next `%lo' REGARDLESS OF SYMBOL.
+   Census exact on all six symbols, 53 `lui' against 53, and this cell ADDS
+   a materialisation the target has rather than deleting one.  The full
+   target shape is reachable at 1299 / 250 and costs eleven words, which no
+   axis this park carries can supply -- see the 2026-12-02e section.
 
    2026-12-02d: 283 -> 276 on THE CROSS-VALUE MERGE, an axis no sweep in
    tools/decomp varies.  `s32 bx' and `s32 ha' are deleted and their live
@@ -168,6 +180,26 @@
      `.agentwork/ac4cc/p5.py'       the `e'-invariant single sites
      `.agentwork/ac4cc/mkpark.py'   rewrites this park's body, anchors asserted
      `.agentwork/ac4cc/sweeps.log'  the five sweeps on the 506 body
+   Added 2026-12-02e, all serial, each with a COVERAGE line and a canary:
+     `.agentwork/ac4cshape/shape2.py'  per-symbol addressing SHAPE, matching
+                                    `%hi' to a `%lo' ON THE SAME SYMBOL, and
+                                    reading the TARGET's shape off the
+                                    listing through the same code path.  USE
+                                    THIS ONE, not `.agentwork/ac4cmg/shape.py'
+     `.agentwork/ac4cshape/gen.py'  the eight `D_8008333C' cse-groups and the
+                                    two assignment anchors, adjacent or
+                                    first-block, asserted unique
+     `.agentwork/ac4cshape/atoms.py'  the eleven devices as asserted
+                                    line-range removals
+     `.agentwork/ac4cshape/pairsw.py'  a cancelled pair over every statement
+                                    position for one or more names, hunting a
+                                    WORD-REMOVER -- this is what found `DP4'
+     `.agentwork/ac4cshape/slotsw.py'  the declaration-slot sweep, re-run on
+                                    the 35-entry list
+     `.agentwork/ac4cshape/run*.py'  the measured tables in the 2026-12-02e
+                                    section, in order
+     `.agentwork/ac4cshape/shape_g.c'  the all-eight 1299 / 250 cell
+     `.agentwork/ac4cshape/best266.c'  this body
 
    ## NEVER PASS `--jobs' TO A SWEEP, AND RUN THEM SERIALLY
 
@@ -1100,10 +1132,13 @@
    8/8, 9/9, 6/8 on the 300, 286, 284 and 283 bodies), so the old entry
    "`D_8006CCD8' at +5 HI / +3 LO is the live addressing fault" and the whole
    open single-site addressing axis are STRUCK.  What replaces them: the
-   candidate reaches `D_8008333C' as 1 x `lui/addiu/lh' plus 7 x
-   `lui/lh %lo' where the target uses 8 x `lui/addiu/lh' -- SEVEN WORDS SHORT
-   ON ADDRESSING SHAPE AT IDENTICAL RELOCATION COUNTS, which no census and no
-   opcode histogram can see, and which is the other half of region 27's -7.
+   candidate reaches `D_8008333C' in the two-word folded form where the
+   target uses 8 x `lui/addiu/lh', which no census and no opcode histogram
+   can see, and which is the other half of region 27's gap.
+   CORRECTED 2026-12-02e: THE COUNT ON THIS LINE USED TO SAY "1 x addiu-base
+   plus 7 x folded, seven words short" AND BOTH NUMBERS WERE WRONG.  All
+   eight are folded and the gap is EIGHT words -- see the 2026-12-02e
+   section for the tool fault that produced the seven.
 
    THE DPd PAIRS ARE WORD-REMOVERS, NOT A PAYABLE EXCESS, so the lever I
    briefed -- "regions 12 and 16 are long partly because of DP0/DP1, earn
@@ -1135,6 +1170,219 @@
    word-payer; it needed a placement, and every placement that earns rows does
    so by removing materialisations the target has.  That is why the
    word-payer search could not succeed.
+
+   ===================================================================
+   2026-12-02e -- 276 -> 266 ON ADDRESSING SHAPE, AND THE SHAPE GAP IS
+   EIGHT WORDS, NOT SEVEN.  THE TOOL THAT SAID SEVEN WAS MISCOUNTING
+   ===================================================================
+
+   FIRST, A CORRECTION THAT CHANGES THE ARITHMETIC THIS PARK HAS BEEN
+   WORKING FROM.  `.agentwork/ac4cmg/shape.py' pairs each `%hi' relocation
+   with THE NEXT `%lo' RELOCATION IN THE STREAM REGARDLESS OF WHICH SYMBOL
+   THAT `%lo' BELONGS TO.  Two symbols materialised in interleaved slots
+   therefore cross-attribute.  At the candidate's 0x9d8 a
+   `lui %hi(D_8008333C)' is followed two insns later by
+   `addiu %lo(D_800EA000)', so that tool booked an `addiu'-base
+   materialisation for `D_8008333C' that does not exist, and the park's
+   "1 addiu-base plus 7 folded-lh" line was that artefact.  Every `NO-LO'
+   entry in the park's shape lines has the same cause.
+
+   `.agentwork/ac4cshape/shape2.py' counts instead the `%lo' relocations PER
+   SYMBOL BY THE MNEMONIC THAT CARRIES THEM, which needs no pairing at all:
+   an `addiu %lo' is a three-word materialisation (`lui', `addiu', then a
+   separate load) and a load carrying `%lo' is a two-word one.  It reads the
+   TARGET's shape off the listing with the same code path, so the two sides
+   are counted the same way.  On the 276 body:
+
+       symbol        candidate              target
+       D_8001F660    4 x folded-lw  (2w)    4 x folded-lw  (2w)   SAME
+       D_8006CCD8    8 x addiu-base (3w)    8 x addiu-base (3w)   SAME
+       D_8006CCE8   14 x addiu-base (3w)   14 x addiu-base (3w)   SAME
+       D_800E2970    9 x addiu-base (3w)    9 x addiu-base (3w)   SAME
+       D_800EA000    8 x addiu-base (3w)    8 x addiu-base (3w)   SAME
+       D_8008333C    8 x folded-lh  (2w)    8 x addiu-base (3w)   8 WORDS
+
+   SO ADDRESSING IS EXACT ON FIVE OF THE SIX SYMBOLS AND `D_8008333C' IS THE
+   WHOLE OF IT, at EIGHT words, not seven.  The eight target sites are
+   0x8001B270, B444, B618, B7D0, B97C, B9B0, BA1C, BA4C, every one
+   `lui $t2,%hi' / `addiu $t2,$t2,%lo' / `lh $v0,0x14($t2)'.
+
+   ## THE MECHANISM: THE ASSIGNMENT MUST BE IN A DIFFERENT BASIC BLOCK FROM
+   ## THE USE.  THE SITE COUNT AND THE NAME COUNT ARE BOTH IRRELEVANT
+
+   A pointer local whose value is the constant reaches the symbol in the
+   TARGET's three-word form if and only if cse never gets to propagate the
+   constant into the `MEM'.  cse works over extended basic blocks, so an
+   assignment ADJACENT to the use is always folded and an assignment in the
+   function's first block is never folded.  Once it survives cse,
+   `update_equiv_regs' gives the pseudo a `REG_EQUIV' of the `symbol_ref',
+   the pseudo gets no hard register, and reload cannot substitute the
+   constant into the address because `subst_reg_equivs' builds a bare
+   `(plus (symbol_ref) (const_int 20))' which is not `CONSTANT_ADDRESS_P' on
+   this target -- so reload RELOADS the base register, which is
+   `lui' / `addiu' into its own scratch, and then `lh 0x14' off it.  That is
+   the target's shape and the target's `$t2'.
+
+   MEASURED, all eight sites rewritten, census exact and 53 `lui' on every
+   row:
+
+       assignment anchor                         words  rows  shape
+       (none -- the 276 body)                    1288   276   8 x 2w
+       adjacent to each use, 8 names             1290   279   8 x 2w
+       adjacent to each use, 1 shared name       1288   283   8 x 2w
+       first block, 1 shared name                1299   250   8 x 3w
+       first block, 8 separate names             1298   251   8 x 3w
+       before `k = (d + 4) & 7;'                 1288   290   1 x 3w
+
+   The last row is the park's old `g' cell re-read with the corrected tool:
+   its range dies inside region 27, it wins a hard register and the symbol
+   is materialised ONCE.  THE FIRST-BLOCK ANCHOR IS FLAT: `p1 = ...',
+   `cnt = 0;', `func_800A6D60(1);' and `dir = d;' all read 1299 / 250, and
+   so does every declaration slot for the pointer.  The NAME COUNT is flat
+   too -- 8 names, 5, 4, 2 as 4+4, 6+2 or 7+1 all read 1298 / 251, and only
+   the single shared name reads 1299 / 250.
+
+   So "one pointer per site" is NOT the lever.  The lever is the assignment
+   anchor, exactly as the park's own 1286/289-against-1296/254 finding says,
+   and the per-site idea was a wrong prediction from the right mechanism.
+
+   ## THE SITE-BY-SITE SHAPE TABLE, WHICH IS WHAT THE AXIS IS
+
+   Each of the eight cse-groups can be converted on its own.  `g1'..`g4' are
+   the four `c1'/`c2' pairs, `g5' and `g6' the two `ny' height arms, `g7'
+   and `g8' the two `hb' height arms.  One shared name, first-block anchor,
+   census exact and 53 `lui' on every row:
+
+       sites converted      words  rows   shape
+       none                 1288   276    8 x 2w
+       g1                   1289   266    1 x 3w + 7 x 2w
+       g2                   1289   274    1 x 3w + 7 x 2w
+       g3                   1289   280    1 x 3w + 7 x 2w
+       g4                   1289   280    1 x 3w + 7 x 2w
+       g5                   1290   270    1 x 3w + 7 x 2w
+       g6                   1291   268    1 x 3w + 7 x 2w
+       g7                   1289   272    1 x 3w + 7 x 2w
+       g8                   1289   273    1 x 3w + 7 x 2w
+       g1+g2                1290   264    2 x 3w + 6 x 2w
+       g1..g3               1291   268    3 x 3w + 5 x 2w
+       g1..g4               1292   271    4 x 3w + 4 x 2w
+       g1..g5               1294   265    5 x 3w + 3 x 2w
+       g1..g6               1297   257    6 x 3w + 2 x 2w
+       g1..g7               1298   253    7 x 3w + 1 x 2w
+       g1..g8               1299   250    8 x 3w   <-- THE TARGET'S SHAPE
+
+   A conversion is +1 word at six of the eight sites, +2 at `g5' and +3 at
+   `g6'.  The direction is to ADD materialisations and the rows come with
+   them.
+
+   ## WHAT LANDED: 1288 / 266, WORD-EXACT, AND IT NEEDED A ONE-WORD REMOVER
+
+   `g1' converted is 1289 / 266, one word long, so it needs a word back.
+   The park's standing word-removers were `DP3' at -1 word and +6 rows and
+   `KB2' at -2 words and +161, both too expensive.  A FOURTH CANCELLED PAIR
+   IS A FREE ONE: `d++' / `d--' inserted above `cx = p1->unk_00 + (u16)ox1;'
+   is -1 WORD AND 0 ROWS on the 276 body (1287 / 276).  Found by sweeping
+   one name over all 158 statement positions
+   (`.agentwork/ac4cshape/pairsw.py').  The body now carries it as `DP4' and
+   the cell is
+
+       g1 converted + `DP4'      1288 words / 266 rows
+       census  4/4, 8/8, 18/14, 8/8, 9/9, 6/8 -- exact on all six
+       53 `lui' against the target's 53
+       shape   1 x 3w + 7 x 2w against the target's 8 x 3w, so the one row
+               it moves on this axis moves TOWARD the target
+
+   That last line is the gate the earlier rejected 276 cell failed.  This
+   cell does not delete a materialisation the target has -- it ADDS one the
+   target has.  Verified on the REAL UNIT from a pristine `parksplice', not
+   only on the standalone: "built 1288 words, target 1288 words, 266
+   aligned differences", and `ovlverify' reads candidate 1288 words.
+
+   THE POSITION OF `DP4' IS NOT THE DEVICE AND TWO PAIRS DO NOT STACK.
+   Five positions in the first block all read 1287 / 276 and every PAIR of
+   them also reads 1287 / 276, so the whole family is worth exactly one
+   word once.  Doubling it at one position is inert.
+
+   AND THERE IS NO SECOND FREE WORD ON THAT AXIS, which is what a second
+   converted site would need.  Twelve names -- `d', `e', `r1', `r2', `cnt',
+   `nx', `ey', `hb', `t', `k', `w', `dir', chosen as the SPILLED quantities
+   of the `.greg' plus the three caller-saved ones -- over all 160 statement
+   positions of the `g1+g2+DP4' body, which is 1289 / 264 and one word long.
+   COVERAGE: 1872 of 1920 cells measured, 48 MISSING (each one a cell where
+   the insertion does not compile, so no candidate is hidden by it), final
+   canary 1289 / 264 OK.  Exactly three word-exact cells, all `cnt' inside
+   loop 1 at 401 to 402 rows, and the word-SHORT cells are all `e' at 425 to
+   444.  Nothing at 1288 is below 266 rows, so the two-site cells stay out of
+   reach: the best of them is `g1+g2+DP4-DP3' at 1288 / 270 and `g1+g7' at
+   1288 / 268, both paying `DP3's six rows for the second word.
+
+   ## THE FULL TARGET SHAPE IS REACHABLE AND COSTS ELEVEN WORDS.  REGION 27
+   ## CLOSES AT NET ZERO WHEN IT IS TAKEN
+
+   `.agentwork/ac4cshape/shape_g.c' is the all-eight cell, 1299 / 250, and
+   it is kept so nobody has to re-find it.  Its per-region word table --
+   each stream cut at ITS OWN `jal' indices -- is the bill:
+
+       region  0  +2   sh+1 sw+1
+       region  5  +2   lw+2 addu+1 lh+1 lhu-1 nop-1
+       region 10  +1
+       region 12  +3   addu+1 lhu+1 sh+1
+       region 14  +1   sw+1
+       region 16  +3   addu+1 lhu+1 sh+1
+       region 18  -3   lhu-1 lw-1 sh-1
+       region 22  +2
+       region 26  +3   nop+2 lhu+1
+       region 27  +0   nop-5 lhu+2 lw+2 addu+1, A PURE SWAP
+       regions 28..31  -1 each, `sll-1'
+       region 32  +1
+
+   REGION 27 WAS THE WHOLE POINT AND IT IS NOW NET ZERO, 263 words against
+   263.  The park's "-7" on that region was the shape gap read through the
+   miscounting tool and it is closed by the shape change alone.
+
+   THE ELEVEN WORDS ARE NOT ON ANY AXIS THIS PARK CARRIES.  Every device
+   removal was priced on the all-eight body: `DP3' is -1, `KB2' is -2 at
+   +161 rows, and the other ten are 0 or POSITIVE (`DPD1' and `DPD2' are +2
+   each when removed, `NYARM' +117).  All 44 single `(u16)' cast drops are
+   exactly inert on it.  Reverting the `TX2' split is 0 words and +29 rows.
+   The declaration-slot axis was re-swept on the 1289 / 266 body, all 1190
+   single relocations of all 35 declarations, COVERAGE 1190 of 1190 and
+   0 MISSING, final canary OK -- a FIXED POINT for rows, and its only
+   word-short cells are the `a'-against-`b' aggregate reorders at 1278 with
+   544 to 680 rows, which is slot order and not allocation.  So eleven words
+   cannot be assembled from what is here.
+
+   ## THE ONE NAMED CAUSE LEFT, AND IT IS WORTH FIVE OF THE ELEVEN
+
+   Regions 0, 12, 16 and 26 are all the SAME FACT.  Region 0 side by side:
+
+       candidate                     target
+       sra  v0,v0,16                 sw   s4,200(sp)
+       addu a0,v0,zero               sra  s4,v0,16
+       ...                           addu a0,s4,zero
+       sw   v0,136(sp)               (nothing)
+       sh   s2,80(sp)                (nothing)
+
+   THE TARGET KEEPS `(s16)d' IN `$s4' FOR THE WHOLE FUNCTION, saved in the
+   prologue at 200(sp), which is inside the 0xB8..0xDC callee-save area.
+   The candidate spills it twice instead, a word at 136(sp) and a halfword
+   at 80(sp), which is region 0's +2.  Region 26 then reloads it --
+   `lhu t2,80(sp)' with two load-shadow `nop's where the target just does
+   `sll v0,s7,16' -- which is that region's +3.  Regions 12 and 16 are the
+   `DPd' pairs' round trip through the same 80(sp) slot,
+   `lhu' / `addu' / `sh', +3 each, and those two ARE paid for: removing
+   either `DPd' costs two words elsewhere.
+
+   This park records "the callee-saved route for the direction parameter"
+   as closed at +4 words and +98 rows over all 595 anchor pairs, and says
+   that in the target it is a spilled local whose reload register happens to
+   be callee-saved.  THE REGION 0 DUMP SAYS OTHERWISE: `sw s4,200(sp)' is a
+   prologue callee-save and `sra s4,v0,16' writes the parameter into it, so
+   `$s4' is a long-lived local, not a reload register.  I did not re-run
+   that sweep -- it is on the closed list -- but it was measured on a body
+   whose addressing shape was eight words short, and this visit moved the
+   allocation.  IT IS RE-OPENABLE, and it is the only named cause left that
+   is worth more than one word.
 
    ===================================================================
    2026-12-02d -- 283 -> 276.  THE CROSS-VALUE MERGE, AN AXIS NO SWEEP IN
@@ -1248,10 +1496,13 @@
    `D_8006CCE8' 4 NO-LO + 14 addiu-base, `D_8008333C' 1 addiu-base + 7
    folded-lh, `D_800E2970' 9 addiu-base, `D_800EA000' 6 addiu-base.  So the
    seven rows are not bought by deleting materialisations the target has.
-   WHAT IS STILL OPEN IS THE OTHER HALF OF REGION 27: the candidate reaches
-   `D_8008333C' as 1 x `lui/addiu/lh' plus 7 x `lui/lh %lo' where the target
-   uses 8 x `lui/addiu/lh', seven words short on addressing SHAPE at
-   identical relocation counts, and the merge did not move that.
+   WHAT WAS STILL OPEN AFTER THE MERGE IS THE OTHER HALF OF REGION 27, the
+   addressing SHAPE at identical relocation counts.  CLOSED AS A DIAGNOSIS ON
+   2026-12-02e, and the figures on this line are superseded there: the
+   candidate reached `D_8008333C' as 8 x folded `lui/lh %lo' against the
+   target's 8 x `lui/addiu/lh', EIGHT words, and the shape lines in this
+   section ("1 addiu-base + 7 folded-lh", and every "NO-LO" entry) are the
+   miscounting tool's artefact.
 
    ONE THING THE MERGE RETIRES FROM THE HEADER: "`DP2' and `DP3' only pay
    together".  That was true of the body it was measured on and is false here
@@ -1440,6 +1691,25 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     s32 t;
     s32 tx2;
     s32 ty2;
+    /* THE ADDRESSING-SHAPE POINTER, 10 ROWS (266 against 276), word-exact
+       with `DP4' below, and it moves the shape TOWARD the target rather
+       than away from it.  THE ASSIGNMENT ANCHOR IS THE WHOLE DEVICE and it
+       MUST STAY IN THIS FIRST BLOCK: cse works over extended basic blocks,
+       so an assignment adjacent to the use is folded back into the load and
+       reads 8 x two-word, while from here the pseudo survives cse, gets a
+       `REG_EQUIV' of the `symbol_ref', wins no hard register, and reload
+       rematerialises `lui' / `addiu' into its own scratch at the use --
+       which is the target's `lui $t2' / `addiu $t2' / `lh 0x14($t2)' and the
+       target's `$t2'.  Moving the assignment below loop 1 (before
+       `k = (d + 4) & 7;') makes the range die inside region 27, it wins a
+       hard register, the symbol is materialised ONCE and the body reads
+       1288 / 290 with the census seven relocations from the target.
+       ONLY THE FIRST `c1'/`c2' PAIR USES IT.  All eight sites converted is
+       1299 / 250 -- the target's shape exactly, and region 27 closes at net
+       zero -- but it is ELEVEN WORDS LONG and nothing here can pay that.
+       The eight-site cell is kept at `.agentwork/ac4cshape/shape_g.c'. */
+    UnkDngLo16Grid *g;
+    g = (UnkDngLo16Grid *)D_8008333C;
     p1 = &D_800E2970_s[r1];
     p2 = &D_800E2970_s[r2];
     cnt = 0;
@@ -1455,6 +1725,22 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     }
     func_800A6D60(1);
     dir = d;
+    /* DEVICE `DP4': a fourth cancelled pair on the direction parameter, and
+       the FREE word-remover this park never had -- -1 WORD AND 0 ROWS
+       (1287 / 276 on the 276 body), which is what pays for the shape
+       pointer above.  `DP3' is the only other word-remover here and it
+       costs six rows.  THE POSITION IS NOT THE DEVICE: five positions in
+       this block all read 1287 / 276 and so does every PAIR of them, and
+       doubling it at one position is inert, so the whole family is worth
+       exactly one word once.  Found by sweeping one name over all 158
+       statement positions (`.agentwork/ac4cshape/pairsw.py').
+       SAFE, the same argument as `DP3': `d' is an s16 parameter, the two
+       statements are adjacent so nothing reads it between them, the
+       arithmetic happens in int so there is no signed overflow, and the
+       narrowing back is modulo under this compiler, so the value is
+       restored for every input. */
+    d++;
+    d--;
     cx = p1->unk_00 + (u16)ox1;
     /* DEVICE `CAST57': the `(u16)' is DROPPED on this one line and nowhere
        else, 1 ROW.  VALUE-IDENTICAL: this `by' is overwritten by the uncast
@@ -1541,7 +1827,10 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
        that was true of the body it was measured on; it is not true once the
        merge removes the `$a3' allocno.  Re-measured here: removing THIS pair
        as well is 1287 / 282, one word short and six rows worse, so `DP3'
-       stays.  Doubling either pair is exactly inert.
+       stays -- RE-MEASURED 2026-12-02e on the shape body below, where it is
+       still -1 word and +6 rows, so it is the cheapest SECOND word if one is
+       ever wanted and `DP4' above is the first.  Doubling either pair is
+       exactly inert.
        SAFE, unchanged: `d' is an s16 parameter, the two statements are
        adjacent so nothing reads it between them, the arithmetic happens in
        int so there is no signed overflow, and the narrowing back is modulo
@@ -1550,8 +1839,8 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     d--;
     cx = p1->unk_00 + ox1;
     by = p1->unk_02 + oy1;
-    c1 = (UnkDungeonCell *)(((by << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + cx) * 6 + (s32)D_800EA000_s);
-    c2 = (UnkDungeonCell *)((((by + D_8006CCE8[k]) << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + cx + D_8006CCD8[k]) * 6 +
+    c1 = (UnkDungeonCell *)(((by << g->unk_14) + cx) * 6 + (s32)D_800EA000_s);
+    c2 = (UnkDungeonCell *)((((by + D_8006CCE8[k]) << g->unk_14) + cx + D_8006CCD8[k]) * 6 +
                             (s32)D_800EA000_s);
     ex = p2->unk_00 + ox2;
     ey = p2->unk_02 + oy2;
