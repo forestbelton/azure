@@ -2094,3 +2094,29 @@ which it fails.
   LUID order** and a transposition closes for no instruction. 2 rows, no
   device. A tie is the one case where source statement order is the whole
   lever, which is also why the park had misread it as a basic-block boundary.
+
+* **TWO ROWS WHOSE 32-BIT WORDS ARE IDENTICAL ARE A DISPLACEMENT, NOT TWO
+  FAULTS -- AND THE DISASSEMBLY TEXT HIDES THIS.** Verified on
+  `func_lo16_800165B8`: candidate word 300 and target word 299 are both
+  **0x3C118001**, the same instruction, but they print as `lui s1,0x8001`
+  against `lui $s1,%hi(D_800120A2)` because one carries a relocation. A
+  three-row triple at 299/300/302 was therefore a TWO-WORD DISPLACEMENT
+  artifact of a pair being absent at 300/302, not three independent faults --
+  so that park's "7 rows" is six words of real residue. **Read the raw words
+  out of `ovlverify --raw` and compare the HEX before you count a row as a
+  fault.** This is a new facet of "decode from the word, never from the text":
+  the text can mislead about IDENTITY, not only about opcode counts. Pair it
+  with the `+`/`-` rule already in this brief -- neither a `+` row nor a
+  text-level difference establishes that an instruction is wrong.
+
+* **TO RETIRE A SCHEDULER AXIS, BUILD A BODY WHERE THE MECHANISM IS DEAD AND
+  READ THE TRACE -- DO NOT ARGUE FROM SCORES.** Three agents in a row pointed
+  one park's residue at `adjust_priority`/`birthing_insn_p` and could not
+  settle it, because every probe changed the score and the score has many
+  causes. What settled it: a carrier giving the disputed dest FIVE sets, so
+  `birthing_insn_p` returns 0 and the boost provably cannot fire. Its trace
+  then read `;; ready list at T-48: 799 (1), now 799` -- no `0x7f000001`, and
+  the insn is the ONLY ready insn at the cycle it becomes ready, so the
+  scheduler must take it whatever its priority is. A second, independent
+  unboosting carrier agreed. **A dead-mechanism body is a control; a body that
+  merely scores differently is not.**
