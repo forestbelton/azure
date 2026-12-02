@@ -1,13 +1,22 @@
 /* func_lo16_800165B8 -- ovl_dng_lo16, 398 target words.
    WORD-EXACT, **19 aligned differences** (was 34, was 50 for two visits).
    Worked by agent lo16-65b8 (2026-11-30), lo16-65b8-b, lo16-65b8-c,
-   lo16-65b8-d, lo16-65b8-e and lo16-65b8-f (all 2026-12-01).
-   ROUTE B, one line moved, is 398/24 with cluster (E) ALREADY CLOSED and
-   `g' in $t0 -- see the lo16-65b8-f section.  Agent -f changed no code.
+   lo16-65b8-d, lo16-65b8-e, lo16-65b8-f and lo16-65b8-g (all 2026-12-01).
+   **THE LIVE BODY BELOW IS ROUTE A AND IT IS THE BEST OF ALL FOUR KNOWN
+   BODIES.  ROUTE B IS RETIRED -- agent -g's section says why, with the
+   mechanism, and -f's recommendation to work it is SUPERSEDED.**
+   Agents -f and -g both changed no code.
 
    MEASURED, in a PRISTINE copy of committed csrc/ + parksplice of THIS park:
 
        built 398 words, target 398 words, 19 aligned differences
+
+   AND DO NOT BE ALARMED BY `ovlverify' ON THIS ONE: it reads
+   `398 words, candidate 398 words, 304 differing (masked)', because (A)'s
+   missing word at index 30 shifts the two streams by one for most of the body
+   and `ovlverify' compares word N against word N.  That is exactly the
+   inflation the brief warns about on anything over ~200 words.  `aligndiff's
+   19 is the number of record; the WORD COUNT is what `ovlverify' is for here.
 
    Remaining 19, as clusters:
      (A)  5 rows  28/29/30 + 40   the missing `addu $fp,$v0,$zero' copy of `m'
@@ -18,7 +27,310 @@
    (B) and (D) ARE CLOSED.  (D) was 9 rows and (B) 4.
 
    ==========================================================================
+   AGENT lo16-65b8-g, 2026-12-01.  STILL 19.  NO CHANGE TO THE BODY.
+   ROUTE B RETIRED WITH A MECHANISM; (E) NOW HAS A NAMED PREREQUISITE.
+   54 probes plus 5 tool sweeps, ALL SERIAL, 0 missing, 10 canaries, every
+   canary read its base (19 on Route A, 24 on Route B).
+   Baselines re-confirmed FIRST from a pristine `git show HEAD:csrc/
+   ovl_dng_lo16.c' + parksplice of this park: 398 words, 19 aligned rows, and
+   `onefunc.py' reproduced 398/19 at 0.10 s a candidate.  Route B's standalone
+   (copied from .agentwork/lo16-65b8-f/v_P2) reproduced 398/24.
+   csrc/, include/, splat/ and tools/ untouched.
+
+   ----- THE WHOLE RESIDUE, AS A TABLE OVER FOUR MEASURED BODIES.  READ THIS
+   ----- FIRST; IT REPLACES EVERY EARLIER ACCOUNT OF (E).
+   Twelve of the 19 rows are (A) 5 + (C) 6 + the `n' pair 1 and are the same in
+   every body.  The other rows are `g' and the do-while, and they trade:
+
+     body                      g's reg  do-while  g pos  g reg  shared X  total
+     ROUTE A (the body below)    $s2       $t0       2      2       3        19
+     ROUTE B (g above i-loop,
+              device removed)    $t0       $t1       3      0       3        24
+     ROUTE B + device restored   $s2       $t0       3      2       3        20
+     A, device removed           $a2       $t0      (26 rows; `g' block-local)
+
+   "shared X" is the three X rows at target 299/300/302 -- the `x' pair's
+   `lbu v0,16(sp)' word sitting where the target has `lui $s1,%hi(D_800120A2)'
+   and `lui $t0,%hi(D_80083160)'.  THOSE THREE ROWS ARE IDENTICAL IN EVERY
+   BODY and they are part of the same fault as "g pos": they close only when
+   `g''s `lui'/`addiu' land at tail-block positions 2 and 4.
+   So, priced exactly:
+     * putting `g' in $t0 is worth **2 rows** (R340/R350) and costs **6**;
+     * Route A's `g' SET POSITION (in the tail block) is a row better than
+       Route B's (above the i-loop): 2 position rows against 3.
+   Route B's whole claim was "(E) CLOSED".  It is not closed -- it closed the
+   2 register rows and opened 6 elsewhere.  Route A is optimal.
+
+   ----- WHY $t0 FOR `g' AND $t0 FOR THE do-while ARE MUTUALLY EXCLUSIVE.
+   ----- ONE LOOP IN `order_regs_for_reload', AND IT IS NOT A CONFLICT, NOT A
+   ----- PRIORITY AND NOT `find_reg'.
+   The dispatcher asked for `allocno_calls_crossed' on the do-while's two
+   symbol addresses first.  From `.lreg' on the ROUTE B body, scoped to this
+   function's own `;; Function' section:
+     Register 216  addr of D_800DD078   3 refs / 90 insns; crosses 3 calls
+     Register 226  addr of D_800DD0A8   3 refs / 86 insns; crosses 3 calls
+     Register 86   `g'                  3 refs / 104 insns; NO calls clause
+   So both DO cross calls, `global.c:927' hands them `call_used_reg_set' as
+   `used1', and **neither $t0 nor $t1 is reachable for them by allocation at
+   all** -- the question was never which of the two.  ($t0 is also absent from
+   `;; 216 conflicts:' entirely, so the conflict reading would mislead again.)
+   They cross 3 calls because `loop.c' HOISTS them out of the do-while; the
+   `-dL' dump on the Route B body reads
+
+     Loop from 477 to 577: 45 real insns.
+     Insn 481: regno 217 (life 2), move-insn savings 2            moved to 1014
+     Insn 482: regno 216 (life 1), move-insn forces 481 savings 1 moved to 1016
+     Insn 497: regno 221 (life 3), move-insn savings 2            moved to 1018
+     Insn 498: regno 220 (life 2), move-insn forces 497 savings 1 moved to 1020
+     Insn 509: regno 227 (life 2), move-insn savings 2            moved to 1022
+     Insn 510: regno 226 (life 1), move-insn forces 509 savings 1 moved to 1024
+     Insn 525: regno 231 (life 2), move-insn savings 2            not desirable
+     Insn 537: regno 237 (life 2), move-insn savings 2            not desirable
+     Insn 553: regno 241 (life 2), move-insn savings 2            not desirable
+
+   i.e. D_800DD078, D_800E3D80 and D_800DD0A8 are hoisted and D_800E3CF8,
+   D_800DD090 and D_800E3D48 are not.  No callee-saved register is free for
+   216/226 either, and the `flag_caller_saves' retry at `global.c:1086' is
+   refused because `CALLER_SAVE_PROFITABLE(3 refs, 3 calls)' is false.  So both
+   go to MEMORY carrying `REG_EQUIV (symbol_ref)' and **reload rematerialises
+   them in a SPILL REGISTER** -- which is why the lui/addiu still appear inside
+   the loop body and why Route A matches the target there byte for byte by a
+   completely different route than the target used.
+
+   WHICH spill register is the entire 6 rows, and one loop decides it:
+
+     reload1.c:3925   if (hard_reg_n_uses[i].uses == 0 && call_used_regs[i])
+                        potential_reload_regs[o++] = i;
+
+   `order_regs_for_reload' offers reload, FIRST and in ASCENDING REGISTER
+   NUMBER, only the call-used hard regs TO WHICH NO PSEUDO IS ALLOCATED.  The
+   not-call-used uses==0 group follows (`:3930') and everything with uses != 0
+   goes last, sorted by increasing uses (`:3943').  `hard_reg_n_uses[r]' counts
+   `reg_n_refs' of every pseudo with `reg_renumber == r', plus a half bonus for
+   a local-alloc one, so ANY pseudo in reg 8 makes reg 8 ineligible for the
+   first group.  Measured both ways in `.greg':
+     ROUTE A  `g' is in $s2, nothing is in reg 8  ->  `Spilling reg 8.'  (x2)
+     ROUTE B  `g' IS in reg 8                     ->  `Spilling reg 9.'  (x2)
+   and reg 9..15 are empty in both bodies, so reg 9 is always the next one up.
+   **Therefore every body in which `g' is an allocated pseudo in $t0 pays those
+   six rows, whether `g' is block-local or global.**  Route B + the device
+   restored is the control: `g' back in $s2, the do-while rows GONE, the two
+   register rows BACK, 398/20.  Four bodies, two directions, one rule.
+
+   ----- SO (E) HAS A PREREQUISITE AND IT IS THE loop.c HOIST.
+   The target has $t0 for BOTH.  Under hoist+reload that is impossible, and the
+   target's `g' is certainly an ALLOCATED pseudo rather than a reload: a reload
+   of a pseudo whose `REG_EQUIV' is `symbol_ref D_80083160' substitutes the
+   constant and folds the offsets, giving `lui' plus `sh %lo(D_80083160+0xC4)',
+   while the target has a separate `addiu $t0,$t0,%lo(D_80083160)' with
+   `0xC4($t0)' and `0xC6($t0)'.  So in the ROM the do-while's addresses were
+   NOT hoisted: each was a block-local quantity and `local_alloc' gave it $t0,
+   the `high' and the `lo_sum' dest sharing it because `find_free_reg's range
+   is half-open.  No reload is involved anywhere in the target's do-while.
+   **The order is therefore: refuse the hoist FIRST; only then is `g' in $t0
+   free.**  Six visits have worked on `g' and none has looked at the hoist.
+   This is a paired change in the strict sense: the hoist refusal alone is
+   worthless on Route A, which already matches the do-while, and `g' in $t0
+   alone is 6 rows for 2.
+
+   ----- THE HOIST'S ARITHMETIC, EXACT, AND IT PINS `threshold' TO [24,29].
+   ----- (THE BRIEF SAYS "do not quote a threshold constant"; THIS IS A BOUND
+   ----- DERIVED FROM 22 VERDICTS, AND IT EXCLUDES THE HARD-FLOAT CANDIDATE.)
+   Three facts from `loop.c', all needed and the third missing from every
+   earlier reading of this function:
+     * `loop.c:1730'  moved when  already_moved[regno]
+                                  || threshold * m->savings * m->lifetime
+                                     >= insn_count
+                                  || (m->forces && m->forces->done
+                                      && n_times_used[m->forces->regno] == 1)
+     * `loop.c:1710'  insn_count *= 2, but ONLY when `moved_once[regno]' -- the
+       reg was moved out of an INNER loop.  Not once per movable moved.
+     * `loop.c:1818' AND `loop.c:2003'  **threshold -= 3 for every movable
+       actually moved** ("The more regs we move, the less we like moving
+       them").  Both sites are in the `m->move_insn' and the general branch, so
+       every movable here decays it; only the `m->partial && m->match' branch
+       does not.  `insn_count' is the dump's "45 real insns" (`loop.c:690',
+       printed `:699').
+   With threshold 29 that reproduces ALL TWENTY-TWO verdicts across this body's
+   FIVE loops, position for position.  The do-while, insn_count 45:
+     481  29*2*2=116 >= 45 moved, T 29->26     497  23*2*3=138 >= 45 moved
+     482  forces 481 (third disjunct) T->23    498  forces 497        T->17
+     509  17*2*2= 68 >= 45 moved, T->14        525  11*2*2= 44 < 45  REFUSED
+     510  forces 509                  T->11    537, 553 likewise refused, and
+                                               526/538/554 print "not safe"
+                                               because their `forces' is not
+                                               done.
+   T0=30 would have moved 525 and T0=23 would have refused 509, so **threshold
+   is in [24,29]**.  29 is `(loop_has_call ? 1 : 2) * (1 + n_non_fixed_regs)'
+   with 28 non-fixed regs, i.e. SOFT float; the hard-float candidate 61 is
+   excluded.  The earlier reading in the brief that bounded it to [13,22] from
+   this very function did not know about the `threshold -= 3' decay.
+   To refuse 481 at its list position needs `T*4 < 45', i.e. T <= 11, i.e.
+   5 to 6 MOVED movables ahead of it -- and 481 is the FIRST movable in the
+   list, because `D_800DD078[i]' is the loop's first statement.
+
+   ----- AND THE HOIST **CAN** BE REFUSED IN PLAIN C.  FIRST TIME ON THIS PARK.
+   ----- THE CARRIER COSTS A WORD AND THE REFUSAL CASCADES.  ALL MEASURED.
+   `scan_loop' (`loop.c:798-808') admits a movable on `n_times_set[dest] == 1'
+   or `consec_sets_invariant_p'.  A compiler temp always passes the earlier
+   three-case gate at `:790' through clause 2 (`! REG_USERVAR_P'), so there is
+   no way to refuse one there.  But ONE USER NAME carrying TWO addresses gives
+   its `lo_sum' dest two NON-CONSECUTIVE sets, so the `lo_sum' stops being a
+   movable -- and that drops the matching `high''s `m->savings' and
+   `m->lifetime' from 2/2 to **1/1** (`m->savings = n_times_used[regno]',
+   `loop.c:893'), and 29*1*1 = 29 < 45.  The `-dL' dump on that body:
+     Insn 481: regno 217 (life 1), move-insn savings 1 not desirable
+     Insn 510: regno 226 (life 1), move-insn savings 1 not desirable
+   and the emitted loop body then has `lui $v0,%hi(D_800DD078)' /
+   `addiu $v1,$v0,%lo' at the target's own positions.  TWO PROBLEMS, both
+   measured, neither solved:
+     1. THE DECAY CASCADES.  The two freed decays let D_800E3CF8 (527) and
+        D_800DD090 (539) through, and the target keeps both in the loop.
+        Pairing those into a second name refuses them too, which is the
+        target's pattern -- and every pairing costs a word:
+          `ga' = D_800DD078 + D_800DD0A8                        400/81 (B)
+                                                                400/82 (A)
+          `ga' = those three (DD078, DD0A8, DD090)              401/110 (B)
+                                                                401/111 (A)
+          `ga' pair + `gb' = D_800E3CF8 + D_800E3D48            399/70 (B)
+                                                                399/71 (A)
+          `ga' triple + `gb' pair                               399/66 (B)
+                                                                399/67 (A)
+          `gb' pair ALONE, no `ga'                              399/56 (B)
+                                                                399/51 (A)
+     2. THE REGISTER SHAPE IS WRONG.  A multi-set name is not block-local
+        (`local-alloc.c:470-474', deaths != 1), so it goes to global alloc and
+        the `high' and the `lo_sum' dest no longer share one register:
+        `lui $v0 / addiu $v1,$v0' against the target's `lui $t0 / addiu $t0'.
+   CONTROL, and it is the clean one: **a FRESH NAME PER SET is INERT.**
+   `ga' = D_800DD078 and `gb' = D_800DD0A8, one set each, measures 398/19 on
+   Route A and 398/24 on Route B -- byte-neutral, because one set each keeps
+   them movables and they are hoisted exactly as the temps were.  So the lever
+   is specifically TWO SETS, not "name the address".
+
+   ----- (E) RE-READ AS A LIVE-RANGE PACKING FACT, WHICH IS WHY $a2.
+   With the final-`if' device removed (and with or without a pure-input asm on
+   `g'), `g' is a BLOCK-LOCAL quantity in the tail block with ONE
+   materialisation -- the park's older claim that `%hi(D_80083160)' is
+   re-materialised TWICE is STALE; on this body it is not:
+     `.lreg'  Register 86 used 3 times across 24 insns in block 22
+     emitted  lui $6,%hi(D_80083160) ... addiu $6,$6,%lo ... sh 196($6) ...
+              lhu 198($6)
+   and it gets **$a2**, because its 24-insn range sits EXACTLY BETWEEN the two
+   things that hold $a2 in the tail block: the `la $6,0x8001020C' block copy
+   just above it and `lui $6,%hi(D_80083460)' just below it.  In the TARGET
+   `g''s range (0x80016A68..0x80016B30) strictly CONTAINS both of those, so $a2
+   is unavailable and `local_alloc' walks up to $t0.
+   **So (E)'s register half is a CONSEQUENCE of its position half**, and one
+   change closes all seven rows: get `g''s `lui'/`addiu' emitted at tail-block
+   positions 2 and 4 instead of 22 and 29.  That is the `adjust_priority' /
+   `birthing_insn_p' sched1 question agent -e closed, and -g re-read the source
+   without finding a new handle: `birthing_insn_p' needs `SET_DEST' to be a
+   plain REG, the dest to be in `bb_live_regs', and `reg_n_sets == 1', and the
+   `n_deaths' switch is always case 0, so the boost cannot be removed without
+   the second set that -e priced 28 ways.
+   THE OTHER DIRECTION -- make $a2 BUSY across `g''s range instead of making
+   `g''s range longer -- IS MEASURED AND IS A REGRESSION EVERYWHERE.  On the
+   device-removed body (398/29) and the device-removed-plus-pure-input body
+   (398/26), moving an $a2 user into `g''s range:
+     `D_80083460h[1] |= 2;' moved above `*(s16 *)(g + 0xC4) = k;'   399/42 (np)
+                                                                    398/42 (nd)
+       ... above `D_800DCE60[0] = k;'              399/42 (np)  398/42 (nd)
+       ... above `D_800DCE60[3] = ...;'            399/42 (np)  398/42 (nd)
+       ... above `D_800DCE60[2] = 0;'              399/38 (np)  398/34 (nd)
+       ... above `D_800DCE60[1] = ...;'            398/34 (np)  398/37 (nd)
+       ... above `k = D_800DD264[...];'            398/33 (np)
+       ... above the 0x8001020C block copy         398/48 (np)
+     the 0x8001020C block copy moved DOWN into `g''s range, 5 positions
+       398/47, 398/47, 398/57, 398/80, 398/79  (np)
+   Not one reaches 26, let alone 19.
+
+   ----- THE PURE-INPUT ASM ON `g' IS POSITION-INSENSITIVE AND WORTH 3 ROWS
+   ----- OVER NO DEVICE AT ALL, AND THAT IS ITS CEILING.
+   `__asm__("" ::"r"(g));' is a non-address USE of the bare base that combine
+   cannot fold into a `mem', which is the one thing the park said the device's
+   job was.  With the final-`if' device removed, SIX placements, all AFTER
+   `g''s last use so the barrier cannot pin the block's interior:
+     device removed, nothing added                              398/29
+     + pure input after `D_800DCE60[1] = *(u16 *)(g + 0xC6);'    398/26
+     + ... after `D_800E4938[2] = 0;'                            398/26
+     + ... after `D_80083460h[1] |= 2;'                          398/26
+     + ... after `*(s8 *)(p + 0x9C) = -2;'                       398/26
+     + ... after `D_80082A3B = -0x24;'                           398/26
+     + ... after `D_800DCE60[0] = k;'                            398/26
+   ALL SIX ARE 398/26.  With the device KEPT, three placements all 398/20.
+   On Route B (where `g' is already in $t0 with one materialisation) it COSTS A
+   WORD at all three placements: 399/23.  The park's only earlier datum was
+   398/26 for the placement immediately below `g = ...', so the whole family is
+   now one number and it is 7 rows short.
+
+   ----- THE FIVE TOOL SWEEPS, RE-RUN ON ROUTE B BECAUSE IT IS A DIFFERENT
+   ----- BODY.  ALL FIVE REPORTED base 24, SO NONE WAS CONTAMINATED.
+     stmtsweep   "2 movable assignment(s)", no safe move helps        24
+     widthsweep  no width change helps                                24
+     partsweep   no partition helps                                   24
+     refsweep    19 names, 2698 insertion points, no cancelled pair helps
+     devsweep    102 statements x 19 names = 2040 per round; ONE find,
+                 `if (g)' duplicated arm around `func_800A6C00();'  -> 398/20,
+                 verified against the real unit.  That is Route A's own device
+                 restored on top of Route B's `g' position, and it is the
+                 "Route B + device" row of the table above.  SAFE (`g' is
+                 assigned ~30 statements earlier on every path) and still a row
+                 worse than Route A.
+   They were run SERIALLY, one tool at a time, each with its own
+   AZURE_SCRATCH; no probe of mine ran while any of them did.
+
+   ----- WHAT I DID NOT TOUCH.
+   (A) and (C).  -e's and -f's accounts stand and I added nothing to them; they
+   are still a matched pair worth 12 of the 19 rows together with the `n' word,
+   and (C)'s carrier -- a pseudo the allocator puts in $v0, live at the join
+   block's start, dead before `func_800A2B04' -- is still unfound.  One
+   observation while reading it, offered as an idea and NOT measured: every
+   candidate must be assigned after the LAST CALL on each of the four incoming
+   paths, because anything live across `func_800A4E2C' or `func_80033BC0' is
+   forced callee-saved, and the only values with that shape are `xx'/`yy',
+   which are assigned INSIDE the join block.  Moving `xx = x; yy = y;' onto the
+   four paths would make them live-in -- but all three breaks jump to one label,
+   so `find_cross_jump' should merge the copies straight back.  Worth one
+   splice, not more.
+
+   NEXT AGENT, IN ORDER (agent lo16-65b8-g, the CURRENT list).
+
+   WHAT IS CLOSED -- DO NOT SPEND IT AGAIN:
+     * Everything in -e's and -f's closed lists, which all still holds.
+     * **ROUTE B.  Do not work it.**  Its 6-row do-while cluster is not a
+       register-ordering question about short-lived temps -- it is the price of
+       `g' holding $t0, fixed by `reload1.c:3925', and `g' holding $t0 is worth
+       only 2 rows.  Four bodies measured, the trade is exact.
+     * The five tool sweeps at base 24 on Route B (above).
+     * A FRESH NAME PER SET for the do-while addresses: byte-inert, 398/19 and
+       398/24.  Only a TWO-SET name changes anything.
+     * The pure-input asm on `g': one number, 398/26 at six placements with the
+       device removed, 398/20 at three with it kept, 399/23 on Route B.
+     * Making $a2 busy across `g''s range: 17 probes, best 398/33, all worse.
+
+     1. (E), 7 rows, and it is ONE change with a PREREQUISITE, which is new:
+        (a) PREREQUISITE -- refuse `loop.c's hoist of D_800DD078's and
+            D_800DD0A8's addresses out of the do-while, WITHOUT the cascade and
+            WITHOUT a word.  The only known carrier (a two-set user name) costs
+            a word and loses the high/lo_sum register sharing.  What is needed
+            is 5-6 MOVED movables ahead of insn 481 in the do-while's list, or
+            a one-set carrier whose `lo_sum' is not a movable.  The arithmetic
+            is above and it is exact; the carrier search came up empty.
+        (b) THEN `g''s address at tail-block positions 2 and 4, which closes
+            the 2 position rows, the 3 shared X rows AND the 2 register rows
+            at once, because the longer range is what takes `g' off $a2.
+        Do NOT attempt (b) without (a): it is 6 rows for 2 on its own.
+     2. (C), 6 rows, as -f left it, plus the "assigned after the last call on
+        every path" narrowing above.  Still pairs with (A).
+     3. (A), 5 rows.  Still structurally dead.  Lowest value.
+   ==========================================================================
    AGENT lo16-65b8-f, 2026-12-01.  STILL 19.  NO CHANGE TO THE BODY.
+   [ITS RECOMMENDATION TO WORK ROUTE B IS SUPERSEDED BY AGENT -g: Route B's
+   9 "extra rows" are really 6 + the 3 shared X rows it also had, and the 6
+   are the price of `g' holding $t0 rather than an unexplored allocation
+   question.  Everything else in this section stands, including (E)'s closed
+   store-order axis and the `global.c:927' reading, which -g extended.]
    3471 measurements, ALL SERIAL, 0 missing, every canary read 398/19.
    Baseline re-confirmed FIRST from a pristine `git show HEAD:csrc/
    ovl_dng_lo16.c' + parksplice of this park: 398 words, 19 aligned rows, and
@@ -109,6 +421,11 @@
    398/20 (device kept); above the i-loop with the device KEPT 398/20; `g' set
    as the FIRST statement of the i-loop body 398/20 (device) / 398/24 (nodev).
 
+   *** [SUPERSEDED BY AGENT -g: the next visit picked, and it is ROUTE A.
+       The "gap is 5" below is right; the reason is that `g' in $t0 buys 2
+       rows and costs 6, measured over four bodies.  Route B's 6-row do-while
+       fault IS about pseudos other than `g' only in the sense that they are
+       reload rematerialisations whose spill register `g' displaces.] ***
    *** SO THIS PARK NOW HAS TWO ROUTES AND THE NEXT VISIT SHOULD PICK ONE.
        Route A, the body as it stands: device, `g' a two-block GLOBAL allocno
          in $s2 -- **19 rows**, (E)'s 7 open, and (E)'s axis closed above.
@@ -224,7 +541,8 @@
    sound and my own P9 diff is independent evidence for it (the same cse1
    re-materialisation, on `g', visible as two `lui's).
 
-   NEXT AGENT, IN ORDER (agent lo16-65b8-f, the CURRENT list).
+   NEXT AGENT, IN ORDER (agent lo16-65b8-f -- SUPERSEDED by -g above; kept for
+   its closed list, which holds, except that item 1 names Route B).
 
    WHAT IS CLOSED -- DO NOT SPEND IT AGAIN:
      * Everything in -e's closed list, which all still holds.
