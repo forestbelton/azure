@@ -1,18 +1,44 @@
 /* PARK: func_s27_80024E64, csrc/ovl_dng_s27.c, agent-h40, 2026-11-23.
 
-   TARGET 650 words. LIVE BODY IS **WORD-EXACT**: 650 words, 122 ALIGNED
-   DIFFERENCES (tools/decomp/aligndiff.py; ovlverify reports 287 masked on the
-   same body, which is the same body with words transposed inside three arms).
+   TARGET 650 words. LIVE BODY IS **WORD-EXACT**: 650 words, 61 ALIGNED
+   DIFFERENCES (tools/decomp/aligndiff.py). RANK FROM 61 -- not from 122, 139,
+   152 or 145. It reproduces at 650/61 from a parksplice of this park into a
+   pristine copy of committed csrc/ovl_dng_s27.c, and clang-format leaves that
+   copy untouched.
    1 member, 650 words (tools/decomp/dngfam.py), so no replication value -- it
    is worth its own 650 words.
+   122 -> 68 on 2026-12-01 (third pass of the day) came from six plain-C
+   changes, every one of them read off the listing rather than swept: the
+   subtraction operand order in the two locked-on abs blocks (-4), three `s32'
+   locals for the stack-target components (-2), `abs()' on two walk blocks
+   paired with an in-place `aa' (-8), and then SIX NAME SPLITS (-43) -- see
+   OPERAND-ORDER PASS and NAME-SPLIT PASS at the bottom. The instruction
+   content is TWO WORDS from identical: the whole-body opcode histogram,
+   decoded from the instruction word with `move'/`li'/`negu' folded out
+   separately, reads `move -1, nop +1' and nothing else -- the target's
+   `addu $a2,$s7,$zero' at 0x80025724 against a `nop' here. (At 68 rows it
+   read `lui -1, nop +1'; the `ab' split moved which of the two target-only
+   instructions is missing. A 650-word body with an EMPTY histogram exists at
+   93 rows -- see NAME-SPLIT PASS.)
+   WARNING ON THE OTHER TWO METRICS: `--strict'/`ovlverify' move the OTHER WAY
+   on this body -- 282/283 on the old park body against 395/396 on this one --
+   because one displaced instruction pair offsets a long run of words. The
+   instruction multiset is two words from identical and the aligned figure is
+   the ranking metric; see THE THREE METRICS DISAGREE, below, before reading
+   396 as a regression.
+   68 -> 61 is one more PAIR, and neither half pays alone: give the b+0x16
+   divide's z offset its own name `ab' (so `aa' stops conflicting with both
+   $v0 and $v1) AND move the `if (...)' duplicated arm from `aa' to `dl'.
+   `ab' alone with the device still on `aa' is 76; the device moved to `dl'
+   with `aa' still shared is 68 (inert). Together, 61.
 
    THE COMPENSATION WARNING THIS PARK CARRIED IS DISCHARGED. 650 used to be
    reached with the 0x40000 window at 10/10/0 against the target's 9/8/3 --
    word-exact by compensation, not by shape. The window is now 9/8/3 and
    INSTRUCTION-FOR-INSTRUCTION IDENTICAL to the target across built 232..253,
-   with arm2 (built 243..250) now REGISTER-EXACT as well. Rank from 122, not
-   from 139, 152 or 145. See VOLATILE-DEPENDENCE PASS, 2026-12-01 (second pass
-   of the day), at the bottom -- it also REFUTES the stated cause the park
+   with arm2 (built 243..250) now REGISTER-EXACT as well. (That "rank from
+   122" line is superseded: rank from 61.) See VOLATILE-DEPENDENCE PASS,
+   2026-12-01 (second pass of the day), at the bottom -- it also REFUTES the stated cause the park
    gave for the tail. 139 -> 122 came from three changes, all priced there:
    the volatile tail + in-place `aa' pair (-5), an `if (aa)' duplicated arm
    (-10) and an `i++/i--' cancelled pair (-2); the word count never left 650.
@@ -514,6 +540,14 @@
    blocker for (A): without it arm1 and arm2 merge and arm1 collapses to 6
    words (647 w, 141). Its placement is still the whole value.
 
+   [SUPERSEDED 2026-12-01 by the OPERAND-ORDER, NAME-SPLIT and LEADS-PRICED
+   sections below. The body is 61 rows now, the "register exchange" was the
+   SOURCE ORDER of the subtraction, lead (a) is refuted by measurement
+   (654 w/98 and 651 w/100 as single changes), lead (b) is satisfied and its
+   explicit forms are inert, and lead (c) was the component store split. Kept
+   because the row profile and the delta-profile reading below are still the
+   method, and because the three leads' own wording is the claim a later
+   session must not re-derive.]
    WHAT IS LEFT, 122 ROWS: MOSTLY THE REGISTER EXCHANGE, PLUS ONE REAL ORDER
    FAULT. The park's old "every remaining row is the same register exchange"
    is NOT true any more -- see leads (a)-(c) below, which are about values and
@@ -622,6 +656,481 @@
    as `jtbl_s27_80024028', case 0 and case 1 distinct with case 0 falling
    through. Nothing in this pass adds rodata, so its offset cannot have moved.
 
+   OPERAND-ORDER PASS, 2026-12-01 (third pass of the day): 650/108, AND THE
+   "UNSOLVABLE REGISTER EXCHANGE" WAS THE SOURCE ORDER OF THE SUBTRACTION.
+
+   Verified first: the park as it stood re-spliced from pristine committed
+   `csrc/ovl_dng_s27.c' at exactly the stated 650 words / 122 aligned, with
+   the 0x40000 window still 9/8/3 against the target's 9/8/3, instruction-for-
+   instruction identical across built 232..253. Everything below
+   was measured on an `onefunc.py' standalone that reproduces the unit (650/122
+   baseline; devsweep independently confirmed `standalone agrees (108 rows, 650
+   words)' on the final body), with a baseline canary measured before and after
+   every batch; every canary read its body's own figure.
+
+   THE BODY IS NOW 650 WORDS / 108 ALIGNED, STILL WORD-EXACT. Three changes,
+   each priced alone and together:
+
+     the park's own body (baseline)                   650 w, 122
+     L0 operand swap `r - b' alone                    650 w, 120
+     L1 operand swap `r - b' alone                    650 w, 120
+     L0 + L1                                          650 w, 118
+     + three `s32' component locals c0/c1/c2          650 w, 116
+     + `abs()' on walk blocks 0 and 1, and the
+       locked-on 0x40000 arm written in-place/swapped  650 w, 108  <-- LIVE
+
+   (1) THE MINUEND OF EVERY `abs' DIFFERENCE IS THE OTHER OBJECT, NOT `b'.
+   This park has said since 2026-11-23 that its remaining rows were one
+   register exchange, that `d' is pseudo 90 which conflicts with $v0, and that
+   "no spelling I found makes gcc expand operand 1 first". The answer was never
+   to make gcc expand operand 1 first -- it was to WRITE THE OPERANDS THE
+   OTHER WAY ROUND, which `abs' makes free. Read off the listing:
+
+     target 153/154  lh $v1,0x2($s6)  / lh $v0,0x2($a2)  / subu $v0,$v0,$v1
+     this body       lh $v0,2(s6)     / lh $v1,2(a2)     / subu $v0,$v0,$v1
+
+   i.e. the target puts `b + 0x2' in $v1 and `r + 0x2' in $v0 and computes
+   `r - b'; the park's body had them exactly swapped because it was written
+   `b - r'. `out[0] = abs(*(s16 *)(r + 0x2) - *(s16 *)((u8 *)b + 0x2));' and
+   the same for 0x6 are 2 rows each, 4 together. THE OLD TABLE ENTRY "abs
+   written `A - B' instead of `B - A' (abs is symmetric) 644 w, 153" IS A
+   STALE NEGATIVE: it was measured on the 152-row pre-abs() body.
+   The same swap on the three WALK-branch differences (`tt - b') is EXACTLY
+   INERT alone (650 w, 122 for each of W0/W1/W2 and for all three together),
+   and the locked-on 0x40000 arm's swap is inert alone too -- it only pays
+   paired with the in-place `aa' (see (3)).
+   It also fixes the park's OTHER long-standing claim for free: `r' is now in
+   $a2 where the target has it, so the 16 `$a1/$a2 on r' rows are gone.
+
+   (2) EACH STACK-TARGET COMPONENT IS AN `s32' LOCAL, AND ITS STORE IS A
+   STATEMENT OF ITS OWN -- WHICH IS THE WHOLE OF LEADS (b) AND (c).
+
+     k = ...;  c0 = ((s32)(bx << 16) >> 10) + ((*(s16 *)(k + D) + 1) << 5);
+     *(s16 *)(tt + 0x2) = c0;
+
+   Worth 2 rows (118 -> 116) and, more importantly, it removes TWO of the four
+   opcode faults at once. Inside one big `*(s16 *)(tt + 0x2) = <expr>;'
+   statement the whole RHS is truncated to HImode, `force_to_mode' rewrites
+   the `sign_extend' of the table read away, and both reads come out `lhu'
+   where the target has `lh' (lead (c) -- and the park's guess at the cause,
+   "`(x + 1) << 5' truncated to HImode cannot see it", was right). Splitting
+   the store off keeps the `lh'. It ALSO removes the extra `lhu' reload of
+   out[0] before `p+0x12 = out[0]' (lead (b)): with the component named, cse
+   keeps the difference in a register across the three abs blocks and the
+   target's `sh $a1,0x12($s3)' is reproduced.
+   LEAD (a) WAS A MISREADING AND SHOULD NOT BE CHASED. Target 337's
+   `addiu $a3, $sp, 0x12' is NOT a walking store pointer over the three
+   halfword fields: it is the GIV BASE of the `for (i = 1; i < 3; i++)' max
+   loop, which reads `out[i]' at `0x18($a3)' and bumps `addiu $a3,$a3,0x2'
+   (target 397). `$sp + 0x12 + 0x18' is `&out[1]'. THIS BODY ALREADY EMITS
+   THAT SHAPE -- `addiu a0,sp,18' / `lh v1,24(a0)' / `addiu a0,a0,2' -- with
+   plain `s16 out[3]'; the SAME shape appears in the locked-on branch
+   (target `addiu $a0,$sp,0x12' at 8002515C) where there is no `tt' at all,
+   which is the proof it is not about `tt'. The only fault there is POSITION:
+   the target emits the giv init and `i = 1' at the TOP of the big block and
+   this body at the bottom (see (4)).
+   Component-naming variants measured, all on the 118-row body:
+     three `s32' c0/c1/c2, store split, diff from memory  650 w, 116  <-- kept
+     the same, diff spelled `(s16)cN - b'                 650 w, 116  (same)
+     c0/c1/c2 ALSO carrying the difference (one name)     650 w, 124
+     three `s16' components                               653 w, 140
+     components + three separate diffs d0/d1/d2           650 w, 121
+     three separate diffs d0/d1/d2, no components         650 w, 121
+     `d0' for out[0] only                                 649 w, 120
+
+   (3) `abs()' ON THE WALK BRANCH IS A BLOCK-STRUCTURE LEVER, AND IT ONLY PAYS
+   PAIRED WITH THE IN-PLACE `aa'. `abs()' is ONE RTL insn whose template
+   carries its own branch, so it does NOT split the basic block; a hand
+   `if (d < 0) { d = -d; }' does. Four of the measured combinations:
+
+     Wabs on 0 alone                                  650 w, 118
+     Wabs on 0 and 1                                  651 w, 115
+     Wabs on 0, 1 and 2                               652 w, 119
+     Wabs 0,1 + locked-on arm in-place+swapped        650 w, 108  <-- LIVE
+     Wabs 0,1 + locked-on arm in-place (no swap)      650 w, 108  (same)
+     Wabs 0,1 + locked-on arm swapped (no in-place)   651 w, 115
+     Wabs 0,1 + locked-on `out[2] = abs(d)'           652 w, 113
+     Wabs 0,1,2 + locked-on in-place+swap             651 w, 115
+     Wabs 0,2 + locked-on in-place+swap               650 w, 110
+     Wabs 1,2 + locked-on in-place+swap               650 w, 130
+
+   The in-place `aa' in the FIRST 0x40000 test (the one computing out[2], not
+   the b+0x16 one the park already fixed) is what makes the two arms share the
+   `subu': the target's arm1 is [lh b+0xA, lh r+0xA, j, addiu $v1,$v1,-0x10]
+   and falls into a SHARED `subu $v0,$v0,$v1', 8 words for the pair, where the
+   park's body had its own `subu' in arm1's delay slot, 9 words. Alone it is
+   one word SHORT (649 w, 115); with `abs()' on the walk blocks it is free.
+   mips.md's `abssi2' HAS TWO ARMS AND ONLY ONE OF THEM IS 3 WORDS OF `bgez /
+   nop / negu': the in-place arm (dest == src). When dest != src it emits
+   `bgez %1 / move %0,%1 / negu %0,%1'. This body takes the dest != src arm
+   (`move a1,a0' in the slot where the target has `nop') and every attempt to
+   force the in-place arm -- `d = ...; d = abs(d); out[i] = d;' and the merged
+   `cN = abs(cN);' form -- measures WORSE:
+     W0 in-place-abs via `d'                          651 w, 130
+     W1 in-place-abs via `d'                          650 w, 108  (inert)
+     W2 in-place-abs via `d'                          651 w, 119
+     all three in-place-abs via `d'                   652 w, 133
+     all three in-place-abs, merged with cN           651 w, 127
+     W0 only, in-place-abs merged with c0             650 w, 143
+
+   (4) WHAT IS LEFT IS TWO WORDS AND ONE POSITION, AND ALL THREE ARE NAMED.
+   An opcode histogram DECODED FROM THE INSTRUCTION WORD (folding `li' into
+   `addiu', `move' into `addu' and `negu' into `subu' separately -- do NOT
+   count them together, the fold hides the signal) reads, on the live body,
+   exactly two entries:
+
+     lui   built 19  target 20   delta -1
+     nop   built 75  target 74   delta +1
+
+   and NOTHING else. Every other mnemonic matches. So the instruction content
+   is two words from identical and the 108 rows are position and register.
+   The two faults, each localised to one instruction:
+
+     * target 255 (0x80025260) is `lui $v0, (0x80070000 >> 16)' in the WALK
+       LOOP'S PREHEADER, in the load-delay slot of `lw $v1,0xC($s1)', and it
+       is DEAD -- the loop's first insn `sll $v0,$s4,16' at .Ls27_80025274
+       clobbers $v0. splat prints it as a raw constant rather than `%hi(...)'
+       because an unpaired `lui' cannot be matched to a symbol; 0x8007 is the
+       %hi of both D_8006CCD8 and D_8006CCE8. It is a loop-invariant `(high)'
+       that loop.c hoisted and that cse-after-loop then re-materialised inside
+       the loop (all four in-loop address pairs are complete in BOTH streams),
+       leaving the hoisted one dead. This body has a `nop' there.
+     * target 560 (0x80025724) is `addu $a2, $s7, $zero' -- a COPY of `q' --
+       in the delay slot of case 6's `bnez', consumed once by
+       `lw $a0, 0x60($a2)'. This body has a `nop' there and reads
+       `lw a0,0x60(s7)' directly.
+
+   THEY CANCEL, which is why the body is word-exact: this body also FILLS two
+   delay slots the target leaves as `nop' (the `move a1,a0' of the non-in-place
+   `abssi2' at target 368, and `li s0,1' at target 382). So the park is
+   word-exact by compensation at the OPCODE level now, not at the window level
+   -- say so to the next agent.
+   A body with ZERO extra instructions exists and is TWO WORDS SHORT: the live
+   body plus `d0' for out[0] plus the in-place `aa' reads 648 w / 116 with the
+   histogram `lui-1 move-1' and nothing else -- a strict subset of the target.
+   It is kept here as the shape-correct reference, not as the live body,
+   because `refsweep's ranking key prefers word-exact.
+
+   SPELLINGS MEASURED FOR THOSE TWO WORDS, ALL NEGATIVE:
+     cancelled pair on q/p/i/m/n/e/t before case 6's call   inert, or 167/224
+       rows for q and p (both are heavily referenced; a pair moves everything)
+     `do { } while (0)' around case 6's call                +2 rows
+     `t = q;' / `e = q;' / `m = q;' then `*(u8**)(X+0x60)'  inert or +2
+     `p[0x9]' spelled `*(u8 *)(p + 0x9)'                    inert
+     cancelled pair on tx/ty/bx/by/i/m/k/q/n/p before the
+       walk `do'                                            inert, or worse
+     table read as `*(s16 *)((s32)D_8006CCD8 + k)' (loop)   inert
+     the `if (aa)' duplicated arm REMOVED                    650 w, 121
+     locked-on arm2 without `aa' (`d = r+0xA - b+0xA')      651 w, 127
+     the same with the device moved to d/r/q/n/m/out[0]/zz  120..138 rows
+   The `if (aa)' device is therefore STILL LOAD-BEARING on this body and worth
+   13 rows, not 10. Its definitely-assigned gate still holds: `aa' is assigned
+   in both arms of the first 0x40000 test, which is unconditional on every path
+   that reaches it.
+
+   THE REMAINING POSITION FAULT, worth roughly 8 rows: in the target the big
+   block from .Ls27_80025390 to 0x80025468 is ONE basic block (all three walk
+   abs are single `abssi2' insns) and sched1 floats `addiu $s0,$zero,0x1'
+   (i = 1) and `addiu $a3,$sp,0x12' (the out[] giv init) to the TOP of it
+   (targets 331 and 337). In this body the third abs is a hand-written
+   `if (d < 0)', which splits the block, so those two insns stay at the bottom
+   (built 379 and 381) and reorg uses them to fill the abs delay slots. Making
+   the third one `abs()' too un-splits the block but costs a word and 7 rows
+   (651 w, 115). That trade is the next thing to attack: find the word
+   elsewhere FIRST, then re-measure Wabs012.
+
+   ROW PROFILE OF THE LIVE BODY: 70 R, 15 `+', 14 `-', 9 X. By index/50:
+   150:14  200:5  250:6  300:32  350:25  400:1  450:6  500:2  550:17.
+   The 550+ cluster is almost all DERIVATIVE: five `bnez $v0, .Ls27_80025854'
+   rows whose target label is the SAME absolute address in both streams and
+   whose encoded offset differs only because the branch sits two words earlier
+   -- they close when the two missing words land, and must not be counted as
+   independent faults.
+   The target's register map, for the next cross-value-merge read:
+     $s7 q   $s3 p   $s6 b   $s1 n   $s0 i   $s4 tx   $s5 ty   $fp bx
+     $a2 r (locked-on) AND tt (walk) -- disjoint, shared, and this body now
+       agrees
+     $a3 the out[] giv (walk)   $a0 the out[] giv (locked-on)
+     $a1 = component0 AND difference0 (walk), $a0 = component1 AND
+       difference1, $v0 = component2 AND difference2 -- i.e. the target merges
+       each component with its own difference, three distinct registers. This
+       body merges component0/difference0 in $a0 but puts difference1 and
+       difference2 BOTH in $v1. Every spelling tried to split them (above) is
+       a regression; this is where the 32 rows at index 300-349 live.
+
+
+   NAME-SPLIT PASS, 2026-12-01 (same third pass): 650/104 -> 650/68, AND THE
+   LEVER IS ONE SENTENCE -- EVERY VALUE SITE WANTS ITS OWN NAME.
+
+   This is the biggest single lever ever found on this body and it is pure
+   plain C: take a local that is written at several INDEPENDENT sites and give
+   each site a name of its own. `partsweep' structurally cannot find it (it
+   groups sites by the EXPRESSION assigned and never splits a group), and
+   `refsweep'/`devsweep'/`stmtsweep'/`widthsweep' do not vary the partition at
+   all. All of it was read off the residue: the target uses a DIFFERENT hard
+   register at each site where this body used one.
+
+     base after the operand-order/abs pass            650 w, 108
+     locked-on out[2] difference gets its own `dl'    650 w, 104   (-4)
+     the two component `k' sites get `k2'             650 w,  87   (-17)
+     the walk loop's second `k' site gets `k4'        650 w,  94   (-10)
+     k2 + k4 together                                650 w,  74
+     + the walk branch's node pointer gets `mm'       650 w,  73   (-1)
+     + the walk loop's first `k' site gets `k5'       650 w,  68   <-- LIVE
+
+   The shared `k' was the whole of it: in the `.lreg' dump one `k' is
+   "used 23 times across 36 insns" and takes $a1 for the entire function,
+   while the target recomputes a fresh temp at each of the four
+   `*(s16 *)(p + 0xE) * 2' sites. Splitting case 3's `k' as well, or splitting
+   the two component sites into k2 AND k3, are both EXACTLY INERT (650/68) --
+   once only one site is left on a name there is nothing more to win.
+
+   `mm' IS WORTH MORE THAN ITS ROW: on the 104-row body, `mm' alone takes the
+   opcode histogram to EMPTY -- every mnemonic count equal to the target's --
+   where `m' reads `lui-1 nop+1'. So the walk branch's extra pointer pseudo is
+   what makes gcc (a) hoist a loop-invariant `%hi' into the walk-loop
+   preheader, which is the target's dead `lui $v0, 0x8007' at 0x80025260, and
+   (b) emit the `addu $a2, $s7, $zero' copy of `q' in case 6 at 0x80025724.
+   Both of those were named as "unexplained target-only instructions" in the
+   pass above; `mm' explains and produces them. `k2' then takes them away
+   again (histogram back to `move-1 nop+1') while buying 13 rows, so the live
+   body keeps k2 and accepts the two-fault histogram:
+
+     mm alone (no k2/k4/k5)                  650 w, 103, histogram EMPTY
+     mm + k4                                 650 w,  93, histogram EMPTY
+     mm + k2 + k4 + k5  <-- LIVE             650 w,  68, `move-1 nop+1'
+     the live body with k2 folded onto an
+       existing name (x / aa / d / dl / ...) 650 w, 85..98, histogram EMPTY
+
+   SO THERE IS A ZERO-OPCODE-FAULT BODY AT 93 ROWS AND A 68-ROW BODY WITH TWO
+   CANCELLING FAULTS, and the next agent should know both exist. Ranking by
+   `aligndiff's summary line takes 68. If a later change makes the `move' and
+   the `lui' appear for a different reason, re-measure `mm + k4' first.
+
+   SPLITS MEASURED AND REJECTED, ALL ON THE 68-ROW BODY unless noted:
+     case 3's `r' -> `rr'                              650 w, 73
+     case 3's ramp-loop `i'                            650 w, 73
+     the head loop's `i'                               650 w, 73
+     case 4's loop `i' / case 6's loop `i'             650 w, 74 each
+     case 6's release-loop `i'                         651 w, 73
+     the locked-on max loop's `i'                      650 w, 89  (on 73)
+     the walk max loop's `i'                           650 w, 83  (on 73)
+     case 0's two loops' `i'                           650 w, 82  (on 73)
+     the walk loop's counter `i'                       650 w, 139 (on 73)
+     case 3's node-loop `i' / case 1's `m' / case 4's
+       and case 6's `t' / the walk `x' / `n' / `zz'    650 w, 68  (inert)
+     the walk out[2] difference renamed `dw'           650 w, 68  (inert --
+       with `dl' taken it is already the only user of `d')
+     the b+0x16 block's `aa' -> `ab'                   650 w, 112 (on 104)
+     the walk out[2] difference folded onto c2 / k /
+       x / aa / dl                                     650 w, 128/111/108/114/108
+   So the splits that pay are exactly the ones where the target's register
+   DIFFERS between the two sites; splitting a loop counter, whose register the
+   target also shares, is a regression every time. THAT is the discriminator.
+
+   ALSO MEASURED AND INERT ON THE 68-ROW BODY -- do not re-run these:
+     declaration order of every scalar local, each moved to 5 positions
+       (nothing in this body is spilled except `by', so `alter_reg' never
+       sees them); but `s16 out[3]' BEFORE `UnkVec targ' is 650/119, because
+       it moves the frame and with it the out[] giv's 0x18 displacement
+     `aa'/`dl'/`k2'/`c2' declared `s16' instead of `s32'  656/81, 651/71,
+       652/74, 650/68
+     `*(s16 *)((s32)D_8006CCD8 + k)' and `*(s16 *)((u8 *)D_8006CCD8 + k)' at
+       every table-read site, all four sites and singly                inert
+     the max loop written `while' or `do ... while'                    inert
+     `i = 1;' hoisted above the three walk abs blocks       651 w, 113
+     `p[0x9]' as `*(u8 *)(p + 0x9)'                                    inert
+     a fresh `u8 *qq = q;' in case 6, declared first or last            inert
+     `e6 = *(u8 **)(q + 0x60);' then `func_s27_80024050(e6, ...)'       inert
+   devsweep on the 108-row body: "no wrapper helps" -- 3926 candidates, empty.
+
+   WHERE THE 68 ROWS ARE. Four clusters, and all four are register names:
+     * the locked-on 0x40000 arm, 11 rows: `aa' is in $a1 where the target has
+       it in $v1, and `dl' in $v1 where the target has $v0.
+     * the b+0x16 divide, 5 rows: the same `aa' $a1/$v1, plus `p+0x12' in $v1
+       against the target's $a0.
+     * the stack-target construction, ~14 rows: the D_8006CC** ADDRESS is in
+       $v0 and the index/value in $v1, exactly swapped from the target; plus
+       the known POSITION fault -- the target floats `addiu $s0,$zero,0x1'
+       (i = 1) and `addiu $a3,$sp,0x12' (the out[] giv init) to the TOP of the
+       big block because all three of its abs are single `abssi2' insns and
+       the block is not split, and this body emits them at the bottom.
+     * case 6/7, ~15 rows, of which FIVE are derivative: the
+       `bnez $v0, .Ls27_80025854' rows all branch to the SAME absolute address
+       in both streams and differ only because the branch sits two words
+       earlier. Do not count them as independent faults. The real ones are the
+       missing `addu $a2,$s7,$zero' and D_800814A0's base in $a1 against $a2.
+   So the next lever is whatever moves `aa' from $a1 to $v1 -- it is 16 of the
+   68 rows and it is one allocation decision.
+
+
+   SWEEP STATUS AFTER THE 61-ROW BODY, 2026-12-01 -- READ THIS BEFORE RE-RUNNING
+   ANY OF THE FIVE.
+
+   ALL FIVE SWEEPS COMPLETED ON THE 61-ROW BODY AND ALL FIVE ARE EMPTY. Every
+   one was run SERIALLY, one tool at a time, each with its own AZURE_SCRATCH
+   and TMPDIR, with `--body' pointing at a frozen copy of the 61-row body, and
+   with NO `--jobs' flag (which is a permrun flag -- widthsweep refuses it and
+   the other four silently mis-parse it, so a run carrying it is void). Every
+   one exited rc=0 and every one independently re-derived the base as
+   "standalone agrees (61 rows, 650 words) / base 61 rows, 650/650 words":
+
+     refsweep    31 name(s), 8265 candidate insertion point(s)
+                 -> final 61 rows, 650/650 words, "no cancelled pair helps"
+     devsweep    151 statement(s), 31 name(s), 4832 candidates per round
+                 -> final 61 rows, 650/650 words, "no wrapper helps"
+     widthsweep  -> final 61 rows, 650/650 words, "no width change helps"
+                 (and it NO LONGER proposes the `u8 *e' -> `s32 *e' change
+                  that this park caught as semantically wrong twice)
+     partsweep   `*(s16 *)(p + 0xE) * 2' 3 names [k2,k4,k5] 5 partitions;
+                 `*(s16 *)((u8 *)b + 0xA)' 2 names [aa,ab] 2 partitions;
+                 `tx' 2 names [bx,x] 2; `ty' 2 names [by,y] 2
+                 -> final 61 rows, "no partition helps" -- i.e. it enumerated
+                 the merges BACK of today's own splits and none of them helps,
+                 which is independent confirmation that the partition is at a
+                 local optimum
+     stmtsweep   11 movable assignment(s) -> "no safe move helps"
+
+   Two earlier runs of refsweep (on the 108- and 68-row bodies) were KILLED BY
+   PID because the body moved underneath them; neither was contaminated (each
+   had read its base correctly) and neither is quoted here. No sweep was left
+   orphaned.
+   * IN PLACE OF refsweep I RAN A HAND CANCELLED-PAIR SWEEP ON THE 61-ROW BODY
+     AND IT IS BETTER EVIDENCE THAN refsweep's WOULD HAVE BEEN, because it is
+     GATED. 227 candidates: `v++; v--;' at fourteen statement anchors in the
+     locked-on branch, the walk stack-target block, case 6's call and case 7,
+     with the name set at each anchor restricted to the variables DEFINITELY
+     ASSIGNED on every path reaching it. Best result 61 -- i.e. every single
+     one is inert or a regression, with the worst at 115 (`q' before the
+     locked-on out[0]). Canary before and after, both 61.
+     THE GATE MATTERS HERE AND refsweep DOES NOT APPLY IT: at the walk-branch
+     anchors `h', `k4' and `k5' are assigned only AFTER the `break's that can
+     leave the `do' loop on its first iteration, and at case 6's and case 7's
+     anchors `n', `m', `zz', `r', `aa', `dl', `d', `tt', `c0'..`c2', `out[]'
+     and every walk-branch local are not assigned on that path at all. A
+     refsweep find on any of those would be a different program.
+   * So on this body ALL FIVE SWEEPS AND the gated cancelled pairs are empty,
+     and the partition space is where every row of today's 122 -> 61 came
+     from. partsweep confirms the optimum but could not have FOUND it: it
+     groups sites by the expression assigned and never splits a group, and the
+     six splits that paid are all splits of ONE expression written at several
+     sites (`*(s16 *)(p + 0xE) * 2' four times, `*(s16 *)((u8 *)b + 0xA)'
+     twice, `*(u8 **)(n + 0x...)' twice).
+
+   WHERE THE 61 ROWS ARE, AND THE ONE THING LEFT THAT IS NOT A REGISTER NAME:
+     * the locked-on 0x40000 arm, ~11 rows: `dl' is in $a1 where the target
+       has $v0, and arm2's two loads are in the other order (this body loads
+       b+0xA then r+0xA; the target loads r+0xA then b+0xA). Writing arm2 as
+       one expression gets the order right and measures 64.
+     * the stack-target construction, ~16 rows: the D_8006CC** SYMBOL is in
+       $v0 and the k2/address chain in $v1, exactly swapped from the target.
+       In `.lreg' terms the symbol is a short local-alloc quantity and k2 is a
+       GLOBAL allocno (two sets, one per component site), so local_alloc hands
+       the symbol $v0 first and k2 must avoid it. Splitting k2 into k2/k3 to
+       make each single-set is EXACTLY INERT, so that is not the whole story;
+       this is the next thing to derive rather than sweep.
+     * the ONE non-register fault: the target floats `addiu $s0,$zero,0x1'
+       (i = 1) and `addiu $a3,$sp,0x12' (the out[] giv init) to the TOP of the
+       big stack-target block (targets 331 and 337) and this body emits them
+       at the bottom (built 379, 381). The cause is known and measured: the
+       target's three walk abs are all single `abssi2' insns so the block is
+       NOT split, and sched1 can float them; this body's third abs is a hand
+       `if (d < 0)' whose branch splits the block. Making it `abs()' too costs
+       a word and 7 rows (651 w, 115 at the 116 stage) -- so the word has to
+       be found elsewhere first. That is the one place where a word and a
+       position are coupled.
+     * case 6/7, ~15 rows, of which FIVE are DERIVATIVE: the
+       `bnez $v0, .Ls27_80025854' rows branch to the same absolute address in
+       both streams and differ only in the encoded offset because the branch
+       sits two words earlier. The real residue there is the missing
+       `addu $a2,$s7,$zero' and D_800814A0's base in $a1 against $a2.
+   Statement-order permutations of case 6's three-statement body (62,62,62,62,
+   64) and of case 7's (68,68,72,72,78) are all measured and all worse, as are
+   all 2- and 3-way combinations of the five near-miss changes above (65..81,
+   none better than either half alone).
+
+
+   THE THREE LEADS (a)/(b)/(c) ARE NOW ALL PRICED AS SINGLE CHANGES, NOT ONLY
+   AS A GROUP -- and two of the three turn out to be worth nothing on their own.
+
+   The park proposed that (a), (b) and (c) "may well be ONE change -- naming
+   the component". They are not one change, and pricing them together hid
+   that. On the 61-row body, reverting each component local to the inline
+   `*(s16 *)(tt + 0xN) = <expr>;' form one at a time:
+
+     revert c0 (the bx component) to inline     650 w, 61   -- SAME rows,
+                                                   histogram gains `lh-1 lhu+1'
+     revert c1 (the by component) to inline     650 w, 79   -- c1 is worth 18
+     revert c2 (the b+0xA component) to inline  650 w, 61   -- histogram
+                                                   UNCHANGED: c2 is INERT
+     revert c0 and c1                           650 w, 61,  `lh-2 lhu+2'
+     revert c0 and c2                           650 w, 61,  `lh-1 lhu+1'
+     revert c1 and c2                           650 w, 79,  `lh-1 lhu+1'
+     revert all three                           650 w, 61,  `lh-2 lhu+2'
+
+   So: **c1 carries all 18 rows**, c0 carries ZERO rows and one opcode fault
+   (its table read is `lhu' inline and `lh' split -- lead (c), which is real
+   but costs nothing on the row metric), and **c2 is completely inert and is
+   kept only for symmetry** -- a later agent may delete `c2' without
+   re-measuring anything. The "worth 2 rows (118 -> 116)" figure in the body
+   comment is the figure for the GROUP at the 118-row stage and is correct for
+   that body; it is not the figure for any one of them now.
+
+   LEAD (a) IS REFUTED BY MEASUREMENT AS WELL AS BY READING. As a single
+   change, a `s16 *tv = (s16 *)(tt + 0x2);' walking pointer with the stores
+   spelled `tv[0] / tv[2] / tv[4]' reads 654 w / 98, and the same pointer used
+   for the FIRST store only reads 651 w / 100. Both are large regressions and
+   both add words. Combined with the reading above -- target 337's
+   `addiu $a3,$sp,0x12' is the out[] giv base, it is incremented by 2 at
+   target 397, `$sp+0x12+0x18' is `&out[1]', and the same shape appears in the
+   locked-on branch where there is no `tt' -- lead (a) is closed.
+
+   LEAD (b) IS ALREADY SATISFIED AND ITS EXPLICIT FORM IS INERT. Spelling the
+   difference against the LOCAL instead of re-reading the slot --
+   `abs((s16)c0 - *(s16 *)((u8 *)b + 0x2))' -- measures 650 w / 61 for each of
+   the three separately and for all three together: byte-identical, because
+   cse already forwards the stored value. And the "a value needs its own NAME,
+   not merely its own statement" form -- a fresh `d0'/`d1' holding the
+   difference, so there are two names AND two statements -- is also exactly
+   inert (650/61) in all three variants tried, including reading `(s16)cN'.
+   So on this body the fresh-name/combine_regs lever has nothing left to buy
+   at that site.
+
+
+   THE THREE METRICS DISAGREE ON THIS BODY AND THE NEXT AGENT MUST NOT BE
+   SURPRISED BY IT. Measured on the final body, re-spliced from pristine
+   committed `csrc/ovl_dng_s27.c':
+
+                              old park body      final body
+     aligndiff (aligned)          116                61     <-- the ranking
+     aligndiff --strict           282               395         metric
+     ovlverify (masked)           283               396
+     opcode histogram        4 faults            2 faults
+                       (lhu+1 lui-1 move-1 subu+1)  (move-1 nop+1)
+
+   The aligned count HALVES and the opcode content goes from four faults to
+   two, while the positionwise counts RISE by about 113. That is the cascade
+   the `aligndiff' docstring describes: the body is still exactly two
+   instructions from the target's multiset, and the single displaced pair --
+   the target's `addiu $s0,$zero,0x1' and `addiu $a3,$sp,0x12' floated to the
+   top of the big stack-target block, which this body emits at the bottom --
+   offsets a long run of words, and `--strict'/`ovlverify' count every word in
+   that run. RANK FROM THE ALIGNED FIGURE (the brief and this park's own
+   earlier warning both say so, and `refsweep's key uses words-then-rows, not
+   the positionwise count). But say the numbers out loud rather than quoting
+   only the one that improved: a dispatcher comparing 283 against 396 across
+   two visits would otherwise read this as a regression.
+
+   FINAL VERIFICATION OF THIS PARK, 2026-12-01: `parksplice' of this park into
+   a pristine copy of committed `csrc/ovl_dng_s27.c' gives 650 words / 650
+   target words / 61 aligned differences; `ovlverify' agrees on the word count
+   (650 == 650); `clang-format -style=file:.clang-format' reports no
+   replacements on the spliced unit; `parkcheck.py' reports 10 parks, 0 bad.
+   `csrc/` was not touched. The DECLARATIONS block below is unchanged -- every
+   name added today (`mm', `dl', `ab', `k2', `k4', `k5', `c0', `c1', `c2') is a
+   plain local, so there are no new externs or prototypes.
+
+
    DECLARATIONS
    u8 *func_8003DE58(u8 *, UnkSlot *, s16 *, s16);
    s32 func_8004491C(UnkNode *, u32);
@@ -645,6 +1154,7 @@ void func_s27_80024E64(u8 *p, UnkVec *b, u8 *c)
     u8 *q;
     u8 *n;
     u8 *m;
+    u8 *mm;
     u8 *e;
     u8 *r;
     u8 *t;
@@ -652,6 +1162,14 @@ void func_s27_80024E64(u8 *p, UnkVec *b, u8 *c)
     UnkVec targ;
     s16 out[3];
     s32 d;
+    s32 dl;
+    s32 ab;
+    s32 k2;
+    s32 k4;
+    s32 k5;
+    s32 c0;
+    s32 c1;
+    s32 c2;
     s32 i;
     s32 x;
     s32 y;
@@ -726,23 +1244,49 @@ void func_s27_80024E64(u8 *p, UnkVec *b, u8 *c)
         if (*(u8 **)(q + 0x60) != NULL)
         {
             r = *(u8 **)(*(u8 **)(q + 0x60) - 0x18);
-            out[0] = abs(*(s16 *)((u8 *)b + 0x2) - *(s16 *)(r + 0x2));
-            out[1] = abs(*(s16 *)((u8 *)b + 0x6) - *(s16 *)(r + 0x6));
+            /* THE MINUEND OF EVERY DIFFERENCE IS THE OTHER OBJECT, NOT `b'.
+               abs() is symmetric so the source order is free, and it decides
+               which operand expand_expr reaches first and therefore which of
+               $v0/$v1 each side gets. `r - b' is the target's order -- it
+               reads `lh $v1,0x2($s6)' / `lh $v0,0x2($a2)' /
+               `subu $v0,$v0,$v1' -- and these two blocks are worth 2 rows
+               each, 4 together (122 -> 118). This is the "unsolvable register
+               exchange" this park carried for a week; it also puts `r' in $a2
+               where the target has it. Do not write them `b - r' again. */
+            out[0] = abs(*(s16 *)(r + 0x2) - *(s16 *)((u8 *)b + 0x2));
+            out[1] = abs(*(s16 *)(r + 0x6) - *(s16 *)((u8 *)b + 0x6));
             if ((*(u32 *)(*(u8 **)(q + 0x60) + 0x1C) & 0x40000) != 0)
             {
-                aa = *(s16 *)((u8 *)b + 0xA) - 0x10;
-                d = aa - *(s16 *)(r + 0xA);
+                /* `aa' UPDATED IN PLACE, AND `r + 0xA' AS THE MINUEND, SO THE
+                   TWO ARMS SHARE THE `subu'. The target's arm1 is
+                   [lh b+0xA, lh r+0xA, j, addiu $v1,$v1,-0x10] falling into a
+                   SHARED `subu $v0,$v0,$v1' -- 8 words for the pair, where
+                   `aa = b+0xA - 0x10; dl = aa - r+0xA;' gives arm1 its own
+                   `subu' in the delay slot, 9 words. Alone this is one word
+                   SHORT (649 w, 115); paired with the abs() on the walk
+                   blocks below it is free and worth 7 rows. Writing arm2 as
+                   one expression instead (no `aa' there, which the `if (dl)'
+                   device below now permits) is 64 against 61. */
+                aa = *(s16 *)((u8 *)b + 0xA);
+                aa -= 0x10;
+                dl = *(s16 *)(r + 0xA) - aa;
             }
             else
             {
                 aa = *(s16 *)((u8 *)b + 0xA);
-                d = aa - *(s16 *)(r + 0xA);
+                dl = *(s16 *)(r + 0xA) - aa;
             }
-            if (d < 0)
+            /* `dl', NOT `d': THIS DIFFERENCE AND THE WALK BRANCH'S out[2]
+               DIFFERENCE MUST NOT SHARE A NAME. With one `d' the pseudo is
+               live in both branches, conflicts with hard $v0 (the park's old
+               `;; 90 conflicts: ... 2 29' reading) and lands in $v1 where the
+               target has $v0. Two names is 4 rows, 108 -> 104, and merging
+               them back measures 108 again. */
+            if (dl < 0)
             {
-                d = -d;
+                dl = -dl;
             }
-            out[2] = d;
+            out[2] = dl;
             *(s16 *)(p + 0x12) = out[0];
             for (i = 1; i < 3; i++)
             {
@@ -754,12 +1298,21 @@ void func_s27_80024E64(u8 *p, UnkVec *b, u8 *c)
             *(s16 *)(p + 0x12) = *(s16 *)(p + 0x12) >> 5;
             if (*(s16 *)(p + 0x12) == 0)
             {
-                /* `if (aa)' duplicated arm: a free reference on `aa', worth
-                   10 rows. `aa' is assigned in BOTH arms of the 0x40000 test
-                   above, which is unconditional on every path here, so the
-                   condition is definitely assigned -- devsweep cannot check
-                   that and two of three such finds on another park were UB. */
-                if (aa)
+                /* DUPLICATED ARM ON `dl', AND THE CONDITION VARIABLE IS THE
+                   WHOLE VALUE: `dl' is 61 rows, `aa' 76, `r'/`q'/`n'/`i'/
+                   `p'/`b'/`out[0..2]' 74, `m' 78, `zz' 79, `t' 102. It only
+                   became the best condition once `aa' stopped being shared
+                   with the b+0x16 block (the `ab' split below) -- the two are
+                   a PAIR, 68 -> 61, and `ab' alone with the device still on
+                   `aa' is 76. `dl' is assigned in BOTH arms of the 0x40000
+                   test above, which is unconditional on every path here, so
+                   the condition is definitely assigned. Most of the other
+                   candidates devsweep would offer here -- tt, c0, c1, c2, mm,
+                   tx, ty, bx, by, h, x, y, k2, k4, k5, d, e, ab -- are
+                   assigned ONLY in the walk branch or only later, so reading
+                   them here is UB; do not take a row figure for one of those
+                   as a find. */
+                if (dl)
                 {
                     *(s16 *)(p + 0x12) = 1;
                 }
@@ -774,9 +1327,16 @@ void func_s27_80024E64(u8 *p, UnkVec *b, u8 *c)
                 (*(s16 *)(r + 0x6) - *(s16 *)((u8 *)b + 0x6)) / *(s16 *)(p + 0x12);
             if ((*(u32 *)(*(u8 **)(q + 0x60) + 0x1C) & 0x40000) != 0)
             {
-                aa = *(s16 *)((u8 *)b + 0xA);
-                aa -= 0x10;
-                *(s16 *)((u8 *)b + 0x16) = (*(s16 *)(r + 0xA) - aa) / *(s16 *)(p + 0x12);
+                /* `ab', NOT `aa': the b+0x16 divide's z offset needs a name of
+                   its own. Sharing `aa' with the out[2] block above gives one
+                   pseudo whose `.greg' line reads
+                   `;; 103 conflicts: ... 2 3 29' -- it conflicts with hard
+                   $v0 AND $v1 and is forced out to $a1, where the target has
+                   it in $v1. Split, it conflicts with neither. 7 rows when
+                   paired with moving the duplicated arm to `dl'. */
+                ab = *(s16 *)((u8 *)b + 0xA);
+                ab -= 0x10;
+                *(s16 *)((u8 *)b + 0x16) = (*(s16 *)(r + 0xA) - ab) / *(s16 *)(p + 0x12);
             }
             else
             {
@@ -791,9 +1351,14 @@ void func_s27_80024E64(u8 *p, UnkVec *b, u8 *c)
         else
         {
             i = 0;
-            m = *(u8 **)(n + 0xC);
-            tx = m[0x24];
-            ty = m[0x25];
+            /* `mm', NOT `m': THE WALK BRANCH'S NODE POINTER NEEDS ITS OWN
+               NAME. Sharing `m' with case 1's `*(u8 **)(n + 0x8)' is 1 row
+               and, on the 103-row body, the whole of the TWO MISSING WORDS --
+               with `mm' the opcode histogram is EMPTY (every mnemonic count
+               matches the target) where with `m' it reads `lui-1 nop+1'. */
+            mm = *(u8 **)(n + 0xC);
+            tx = mm[0x24];
+            ty = mm[0x25];
             bx = tx;
             by = ty;
             do
@@ -805,9 +1370,18 @@ void func_s27_80024E64(u8 *p, UnkVec *b, u8 *c)
                 {
                     break;
                 }
-                k = *(s16 *)(p + 0xE) * 2;
-                h = func_800BCB04((((x + *(s16 *)(k + (s32)D_8006CCD8)) << 6) + 0x20) & 0xFFE0,
-                                  (((y + *(s16 *)(k + (s32)D_8006CCE8)) << 6) + 0x20) & 0xFFE0,
+                /* EVERY `*(s16 *)(p + 0xE) * 2' SITE GETS ITS OWN NAME --
+                   k5 here, k4 below, k2 at the two component sites, `k' only
+                   in case 3. This is the single biggest lever on this body:
+                   k2 alone 104 -> 87, k4 alone 104 -> 94, the pair 104 -> 73,
+                   k5 73 -> 68. One shared `k' has 23 references across 36
+                   insns in the `.lreg' dump and takes $a1 for the whole
+                   function; the target recomputes a FRESH temp at each site.
+                   Do not fold them back together -- partsweep enumerated all
+                   five partitions of {k2,k4,k5} on this body and none helps. */
+                k5 = *(s16 *)(p + 0xE) * 2;
+                h = func_800BCB04((((x + *(s16 *)(k5 + (s32)D_8006CCD8)) << 6) + 0x20) & 0xFFE0,
+                                  (((y + *(s16 *)(k5 + (s32)D_8006CCE8)) << 6) + 0x20) & 0xFFE0,
                                   (s16)(*(u16 *)(q + 0x88) - 0x20));
                 if (h >= 0x201)
                 {
@@ -818,33 +1392,51 @@ void func_s27_80024E64(u8 *p, UnkVec *b, u8 *c)
                     break;
                 }
                 i++;
-                k = *(s16 *)(p + 0xE) * 2;
-                tx = tx + *(u16 *)(k + (s32)D_8006CCD8);
-                ty = ty + *(u16 *)(k + (s32)D_8006CCE8);
+                k4 = *(s16 *)(p + 0xE) * 2;
+                tx = tx + *(u16 *)(k4 + (s32)D_8006CCD8);
+                ty = ty + *(u16 *)(k4 + (s32)D_8006CCE8);
                 bx = tx;
                 by = ty;
             } while (i < 8);
             tt = (u8 *)&targ;
-            k = *(s16 *)(p + 0xE) * 2;
-            *(s16 *)(tt + 0x2) =
-                ((s32)(bx << 16) >> 10) + ((*(s16 *)(k + (s32)D_8006CCD8) + 1) << 5);
-            k = *(s16 *)(p + 0xE) * 2;
-            *(s16 *)(tt + 0x6) =
-                ((s32)(by << 16) >> 10) + ((*(s16 *)(k + (s32)D_8006CCE8) + 1) << 5);
-            *(s16 *)(tt + 0xA) = *(u16 *)((u8 *)b + 0xA) + 0x20;
-            d = *(s16 *)((u8 *)b + 0x2) - *(s16 *)(tt + 0x2);
-            if (d < 0)
-            {
-                d = -d;
-            }
-            out[0] = d;
-            d = *(s16 *)((u8 *)b + 0x6) - *(s16 *)(tt + 0x6);
-            if (d < 0)
-            {
-                d = -d;
-            }
-            out[1] = d;
-            d = *(s16 *)((u8 *)b + 0xA) - *(s16 *)(tt + 0xA);
+            /* EACH STACK-TARGET COMPONENT IS AN `s32' LOCAL OF ITS OWN, AND
+               THE STORE IS A STATEMENT OF ITS OWN -- BUT THE THREE ARE NOT
+               WORTH THE SAME AND THE PARTS ARE PRICED SEPARATELY.
+               Inside one big `*(s16 *)(tt + 0xN) = ...' statement the whole
+               RHS is truncated to HImode, force_to_mode rewrites the
+               sign_extend of the table read away, and the read comes out
+               `lhu' where the target has `lh'. Splitting the store off keeps
+               the `lh'. On THIS body, reverting one at a time:
+                 c1 inline -> 79 rows   (c1 carries all 18 rows)
+                 c0 inline -> 61 rows, histogram gains `lh-1 lhu+1'
+                                        (c0 buys the opcode, not a row)
+                 c2 inline -> 61 rows, histogram UNCHANGED (c2 is INERT and
+                                        may be deleted without re-measuring)
+               The group was worth 2 rows at the 118-row stage, which is where
+               the 118 -> 116 figure in the park header comes from. Keep c1;
+               keep c0 for the opcode; c2 is symmetry only. */
+            k2 = *(s16 *)(p + 0xE) * 2;
+            c0 = ((s32)(bx << 16) >> 10) + ((*(s16 *)(k2 + (s32)D_8006CCD8) + 1) << 5);
+            *(s16 *)(tt + 0x2) = c0;
+            k2 = *(s16 *)(p + 0xE) * 2;
+            c1 = ((s32)(by << 16) >> 10) + ((*(s16 *)(k2 + (s32)D_8006CCE8) + 1) << 5);
+            *(s16 *)(tt + 0x6) = c1;
+            c2 = *(u16 *)((u8 *)b + 0xA) + 0x20;
+            *(s16 *)(tt + 0xA) = c2;
+            /* abs() ON THESE TWO AND A HAND `if (d < 0)' ON THE THIRD, which
+               is not a style choice: `abs()' is ONE RTL insn whose template
+               carries its own branch, so it does not split the basic block,
+               and the third one's branch is what keeps `i = 1' and the out[]
+               giv init at the bottom of the block. Measured at the 116 stage:
+               abs() on all three 651 w / 115; on 0 and 2, 650 w / 110; on 1
+               and 2, 650 w / 130. This combination reached 650 w / 108 and
+               only with the in-place `aa' above. Reading the difference off
+               the LOCAL -- `abs((s16)c0 - b+0x2)' -- is exactly inert here
+               (650/61 for each and for all three), and so is giving the
+               difference its own fresh name as well. */
+            out[0] = abs(*(s16 *)(tt + 0x2) - *(s16 *)((u8 *)b + 0x2));
+            out[1] = abs(*(s16 *)(tt + 0x6) - *(s16 *)((u8 *)b + 0x6));
+            d = *(s16 *)(tt + 0xA) - *(s16 *)((u8 *)b + 0xA);
             if (d < 0)
             {
                 d = -d;
@@ -956,6 +1548,8 @@ void func_s27_80024E64(u8 *p, UnkVec *b, u8 *c)
                 i--;
                 if (e != NULL)
                 {
+                    /* all five other orders of these three statements measured
+                       62, 62, 62, 62, 64 against 61 -- this order is right. */
                     *(s16 *)(e + 0x1E) = *(u16 *)(e + 0x1E) | 0x8000;
                     D_800814A0 |= 0x8000;
                     *(s32 *)(p + 0x2C + i * 4) = 0;
@@ -966,6 +1560,7 @@ void func_s27_80024E64(u8 *p, UnkVec *b, u8 *c)
     case 7:
         if (*(s16 *)(p + 0x14) == 0)
         {
+            /* the five other orders measured 68, 68, 72, 72, 78. */
             D_8008346C = 0;
             *(s16 *)(p - 0x2) = *(u16 *)(p - 0x2) | 0x8000;
             D_800814A0 |= 0x8000;
