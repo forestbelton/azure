@@ -207,3 +207,92 @@ agreeing is what "conclusive" should mean here.
    `dungeon_carve.py` documents that getting this wrong produced hundreds of
    undefined `.L` symbols via splat's cross-id fallback. Its rule is two ids,
    one per RAM space — this needs a third.
+
+---
+
+# TOWN.BIN: the same method, and the numbers are worse
+
+Everything above about the read primitive applies unchanged — town.bin's code
+comes off the disc through the same `func_8003F6D4`. What differs is the
+starting point and the scale of the gap.
+
+## town.bin is carved almost not at all
+
+    splat coverage:  c: 281 KB (1.67%)   bin: 16 MB (97.21%)
+
+**One** `code` segment (`ovl_town`, vram `0x80088760`) with three `c`
+subsegments: `0xd524`, `0x41444`, `0x41c90`.
+
+`codemap.py data/town/town.bin` → **51 linked objects** (raw output:
+`docs/codemap-town-2026-12-02.txt`). So 51 detected against 3 carved.
+
+## The six load-address bands, and where they sit
+
+| band | objects | file range | vs the `assets` region | LBA range |
+|---|---|---|---|---|
+| `0x8001????` | **41** | 0x02A8800..0x08D9000 | INSIDE | 4438..7607 |
+| `0x806f????` | 5 | 0x07F0000..0x083F000 | INSIDE | 7141..7299 |
+| `0x8070????` | 1 | 0x07F8000..0x07FE000 | INSIDE | 7157..7169 |
+| `0x8011????` | 1 | 0x08E6800..0x08F1800 | INSIDE | 7634..7656 |
+| `0x8008????` | 2 | 0x0008000..0x003F800 | outside | 3093..3204 |
+| `0x800b????` | 1 | 0x003D800..0x0056000 | outside | 3200..3249 |
+
+**48 of the 51 objects are inside the `bin, assets` region** at
+`0x20b000..0x9fb000`. That is the same region whose yaml note concludes
+"dev-machine residue in reserved space" — accurate about assets, silent about
+code, because an asset inventory does not look for functions.
+
+The three outside it are in the carved overlay's own neighbourhood
+(`ovl_town` is vram `0x80088760`, and `0x8008????`/`0x800b????` is that band),
+so they are probably the carved overlay plus adjacent objects.
+
+## LBA conversion for town.bin
+
+`docs/town-map.md` line 11: town.bin maps to an absolute LBA as
+
+    lba = 3077 + offset / 0x800
+
+so town.bin spans **LBA 3077..11324**. Any `func_8003F6D4` call site whose
+LBA falls in that window reads town.bin. Of the 22 call sites, the two dungeon
+loaders and both `ovl_dng_lo16.c` sites are ruled out by their LBAs
+(0x399D/0x3F5E → LBA 14749+/16222+, inside dungeon.bin's 12310..25891). **The
+open candidates for town are the variable-LBA sites**: `unk_154BC.c` (two),
+`unk_19434.c` (one) and `unk_12DEC.c` (three, the generic
+`(p->unk_00 & 0x7FFFFF) + (i << 11)` streamer). Those have not been read.
+
+## *** THE DEVKIT FINDING, AND IT MAY SAVE THE WORK ***
+
+**`0x806f????` and `0x8070????` are past the retail 2 MB limit.** A retail PSX
+has RAM to `0x801FFFFF`; `0x806F0000` is only addressable in the **8 MB devkit
+window**. Those **6 objects cannot run on retail hardware.**
+
+That matches the region's own evidence exactly: the yaml note records it opens
+with a PSY-Q debugger CONFIGURATION FILE whose directives `#readram0` /
+`#writeram0` cover **8 MB of RAM**. And `strings` there finds 113 `FNO_*`
+symbols plus `func_town_map_{set,del,reset}` — **symbol names the shipped
+images do not carry**, which is what a debug build leaves behind.
+
+So before decompiling anything here, decide whether dev-only code is in scope.
+`main.bin` already has precedent for this: the project carries a dead
+`0x80400000` twin that needed its own compiler (`tools/psx272gcc`), so
+dev-build artefacts are a known category here, not a surprise.
+
+**The 41 objects at `0x8001????` are the ones that matter** — low RAM, retail
+addressable, and the largest block of genuinely uncarved code in the project.
+
+## Recipe for town.bin, in order
+
+1. **Read the four variable-LBA call sites** (`unk_154BC.c` ×2,
+   `unk_19434.c`, `unk_12DEC.c` ×3) and derive each LBA formula. Any that
+   lands in 3077..11324 is a town loader.
+2. **Reconcile against codemap's 51 objects.** Every object should have a
+   loader; every town-range loader should have codemap support. Disagreement
+   either way is the finding.
+3. **Classify each object retail vs devkit** by its load address against
+   `0x80200000`. Devkit-only is a scope decision, not a work item.
+4. **Carve boundaries from the loader's `nsec`**, never from codemap's
+   sector-granular "first hit" — on dungeon, `0x00F1000` turned out to be
+   mid-function.
+5. `textbin` is **not** the right transition here, unlike dungeon's 45 copies:
+   the clusters are 688,404 bytes of code inside an 8,323,072-byte region, so
+   typing the whole region as `.text` would be false. Carve the clusters.
