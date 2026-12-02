@@ -1,7 +1,16 @@
 /* func_lo16_8001AC4C -- ovl_dng_lo16, 1288 target words (listing directive
-   0x1420).  WORD-EXACT.  NOT LANDED: 506 aligned rows remain.
+   0x1420).  WORD-EXACT.  NOT LANDED: 398 aligned rows remain.
 
-       built 1288 words, target 1288 words, 506 aligned differences
+       built 1288 words, target 1288 words, 398 aligned differences
+
+   *** THIS TOP BLOCK IS THE CURRENT STATE AND MUST BE UPDATED WITH THE BODY.
+   It said 506 for three visits after the body had moved to 400 and then 399,
+   because a rebuild PREPENDED a new section instead of correcting the top --
+   my own mistake, caught by an agent that read the lower section as
+   authoritative and said so.  A row count further down the header is the
+   PROVENANCE OF THE VISIT THAT WROTE IT and is correct in its own place; this
+   one is a claim about the body as it stands.  If they disagree, this one is
+   wrong. ***
 
    2026-12-02: 546 -> 506, and `u16 bx' is REVERTED in the same change rather
    than kept for its rows.  Three changes did it, and two of them only pay
@@ -1317,6 +1326,16 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     if (D_800E2970_s[r2].unk_0A != 0)
     {
         hb = (s16)D_800EA000_s[((p2->unk_02 + oy2) << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + p2->unk_00 + ox2].unk_02;
+        /* DEVICE `RHB': cancelled pair, 1 ROW (398 against 399), stacked on
+           the `h0' pair above.  IN THIS ARM ONLY, so it is two references to
+           `hb' on the taken-branch path and none on the other -- refsweep's
+           printed anchor was just `}', and the position was resolved from its
+           own best.c, not reconstructed.  SAFE: `hb' is s32, assigned on the
+           line above, its address is never taken, and its only other uses are
+           `t = hb - ha;' and `if (hb < ha)'.  The value arrives through an
+           `(s16)' cast, so the increment cannot overflow. */
+        hb++;
+        hb--;
     }
     else
     {
