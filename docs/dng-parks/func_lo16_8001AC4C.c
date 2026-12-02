@@ -1,7 +1,7 @@
 /* func_lo16_8001AC4C -- ovl_dng_lo16, 1288 target words (listing directive
-   0x1420).  WORD-EXACT.  NOT LANDED: 398 aligned rows remain.
+   0x1420).  WORD-EXACT.  NOT LANDED: 387 aligned rows remain.
 
-       built 1288 words, target 1288 words, 398 aligned differences
+       built 1288 words, target 1288 words, 387 aligned differences
 
    *** THIS TOP BLOCK IS THE CURRENT STATE AND MUST BE UPDATED WITH THE BODY.
    It said 506 for three visits after the body had moved to 400 and then 399,
@@ -1406,7 +1406,25 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
             else
             {
                 b.unk_00 = p2->unk_00;
-                b.unk_02 = p2->unk_02;
+                /* DEVICE `KB2': duplicated arm, 11 ROWS (387 against 398).
+                   jump2's cross-jumping merges the two identical arms back
+                   into one copy, so it costs nothing and the word count is
+                   unchanged.  THE CONDITION IS THE DEVICE: `dir' here is
+                   inert and `cnt' is a row worse, and fourteen conditions
+                   were swept at this site.  `k' is DEFINITELY ASSIGNED here --
+                   `k = (d + 4) & 7;' is unconditional above this loop.
+                   THE SAME ARM AT THE FIRST LOOP'S IDENTICAL STATEMENT ALSO
+                   MEASURES 387, but `k' is UNINITIALISED at that point, so
+                   this site is preferred for the same number rather than
+                   traded for it; the two DO NOT stack (388). */
+                if (k)
+                {
+                    b.unk_02 = p2->unk_02;
+                }
+                else
+                {
+                    b.unk_02 = p2->unk_02;
+                }
             }
             b.unk_00 -= (u16)D_8006CCD8[e];
             b.unk_02 -= (u16)D_8006CCE8[e];
