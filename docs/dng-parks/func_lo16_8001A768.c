@@ -1,4 +1,70 @@
 /* func_lo16_8001A768 -- ovl_dng_lo16, 280 target words.
+
+   ===================================================================
+   DISPATCHER NOTE, 2026-12-01: WHAT THE +7 WORDS ARE. Read from
+   aligndiff output only -- NO dumps were read, so treat this as a
+   partition of the gap, not a diagnosis of its cause.
+   ===================================================================
+
+   Reproduced from a pristine splice: 287 words against a 280-word target,
+   125 aligned differences -- exactly this park's stated figure. The 125
+   partition as 85 register-only, 28 opcode (`X'), 9 candidate-only and 3
+   target-only.
+
+   THE SURPLUS IS NOT nops. Checked explicitly, because the sibling park
+   `func_s05_8002401C' is +5 and four of ITS five surplus words are
+   load-shadow nops; that analysis does NOT transfer here. Not one of the
+   nine candidate-only words is a nop, so `final_prescan_insn' is not
+   involved and there is no point reading a sched2 ready list for the GAP.
+
+   The nine candidate-only words:
+
+       lw a1,152(sp) | lui v0,0x0 | addiu v0,v0,0 | sra v0,a0,0x18
+       lhu t3,32(sp) | sw t3,72(sp) | li s4,2 | lw ra,124(sp) | lw s8,120(sp)
+
+   and the three target-only words: `lw $t0, 0x90($sp)',
+   `sra $v0, $a0, 24', `lhu $t2, 0x28($sp)'.
+
+   TWO READINGS, AND MIND THE REGISTER-NAMING TRAP THAT NEARLY COST ME ONE.
+   **`$fp' IS `$s8' -- both are `$30'** -- and the two columns of aligndiff
+   name it differently: the candidate column (objdump) prints `s8', the
+   target column (the splat listing) prints `$fp'. So a row reading
+   `sw s6,112(sp)' against `sw $fp, 0x70($sp)' is a REAL register difference
+   ($22 against $30) at the same slot, while `s8' and `$fp' in the two
+   columns are the same register. Do not read "the target avoids $fp" out of
+   these rows; it does not.
+
+   (1) THE CANDIDATE SAVES ONE MORE CALLEE-SAVED REGISTER THAN THE TARGET,
+       worth 2 of the 7 words. Candidate word 2 is `sw s8,120(sp)' ($30 at
+       0x78) with nothing opposite it, and word 275 is the matching
+       `lw s8,120(sp)'; the target's only save in that area is `$fp' at
+       0x70, paired against the candidate's `s6' at 0x70. So the candidate's
+       save list is one entry longer and the assignment differs.
+   (2) THE TARGET RELOADS `$t0' FROM `0x90($sp)' WHERE THE CANDIDATE HAS NO
+       SUCH LOAD. A target that reloads from the stack what the candidate
+       keeps in a register is the SAME SHAPE that was resolved today on
+       `func_s11_80024004' (-21 -> word-exact), `func_s03_80024020' and
+       `func_s05_8002401C': in all three the target held a value in memory
+       while the candidate held it in a callee-saved register, and the lever
+       was a reference in a SECOND BASIC BLOCK that broke a local-alloc tie
+       (`combine_regs', local-alloc.c:1831, refuses when `reg_qty[input] < 0',
+       which local-alloc.c:470-473 sets when a pseudo is referenced in more
+       than one basic block). **This park is in the same family.** That makes
+       (1) and (2) plausibly one fact -- one allocno too many here, one
+       spill too few -- and it is the first thing to test.
+
+   WHAT WOULD CONFIRM IT, and none of it is done: read `.greg` for the
+   conflict sets and the allocno order, confirm which pseudo occupies the
+   extra callee-saved register, and check whether the target's `0x90($sp)'
+   slot is that pseudo's `REG_EQUIV' home. Only then spell.
+
+   The `sra v0,a0,0x18' / `sra $v0, $a0, 24' pair is THE SAME INSTRUCTION
+   (0x18 == 24) appearing on both the candidate-only and target-only sides,
+   i.e. an alignment artifact rather than a difference -- which is also why
+   9 - 3 does not equal the true gap of 7. **Do not count aligndiff's
+   +/- rows as the word gap**; take the gap from the word counts.
+
+   THE 125 ROWS ARE NOT YET MEANINGFUL. Close the 7 words first.
    RECOVERED by agent h181, batch 35, 2026-11-25.
 
    PROVENANCE -- READ THIS BEFORE TRUSTING ANYTHING BELOW.  This body was
