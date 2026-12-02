@@ -935,6 +935,23 @@ DUMP, so re-read from `.lreg'/`.greg' before concluding the model fails.
 Still check the computed sequence against the printed order once -- it costs
 nothing and tells you the model is live on this body.
 
+**AND IT PREDICTS THE ORDER *TRIED*, NOT THE OUTCOME.** This is the limit, and
+it bit on `func_lo16_80019AF8' (2026-12-01) where the formula reproduced all 77
+allocnos with ZERO violations: ELEVEN allocnos that ended up in MEMORY outrank
+the lowest-priority allocno that actually holds a callee-saved register.  They
+were tried first and lost to CONFLICTS.  So "raise X above Y and X takes the
+register" is valid **only when X and Y compete over OVERLAPPING RANGES** -- it
+worked there for a quantity spanning the whole function and is useless for a
+short-lived one.  Read the conflict sets before concluding a rank change buys a
+register.
+  **Two more cautions from that body.** A cancelled pair does not just raise
+the numerator: two pairs took one quantity from 7 refs / 511 insns to 34 refs /
+299 insns, halving the DENOMINATOR as well, so a refs-only model underestimates
+the device by about 2x.  And **pseudo numbers are BODY-SCOPED** -- the same
+local was pseudo 95 on one body and 96 on another, and on a third, pseudo 95
+was a DIFFERENT quantity with a near-identical signature.  Re-identify the
+pseudo on every body; never carry a number across one.
+
 **AND THE DOUBLING IS NOT A CONSTANT OF THE PARAMETER.** A cancelled
 `x++; x--;' pair on a parameter REMOVES the `REG_EQUIV' live-length doubling,
 because `update_equiv_regs' hits `continue' at `local-alloc.c:1042' on
