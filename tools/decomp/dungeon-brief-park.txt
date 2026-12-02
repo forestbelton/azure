@@ -2939,3 +2939,46 @@ which it fails.
   unit and stands under the sentinel rule, but a NEGATIVE from a round whose
   machine was shared is **coverage not earned** and must not be recorded as a
   closure.
+
+* **DECLARATION SCOPE IS A DIFFERENT LEVER FROM DECLARATION ORDER, AND IT IS
+  UNTOUCHED PROJECT-WIDE. IT CLOSED TWELVE ROWS FOR ZERO WORDS.** Stack slot
+  offset is **strictly monotone in pseudo number** -- `reload1.c:759` walks
+  `alter_reg (i, -1)` over pseudos ascending, before any spilling -- and on
+  `func_lo16_80019AF8` all **eleven** slots obeyed it with no exception.
+  Permuting the declaration list only redistributes pseudos **within the
+  declared range**, so it **can never cross a body temp**. Narrowing a
+  declaration's SCOPE moves its pseudo *across* those temps, because the pseudo
+  is created where the declaration is. One edit -- moving `s8 *pc` from the
+  outer block into a block opened after the statement that creates two
+  sign-extension temps -- took the body 101 -> **89 for zero words**. Try this
+  on any spilling local whose uses are confined to one region; a local that is
+  live function-wide cannot be narrowed and is not a candidate.
+
+* **A PERMUTATION OF SLOT OFFSETS DOES NOT IMPLY A PERMUTATION OF DECLARATIONS
+  -- FIND OUT WHAT OWNS EACH SLOT BEFORE CHOOSING THE AXIS.** I decoded twelve
+  differing words, proved they were one consistent 3-cycle over three slots, and
+  dispatched it as a 3-cycle of three declarations. **The offset map was right
+  and the inference was wrong.** Only one of the three slots belonged to a
+  declaration; the other two were **sign-extension temps** created by expanding
+  one arithmetic statement, which no declaration list can reach. Read as
+  pseudos, the two temps were already in the target's relative order and the
+  real fault was **one displacement** of a single local past them -- a cycle of
+  offsets, a displacement of pseudos. Both 3-cycles of the three owning names
+  measured *worse* (774/125, 774/116) with all twelve rows surviving. **Map each
+  slot to its pseudo (correlate the `.greg` reload insns against the same insn
+  numbers in `.lreg`, then pin pseudo-to-name off the `.rtl` dump's first
+  statements) before naming the axis.**
+
+* **A DECLARATION-ORDER FIXED POINT CAN BE REAL AND USELESS AT THE SAME TIME.**
+  This park's sweep was a genuine fixed point over 1584 cells, and re-run on the
+  89 body it is a bigger one: 992 single relocations plus 9920 3-cycles =
+  **10,912 cells, 0 non-compiling, zero word-exact below 89**. Both are true and
+  neither says anything about the fault above, because the move set cannot
+  express it. **When a sweep reports a fixed point, state what its moves
+  generate** -- the closure is only over that group.
+
+* **`Spilling reg N.` IN A `.greg` DUMP IS NOT A PSEUDO SPILL.** A park
+  precondition read three such lines as three pseudos going to stack. They are
+  reload choosing **hard** registers as reload registers; the line for a pseudo
+  actually going to memory is `Register N now on stack.`, and there was none in
+  the dump. Check for that second line before costing a spill.
