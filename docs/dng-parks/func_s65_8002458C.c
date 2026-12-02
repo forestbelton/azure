@@ -7,10 +7,36 @@
    is cell (A) WITH `dp', every "873 / 9" cell (B), "873 / 10" the eleventh
    visit's body and "873 / 11" the one before it.
 
-   ***** READ ITEMS 79-85 FIRST.  They retire item 78's `dp'-removal figure
-   (it was measured on cell (B)'s state 3, not on the park's own), confirm
-   cell (B)'s 0-opcode/0-position claim independently, record TWO permuter
-   negatives, and give the delay-slot mechanism -- `mostly_true_jump' +
+   ***** FOURTEENTH VISIT, 2026-12-02 (agent-s65n): THE BODY IS UNCHANGED AND
+   BOTH OF THE THIRTEENTH VISIT'S NAMED PRIZES ARE NOW CLOSED BY DERIVATION
+   FROM THE SCHEDULER'S OWN TRACES.  **READ ITEMS 86-94 BEFORE ANYTHING
+   ELSE.**  Three things to carry before you read the older prose:
+     * **THE ARM's ORDER IS DECIDED AT SCHED1, NOT SCHED2** (item 86).  Every
+       sentence below that asks what sched2 did with that block is asking the
+       wrong pass: on all three bodies sched2's pick order IS the pre-sched2
+       chain.
+     * **`adjust_priority's BIRTHING BOOST IS THE WHOLE MECHANISM** (item 87).
+       The `lui %hi' and the `lw %lo' print `(7f000001)' in sched1's ready
+       list because each sets a one-set expand temp; the `li' prints `(1)'
+       because `cv' has many sets.  Consequence (item 88): **the `li' can be
+       emitted BEFORE both or AFTER both, never BETWEEN them, which is where
+       the target has it** -- and `lui %hi'/`lw %lo' are adjacent insns from
+       one `movsi' expansion, so no LUID can sit between them either.  That
+       closes state 3's three rows at the source level AND, through the same
+       float, every instruction-free device on the two flat arms (item 93).
+     * **PRIZE 2's THREE FIGURES WERE NOT STALE** (item 91): 873/6 per arm,
+       873/7 both, reproduced exactly on this body.  The price of each flat
+       arm's register row is -1 register / +2 position, and item 94 shows
+       sched2 cannot give the +2 back.
+   **THE ONE AXIS LEFT IS RELOAD** -- see the fourteenth visit's next step,
+   item 2: the target's `lui $v0, %hi' holds the same register as the gate's
+   `slti', which items 41 and 88 make impossible for an allocated quantity,
+   and insn 1343 carries a `REG_EQUIV'.  No visit has read reload's output.
+
+   ***** READ ITEMS 79-85 AFTER 86-94.  They retire item 78's `dp'-removal
+   figure (it was measured on cell (B)'s state 3, not on the park's own),
+   confirm cell (B)'s 0-opcode/0-position claim independently, record TWO
+   permuter negatives, and give the delay-slot mechanism -- `mostly_true_jump' +
    `fill_eager_delay_slots' -- that says why state 2 and state 3 behave
    differently and what the last 3 rows of state 3 are.  Then read 73-78,
    then 66-72, then 57-65. *****
@@ -4034,6 +4060,330 @@
    (items 82, 83), each chain serial, never two sweeps of one tool at once and
    never a sweep and a permuter on the same body at the same time; `rc=0' for
    every sweep and nothing was left running.
+   **NOT a landing: 5 rows, not 0.**
+
+   ================  FOURTEENTH AGENT, agent-s65n, 2026-12-02.  873 / 5.  ================
+
+   FIGURE: UNCHANGED.  873 / 873 words, 5 aligned differences, partition
+   2 register / 0 immediate / 1 opcode / 2 position, ovlverify 8 differing
+   masked, rows 150, 522(-), 523(X), 527(+), 537.  ~40 cells, a canary every
+   three to six cells, every canary 873 / 5 with partition 2/0/1/2.  NOT a
+   landing, and the body below is byte-identical to the thirteenth visit's.
+
+   I was sent after the two named prizes -- state 3's three rows and the two
+   flat-arm register rows.  **BOTH ARE NOW CLOSED BY DERIVATION, from the
+   scheduler's own traces, and the two derivations share ONE mechanism:
+   sched1's `adjust_priority' birthing boost, which makes the `li' the
+   lowest-priority insn in its block and therefore unable to sit anywhere but
+   the two ends of the emitted order.**  Prize 2's three recorded figures are
+   NOT stale -- they reproduce exactly on this body.
+
+   86. **THE ORDER IS DECIDED AT SCHED1, NOT SCHED2.  THE THIRTEENTH VISIT's
+       NAMED NEXT STEP POINTED AT THE WRONG PASS.**  I dumped both scheduler
+       traces for state 3's colour block on three bodies -- this one (RAW +
+       one tie), `anded, no tie 2' and `anded + tie 2' -- and in all three
+       **sched2's pick order equals the pre-sched2 insn chain exactly: sched2
+       reorders nothing in that block.**  `.combine' (pre-sched1) is the
+       source order; `.sched', `.lreg' and `.greg' agree with each other and
+       with sched2's output.
+           source (.combine)      high, lw %lo, lw -0x14, lhu 0x98, lhu 0x20,
+                                  <k3 arith>, li, <ties>, ori, beq
+           after sched1, RAW      high, lw %lo, **li**, lhu 0x98, lhu 0x20,
+                                  lw -0x14, andi 0xffff, tie, ori, andi 1, beq
+           after sched1, anded    high, lw %lo, **li**, lhu 0x98, lhu 0x20,
+                                  lw -0x14, andi 1, tie, ori, beq   (872/11)
+           after sched1, +tie 2   **li**, high, lw %lo, tie 2, lhu 0x98,
+                                  lhu 0x20, lw -0x14, andi 1, tie, ori, beq
+                                                                    (874/13)
+       So the question the park wanted sched2's ready list to answer is
+       answered by sched1's, and the two anded cells' sched1 traces differ in
+       exactly one place.
+   87. **WHY, AND IT IS THE SAME SENTENCE FOR BOTH PRIZES: `adjust_priority'
+       (sched.c:2551) GIVES THE `high' AND THE `lw %lo' LAUNCH_PRIORITY
+       0x7f000001 AND GIVES THE `li' 1.**  `adjust_priority' runs only while
+       `reload_completed == 0', i.e. at sched1; with `n_deaths == 0' (and the
+       compiler's own comment says REG_DEAD notes are gone by then, so it is
+       always 0) it calls `birthing_insn_p', which returns `reg_n_sets[i] == 1'
+       for a live destination.  In the dump, for state 3's colour block:
+           insn[1343] `(set (reg 458) (high (symbol_ref "D_800814A8")))'
+                      -> ready list prints **(7f000001)**   458 has ONE set
+           insn[1346] `(set (reg 456) (mem (lo_sum (reg 458) ...)))'
+                      -> ready list prints **(7f000001)**   456 has ONE set
+           insn[1363] `(set (reg/v 93) (const_int 8388608))'  -- `cv'
+                      -> ready list prints **(1)**           93 has MANY sets
+       Both boosted insns are EXPAND TEMPS with exactly one assignment; `cv'
+       is assigned by the `li', by every tie, by the `|= 0xE080' and by
+       `cv = 0x709070', so it can never pass that test.  At sched2
+       `reload_completed == 1', `adjust_priority' returns immediately, every
+       insn in the block prints (1) or (2), and `rank_for_schedule' falls
+       through to `INSN_LUID' -- which IS the post-sched1 order.  **That is
+       the whole reason sched2 is a no-op here: it inherits sched1's answer.**
+   88. **THE DERIVATION: THE `li' CAN BE EMITTED BEFORE BOTH OR AFTER BOTH,
+       NEVER BETWEEN, SO `high / li / lw %lo' IS UNREACHABLE WITH THE `high'
+       INSIDE THE ARM.**  sched runs backward, so the pick at the LARGEST T is
+       emitted first and the target's arm needs the picks `lw %lo', then `li',
+       then `high'.  `high' becomes ready one cycle after `lw %lo' is picked
+       (cost 1), so at the cycle where the `li' must win, `high' is in the
+       ready list at 0x7f000001 and `rank_for_schedule's FIRST key is the raw
+       priority -- the `li' at (1) loses, every time.  The four ways out and
+       why each is shut:
+         (a) **Boost the `li' too** (a single-set local for the constant).
+             Then at the EARLIER cycle it also outranks the `lw %lo', because
+             a priority tie falls to LUID and the higher LUID is picked first,
+             so the `li' is emitted LAST instead.  Item 85's six `cv2' cells
+             are the measurement (872-875 words, 7-11 register rows).
+         (b) **Give the `li' a LUID between the two.**  Impossible: `high' and
+             `lw %lo' are ADJACENT insns emitted by one `movsi' expansion of
+             `(set (reg) (mem (symbol_ref)))' -- `.combine' prints
+             `(insn 1343 1342 1346)' then `(insn 1346 1343 1348)' -- so no
+             insn can carry a LUID strictly between them.
+         (c) **Delay the `li's readiness to that one cycle.**  An insn becomes
+             ready the cycle after its last consumer is picked, or is QUEUED
+             when the dependence cost exceeds 1.  The cycle before the one we
+             need is taken by `lw %lo', which cannot consume the `li'; and the
+             cost can never exceed 1, because `insn_cost' (sched.c:1394) takes
+             `result_ready_cost' of the PRODUCER and mips.md's only
+             `define_function_unit's with a ready delay above 1 are `memory'
+             (load, 2 on the r3000) and `imuldiv' -- a `lui' of a constant
+             matches neither -- while an `asm' consumer sets
+             `LINK_COST_FREE' and forces cost 1 outright.
+         (d) **De-boost the `high'.**  This is the ONE case that works on
+             paper: with `high' at (1) and `lw %lo' still at (7f000001) the
+             picks come out `lw %lo', `li', `high' and the arm is the
+             target's.  It needs `reg_n_sets >= 2' on a pseudo the EXPANDER
+             creates for a symbol's `%hi' and assigns exactly once.  No C
+             spelling reaches it, and the brief's own rule says a cancelled
+             pair does not buy a second set either.
+       **The fifth way out is to take the `high' OUT of the arm -- which is
+       item 41's `dp', i.e. CELL (B) -- and that is exactly why cell (B) is
+       word-exact with ZERO opcode and ZERO position rows (item 77).  Cell (B)
+       HAS the target's instruction order.  What cell (B) cannot have is the
+       target's REGISTER: with `dp' in the dominator the `%hi' quantity is
+       born between the gate's `slti' and its `beqz', so it overlaps the
+       `slti' quantity that holds $v0 and `find_free_reg's ascending scan
+       walks past to $a1 (item 41, with the conflict set).  The target has the
+       `%hi' in $v0 AND the `slti' in $v0 at word 519, which is only possible
+       if the two never overlap.  So the park's two best cells are the two
+       halves of one shape and neither half can be bought from the other --
+       see the next step, item 2, for the one reading that reconciles them.**
+   89. **CONTROL CELLS THAT CONFIRM 87-88, AND THEY EXTEND ITEM 85's SIXTY
+       ORDERS TO THE TIE-2 BODY.**  Item 85 enumerated all 60 topological
+       orders of the colour arm WITHOUT tie 2.  Moving `cv = 0x800000;' (and
+       tie 2 with it) to be the FIRST statement of the arm, so that the `li's
+       LUID is below the `high's instead of above it, is bit-identical to
+       leaving it last:
+           anded + tie 2, constant statement LAST (= item 84's cell)
+                                              874 / 13  2/7/1/3
+           anded + tie 2, constant statement FIRST
+                                              874 / 13  2/7/1/3, same arm words
+                                              `lui a0,0x80 / lui v0,%hi /
+                                               lw v1,%lo / nop'
+           anded, no tie 2, constant LAST     872 / 11  2/7/1/1
+           anded, no tie 2, constant FIRST    872 / 11  2/7/1/1
+       **Source order of the constant is irrelevant while the `high' is
+       boosted**, which is what 88(a)/(b) says, and it is why no further
+       statement-order cell in that arm is worth a compile.
+   90. **`anded + tie 2' IS ONE TRANSPOSITION FROM THE TARGET, AND THE WORD IT
+       COSTS IS IN THE FLAT ARM.**  Its colour block is
+           521 lui a0,0x80   522 lui v0,%hi   523 lw v1,%lo   524 nop
+           525 lhu 0x98      526 lhu 0x20     527 lw -0x14    528 andi 1
+           529 beqz          530 ori a0,0xe080
+       against the target's identical ten words with **521 and 522 SWAPPED**.
+       521 is the `beqz's delay slot, and whichever of {`high', `li'} reorg
+       puts there is the one the FLAT arm no longer needs: with `li' in the
+       slot the flat arm keeps its own `lui %hi' AND a load-delay `nop',
+       seven words where the target has six.  That is the whole 874.
+       **I tried to make reorg REJECT the `li' for the slot.**
+       `fill_slots_from_thread' (reorg.c:3515ff) walks the thread and keeps
+       walking when a candidate loses -- it owns the fall-through thread -- so
+       a rejected `li' would hand the slot to the `high'.  The gate is
+       `insn_sets_resource_p (trial, &opposite_needed, 1)', i.e. $a0 must be
+       LIVE at the flat arm, which the flat arm's `cv = 0x80E080' prevents.
+       Cell: `cv = 0x800000;' in state 3's dominator, the `anded + tie 2' arm
+       unchanged, flat arm `cv |= 0xE080;' in place of `cv = 0x80E080;'
+       (word-neutral on paper).  **874 / 13 (2/7/1/3), and the colour block is
+       byte-identical to the cell above**: cse merges the dominator's constant
+       with the arm's, so the `li' BECOMES the shared constant, reorg's slot
+       choice is then correct for that shape, and the flat arm loses its
+       `lui a0' instead of its `lui %hi'.  Three variants:
+           + a tie before the arm's constant, to defeat cse   874 / 13  2/7/1/3
+           with `anded, no tie 2' in the arm                  874 / 18  7/7/1/3
+           with the arm left as the park's RAW                875 / 19  6/8/1/4
+   91. **PRIZE 2: ITEM 85's THREE FLAT-ARM FIGURES REPRODUCE EXACTLY ON THIS
+       BODY -- THEY ARE NOT STALE.**  I was told to treat them as suspect and
+       re-derive them; they had already been measured here.
+           volatile read before the `c' load, state 2's flat arm  873 / 6  1/0/1/4
+           the same in state 3's flat arm                         873 / 6  1/0/1/4
+           both                                                   873 / 7  0/0/1/6
+       Each arm's swap closes THAT arm's register row and opens exactly TWO
+       position rows in that arm -- `lw $a2,-0x14' and `lhu 0x98' transposed,
+       e.g. state 2 emits `149 lhu v1,152(v0) / 150 lw a2,-20(v0)' against the
+       target's `149 lw $a2,-0x14($v0) / 150 lhu $v1,0x98($v0)' -- so the
+       printed 4 and 6 are those plus state 3's unchanged pair.  **Price:
+       -1 register, +2 position, per arm.**
+   92. **WHAT THE REGISTER ROW IS AT THE INSN LEVEL, AND WHY THE COLOUR ARMS
+       DO NOT HAVE IT.**  The emitted flat arm reads `lhu v0,152(v0)' against
+       the target's `lhu $v1,0x98($v0)': base and destination share a register
+       in ours and do not in the target.  `local_alloc' sees SCHED1's order,
+       and there the base's last use IS the dead `lhu' -- `.greg' prints
+       `REG_DEAD (reg/v:SI 2 v0)' on that very insn -- so the base dies at the
+       same insn at which the dead temp is born, the two ranges do not
+       overlap, nothing conflicts, and `find_free_reg's ascending scan hands
+       the temp the base's $v0.  Swap the two statements and the base's last
+       use becomes the `lw -0x14' AFTER the `lhu', the ranges overlap, and the
+       temp takes $v1 -- the target's.  **The colour arms need no swap because
+       sched1 ALREADY moves their `lw -0x14' to after the volatile read**
+       (item 86's third line), which is why only the two FLAT arms carry this
+       row, and the colour arms' `lhu' is correct for free.  So rows 150/537
+       are one fault twice and the fault is a LIVE-RANGE END -- not a conflict
+       graph, and not a scheduling preference.
+   93. **TWENTY-THREE CELLS ON THE FLAT ARMS.  EVERY DEVICE THAT BUYS THE
+       REGISTER WITHOUT THE SWAP COSTS THE SAME FOUR POSITION ROWS, AND THE
+       REASON IS ITEM 87 AGAIN.**  The flat arm's block is SEVEN insns in
+       SEVEN cycles with no stall (sched1, `total time = 7').  Any device that
+       extends the base's live range past the dead read is an extra INSN, an
+       extra insn is an extra CYCLE, and the priority-(1) `li' floats into it
+       exactly as in state 3: the arm becomes `lui a0 / lw %lo / ori /
+       lw -0x14 / lhu v1' against the target's `lw %lo / lui a0 / lw -0x14 /
+       lhu v1 / ori'.  All of these add `u8 *b;' (and `u16 vq;' where used)
+       and route both reads through `b = (u8 *)D_800814A8;':
+         INERT -- 873 / 5, partition 2/0/1/2, the base's own rows:
+           `b' named, both reads through it, no device, state 2
+           the same in state 3
+           + `__asm__("" : : "r"(b));' after both reads, state 2
+           the same in state 3, and both arms
+           + `__asm__("" : "=r"(b) : "0"(b), "r"(vq));', state 2
+           the same in state 3
+           `cv2 = 0x800000; cv = cv2 | 0xE080;' in state 2's flat arm
+         REGISTER ROW CLOSED, FOUR POSITION ROWS -- 873 / 8, 1/0/1/6:
+           + `__asm__("" : : "r"(b), "r"(vq));' after both reads, state 2
+           the same in state 3
+           + the same asm placed after `cv = 0x80E080;', state 2
+           the same in state 3
+           + `__asm__("" : "=r"(cv) : "0"(cv), "r"(b), "r"(vq));' before the
+             store, state 2
+           the same in state 3
+           + the same cv-tie reading only `b', state 2
+           + `__asm__("" : "=r"(c) : "0"(c), "r"(vq), "r"(b));', state 2
+           + `__asm__("" : : "r"(b), "r"(vq));' AFTER the store, state 2
+           + `cv2' split AND the cv-tie reading `b', state 2
+           the same in state 3
+         REGISTER ROW KEPT AND FOUR POSITION ROWS -- 873 / 9, 2/0/1/6:
+           + the cv-tie reading only `vq', state 2
+           + `__asm__("" : : "r"(vq));' alone, state 2
+         A WORD LONG:
+           + `__asm__ __volatile__("" : : "r"(b));' after both reads, state 2
+                                                              874 / 11  1/5/2/3
+           the same in state 3                                874 / 13  1/7/2/3
+       Two readings worth carrying forward.  **A plain `"r"(b)' asm does not
+       extend the range at all** -- `.greg' shows it scheduled immediately
+       after the base load and BEFORE the dead read, so `b' still dies there;
+       the device bites only when something forces it AFTER the `lhu', and
+       naming the dead read and feeding `vq' to the same asm is what does
+       that.  (This is not a counter-example to item 85's "a name does not
+       make a quantity", which prices the name ALONE; the name plus a
+       consumer is a different device, and it works -- it just costs more than
+       the swap.)  And **splitting the flat arm's constant into a single-set
+       local does NOT boost its `li', because cse folds
+       `cv2 = 0x800000; cv = cv2 | 0xE080;' straight back to one
+       `(const_int 8446080)' whose `movsi' emits two insns that BOTH set the
+       same pseudo** -- `reg_n_sets' is 2 whatever the local is called, so the
+       float cannot be stopped from the source.
+   94. **AND sched2 CANNOT UNDO THE SWAP's TRANSPOSITION, SO THE TWO HALVES OF
+       PRIZE 2 CANNOT BE HELD AT ONCE.**  With the swapped source, sched1
+       emits `lhu 0x98' (insn 372, dest $v1, `REG_UNUSED') then `lw -0x14'
+       (insn 379, carrying the base's `REG_DEAD') -- the allocator's order,
+       which is what we want -- and sched2 keeps it.  Its ready list reads
+       `;; ready list at T-3: 2269 (1) 372 (2) 379 (2), now 379 372 2269':
+       EQUAL priority, because `priority = 1 + loads
+       strictly upstream' and each has exactly the base load above it.
+       `rank_for_schedule's second key never fires (neither is in `LOG_LINKS'
+       of the insn scheduled before them, and even an anti- or output-link
+       would score class 3, because mips.h's `ADJUST_COST' zeroes such a cost
+       and `insn_cost' then clamps it to 1), so the choice falls to LUID,
+       which is sched1's order.  Raising the dead read's priority to 3 would
+       need a SECOND load in its address chain and there is only one
+       (`D_800814A8' itself).  There is no memory dependence to lean on in
+       either direction either: `read_dependence' (sched.c:820) is
+       `MEM_VOLATILE_P (x) && MEM_VOLATILE_P (mem)' and the `lw -0x14' is not
+       volatile, so the two loads are freely reorderable and nothing but LUID
+       separates them.
+
+   WHAT I HELD CONSTANT.  Facts 1-32 and items 23-85 are untouched in every
+   cell except where a cell's own row says otherwise.  `c', `e', `k2', `o',
+   `h', state 3's `+0x60' block, state 4's tail (including its OWN
+   `c'/`+0x98' pair, which is not a row and was not touched), state 1's C-A-B
+   order, the three `0xFF' store positions, state 2's store-in-both-arms and
+   state 2's WHOLE colour block are byte-identical in all of them except
+   where item 90's or item 93's row says otherwise.  I varied ONLY: state 3's
+   colour arm (the anded-versus-raw local, tie 2, and the constant statement's
+   position); state 3's dominator and flat arm in item 90's four cells; and
+   the two FLAT arms' read order, base naming and instruction-free devices in
+   items 91-93.  I changed NO prototype, NO arity, NO alias, NO declared width
+   and NO struct field.  Every `__asm__' I measured is instruction-free, so no
+   asm-with-an-instruction decision is owed.  **The body below and its
+   DECLARATIONS block are byte-identical to the thirteenth visit's**, so no
+   arm's statement count moved: the jtbl note below stands unchanged and
+   `linkcheck' is not owed.
+
+   NEW NAMED NEXT STEP -- AND IT IS NOT A CELL LIST.
+     1. **Do not spend another visit on state 3's three rows at the source
+        level.**  Items 86-90 are a derivation, not a sweep: the only
+        unblocked route is `reg_n_sets >= 2' on the expander's `%hi' temp, and
+        if you think you have a C spelling for it, CHECK IT IN THE DUMP
+        FIRST -- the whole test is whether insn 1343 prints `(7f000001)' or
+        `(1)' in sched1's ready list for that block, which costs one
+        `dump.sh' and no measurement.  The same one-line check settles any
+        `li'-placement idea, because item 89 shows source order is inert.
+     2. **THE ONE AXIS ITEMS 86-94 DO NOT CLOSE IS RELOAD, AND NOTHING IN
+        FOURTEEN VISITS HAS READ RELOAD's OWN OUTPUT.**  The target's
+        `lui $v0, %hi(D_800814A8)' at word 521 holds the SAME register as the
+        gate's `slti' at 519.  Items 41 and 88 together say that is
+        impossible for an ALLOCATED quantity either way round: in the
+        dominator (cell B) it overlaps the `slti' and goes to $a1, and in the
+        arm (this body) it gets $v0 but then the `li' cannot be emitted after
+        it.  Insn 1343 carries `REG_EQUIV (high (symbol_ref "D_800814A8"))'.
+        **So ask whether the target's `lui %hi' is a REMATERIALISATION emitted
+        by reload rather than a scheduled insn at all.**
+        `update_equiv_regs' (local-alloc.c) can delete such an insn and let
+        reload re-emit the address where it is needed, and a reload-emitted
+        insn is in no sched2 block, so none of items 86-89 applies to it.  The
+        brief's reload lever ("reload takes the lowest unoccupied general
+        register as its spill register") is the right frame.  The test is a
+        DUMP question, not a cell: find the `%hi' pseudo in `.lreg'/`.greg' on
+        a body where it is NOT assigned a register and see whether `.greg'
+        reports it as equivalent or spilled rather than allocated.
+     3. **Rows 150/537 are now priced exactly: -1 register, +2 position, per
+        arm (item 91).**  If item 2 moves the allocation at all, RE-PRICE them
+        before anything else -- item 92 says they are a live-range END, so
+        they move whenever the base's last use moves.
+     4. Not worth a compile, in addition to the thirteenth visit's list -- any
+        statement order in state 3's colour arm with OR without tie 2 (85, 89)
+        -- any single-set local for the colour constant (85, 88a) -- any
+        instruction-free device in either flat arm, twenty-three of them (93)
+        -- making $a0 live at the flat arm to steal the delay slot (90) --
+        a `cv2' split of either flat arm's constant (93).
+
+   GATE (agent-s65n, 2026-12-02).  BEFORE: `parksplice.py func_s65_8002458C'
+   into a private copy of `git show HEAD:csrc/ovl_dng_s65.c' reported
+   "873 words, 5 aligned differences", and `aligndiff --breakdown' on the
+   `onefunc' standalone built from that splice reported 873/873, 5 rows,
+   partition 2/0/1/2 with rows 150, 522(-), 523(X), 527(+), 537 -- the
+   thirteenth visit's figure, reproduced before anything was changed.  AFTER:
+   the body in this file is BYTE-IDENTICAL to the thirteenth visit's, so the
+   same splice is the after-measurement; `ovlverify' over all FIVE
+   definitions in that unit copy, named literally (exit 0):
+   func_s65_8002405C 42/42 0 differing, func_s65_80024104 184/184 0,
+   func_s65_800243E4 67/67 0, func_s65_800244F0 39/39 0, and
+   func_s65_8002458C 873 words / **8 differing (masked)**.  A FRESH
+   `parksplice' of the park AS WRITTEN reports "873 words, 5 aligned
+   differences".  `clang-format -style=file:.clang-format
+   --output-replacements-xml' on that spliced copy: 0 replacements.
+   `parkcheck.py': 0 bad.  `csrc/', `include/', `splat/' and `tools/' are
+   unmodified -- I never edited them and worked only in private copies under
+   `.agentwork/s65n/' with their own `AZURE_SCRATCH' and `TMPDIR'.  I ran no
+   build, no sweep and no permuter (items 82/83 closed the sweep space on this
+   body and item 81 the permuter; nothing I found reopens either).
    **NOT a landing: 5 rows, not 0.**
 
 
