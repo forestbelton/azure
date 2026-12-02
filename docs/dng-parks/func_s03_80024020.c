@@ -230,11 +230,93 @@
      are the same trade reported at the start of this park, now measured
      eleven more ways: two words against two rows, and nothing in between.**
 
+   ===================================================================
+   THIRD PASS: THE `combine_regs' VIRGIN-DEST GATE. IT DOES NOT CLOSE
+   THE 2 WORDS, BUT IT IS THE CORRECT STATEMENT OF WHAT THE DEVICE
+   DOES, AND IT REPLACES THE "TWO EXTRA LONG-LIVED PSEUDOS" READING
+   ABOVE.
+   ===================================================================
+
+   `local-alloc.c:1909', at the end of `combine_regs', after the hard-reg
+   suggestion paths:
+
+       -- comment there: "At this point we know that SREG and UREG are both
+       -- pseudos. Do nothing if SREG already has a quantity or is a
+       -- register that we don't allocate."
+       if (reg_qty[sreg] >= -1
+           || (current_function_has_nonlocal_label && ...))
+         return 0;
+
+   So the pseudo-to-pseudo tie fires **only when the SET_DEST is VIRGIN**,
+   `reg_qty == -2'. `-1' means "not local to one block or dies more than
+   once" (`local-alloc.c:470-473') and it REFUSES the tie, as does any
+   already-assigned quantity. Note the earlier gate at `:1843' is
+   `reg_qty[sreg] == -1', a different test in the same function; the one that
+   governs this park is the `>= -1' at `:1909'.
+
+   **READ ON THE COMMITTED BODY, THIS IS WHAT THE ASM DEVICE ACTUALLY DOES.**
+   The insn that writes the biased coordinate is
+   `(set (subreg:SI (reg:HI x) 0) (ior reg162 32))', so `sreg' is `x' and
+   `ureg' is `reg162', the `sll' temp, which dies there. Without the device
+   `x' would be virgin and block-local, the tie would fire, and `x' would
+   take the `sll' temp's register -- one quantity where the target has two.
+   The device's reference to `x' in the increment block makes
+   `reg_basic_block[x] < 0', hence `reg_qty[x] == -1', hence `>= -1', hence
+   **the tie is REFUSED** and `x' gets its own register. That is why the
+   emitted code is `sll $v1, $v1, 6' / `ori $s2, $v1, 0x20' -- two registers,
+   exactly the target's `$v1'/`$s2'.
+     This supersedes the "two extra long-lived pseudos per coordinate pair"
+     explanation written above. It is the better statement because it PREDICTS
+     the 339/358 split instead of describing it:
+       * put the device on the name the ARITHMETIC WRITES (the raw-valued,
+         `$s2'/`$s4' one) and the tie at the arithmetic insn is refused, the
+         raw gets its own register, and the body is 357 or 358;
+       * put it on the MASKED value and the arithmetic's dest is an anonymous
+         virgin block-local temp, the tie fires, two values share one
+         register, and the body is **339 -- the undeviced count -- every
+         time.**
+     Every measurement in this park obeys that rule with no exceptions.
+
+   MEASURED FOR THE INVERSION, on the final 2-row base, canary-interleaved
+   (the canary read 357/2 before and after every batch):
+     | spelling                                          | words | rows |
+     |---------------------------------------------------|-------|------|
+     | `s32 x,y' + named raw + `& 0xFFFF', asms on x,y   |  339  |  178 |
+     | the same + a COPY (`xa = arith; xr = xa;'),       |       |      |
+     |   two names and two statements, asms on x,y       |  339  |  178 |
+     | the same COPY shape, asms on `xr' (the copy)      |  358  |  32  |
+     | the same COPY shape, asms on `xa' (the addiu)     |  358  |  16  |
+   The last one is the same 358/16 as the four other `addiu' routes and its
+   residue is IDENTICAL -- word 98 a `nop' where the target has
+   `addiu $a2, $zero, -0x400'. **So the copy shape reaches the same ceiling
+   by the same route and fails on the same single word.**
+     WHY THE INVERSION CANNOT WIN HERE, stated as the gate rather than as a
+     score: the tie the inversion is aimed at is ALREADY REFUSED in the
+     committed body -- `reg_qty[x] == -1' from the device -- so there is
+     nothing left to refuse. The two words are not a tie at all; they are
+     the `ori'/`addiu' fold, and the fold is decided in `combine', which runs
+     long before `local-alloc' ever computes a `reg_qty'. A local-alloc lever
+     cannot reach a combine decision.
+
+   AND THE REMAINING WORD IN THE 358 BODIES IS NOT AN ALLOCATION FACT EITHER.
+   The committed body and the best `addiu' body have the SAME NUMBER OF INSNS
+   in the coordinate chain -- `sll' / `ior' / `andi' against `sll' / `addiu' /
+   `andi', three each -- and the same dependence-graph shape. The 358 bodies
+   simply do not get the `-0x400' call constant scheduled into the
+   `lw $t0, 0x20($sp)' load shadow. The only structural difference left is
+   that the committed body's middle insn writes a **HImode** pseudo through a
+   `(subreg:SI ...)' and its last insn is a `zero_extend', while the 358
+   bodies' middle insn writes an SImode pseudo and the last is an `and'.
+   That is the choice between the two shapes, not a spelling inside either.
+
    SO: **the body is FINAL at 357/2.** It is word-exact, every register and
    every instruction position is the target's, and the residue is two words
-   of one fully-derived mechanism. All five sweeps are empty on it. The
-   remaining 2 rows are a permuter job, not a hand-spelling job, and this
-   visit's job was to establish that rather than to assume it.
+   of one fully-derived mechanism that is settled in `combine' before any
+   allocation lever applies. All five sweeps are empty on it. Fifteen
+   distinct routes to 0 opcode rows have now been measured and every one is
+   358 words or worse. The remaining 2 rows are a permuter job, not a
+   hand-spelling job, and three visits' work was needed to establish that
+   rather than assume it.
 
    HOW THE EARLIER RESIDUE READ, AND WHY THAT READING WAS THE KEY. On the
    16-row body eleven of the fourteen non-`ori' rows were the SAME FAULT in
