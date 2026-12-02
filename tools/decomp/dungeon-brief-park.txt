@@ -2053,3 +2053,44 @@ which it fails.
   seventeen cross calls. **Before spending on an order lever, list the
   conflictors and ask which of them could hold the register you want blocked**
   -- `;; N conflicts:` and the `crosses N call(s)` clause answer it.
+
+* **`stop_search_p` IS A LEVER AS WELL AS A COST, AND I CATALOGUED ONLY THE
+  COST.** This brief lists "terminates reorg's backward delay-slot scan" as the
+  fourth price of an instruction-free asm. The same fact buys rows when the
+  scan you want stopped is the one producing the WRONG fill. `reorg` tries the
+  fall-through thread before the target thread; if the fall-through scan
+  succeeds with an insn the target does not have there, one instruction-free
+  asm as the FIRST STATEMENT after the branch's block stops that scan
+  (reorg.c:684, gate :709, `ASM_INPUT` named in its own disjunct at :708) and
+  reorg falls back to the target thread -- which may be exactly the target's
+  spelling. Measured: 8 rows on `func_lo16_800165B8`, with a second slot
+  following by the `redundant_insn` cascade. **So ask which thread reorg is
+  filling from before treating the scan-stop as a price.**
+  `fill_slots_from_thread`'s win condition is the companion test: a
+  fall-through insn whose SET_DEST is needed at the join thread loses, one
+  whose dest is needed nowhere and is non-trapping wins -- which is why two
+  sibling breaks in one function behave differently.
+
+* **TO GET A REGISTER COPY *EMITTED* AT ALL, BREAK TWO GATES WITH ONE
+  STATEMENT.** On MIPS there is often no copy to "keep alive": `mips.md`'s
+  `movsi` writes the `high` into a temp and the `lo_sum` straight into
+  `operands[0]`, so an address assignment is two insns at expand time and the
+  target's extra `move` has to be CREATED. Write the copy in C and
+  **cse.c:7498-7535** destroys it -- not by deleting it, but by rewriting the
+  PREVIOUS insn's `SET_DEST` to the copy's dest -- and the binding term is an
+  **ADJACENCY test** (`SET_DEST (PATTERN (prev)) == SET_SRC (sets[0].rtl)`,
+  only NOTEs skipped), nothing about the source being a constant address.
+  Breaking adjacency alone is still worthless because combine then folds the
+  pair. The spelling that works breaks both at once: a named temp, STORED
+  through a field (which fails the adjacency test and is a second use, so
+  combine cannot fold), then copied to the final name.
+
+* **A sched1 PRIORITY TIE FALLS TO `INSN_LUID`, AND SCHED RUNS BACKWARD, SO
+  THE HIGHER LUID IS PLACED LATER.** When two insns both carry
+  `adjust_priority`'s `0x7f000001` boost the dump prints them tied --
+  `;; ready list at T-11: 73 (7f000001) 75 (7f000001), now 75 73` -- and
+  `rank_for_schedule` decides on LUID. Since `expand_assignment` emits the
+  LHS address insns BEFORE the RHS, **folding two statements into one flips the
+  LUID order** and a transposition closes for no instruction. 2 rows, no
+  device. A tie is the one case where source statement order is the whole
+  lever, which is also why the park had misread it as a basic-block boundary.
