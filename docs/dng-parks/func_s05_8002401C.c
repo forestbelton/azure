@@ -3,6 +3,291 @@
    UPDATED agent-s05nop, 2026-12-01: 847/192 -> **842 / 842 WORD-EXACT,
    107 ALIGNED ROWS** (93 register-only + 7/7), reproduced from a PRISTINE
    parksplice of this file, clang-format clean.
+   UPDATED agent-s05reg, 2026-12-01: 842/107 -> **842 / 842 WORD-EXACT,
+   4 ALIGNED ROWS** -- and `ovlverify` now reports **4 differing (masked)**,
+   down from 114, so the two measures agree exactly. Verified from a
+   PRISTINE parksplice of committed csrc; clang-format clean; parkcheck clean.
+
+   ===================================================================
+   THE REGISTER RESIDUE IS CLOSED. EVERY CALLEE-SAVED ASSIGNMENT NOW
+   MATCHES THE TARGET -- q=$s0, k=$s2, m=$s3, n=$s4, ax=$s5, ay=$s6,
+   s=$s7, o=$fp, e=$s3, x=$s1 -- and the 4 remaining rows contain NO
+   register row at all. They are ONE sched2 POSITION pair, twice.
+   EVERYTHING IN THIS HEADER BELOW THE NEXT ===== RULE PREDATES THIS
+   BODY: its 93-register-row residue, its allocno table and its whole
+   rejected list were measured on the 842/107 and 842/124 bodies and the
+   allocation has moved four times since. Re-measure before believing any
+   of it.
+   ===================================================================
+
+   HOW IT WAS DONE, and the method is the transferable part: READ THE
+   RESIDUE AS WHICH NAMES SHARE A HARD REGISTER IN THE TARGET, then make
+   the allocno PRIORITY ARITHMETIC produce that order. Both halves were
+   needed -- the merges alone were worse, and the arithmetic alone had no
+   quantity to move.
+
+   STEP 1, THE PSEUDO MAP (from `tools/decomp/dump.sh` -da on an onefunc
+   standalone; `.lreg` gives refs/live-length, `.greg` the printed
+   allocno order and the dispositions). On the 842/107 body:
+     86=q(68/202) $s0   92=m(29/76) $s1   88=n(57/307) $s2
+     89=i(27/136) $s3   87=e(12/127) $s4  82=c $s5  101/100=ay/ax
+     83=s $s7  84=o $fp  90=j $a1  91=k $a2  93=r $v1  94=t $s3
+     80=p, 81=b SPILLED
+   `floor_log2(refs)*refs*10000/live_length` reproduces the printed order
+   position for position on every body measured today (6 of them), so the
+   question is arithmetic. A single tool was worth the whole visit:
+   `.agentwork/s05reg/alloc.py` prints name/refs/len/priority/position/reg
+   in one table.
+
+   STEP 2, THE TARGET'S SHARING GROUPS, read off the listing by grouping
+   this body's locals by the hard register the TARGET keeps them in:
+     $s0 = q, the masked y coordinate
+     $s1 = the x coordinate, case-0's j, case-1's counter, case-2's counter
+     $s2 = the step index, the y coordinate, case-0's k, case-1's m
+     $s3 = case-0's search counter, case-0's m, e
+     $s4 = n           $s5 = ax        $s6 = ay
+   Four of those groups are CROSS-VALUE MERGES this park had never tried,
+   and `partsweep` structurally cannot see any of them (it groups by the
+   expression assigned). THE DISCRIMINATOR IS THE TARGET'S SHARING, and
+   it was right four times out of four:
+     the search counter, case-0's m and e are one name  -> `m`
+     the step index, the y coordinate and case-0's k    -> `k`
+     the x coordinate, case-0's j and both countdown
+       counters                                        -> `x`
+     case-1's m is NOT case-0's m                       -> split
+
+   STEP 3, THE FIVE CHANGES IN THE BODY BELOW, each measured alone and in
+   combination (CANARY re-read before and after every batch):
+     1. case-1's `m` renamed, so case-0's m and case-1's m are separate
+        pseudos. It ends up as `k` (see 4). Alone: 842/108.
+     2. case-2's countdown counter out of `i` -- alone 840/122, TWO WORDS
+        SHORT, because it lets find_cross_jump collapse the two arms of
+        case-1's `if (r <= 0)` that the target keeps separate.
+     3. TWO bare `__asm__("");`, one as the first statement of each arm of
+        that `if (r <= 0)`/`else`. Instruction-free, so it lands under the
+        2026-11-30 ruling. `jump.c:2676-2681` sets `lose = 1` on an
+        ASM_INPUT so `find_cross_jump` refuses to match across one, and it
+        costs no word. ALONE IT IS INERT (842/107); it only pays against
+        change 2, and only as a PAIR -- one arm alone is 840/95 or 840/94,
+        both arms 842/88. Three of today's five changes were inert or
+        worse alone.
+     4. the search counter merged into `m`, and the step index plus the
+        y coordinate merged into `k`: 842/85 -> 842/62 -> 842/55.
+     5. case-0's j and both countdown counters merged into `x`
+        (842/51 -> 842/24), then case-1's m moved from `ax` into `k`
+        (842/52 at that point -- a REGRESSION of 28 rows, kept anyway
+        because it puts ax at $s5 and ay at $s6, i.e. ON the target, and
+        leaves `m` and `k` merely SWAPPED), and finally
+     6. ONE depth-2 `do { } while (0)` around case-1's
+        `if (k < 0x40) { k = 0x40; }` clamp: 842/52 -> 842/10.
+     7. **THE PARK'S OWN FIX 5 DEVICE IS NOW OBSOLETE AND WAS COSTING 4
+        ROWS.** Deleting the depth-2 `do { } while (0)` that FIX 5 had put
+        around case 2's q dress block reads 842/6. It was the right change
+        on the 842/124 body -- it is what first moved `q` to $s0 -- and it
+        is simply superseded: `q` is 48 refs / 203 insns / 11822 without
+        it, still clear of `k` at 28/101/11089, so q keeps $s0 for
+        nothing. **THE FINAL ORDER IS NARROW -- q 11822 > k 11089 >
+        m 10549 > n 9283, with $s1 held by the block-local x quantity --
+        so anything that adds a reference to k, m or n can invert it.
+        Re-read `.lreg`/`.greg` before any further change.** Depth 1 and
+        depth 3 are both 842/10, i.e. the wrapper at ANY depth is now
+        4 rows worse than none. THIS IS THE LESSON OF THE VISIT: a device
+        that paid is not a fact about the function, and the first thing to
+        re-price after an allocation moves is the park's OWN kept devices.
+     8. **THE TWO BARE `__asm__("")` OF CHANGE 3 ARE ALSO NOW OBSOLETE.**
+        With (7) applied, removing both reads 842/6 as well -- identical.
+        They bought the two words back from change 2's cross-jump on the
+        842/88 body and nothing since needs them, so the body below
+        carries NO bare asm. The pure-input `__asm__("" ::"r"(k))` in the
+        search loop's `break` arm IS still load-bearing: removing it is
+        842/177.
+     9. case 2's `*(u8 **)(q + 0x0) = D_800DEC28;` moved from first to
+        THIRD in its (now unwrapped) dress block, i.e. after the
+        `0x1C/0x1E` and `0x10` stores: 842/6 -> **842/4**. That is exactly
+        the target's own store order (0x1E, 0x1C, 0x10, 0x0, 0x14, 0x4,
+        0x5, 0xC, 0x8), read off the listing. Position 2 and position 3
+        measure identically; position 1 and 4 are 842/6 and 843/20.
+        FOUND BY A RELOCATION SWEEP THAT HAD BEEN EMPTY TWICE BEFORE on
+        the 842/24 and 842/10 bodies -- a third re-run after (7) is what
+        paid.
+
+   WHY (6) IS NOT A GUESS, and this is the one number to carry away. At
+   842/52 the ONLY register rows left were 11 of `cand $s2 -> tgt $s3`
+   and 7 of `cand $s3 -> tgt $s2`: `m` and `k` wanted swapping, and the
+   table said m=10549 (24 refs / 91 insns) against k=9320 (24/103). k
+   needed to pass 10549, i.e. floor_log2(r)*r > 10549*103/10000 = 108.6,
+   i.e. 28 refs at floor_log2 4 -- FOUR MORE REFERENCES. The clamp holds
+   exactly two k-references and `reg_n_refs += loop_depth` (flow.c:2128)
+   at depth 2 adds 2 to each. 28 refs measured, 10873 computed, k and m
+   swapped, 42 rows closed. Depth 1 is inert (842/52) and depths 3 and 4
+   measure identically to depth 2.
+
+   TWO OPERATIONAL FACTS ABOUT THE do-while DEVICE, both measured here
+   and neither in the brief:
+   * **IT ADDS NO REFERENCE TO A GROUP WITH NO MEMORY OPERATION IN IT.**
+     `do { i++; } while (0);` at depth 1 and 2 left `i` at 27 refs and
+     changed the word count; `do { __asm__("" ::"r"(y)); } while (0);` at
+     depths 2 through 6 is BYTE-IDENTICAL to no device and leaves the
+     pseudo at 5 refs. The same device around `m += i;` moved i 27->29
+     AND m 29->33, and around a three-store block moved e 12->21 at
+     depth 3. So pick a group that contains a store or a load whose
+     address is loop-variant; a pure pseudo update buys nothing.
+   * **THE DEPTH MULTIPLIES PER REFERENCE: +d refs per reference inside,
+     with d the number of nested do-whiles.** That is what makes the
+     requirement "four more refs" into "two references at depth 2".
+
+   MEASURED AND REJECTED ON THE WAY (every one word-exact unless noted):
+     merging case-0's m with e into one name          842/88 (3 WORSE --
+       it was in the 842/88 body and taking it OUT is what gave 842/85)
+     the same merge on top of the search-counter
+       merge                                          842/111
+     case-1's m moved to a fresh local `z`            849/312
+     case-1's m moved to `y`, `t`, `j` or `u`         849/312, 312, 337, 339
+     case-1's rec+0x8 value left in `k`               842/52 -> needed its
+       own name; `r` and `i` both give 842/51, identically
+     depth 1/2/3/4/5/6 do-while on case-1's e stores  842/107 all, INERT
+     depth 1..3 on case-2's e stores                  842/107 all, INERT
+     depth 1/2/3 do-while on `m += i;`                842/129 all
+     depth 1..5 do-while on the two `s + 0x72/0x73`
+       stores (weighting i)                           842/141, 175, 185, 185
+     do-while on case-1's k clamp at depth 1          842/52 (inert)
+     `k` weighted by a do-while on the p+0x48 store   844/81, 844/77, 844/108
+       at depth 2/3/4, and 809/322 at depth 6 and 8
+     `k` weighted on its loop assignment, d2..d8      845/38, 38, 102, 152, 155
+     the step index given its own name (`u`)          842/140
+     the step index to `k` WITHOUT the y merge        842/87
+     case-0's j to `x` alone                          843/55 (+1 word)
+     case-1's counter to `x` alone                    843/96
+     case-2's counter to `x` alone                    843/81
+     the y coordinate to `k` alone                    842/81
+     a SECOND pure-input asm on x beside the y one    850/263
+     the pure-input asm on x INSTEAD of y             842/55 IDENTICAL
+       (re-confirms this park's reading that the BLOCK BOUNDARY is the
+        lever and the value named is not)
+     dropping the now-unused `s32 t;` and `s32 y;`
+       declarations                                   842/10, residue
+       BYTE-IDENTICAL -- so they are dropped in the body below
+
+   WHAT IS LEFT: 4 ROWS, NO REGISTER ROW AMONG THEM, AND BOTH ARE THE
+   SAME FACT -- the target defers a `sh` into `rec` by ONE SLOT and we do
+   not:
+     1. `lh $v1, 0x4C($sp)` (case 1's `r = rec + 0xC`) at target word 458
+        against candidate 459: the target puts the LOAD before the
+        `sh $v0, 0x48($sp)` that find_cross_jump moved out of the first
+        `if (r <= 0)` arms into the join block; we emit the store first.
+     2. `addiu $a0, $sp, 0x40` (the `rec` argument of func_800DBA90) at
+        target 467 against 468: the target puts the ADDRESS SETUP before
+        the `sh $v0, 0x4C($sp)` that came out of the second pair's arms.
+   In both the two insns are in ONE basic block with no dependence between
+   them (distinct constant offsets of one `sp`-based object), the insn
+   sets are identical, and the merged `sh` is the one that moves. So both
+   are a single sched2 priority/LUID question about a cross-jump-merged
+   store against the next statement's first insn. The three groups the
+   842/10 body also had -- the `0x808080` lui, `sw $s2,0x0($s0)` and the
+   `lw $t0,0xA0($sp)` reload, all in case 2 -- were closed by changes 7
+   and 9 above and are NOT separate faults.
+
+   WHAT WAS TRIED AGAINST THE LAST ROWS AND DID NOT MOVE THEM (the first
+   block was measured on the 842/10 body, the second on 842/4):
+     FOUR SWEEPS, each printing "base 10 rows, 842/842 words" first:
+       partsweep "no partition helps"; widthsweep "no width change helps";
+       stmtsweep "5 movable assignment(s)", "no safe move helps";
+       devsweep "2 device(s) already in the body", "no wrapper helps".
+       refsweep was still running at hand-back (log:
+       `.agentwork/s05reg/sweeps.log`); it confirmed "base 10 rows,
+       842/842 words, 20 name(s), 5047 candidate insertion point(s)"
+       before starting, so it is not contaminated -- but it is scoped to
+       the 842/10 body, which changes 7, 8 and 9 have since superseded.
+     ON THE 842/4 BODY, by hand: a cancelled `v++; v--;` for each of
+     r, u, k, i, j, x, q, e at five positions across case 1's second
+     if/else region -- 40 probes, EVERY ONE INERT at 842/4, because
+     combine folds the two addiu before flow counts the references.
+     `u` read before `r` (842/4, identical); the two arms rewritten as
+     `r + u - k` / `r + k + u` and as `(r + u) - k` / `(r + k) + u`
+     (842/8 both -- fold's split_tree reassociates and costs 4 rows);
+     a bare `__asm__("")` after the second if/else or before it (842/4,
+     inert), before the `func_800DBA90` call or after the `rec + 0x10`
+     store (842/6 both); the instruction-free REGISTER TIE
+     `__asm__("" : "=r"(v) : "0"(v))` on `r` and on `u` (842/4, inert --
+     so the `birthing_insn_p` route is measured and does not reach this).
+     RELOCATION SWEEPS re-run on the 842/6 body: case 1's 8-statement
+     dress block (56 probes, nothing under 6), the five `rec + 0x10..0x1A`
+     stores plus func_800DBA90 (30 probes, nothing under 8).
+     AND RE-RUN AGAIN ON THE FINAL 842/4 BODY, all five blocks, because a
+     negative is scoped to the body it was measured on: the `rec + 0x0/0x4`
+     through `e =` run (lines 177-181, 20 probes), the two `rand()` seeds
+     (192-193, 2), the `rec + 0x10..0x1A` plus the call (213-218, 30),
+     case 1's 11-statement dress block (228-238, 110) and case 2's
+     8-statement dress block (303-310, 56). **218 single-statement probes,
+     NOTHING BELOW 4 ROWS.** Every one of those is a SINGLE move, so no
+     part of this space is written off on the strength of a group result.
+
+   THREE MEASUREMENT HYGIENE NOTES, since each is a way these numbers
+   could have been wrong and each was checked rather than assumed:
+   * **NO SWEEP WAS GIVEN `--jobs`** (it is a `permrun` flag; `widthsweep`
+     refuses it and sweeps nothing, which reads as an empty result). All
+     five ran SERIALLY from `.agentwork/s05reg/runsweeps.sh` with the bare
+     function name. Exit statuses 0, 0, 0, 0 and -- for refsweep -- 143,
+     which is the SIGTERM of a deliberate `kill` by pid, not a failure.
+   * **EVERY `-da` DUMP PARSED HERE HAS EXACTLY ONE `;; Function`
+     SECTION**, verified by counting it in all 17 of them, because every
+     dump was taken on an `onefunc.py` STANDALONE and never on the
+     multi-function `csrc/ovl_dng_s05.c`. `.agentwork/s05reg/alloc.py`
+     regexes the whole file, so it is only sound on a standalone -- point
+     it at the unit and it will read a neighbour's refs and live lengths.
+   * Every batch carried a BASELINE CANARY before and after; no batch was
+     kept whose canary did not re-read the base.
+     FULL single-statement RELOCATION SWEEPS (the thing stmtsweep cannot
+     do, since it skips every statement with a deref) of case-2's
+     8-statement dress block (56 probes), case-1's 8-statement dress block
+     (56), the five `rec + 0x10..0x1A` stores plus func_800DBA90 (30), and
+     case-2's `e`/p-store tail (6). NOTHING below 10 rows. Two moves of
+     case-2's `*(u8 **)(q + 0x0) = D_800DEC28;` to position 2 or 3 also
+     read 842/10 but are NOT the same stream -- they fix row group 3's
+     store and lose the same count on the `lhu`, so the group is a
+     PAIRING problem, not a wrong statement order.
+     MEM_IN_STRUCT_P (the `expr.c:5332` cast-position lever): writing the
+     rec+0x8 stores as `*((s16 *)rec + 4)` so the store is flagged and the
+     rec+0xC load is not -- in both arms, with and without the earlier
+     `rand()` store, and the mirror on the load -- is INERT at 842/10
+     every way round. The store and the load are at distinct constant
+     offsets of one `sp`-based object, so `memrefs_conflict_p` already
+     disambiguates them and there is no dependence to discard. DO NOT
+     SPEND THE LEVER HERE AGAIN.
+     case-1's rec+0x8 store deferred past the rec+0xC load through a temp
+     (842/25), the rec+0xC value given its own name (842/10, identical),
+     case-2's `0x808080` through a local `t` (842/10 identical) or `u`
+     (842/13), the 0x808080 store moved out of the depth-2 wrapper to
+     three earlier points (842/11, 840/22, 841/22), case-2's rand chain
+     moved below the wrapper or below the tail (842/18, 842/20),
+     `func_800DBA90(&rec[0])` (842/10 identical), case-2's p store written
+     through `e` (842/10 identical).
+
+   WHAT TO TRY NEXT, in order:
+     1. **It is ONE question asked twice: a cross-jump-merged `sh` into
+        `rec` wins a sched2 slot it should lose.** Read `.sched2` for the
+        two join blocks, take the ready list at the clock where the merged
+        store competes with the following statement's first insn, and read
+        the parenthetical as `INSN_PRIORITY` in HEX -- 7f000001 is the
+        LAUNCH_PRIORITY sentinel, not a priority, so do not conclude "they
+        tie" without checking every member prints the same value. Statement
+        order is exhausted (four relocation sweeps, three re-runs) and so
+        is the register tie, so the answer is in the dump or in the
+        dependence list of that store.
+     2. The park's own kept devices should be RE-PRICED FIRST after any
+        further change: that is what changes 7 and 8 were, and together
+        they were worth 4 rows and two devices removed.
+     3. The permuter has never run on a word-exact body here, and now has
+        a 4-row one.
+     4. refsweep's log is `.agentwork/s05reg/sweeps.log` -- scoped to the
+        842/10 body, so re-run it on this one.
+
+   THE WORKING COPIES, all under `.agentwork/s05reg/`: `probe.py` (exact
+   string probe driver with per-anchor count assertions), `alloc.py` (the
+   allocno table above), `tally.py` (the (cand reg -> tgt reg) histogram
+   over aligndiff's R rows, which is what named every merge), `relo.py`
+   (the single-statement relocation sweep), and `best_842_10.c` /
+   `best_final.c`.
 
    ===================================================================
    THE FIVE SURPLUS WORDS ARE CLOSED. EVERY PER-REGION OPCODE HISTOGRAM
@@ -791,10 +1076,8 @@ void func_s05_8002401C(u8 *p, UnkVec *b, u8 *c)
     s32 k;
     s32 m;
     s32 r;
-    s32 t;
     s32 u;
     s32 x;
-    s32 y;
     s32 tx;
     s32 ty;
     s32 ax;
@@ -807,9 +1090,9 @@ void func_s05_8002401C(u8 *p, UnkVec *b, u8 *c)
     s = *(u8 **)(p + 0x0);
     o = *(u8 **)(s - 0x14);
     w = s - 0x20;
-    i = (*(u16 *)(s + 0x2A) >> 9) & 7;
-    tx = D_8006CCD8[i];
-    ty = D_8006CCE8[i];
+    k = (*(u16 *)(s + 0x2A) >> 9) & 7;
+    tx = D_8006CCD8[k];
+    ty = D_8006CCE8[k];
     switch (*(s16 *)(p + 0xA))
     {
     case 0:
@@ -840,23 +1123,23 @@ void func_s05_8002401C(u8 *p, UnkVec *b, u8 *c)
                                            *(s16 *)(s + 0x2A), (s16)func_800A3820(5));
         if (*(s32 *)(s + 0x60) == 0)
         {
-            ax = ay = i = 0;
-            while (i < func_800A3820(5))
+            ax = ay = m = 0;
+            while (m < func_800A3820(5))
             {
                 x = (*(u8 *)(o + 0x24) + ax) * 64 + 0x20;
-                y = (*(u8 *)(o + 0x25) + ay) * 64 + 0x20;
-                if ((s16)func_800A4688s(x, y, (s16)func_800BCB04(x, y, -0x400),
+                k = (*(u8 *)(o + 0x25) + ay) * 64 + 0x20;
+                if ((s16)func_800A4688s(x, k, (s16)func_800BCB04(x, k, -0x400),
                                         *(s16 *)(s + 0x2A), *(s32 *)(s + 0x60)) != 0)
                 {
-                    __asm__("" ::"r"(y));
+                    __asm__("" ::"r"(k));
                     break;
                 }
                 ay += ty;
-                i++;
+                m++;
                 ax += tx;
             }
-            *(u8 *)(s + 0x72) = *(u8 *)(o + 0x24) + tx * i;
-            *(u8 *)(s + 0x73) = *(u8 *)(o + 0x25) + ty * i;
+            *(u8 *)(s + 0x72) = *(u8 *)(o + 0x24) + tx * m;
+            *(u8 *)(s + 0x73) = *(u8 *)(o + 0x25) + ty * m;
         }
         else
         {
@@ -889,9 +1172,9 @@ void func_s05_8002401C(u8 *p, UnkVec *b, u8 *c)
         {
             *(s16 *)((u8 *)&v + 0xA) = *(u16 *)((u8 *)n->unk_08 + 0xA) - 0x28;
         }
-        j = *(s16 *)((u8 *)&v + 0x2) - *(s16 *)((u8 *)b + 0x2);
+        x = *(s16 *)((u8 *)&v + 0x2) - *(s16 *)((u8 *)b + 0x2);
         k = *(s16 *)((u8 *)&v + 0x6) - *(s16 *)((u8 *)b + 0x6);
-        m = __builtin_abs(j);
+        m = __builtin_abs(x);
         r = __builtin_abs(k);
         if (m < r)
         {
@@ -907,7 +1190,7 @@ void func_s05_8002401C(u8 *p, UnkVec *b, u8 *c)
         {
             m += i;
         }
-        *(s32 *)(p + 0x44) = ((j << 16) - tx * 0x66666 * *(s16 *)(p + 0x50)) / m;
+        *(s32 *)(p + 0x44) = ((x << 16) - tx * 0x66666 * *(s16 *)(p + 0x50)) / m;
         *(s32 *)(p + 0x48) = ((k << 16) - ty * 0x66666 * *(s16 *)(p + 0x50)) / m;
         *(s32 *)(p + 0x4C) = (v.unk_08 - b->unk_08) / m;
         b->unk_0C = tx * 0x66666 + *(s16 *)(p + 0x50) * *(s32 *)(p + 0x44);
@@ -918,7 +1201,7 @@ void func_s05_8002401C(u8 *p, UnkVec *b, u8 *c)
         *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
         break;
     case 1:
-        for (t = 0x14; t >= 0; t--)
+        for (x = 0x14; x >= 0; x--)
         {
             n = func_8003FD64(0x312, D_80083498);
             if (n != NULL)
@@ -930,32 +1213,38 @@ void func_s05_8002401C(u8 *p, UnkVec *b, u8 *c)
                 *(u8 **)(rec + 0x0) = (u8 *)&vec;
                 *(u8 **)(rec + 0x4) = (u8 *)&vec;
                 j = *(s16 *)(p + 0x52) - *(s16 *)(p + 0x50);
-                m = 0x300 - j * 32 - j * 8;
+                k = 0x300 - j * 32 - j * 8;
                 e = (u8 *)n + 0x20;
-                if (m < 0x40)
+                do
                 {
-                    m = 0x40;
-                }
+                    do
+                    {
+                        if (k < 0x40)
+                        {
+                            k = 0x40;
+                        }
+                    } while (0);
+                } while (0);
                 *(s16 *)(rec + 0x8) = (rand() & 0xFF) - 0x80;
                 *(s16 *)(rec + 0xC) = (rand() & 0xFF) - 0x80;
-                k = *(s16 *)(rec + 0x8);
-                if (k <= 0)
+                r = *(s16 *)(rec + 0x8);
+                if (r <= 0)
                 {
-                    *(s16 *)(rec + 0x8) = k - m;
+                    *(s16 *)(rec + 0x8) = r - k;
                 }
                 else
                 {
-                    *(s16 *)(rec + 0x8) = k + m;
+                    *(s16 *)(rec + 0x8) = r + k;
                 }
                 r = *(s16 *)(rec + 0xC);
                 u = *(s16 *)(s + 0x2A);
                 if (r <= 0)
                 {
-                    *(s16 *)(rec + 0xC) = r + (u - m);
+                    *(s16 *)(rec + 0xC) = r + (u - k);
                 }
                 else
                 {
-                    *(s16 *)(rec + 0xC) = r + (m + u);
+                    *(s16 *)(rec + 0xC) = r + (k + u);
                 }
                 *(s16 *)(rec + 0x10) = 0;
                 *(s16 *)(rec + 0x12) = 0;
@@ -1032,7 +1321,7 @@ void func_s05_8002401C(u8 *p, UnkVec *b, u8 *c)
         {
             func_8009CE1C(*(u8 **)(s + 0x60), 0xA, *(u8 *)(p + 0x9), 2, *(s16 *)(s + 0x2A), (u32)s,
                           2);
-            for (i = 0x50; i >= 0; i--)
+            for (x = 0x50; x >= 0; x--)
             {
                 n = func_8003FD64(0x312, D_80083498);
                 if (n != NULL)
@@ -1047,20 +1336,14 @@ void func_s05_8002401C(u8 *p, UnkVec *b, u8 *c)
                     *(s32 *)((u8 *)n->unk_08 + 0x10) =
                         (b->unk_04 - *(s32 *)((u8 *)n->unk_08 + 0x4)) >> 3;
                     *(s32 *)((u8 *)n->unk_08 + 0x14) = -((rand() & 0x3FF) << 9);
-                    do
-                    {
-                        do
-                        {
-                            *(u8 **)(q + 0x0) = D_800DEC28;
-                            *(s16 *)(q + 0x1C) = *(s16 *)(q + 0x1E) = 0x800;
-                            *(s16 *)(q + 0x10) = 0x20;
-                            *(u16 *)(q + 0x14) |= 0xC;
-                            *(s32 *)(q + 0x8) = *(s32 *)(D_800DEC28 + 0x4);
-                            *(u8 *)(q + 0x4) = 0;
-                            *(u8 *)(q + 0x5) = 0;
-                            *(s32 *)(q + 0xC) = 0x808080;
-                        } while (0);
-                    } while (0);
+                    *(s16 *)(q + 0x1C) = *(s16 *)(q + 0x1E) = 0x800;
+                    *(s16 *)(q + 0x10) = 0x20;
+                    *(u8 **)(q + 0x0) = D_800DEC28;
+                    *(u16 *)(q + 0x14) |= 0xC;
+                    *(s32 *)(q + 0x8) = *(s32 *)(D_800DEC28 + 0x4);
+                    *(u8 *)(q + 0x4) = 0;
+                    *(u8 *)(q + 0x5) = 0;
+                    *(s32 *)(q + 0xC) = 0x808080;
                     e = (u8 *)n + 0x20;
                     *(u8 **)((u8 *)n + 0x20) = p;
                     *(s16 *)(e + 0x48) = rand() & 3;
