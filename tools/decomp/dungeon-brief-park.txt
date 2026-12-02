@@ -1392,6 +1392,40 @@ resort, flag every one". It is now split on a line that is easy to apply:
   three permutations on `func_s03_80024020`, whose four slots already matched.
   That is the expected result, not a surprising one: read the frame layout
   first and only sweep declaration order when a slot is in the wrong place.
+* **BEFORE SPELLING AGAINST A PASS, LOOK FOR A LANDED WITNESS. THE PROJECT IS
+  ~98.7% LANDED, SO ALMOST EVERY IDIOM IS ALREADY SOMEWHERE AS A WORKED,
+  BYTE-EXACT EXAMPLE.** Two parks on 2026-12-01 had enumerated a pass's
+  refusals, found every one unreachable, and concluded the construct was
+  impossible. Both were wrong, and in both cases a landed function did the
+  thing the park called impossible:
+    - `func_b27_80174BEC` -- 34 spellings against "word 203 is a copy of a
+      plain local". It is a memory read-modify-write, and the identical four
+      statements were already landed byte-exact in a sibling spawner. LANDED
+      on the witness's shape.
+    - `func_s65_8002458C` -- nine visits held that "the `ori` needs a LOAD in
+      its producer chain ... and this function's is a literal", so no literal
+      constant could reach a delay slot. `ovl_dungeon_800CABA8.c:1593` and
+      `:1597` are landed and emit exactly that, from a ternary of two
+      literals.
+  **GREP THE OPERATOR AND THE ASSIGNMENT FORM, NOT THE OPERANDS.** This is the
+  whole technique. Operand names, offsets and constants differ between bodies;
+  the operator and the shape of the assignment do not. On b27, searching
+  `<< 19` returned 20 hits, every one of the ASSIGNED form (`x = tbl[k] << 19`)
+  and not one of them the idiom, while the ACCUMULATE form `0xA4) +=` found it
+  at once. On s65 the operands returned nothing and the ternary-of-literals
+  form found it.
+  **AND `dngfam` IS NOT A WITNESS SEARCH -- it measures REPLICATION, not
+  GENRE.** A park line reading "1 member, no replication value" means there is
+  no near-identical copy; it does NOT mean no related body exists, and several
+  parks have used it for the stronger claim. Verified on `func_s65_8002458C`:
+  `dngfam` reports "1 members", yet `func_s66_8002401C` is landed byte-exact
+  and shares every structural marker checked -- `D_80083160`, the
+  `switch (*(s16 *)(p + 0xA))`, the `func_800B835C` ring, `D_80083460`,
+  `D_80082E94`. `dngtwin` finds it at no floor either. Both tools are answering
+  a narrower question than "is there a worked example of this shape".
+  **One trap when you check this: a PARKED function is still an `INCLUDE_ASM`
+  stub in `csrc/`,** so grepping the unit for the park body's markers returns
+  zeros that mean "not there", not "not similar". Grep the park file's body.
 * **Still try plain C first and still price what you tried.** The ruling widens
   what you may land; it does not make a device the first thing to reach for.
   `do { } while (0)`, a cancelled pair, a duplicated arm, a statement split and
