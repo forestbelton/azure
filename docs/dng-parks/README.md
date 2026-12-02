@@ -91,113 +91,79 @@ omitted that reconciliation entirely and duplicated a `typedef struct` the
 unit already had, which fails with `redefinition of struct' and looks like a
 broken park.
 
-## State of the remaining parks, 2026-12-01 -- AND SIX OF ELEVEN HAVE A WORD GAP
+## State of the remaining parks -- UPDATED LATE 2026-12-01
 
-Figures below are each park's OWN stated header figure, collected by reading
-the headers, not re-measured. Four of the eleven headers needed a distinct
-regex to read at all (there are seven different wordings in use across the
-directory), so if you automate this, **print which pattern matched each park
-and treat an unmatched park as unmatched** -- an inventory that silently drops
-four parks is worse than no inventory.
+Ten parks. `func_b05_80174228`, `func_s70_80024C14`, `func_lo16_8001E994`,
+`func_lo16_8001D5D8` and `func_b27_80174BEC` all landed today and their parks
+are gone; `ovl_dng_s70` and `ovl_dng_b27` are both at 100%.
+
+Figures are each park's own stated header figure, EXCEPT `func_s03_80024020`
+and `func_s05_8002401C`, which are the dispatcher's own measurements from a
+pristine splice this session -- stronger evidence than a header.
 
     park                        target   built    gap   rows
-    func_b27_80174BEC              484     484     +0      8
-    func_s65_8002458C              873     873     +0     11
+    func_s65_8002458C              873     873     +0     11   <- being worked
+    func_s03_80024020              357     357     +0     22   <- being worked
     func_lo16_800165B8             398     398     +0     50
     func_s27_80024E64              650     650     +0    139
+    func_s11_80024004              502     502     +0    140
     func_s62_80024DAC             1130    1130     +0    280
+    func_s05_8002401C              842     847     +5    192
     func_lo16_8001A768             280     287     +7    125
-    func_s05_8002401C              842     847     +5    192   <- moved 2026-12-01
-    func_s03_80024020              357     359     +2     76   <- moved 2026-12-01
-    func_s11_80024004              502     502     +0    140   <- moved 2026-12-01
     func_lo16_80019AF8             774     738    -36    423
     func_lo16_8001AC4C            1288    1326    +38    716
 
-**UPDATED 2026-12-01: SIX ARE NOW WORD-EXACT** -- `func_s11_80024004` joined
-the five, `func_s03_80024020` went from 18 short to 2 OVER, and
-`func_s05_8002401C` from 17 short to 5 over (see the resolved cross-park lead).
+**SIX are word-exact, so only six have a row count that means anything.** For
+the other four the length difference inflates every aligndiff bucket, and
+ranking the directory by rows orders them mostly by an artifact of their gaps.
+Rank those four by GAP and close the gap before reading the rows.
 
-`func_s03_80024020` briefly read 357/357 and that was NOT word-exact: it was
-a splice defect cancelling against a real 2-word surplus. The unit declares
-`func_800BCB04` below the splice point, so the spliced body's calls became
-implicit `int f()` -- worth 2 words and 3 rows in the other direction. The
-tools are fixed (`parkresidue.adopt` takes the splice position now) and the
-honest figure is 359/76. **A gap of +0 that appears the same day two separate
-faults were in play deserves a second look, not a celebration.**
+### Reading this table by script: there are now NINE header wordings
 
-Only a word-exact body has a row count that means anything. For the five that
-still have a gap the length difference inflates every aligndiff bucket, and
-ranking the directory by rows puts them in an order that is mostly an artifact
-of their gaps. Rank those five by GAP, and close the gap before reading the
-rows at all.
+A dispatcher script that collected these by regex silently dropped FOUR of
+eleven parks on its first pass, and the two parks rewritten later the same day
+added two more wordings it also missed. **Print which pattern matched each
+park and treat an unmatched park as UNMATCHED** -- the cross-park coincidence
+that resolved three parks today was invisible while four of them were missing
+from the table. An inventory with holes is worse than no inventory.
 
 ### RESOLVED 2026-12-01: THE THREE SHORT PARKS HAD ONE SHARED CAUSE
 
 `func_s11_80024004` (-21), `func_s03_80024020` (-18) and
-`func_s05_8002401C` (-17) were ONE idiom, and the lead below was correct.
-In all three the target holds the second parameter `b` (a `UnkVec *`, passed
-in `$a1`) in MEMORY at its own INCOMING ARGUMENT HOME -- `sw $a1,
-<frame+4>($sp)` in the prologue, then `lw $t0/$t1, <frame+4>($sp)` at every
-use, plus the load-delay `nop`s -- while each candidate kept it in
-`$fp`/`$s8`. The offsets prove the slot is the arg home and not a vars slot:
-frame 0x50 -> 0x54 (s11), 0x58 -> 0x5C (s03), 0xA0 -> 0xA4 (s05).
+`func_s05_8002401C` (-17) were ONE idiom. In all three the target held the
+second parameter `b` in MEMORY at its own incoming argument home -- the
+offsets prove the slot is the arg home and not a vars slot, `frame_size + 4`
+in all three -- while each candidate kept it in a callee-saved register.
 
-All three bodies are the same donor-family state director, and all three
-contain the same case-0 facing-walk loop. In that loop the target gives the
-BIASED coordinate (`(v << 6) + 0x20`) its own callee-saved register and the
-candidates tie it to the `andi 0xFFFF` output. That tie is local-alloc's
-`combine_regs` (local-alloc.c:1831), which refuses when `reg_qty[input] < 0`,
-and local-alloc.c:470-473 sets `reg_qty = -1` exactly when the pseudo is
-referenced in MORE THAN ONE BASIC BLOCK or dies more than once. One
-instruction-free pure-input asm -- `__asm__("" ::"r"(y));` as the first
-statement of the loop's `break` arm -- supplies that second-block reference,
-unties the chain, adds the missing call-crossing allocno, and `b` (the ninth
-and last to fit in nine callee-saved registers) falls out to its `REG_EQUIV`
-home. Plain C cannot buy the reference: a cancelled pair is INERT at every
-position measured, because combine folds the two `addiu` away before flow
-counts the references.
+The mechanism is one local-alloc tie suppressing a register-pressure cascade.
+`combine_regs` (`local-alloc.c:1831`) refuses a tie when `reg_qty[input] < 0`,
+and `local-alloc.c:470-473` sets that exactly when a pseudo is referenced in
+MORE THAN ONE BASIC BLOCK. So the lever is a reference in a second basic
+block; one instruction-free pure-input asm supplies it, the tie breaks, a
+call-crossing allocno is added, and `b` -- ninth and last to fit in nine
+callee-saved registers -- falls out to its `REG_EQUIV` home. Plain C cannot
+buy the reference: a cancelled pair is inert at every position measured,
+because combine folds the two `addiu` away before flow counts references.
 
-    park                   was        now        note
-    func_s11_80024004   481 / 227  502 / 140  WORD-EXACT
-    func_s03_80024020   339 / 208  357 /  80  word-exact only because the
-                                              unit's missing func_800BCB04
-                                              prototype costs 2 words; with
-                                              it, 359 / 76
-    func_s05_8002401C   825 / 363  847 / 192  now 5 words OVER
+This also refuted `func_s05_8002401C`'s recorded blocker, that the asymmetry
+was "an artefact of the target's own higher pressure ... no source change
+reaches it". `combine_regs` reads only `reg_qty`/`reg_basic_block`/
+`reg_n_deaths` and nothing about global pressure, and `local_alloc` runs
+BEFORE `global_alloc`, so the causality is one-way: tie first, spill second.
 
-Two things that cost the earlier agents the result, and both are definition
-faults rather than arithmetic faults. The s05 park had recorded "the
-asymmetry is an artefact of the target's own higher pressure ... no source
-change reaches it" -- false, because `combine_regs` reads only
-reg_qty/reg_basic_block/reg_n_deaths and `local_alloc` runs BEFORE
-`global_alloc` (toplev.c:3585 vs :3617), so the causality is one-way. The
-s03 park had recorded "NEITHER IS REACHABLE BY DECLARING MORE LOCALS, AND
-THAT IS THE MEASURED FINDING OF THIS PARK" -- the measurement was right and
-the conclusion was the wrong shape: a fourth local changes neither gate.
+**Where the parks went after it:** s11 to word-exact at 502/502 (227 -> 140
+rows); s03 overshot to 2 over, then went word-exact at 357/357 with 22 rows
+once the surplus was traced to a `j`+`nop` TRAMPOLINE caused by the asm
+inhabiting a `break` arm (`jump.c` only deletes a block holding nothing but
+the jump) and the device was moved to the loop's increment block, which the
+target already has; s05 overshot to 5 over, and four of those five words are
+load-shadow `nop`s -- see its park for the exact `final_prescan_insn`
+condition and why no cast, no asm and no reorg reading can remove one.
 
-Also found: `csrc/ovl_dng_s03.c:58` carries `s32 func_800BCB04(s32, s32,
-s16);` BELOW this function's `INCLUDE_ASM` stub, so `parksplice` drops the
-park's own copy as rot and the spliced body sees an implicit `int f()`. The
-park reproduced 337/211 instead of its stated 339/208 until the declaration
-was restored. Same class as the `csrc/ovl_dng_lo16.c` defect already in the
-brief; the fix is to move it into the top block.
-
-### The original lead, 2026-12-01: THREE PARKS ARE SHORT BY NEARLY THE SAME AMOUNT
-
-`func_s11_80024004` is -21, `func_s03_80024020` is -18 and
-`func_s05_8002401C` is -17. Three bodies landing within four words of each
-other, all SHORT -- the candidate missing instructions the target has -- is
-the shape of one shared idiom rather than three unrelated faults. Each park
-records itself as a one-member family per `dngfam.py`, so this is NOT
-replication: they are different functions, which is what makes a common cause
-interesting rather than tautological.
-
-Nobody has looked for it, because a park agent sees one function and this is
-only visible across the directory. Worth one pass: diff the three parks'
-residue partitions against each other and look for a target idiom all three
-are missing. If it is one mechanism it is worth ~56 words across three parks,
-and all three become measurable for the first time.
-
-**This is also the standing argument for keeping the inventory honest.** The
-three-way coincidence was invisible while four of the eleven parks were
-dropping out of the table on a regex miss.
+**`func_lo16_8001A768` (+7) may be the fourth member.** Its candidate saves
+one more callee-saved register than the target, and the target reloads `$t0`
+from `0x90($sp)` where the candidate has no such load -- the same "target
+holds in memory what the candidate holds in a register" shape, in the same
+family. Not confirmed: nobody has read its `.greg` yet. Its park says what
+would settle it. Note its surplus is NOT nops, so the s05 analysis does not
+transfer.
