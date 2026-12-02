@@ -1955,3 +1955,62 @@ which it fails.
   All three composed are 774/155. **No word count and no row count on any one
   of them predicts the composition.** When a change is inert or WORSE alone,
   that is evidence for a pair, not against the change.
+
+================================================================================
+2026-12-02, LATER -- TWO MORE LANDINGS, AND THE GATES THEMSELVES
+================================================================================
+
+* **A REGISTER CHOICE CREATES OR DESTROYS A DEPENDENCE EDGE, SO AN
+  OPERAND-REGISTER ROW AND AN INSTRUCTION-ORDER ROW CAN BE ONE FAULT.** Giving
+  a product its own name -- one word of source -- took a body from 502/18 (the
+  park's own recorded figure for that exact spelling) to 502/13, closing three
+  register rows AND an order pair byte-exact. Mechanism: with the product in
+  its own name the target's `addiu` WRITES the register the `mult` READS, which
+  is a `REG_DEP_ANTI` that raised the addiu's priority 24 -> 35 and forced the
+  mult out first; with an in-place update there is no edge at all. **Two
+  successive visits to that park partitioned its residue into "N register rows
+  plus M order rows, independent" and both were wrong in both directions.**
+  Before splitting a residue that way, test the split: change one register
+  assignment and see whether an order row moves.
+
+* **A CANCELLED PAIR IS AN ALLOCATION LEVER, NOT A sched1 LEVER, AND IT NEVER
+  BUYS A `reg_n_sets` SECOND SET.** Verified pass order in `toplev.c`:
+  `flow_analysis` **:3463**, `combine_instructions` **:3488**, `schedule_insns`
+  (sched1) **:3548**, `local_alloc` **:3585**, `global_alloc` **:3617**, then
+  reload, then sched2. So `flow` counts the pair's references into `reg_n_refs`
+  BEFORE combine folds the two `addiu` away, and allocation happens AFTER
+  sched1 -- the pair moves the ALLOCATION, and its effect can surface in sched2
+  because sched2 schedules the post-reload stream. What it cannot do is give
+  `birthing_insn_p` a second set: that is read at sched1 off flow's count, and
+  where cse and loop fold the pair earlier it is **exactly inert** (measured
+  both ways on two different parks the same day). So: a pair that changes
+  nothing was folded early; a pair that changes rows moved the allocation.
+  Never describe one as "changing the dependence graph sched sees".
+
+* **landgate's CHECK 3 CAN FAIL WITH `was '?', now '?'`, AND THAT IS THE
+  DESIRED CONDITION REPORTED AS A FAILURE.** `size -A "$1.o" | awk
+  '/^\.rodata/...'` prints `?` when the object has **no `.rodata` section at
+  all**, which is exactly what "the compiler must not emit a constant pool"
+  wants. Confirm with `objdump -h` on the object (one `.text` line and nothing
+  else) and let `linkcheck` settle it -- a constant pool that shifted anything
+  makes a container differ. Do not patch the check to pass on `?`: unmeasurable
+  is not the same as equal, and the script's own message already says to run
+  linkcheck instead.
+
+* **AND THE GATE ITSELF CAN FAIL TO RUN, PRINTING NOTHING.** `linkcheck.sh`
+  rsyncs the tree to an isolated copy under `set -e`. Anything that churns
+  inside that tree makes rsync exit 24 ("file has vanished") and the script
+  **aborts before building**, with no output. Empty output from a check is
+  never a pass -- re-run it unfiltered before believing anything. Agents' temp
+  files under `.agentwork/` were the cause and that directory is now excluded;
+  the general rule is that any new directory written during a build must be
+  excluded there or it will take the gate down silently.
+
+* **A PARK A WELL-ARGUED VISIT RECOMMENDS RECORDING AS FINAL IS STILL
+  RE-OPENABLE.** `func_s11_80024004` was handed back with every source-level
+  handle on its residue priced, ~165 variants measured, all five sweeps empty,
+  the permuter negative, and an explicit "record 13 as final". It **landed at
+  502/0** on the next visit. What re-opened it was reading the two instruction
+  streams side by side and noticing a second displacement running the opposite
+  way to the one the park described. The park's closure was honest and its
+  partition was wrong, and those are different things.
