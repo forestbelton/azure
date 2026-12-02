@@ -1,7 +1,7 @@
 /* func_lo16_8001AC4C -- ovl_dng_lo16, 1288 target words (listing directive
-   0x1420).  WORD-EXACT.  NOT LANDED: 387 aligned rows remain.
+   0x1420).  WORD-EXACT.  NOT LANDED: 306 aligned rows remain.
 
-       built 1288 words, target 1288 words, 387 aligned differences
+       built 1288 words, target 1288 words, 306 aligned differences
 
    *** THIS TOP BLOCK IS THE CURRENT STATE AND MUST BE UPDATED WITH THE BODY.
    It said 506 for three visits after the body had moved to 400 and then 399,
@@ -1205,6 +1205,19 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
             c1->unk_02 += 0x60;
         }
     }
+    /* DEVICE `DPd': a cancelled pair on the direction parameter, one of a
+       MATCHING PAIR -- an identical one sits before the other grid pair's
+       test and BOTH are needed.  Each is -1 word under the new KB2
+       condition and WORD-BREAKING without it, which is why neither could
+       be found except together with it.  `d' is an s16 parameter, the two
+       statements are adjacent so nothing reads it between them, the
+       arithmetic happens in int so there is no signed overflow, and the
+       narrowing back is modulo under this compiler, so the value is
+       restored for every input.  They are also the first half of the next
+       lever: a second set stops update_equiv_regs halving this
+       parameter's live length, which a callee-saved register for it needs. */
+    d++;
+    d--;
     if (func_lo16_8001CE14(c2->unk_00, 0x13, 0x1C) != 0)
     {
         c2->unk_00 = c2->unk_04 + d / 2 * 10 + 0x27;
@@ -1229,6 +1242,19 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
             c1->unk_02 += 0x60;
         }
     }
+    /* DEVICE `DPd': a cancelled pair on the direction parameter, one of a
+       MATCHING PAIR -- an identical one sits before the other grid pair's
+       test and BOTH are needed.  Each is -1 word under the new KB2
+       condition and WORD-BREAKING without it, which is why neither could
+       be found except together with it.  `d' is an s16 parameter, the two
+       statements are adjacent so nothing reads it between them, the
+       arithmetic happens in int so there is no signed overflow, and the
+       narrowing back is modulo under this compiler, so the value is
+       restored for every input.  They are also the first half of the next
+       lever: a second set stops update_equiv_regs halving this
+       parameter's live length, which a callee-saved register for it needs. */
+    d++;
+    d--;
     if (func_lo16_8001CE14(c2->unk_00, 0x13, 0x1C) != 0)
     {
         c2->unk_00 = c2->unk_04 + d / 2 * 10 + 0x27;
@@ -1292,14 +1318,7 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
             c1->unk_02 = c2->unk_02 - ((c2->unk_04 & 1) << 5);
             if (func_lo16_8001CE14(c2->unk_00, 0x63, 0x67) != 0)
             {
-                if (ey)
-                {
-                    c1->unk_02 += 0x60;
-                }
-                else
-                {
-                    c1->unk_02 += 0x60;
-                }
+                c1->unk_02 += 0x60;
             }
         }
         if (func_lo16_8001CE14(c2->unk_00, 0x13, 0x1C) != 0)
@@ -1406,7 +1425,16 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
             else
             {
                 b.unk_00 = p2->unk_00;
-                /* DEVICE `KB2': duplicated arm, 11 ROWS (387 against 398).
+                /* DEVICE `KB2': duplicated arm.  THE CONDITION IS NOW `nx'
+                   AND IT IS WHAT VACATES THE SPILL REGISTER -- re-swept over
+                   all 34 names on the 306 body, `nx' is UNIQUE and the old
+                   `k' is now 1285, THREE WORDS SHORT.  `nx' is definitely
+                   assigned here: unconditional before this loop, and
+                   reassigned unconditionally on its own path inside the
+                   block.  Register counts, decoded from the 32-bit word:
+                   target $t2 143 / $t3 0, the old body $t2 6 / $t3 138, this
+                   body $t2 134 / $t3 0.
+                   (Historic: as `if (k)' it was 11 rows, 387 against 398.)
                    jump2's cross-jumping merges the two identical arms back
                    into one copy, so it costs nothing and the word count is
                    unchanged.  THE CONDITION IS THE DEVICE: `dir' here is
@@ -1417,7 +1445,7 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
                    MEASURES 387, but `k' is UNINITIALISED at that point, so
                    this site is preferred for the same number rather than
                    traded for it; the two DO NOT stack (388). */
-                if (k)
+                if (nx)
                 {
                     b.unk_02 = p2->unk_02;
                 }
