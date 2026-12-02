@@ -2217,3 +2217,22 @@ which it fails.
   a concurrent find is safe (sentinels can only hide a negative), and a
   concurrent EMPTY result is weak evidence rather than no evidence. Instrument
   it from outside if the answer matters, as that run did.
+
+* **THE LOOP-INVALIDATION CHECK HAS BEEN RUN ON ALL SIX REMAINING PARKS AND
+  ONLY ONE HAD IT. Do not re-run it.** 2026-12-02, one `-dL` dump per park off
+  an `onefunc.py` standalone, grepping the `loop` dump for
+  `ignored due to multiple entry points`:
+
+      func_lo16_800165B8   IGNORED=0   5 real loops
+      func_lo16_8001A768   IGNORED=0   2 real loops
+      func_s62_80024DAC    IGNORED=0   2 real loops
+      func_s65_8002458C    IGNORED=0   0 real loops
+      func_lo16_80019AF8   IGNORED=0  12 real loops, 1 phony
+      func_lo16_8001AC4C   IGNORED=0   2 real loops, 2 phony
+
+  `func_lo16_8001AC4C` reads 0 **because its park already carries the `break`
+  fix** -- which is also the control showing the check is sensitive rather than
+  vacuous, since the same dump read `Loop at 2764 ignored` before it. So the
+  lever is real and is fully exploited on this block. It remains worth one dump
+  on any NEW park whose residue is "the target hoists something out of a loop
+  and we do not", but there is nothing left to find among these six.
