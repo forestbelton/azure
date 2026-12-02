@@ -1209,12 +1209,52 @@ resort, flag every one". It is now split on a line that is easy to apply:
   sets `loop_has_volatile = 1` -- but **that flag is read in exactly ONE place
   in all of `loop.c`, line 6156, inside `check_dbra_loop`, the loop-REVERSAL
   test, and nowhere in `scan_loop`'s movable machinery or in `move_movables`.**
-  A volatile asm in a loop body therefore does not block hoisting. (Derived
-  from source 2026-12-01 and pre-screened only; the pure-input device itself is
-  under measurement on `func_b05_80174228` and this bullet will say what it
-  measured. The RTL classification and the `loop_has_volatile` fact are
-  verified either way -- they are two greps in
-  `scratch/gcc-src/cdk-gcc-b18/loop.c`.)
+  A volatile asm in a loop body therefore does not block hoisting.
+  **MEASURED the same day on `func_b05_80174228`: the pure input WORKS and was
+  still not the answer.** It closed all five remaining rows on the first
+  try -- none of the four conditions failed -- but cost 3 words, because a
+  FRESH local is desirable at the OUTER level too, so it hoists out of the
+  `while`, crosses five calls, finds no free callee-saved register and spills.
+  The use was never the problem; the CARRIER was. Seeing why it cost 3 words is
+  what showed where the free carrier was, and the function landed at 352/352
+  with no asm at all (see the free-doubling entry below). Keep the device: it is
+  the thing that made the mechanism visible, and a 3-word intermediate that
+  explains itself is worth more than a 0-word one that does not.
+* **`move_movables` keeps ONE `insn_count` budget for the whole loop, and a
+  DOUBLING OF IT CAN BE BOUGHT FOR FREE BY MOVING A STATEMENT YOU ALREADY
+  HAVE.** `loop.c:1710` does `insn_count *= 2` for every `moved_once` movable
+  it reaches, and each movable must then pass
+  `threshold * savings * m->lifetime >= insn_count` (`loop.c:1730`), with
+  `threshold = (loop_has_call ? 1 : 2) * (1 + n_non_fixed_regs)`
+  (`loop.c:631`) = **35** for this project (67 non-fixed registers;
+  `-msoft-float` fixes the 32 FP regs via `CONDITIONAL_REGISTER_USAGE`). So
+  whether a constant stays before an inner loop or gets hoisted across the
+  calls and rematerialised by reload is decided by HOW MANY `moved_once`
+  movables precede it in the outer list -- and you can add one for nothing.
+  **Take a statement that already sits just above the outer loop and write it
+  as the first statement of the inner loop instead.** The inner pass hoists it,
+  which is what sets `moved_once`; the outer pass then hoists it back to
+  exactly where you took it from; the emitted code is byte-identical; and
+  everything after it in the outer list now sees twice the `insn_count`. The
+  candidate must be invariant at both levels and set once in the outer loop,
+  which an initialisation above a loop usually already is. **Position inside
+  the inner loop is the whole lever**, since the doubling only helps movables
+  that come AFTER it in the outer list and the inner hoist preserves the inner
+  list's order. Measured on `func_b05_80174228`: `svp = sv;` moved from above
+  the `while` into the seeding `for` took the body from 352/5 to **352/0** and
+  landed it. The dump is the check -- read whether your statement appears in
+  the OUTER list with `moved_once`, and read the `insn_count` the next movable
+  is tested against (306 -> 612 before, 307 -> 614 -> 1228 after), not the row
+  count.
+* **NO SWEEP IN THE TOOLBOX VARIES WHICH LOOP A STATEMENT SITS IN.** `stmtsweep`
+  moves a statement within its own block only, and it skips anything carrying
+  `[`, `->`, a deref or a call. That is a real hole and it is the one the
+  `func_b05_80174228` landing fell through: all five sweeps were genuinely
+  empty on its word-exact 352/5 body and the residue was still a one-statement
+  loop-placement fact. **When every sweep comes back empty on a word-exact
+  body, cross-loop-boundary placement is the space to check BY HAND** -- which
+  loop a statement sits in, and where in that loop's body. An empty sweep means
+  the sweeps found nothing, not that there is nothing.
 * **Still try plain C first and still price what you tried.** The ruling widens
   what you may land; it does not make a device the first thing to reach for.
   `do { } while (0)`, a cancelled pair, a duplicated arm, a statement split and
