@@ -66,6 +66,43 @@
    return.  Target word 597 is `sll $v0, $v0, 16' before the branch on that
    return -- a 16-bit value.  With `s16' in csrc, AC4C is still byte-exact AND
    this body is 774/2.
+
+   DISPATCHER'S OWN CLOSURES ON THE LAST DISPLACEMENT, 19 cells, all measured
+   through a pristine `parksplice' with the control re-measured at 774/2 in
+   every batch:
+
+   * USING `cnt' DIRECTLY IN THE SUBSCRIPT INSTEAD OF `cb' COSTS THREE WORDS.
+     Six spellings, all 777 words (49..65 rows).  That is the named-local
+     mechanism being destroyed -- `&cnt' becomes a temporary again, which
+     `loop.c' moves out and spills.  So the subscript MUST keep `cb', and only
+     the ORDER is in play.
+   * `cb's SET CANNOT BE MOVED USEFULLY.  Above the `do' is EXACTLY 774/2 --
+     identical, not merely equal -- which is the hoist landing in the same
+     place either way.  A row pointer with `cb' above the loop is 777/212, a
+     split subscript 777/222, a row pointer with `cb' inside 774/16.  (Leaving
+     `cb' unset reads 768/134 and is a broken program, not a cell.)
+     This agrees with the previous visit's six `cb' placements.
+   * COMMUTING THE ADDENDS DOES NOT REORDER THE EMISSION, which is the
+     interesting negative, because that exact lever paid on the sibling
+     function.  `(u8 *)(idx * 4 + (s32)cb) + (d >> 1)' is 774/3,
+     `(u8 *)(idx * 4 + (d >> 1) + (s32)cb)' is 774/14,
+     `&cb[0][idx * 4 + (d >> 1)]' is 774/14, and
+     `&((u8 *)cb)[idx * 4] + (d >> 1)' and `&cb[idx][0] + (d >> 1)' are both
+     exactly 774/2.  gcc CANONICALISES the address expression regardless of
+     how the C is written, so `PLUS(cb, idx*4)' comes back whichever operand
+     is typed first.  **The reassociation axis is closed here even though it
+     is the sibling's winning lever.**
+
+   SO THE OPEN QUESTION IS NARROWER THAN "find a spelling": both
+   `cb = cnt' and `idx * 4' are inner-loop INVARIANTS, `loop.c' hoists them in
+   the order `scan_loop' meets them, and nothing writable in C puts the
+   multiply first while `cb' still carries the subscript.  What has NOT been
+   tested is whether `cb' can be made to lose its hard register and be
+   REMATERIALISED at the use (the `REG_EQUIV' symbol_ref route that explains
+   the sibling's addressing shape), which would place the `addiu' after the
+   `sll' without reordering anything.  The target holds `cb' in `$s6' across
+   `addu $s7, $s6, $v1', which argues against it -- but that is a reading, not
+   a measurement.
    ========================================================================= */
 
 /* func_lo16_80019AF8 -- ovl_dng_lo16, 774 target words.  THE LARGEST SINGLE
