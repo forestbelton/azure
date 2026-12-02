@@ -1,7 +1,7 @@
 /* func_lo16_8001AC4C -- ovl_dng_lo16, 1288 target words (listing directive
-   0x1420).  WORD-EXACT.  NOT LANDED: 300 aligned rows remain.
+   0x1420).  WORD-EXACT.  NOT LANDED: 283 aligned rows remain.
 
-       built 1288 words, target 1288 words, 300 aligned differences
+       built 1288 words, target 1288 words, 283 aligned differences
 
    *** THIS TOP BLOCK IS THE CURRENT STATE AND MUST BE UPDATED WITH THE BODY.
    It said 506 for three visits after the body had moved to 400 and then 399,
@@ -1059,6 +1059,75 @@
    REMOVE words from one of the LONG regions -- and r12 and r16 are long partly
    because of this park's own DP0/DP1 devices.
 
+   ===================================================================
+   2026-12-02c -- 300 -> 283, AND A 276 CELL MEASURED AND NOT TAKEN
+   ===================================================================
+
+   DECLARATION ORDER IS 14 ROWS, WORD-EXACT, PURE C, AND NO TOOL IN
+   tools/decomp PERMUTES DECLARATIONS.  Two relocations, both to immediately
+   after `s32 ey', are 300 -> 292 -> 286.  Mechanism: `alter_reg' assigns
+   stack slots walking the pseudos in order, and `allocno_compare'
+   (global.c:587) breaks a tie on the allocno INDEX -- which is the order the
+   pseudos are created, i.e. the declaration list.  The brief's only entry on
+   this axis is the caution to check there IS a spill first; this body has
+   ELEVEN spill slots.  Swept to a FIXED POINT over all 1260 single
+   relocations AND all 630 transpositions, then re-swept to a fixed point
+   after every structural change since -- three times, 1890 to 2109 cells
+   each, COVERAGE complete.  The axis has never been searched on any park in
+   this project.
+
+   A do-while(0) NEST'S DEPTH IS THE DEVICE, IT IS NON-MONOTONE, AND DEPTH 1
+   CAN BE A REGRESSION.  I briefed "depth is not the device" from an earlier
+   cell and that does not transfer.  Measured on their own bases:
+       DWHS   depth 1  288  (TWO ROWS WORSE THAN NO DEVICE)
+              depth 2  285  <- taken      depth 3/4  285  (saturates)
+       DWT    depth 1  284  (inert)
+              depth 2  283  <- taken, A STRICT PEAK
+              depth 3/4  286  (THREE ROWS WORSE THAN NO DEVICE)
+   The first wrapper costs rows and the second pays, so **no single-wrapper
+   sweep can find either and devsweep's greedy nesting cannot reach them.**
+   Do not simplify either to one wrapper and do not deepen them.
+
+   THE RELOCATION CENSUS IS NOW EXACT ON ALL SIX SYMBOLS (4/4, 8/8, 18/14,
+   8/8, 9/9, 6/8 on the 300, 286, 284 and 283 bodies), so the old entry
+   "`D_8006CCD8' at +5 HI / +3 LO is the live addressing fault" and the whole
+   open single-site addressing axis are STRUCK.  What replaces them: the
+   candidate reaches `D_8008333C' as 1 x `lui/addiu/lh' plus 7 x
+   `lui/lh %lo' where the target uses 8 x `lui/addiu/lh' -- SEVEN WORDS SHORT
+   ON ADDRESSING SHAPE AT IDENTICAL RELOCATION COUNTS, which no census and no
+   opcode histogram can see, and which is the other half of region 27's -7.
+
+   THE DPd PAIRS ARE WORD-REMOVERS, NOT A PAYABLE EXCESS, so the lever I
+   briefed -- "regions 12 and 16 are long partly because of DP0/DP1, earn
+   their rows another way" -- is STRUCK.  15-of-15 subsets: pair 0 is -1 word
+   / 0 rows, pair 1 is +1 / -6, each DPd is -2 / -5, both DPd -4 / -10.  Those
+   regions are +3 because the pair materialises a spilled halfword parameter,
+   but REMOVING one ADDS a word overall.  There is no local excess to recover,
+   and the pairs are at a local optimum in both position and name (35 other
+   positions and 32 other names all read 1287/306, the same as deleting).
+
+   A 1288/276 CELL EXISTS AND IS REJECTED ON SHAPE, NOT ON ROWS.  Two grid
+   pointers plus a device: `lui' 52 against the target's 53, the
+   `D_8008333C' census 6/6 against 8/8, addressing shape 3 x 3-word plus
+   3 x 2-word against the target's 8 x 3-word, region 27 at -10 and the frame
+   at +18/-18.  **Its seven rows are bought by DELETING two address
+   materialisations the target HAS**, so they are a debt -- four words to add
+   back and four to find elsewhere before it could reach zero.  This body is
+   seven rows worse and carries no debt.  Bodies kept at
+   .agentwork/ac4cpay/{d276,b276,d280}.c so nobody re-finds the cell and
+   takes it.
+
+   AND THE MECHANISM THAT CELL EXPOSED IS WORTH MORE THAN THE CELL: THE GRID
+   POINTER'S WORD DELTA IS A FUNCTION OF THE ASSIGNMENT ANCHOR, NOT OF THE
+   SITE COUNT.  The same four sites read 1286/289 assigned before one
+   statement and 1296/254 assigned before another -- two words short and
+   eight words long for IDENTICAL sites -- because a pointer whose range dies
+   inside region 27 wins a hard register and is materialised once, while one
+   spanning the call chain is rematerialised.  So the pointer never needed a
+   word-payer; it needed a placement, and every placement that earns rows does
+   so by removing materialisations the target has.  That is why the
+   word-payer search could not succeed.
+
 DECLARATIONS
        s8 unk_02;
    typedef struct UnkDngLo16Walk
@@ -1098,11 +1167,9 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     s32 h0;
     s32 hs;
     s32 h1;
-    UnkDngRoom2970 *p1;
     UnkDngRoom2970 *p2;
     UnkDungeonCell *c1;
     UnkDungeonCell *c2;
-    s16 cnt;
     s16 dir;
     s16 k;
     s16 w;
@@ -1112,6 +1179,34 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     s32 ny;
     s32 ex;
     s32 ey;
+    /* DECLARATION ORDER IS 14 ROWS ON THIS BODY, WORD-EXACT, AND PURE C.
+       `UnkDngRoom2970 *p1' and `s16 cnt' belong HERE, immediately after
+       `s32 ey' -- not up in the pointer group and the counter group where
+       they read naturally.  300 -> 292 on `cnt', 292 -> 286 on `p1'.
+       Reordering uninitialised block-scope declarations cannot change what
+       the function computes, so there is nothing to gate.
+
+       WHY IT IS A LEVER HERE.  `alter_reg' assigns stack slots walking the
+       pseudos in order, and `allocno_compare' (global.c:587) breaks a tie
+       on the allocno INDEX -- and the index order is the order the pseudos
+       are created, i.e. THIS LIST.  The brief's precondition is "check
+       there IS a spill before sweeping it"; this body has ELEVEN spill
+       slots, so it was amply met and nobody had swept it.
+
+       **NO TOOL IN tools/decomp PERMUTES DECLARATIONS**, and the park had
+       never recorded a round of it.  Swept to a FIXED POINT over all 1260
+       single relocations AND all 630 transpositions, COVERAGE complete,
+       canary every 512 -- then re-swept to a fixed point again after every
+       structural change below, three times.
+
+       `cnt' IS A THRESHOLD, NOT A POINT: every slot from here to the end of
+       the block measures 1288 / 292, so the find is "anywhere after `ey'",
+       not "slot 26".  `p1' is a point.  The only off-word cells in the
+       whole space are `a' <-> `b' at 1276 / 548 -- TWELVE words short, and
+       that is aggregate slot order, not allocation -- and `cc' to slot 0
+       at 1290. */
+    UnkDngRoom2970 *p1;
+    s16 cnt;
     s32 cx;
     s32 cy;
     s32 tx;
@@ -1160,7 +1255,17 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     d++;
     d--;
     bx = p1->unk_00 + (u16)ox1;
-    by = p1->unk_02 + (u16)oy1;
+    /* DEVICE `CAST57': the `(u16)' is DROPPED on this one line and nowhere
+       else, 1 ROW (285 against 286).  VALUE-IDENTICAL, by this header's own
+       RANGE A argument: this `by' is overwritten by the uncast
+       `by = p1->unk_02 + oy1;' below before any 32-bit use, so its only
+       consumers are the 16-bit stores `a.unk_02 = by;' and
+       `a.unk_02 = by + (u16)D_8006CCE8[dir];', and the low 16 bits of a sum
+       do not depend on how the addend was extended.  It is NOT the
+       prohibited class: no declaration narrows and no signed type becomes
+       unsigned.  THE OTHER 37 `(u16)' CASTS ARE EXACTLY INERT -- all 41
+       single drops were measured on this body and 40 read 1288 / 286. */
+    by = p1->unk_02 + oy1;
     a.unk_00 = bx;
     a.unk_06 = dir;
     a.unk_02 = by;
@@ -1408,13 +1513,40 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     {
         cnt = 1;
     }
-    t = hb - ha;
+    /* DEVICE `DWT': two nested `do { } while (0)' around `t = hb - ha;',
+       1 ROW (283 against 284).  Instruction-free, and a `do { } while (0)'
+       has no condition variable, so there is nothing to gate.
+       **THE DEPTH IS THE DEVICE AND TWO IS A STRICT PEAK**, measured on this
+       body: depth 1 reads 284 (inert), depth 2 reads 283, depth 3 and
+       depth 4 read 286 -- THREE ROWS WORSE THAN NO DEVICE AT ALL.  Do not
+       "simplify" it to one wrapper and do not deepen it. */
+    do
+    {
+        do
+        {
+            t = hb - ha;
+        } while (0);
+    } while (0);
     t = t < 0 ? -t : t;
     if (cnt < (t + 31) / 32)
     {
         return 1;
     }
-    hs = (t << 16) / cnt;
+    /* DEVICE `DWHS': two nested `do { } while (0)' around
+       `hs = (t << 16) / cnt;', 1 ROW (285 against 286), and it is additive
+       with `CAST57' (both present, 284; 16-of-16 lattice).  Instruction-free
+       and unconditional.  **DEPTH 1 IS A REGRESSION, NOT A SMALLER WIN**:
+       measured on this body, depth 1 reads 288 -- TWO ROWS WORSE than no
+       device -- while depth 2, 3 and 4 all read 285.  So the first wrapper
+       alone costs rows and the second is what pays, which is why no
+       single-wrapper sweep could find it. */
+    do
+    {
+        do
+        {
+            hs = (t << 16) / cnt;
+        } while (0);
+    } while (0);
     if (hb < ha)
     {
         hs = -hs;
