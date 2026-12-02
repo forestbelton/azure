@@ -1031,7 +1031,35 @@
    `g' (eleven placements inert, one a find) shows a rejected GROUP is not
    evidence about its PARTS.
 
-   DECLARATIONS
+      SWEEP STATE, 2026-12-02, ALL FIVE ON THE 306 BODY AND ALL NEGATIVE, each
+   printing `standalone agrees' and `base 306 rows, 1288/1288' first:
+       devsweep    3 devices already present, 159 statements / 38 names
+                   -> 6201 candidates per round -- no wrapper helps
+       refsweep    38 names / 10360 insertion points -- no cancelled pair helps
+       widthsweep  no width change helps, and it SKIPPED the address-taken
+                   names (h1, cy and eight others) rather than proposing the
+                   unsafe narrowing it used to return
+       stmtsweep   7 movable assignments -- no safe move helps
+       partsweep   3 same-expression groups -- no partition helps
+
+   BUT READ refsweep's NEGATIVE NARROWLY.  It accepts only word-exact SINGLE
+   insertions, and the 306 -> 300 pair is -1 word plus +1 word, so its 10360
+   points could never see it -- the pair was found by hand WHILE that refsweep
+   was running on this very body.  A two-sided sweep (record words AND rows for
+   every cell, then pair a +1-word row-winner with a -1-word cell) is what
+   closes the axis, and on the 300 body that is 2109 cells with exactly ONE
+   -1-word cell.  So the cancelled-pair axis is closed at 300 and refsweep's
+   figure above is the weaker statement.
+
+   THE BODY IS WORD-EXACT BY COMPENSATION, +15 AGAINST -15:
+       long   r0 +1  r5 +2  r12 +3  r14 +1  r16 +3  r22 +1  r26 +3  r32 +1
+       short  r18 -4  r27 -7  r28 -1  r29 -1  r30 -1  r31 -1
+   which is the frame for the next visit: the named grid-pointer axis ADDS
+   words in region 27, where the candidate is SHORT, so its word-payer has to
+   REMOVE words from one of the LONG regions -- and r12 and r16 are long partly
+   because of this park's own DP0/DP1 devices.
+
+DECLARATIONS
        s8 unk_02;
    typedef struct UnkDngLo16Walk
    {
