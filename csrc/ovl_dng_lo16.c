@@ -524,6 +524,41 @@ void func_lo16_800163F4(void)
 extern u8 D_80083498[];
 extern u8 D_80045340[];
 extern u8 D_80082E80[];
+extern s32 D_8001F664;
+extern s8 D_8001F66C[];
+s32 func_lo16_8001ABC8(s16 x, s16 y);
+/* 280 words, 0 differing.  THE WHOLE RESIDUE WAS FOUR DECLARATION WIDTHS --
+   no statement, no device, no asm, no merge.  `e' is s16 and the three
+   accumulators are 16-bit; eight spellings of that combination all measure
+   280/0, so it is not a knife edge.
+
+   MECHANISM.  Six visits read the target correctly -- its two `lhu $t2'
+   words are RELOADS and it allocates nothing to the extension -- and could
+   not reach that state, because each tried to make an SImode extension
+   PSEUDO go unallocated.  That is impossible here: five general registers
+   are used by no allocno, so local-alloc cannot fail, and global's `used1'
+   starts from `fixed_reg_set' for a quantity crossing no call.  A 16-bit `e'
+   REMOVES THE PSEUDO instead of allocating it -- `e = lx' becomes a HImode
+   copy of a HImode pseudo, cse folds it, and the surviving operand is `lx'
+   itself, already spilled, which reload materialises in $t2 exactly as the
+   target does.  Alone that is 284 words, a `sll'/`sra' pair at each site;
+   carrying the add chain in HImode lets `force_to_mode' drop both
+   extensions and the four words come back.
+
+   WHY NO SWEEP FOUND IT: IT IS ORDER-FOUR "PAYS ONLY TOGETHER".  Every
+   single narrowing is word-long or exactly inert, every pair and every
+   triple is word-long or exactly inert, and only the quadruple pays:
+       e 284/9   t 281/8   tx 280/4   ty 280/4
+       e+t 283/7   e+ty 282/6   t+tx 280/4   tx+ty 280/4
+       e+t+ty 281/4   t+tx+ty 280/4   e+t+tx+ty  280/0
+   `widthsweep' is greedy and word-gated, so it drops `e' at +4 and `t' at
+   +1 and keeps neither zero-gain name.
+
+   The narrowing is value-identical, by type rather than by range: every
+   consumer of the three accumulators depends only on their low 16 bits --
+   both guards are `(s16)tx >= 0 && (s16)tx < N' and the one bare use sits
+   inside an explicit `(s16)(...)'.  */
+s32 func_lo16_8001A768(s16 *p, s32 x, s32 y, s8 *map, s32 arg4, s32 n, s16 k);
 extern s16 D_80083228;
 extern u8 D_80012D6C[];
 extern s16 D_800DCE60[];
@@ -2770,7 +2805,148 @@ void func_lo16_8001A710(void)
     }
 }
 
-INCLUDE_ASM("asm/nonmatchings/ovl_dng_lo16", func_lo16_8001A768);
+s32 func_lo16_8001A768(s16 *p, s32 x, s32 y, s8 *map, s32 arg4, s32 n, s16 k)
+{
+    u8 lo;
+    u16 lx;
+    u16 ly;
+    u16 ln;
+    u16 lk;
+    s16 d;
+    s32 cnt;
+    s32 nx;
+    s32 ny;
+    s32 c;
+    s32 m;
+    s32 i;
+    s32 j;
+    s32 par;
+    s32 step;
+    s32 dir2;
+    s32 q0;
+    s32 q1;
+    s32 q2;
+    s32 q3;
+    u8 *f;
+    s16 e;
+    u16 t;
+    u16 tx;
+    u16 ty;
+    s8 *g;
+    s8 *gb;
+
+    lx = x;
+    ly = y;
+    ln = n;
+    lk = k;
+    cnt = 0;
+    d = p[0];
+    d++;
+    d--;
+    nx = x + (u16)D_8006CCD8[d] * n;
+    ny = y + (u16)D_8006CCE8[d] * n;
+    if ((s16)nx >= 0 && (s16)nx < *(s32 *)D_8001F660 && (s16)ny >= 0 &&
+        (s16)ny < D_8001F664 && ((s8 *)D_8001F6A4)[d >> 1] == 0)
+    {
+        e = (s16)(nx + (s16)ny * *(s32 *)D_8001F660);
+        c = map[e];
+        if (c > 0)
+        {
+            if (func_lo16_8001ABC8(e, (s16)lk) == 0)
+            {
+                return e;
+            }
+            cnt++;
+        }
+        else if (c < 0)
+        {
+            cnt++;
+        }
+    }
+    else
+    {
+        cnt++;
+    }
+    if (cnt != 0)
+    {
+        f = D_8001F6A4;
+        d = p[0];
+        __asm__("");
+        __asm__("" ::"r"(f), "r"(f), "r"(f), "r"(f));
+        f[d >> 1] = 1;
+        if ((s16)ln < *(s8 *)&D_8001F6A0)
+        {
+            D_8001F6A0 = ln;
+        }
+    }
+    lo = D_8001F6A0;
+    if ((s16)ln > (s8)lo)
+    {
+        m = (s8)lo;
+    }
+    else
+    {
+        m = (s16)ln;
+    }
+    for (i = 1; i < (s16)ln; i++)
+    {
+        if (i >= m)
+        {
+            cnt++;
+        }
+        else
+        {
+            step = 2;
+            j = (s16)ln - i;
+            par = func_800A6D30() & 1;
+            for (; step > 0; step--, par ^= 1)
+            {
+                dir2 = (p[0] + D_8001F66C[par]) & 6;
+                q0 = D_8006CCD8[p[0]] * i;
+                q1 = D_8006CCD8[dir2] * j;
+                q2 = D_8006CCE8[p[0]] * i;
+                q3 = D_8006CCE8[dir2] * j;
+                e = lx;
+                t = e + q0;
+                e = ly;
+                tx = t + q1;
+                ty = e + q2 + q3;
+                if ((s16)tx >= 0 && (s16)tx < *(s32 *)D_8001F660 &&
+                    (s16)ty >= 0 && (s16)ty < D_8001F664)
+                {
+                    gb = (s8 *)D_8001F6E8;
+                    g = gb + par * 4;
+                    if (g[i] == 0)
+                    {
+                        e = (s16)(tx + (s16)ty * *(s32 *)D_8001F660);
+                        c = map[e];
+                        if (c == 0)
+                        {
+                            continue;
+                        }
+                        if (c > 0 && func_lo16_8001ABC8(e, (s16)lk) == 0)
+                        {
+                            goto found;
+                        }
+                        g[i] = 1;
+                    }
+                }
+                cnt++;
+            }
+        }
+    }
+    if (cnt >= 3)
+    {
+        return -1;
+    }
+    goto recurse;
+found:
+    p[0] = dir2;
+    return e;
+recurse:
+    return (s16)func_lo16_8001A768(p, (s16)lx, (s16)ly, map, arg4,
+                                   (s16)(ln + 1), (s16)lk);
+}
 
 /* 33 words, 0 differing.  `q = &D_8001F6A8[i * 2]' then `q[0]'/`q[1]':
    subscripting the byte array directly (`D_8001F6A8[i * 2]',
