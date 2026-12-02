@@ -4966,15 +4966,17 @@
         permuter runs were on the 873 / 5 and on cell (B); neither had zero
         opcode and zero position rows, and the permuter's whole value is on a
         residue that is purely allocation.
-     4. **`devsweep' IS ALREADY A NEGATIVE ON THIS BODY** -- it confirmed the
-        standalone at 2 rows / 873 words, found 0 devices already present,
-        enumerated 5681 candidates per round over 299 statements and 18 names,
-        and printed "final 2 rows, 873/873 words -- no wrapper helps".
-        `refsweep', `stmtsweep' and `widthsweep' were launched on the same body
-        in the same chain and were still running when I wrote this up; their
-        verdicts land in `.agentwork/s65p/sw/log.txt', which is written by a
-        detached `setsid' shell and survives my session.  **Read that file
-        before re-running any of the three.**
+     4. **ALL FOUR SWEEPS HAVE NOW BEEN RUN ON THIS BODY AND ALL FOUR ARE
+        EMPTY AT A CONFIRMED BASE.**  Each one re-measured the standalone and
+        agreed with the unit at 2 rows / 873 words before sweeping, and each
+        printed "final 2 rows, 873/873 words":
+          `devsweep'    0 devices already present, 5681 candidates per round
+                        over 299 statements and 18 names -- "no wrapper helps"
+          `refsweep'    "no cancelled pair helps"
+          `stmtsweep'   "no safe move helps"
+          `widthsweep'  "no width change helps"
+        So the sweep axis is closed on the 873 / 2 body as well as on the two
+        older ones.  Do not re-run any of the four.
      5. Do NOT re-run items 106-108, the five sweeps on the OLD bodies, reload
         (item 95), `mostly_true_jump' for state 3's gate (item 101), or a `cv'
         tie in either flat arm (item 102).
