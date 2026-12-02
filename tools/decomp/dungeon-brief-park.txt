@@ -2466,3 +2466,45 @@ which it fails.
   them. So a clobber lands under the standing policy without a decision, the
   same as a bare `__asm__("")` or a register tie. What still needs a decision is
   an asm with an actual INSTRUCTION in its template.
+
+* **refsweep ACCEPTS ONLY WORD-EXACT *SINGLE* INSERTIONS, SO A PAIR OF
+  OFF-WORD HALVES IS UNREACHABLE BY IT -- AND ON A WORD-EXACT BODY THAT IS
+  EXACTLY WHERE THE ROWS ARE.** `func_lo16_8001AC4C` went 306 -> 300 on two
+  cancelled pairs of which one is **-1 word / 0 rows** and the other **+1 word /
+  -6 rows**. Neither is word-exact alone, so refsweep's 10360 insertion points
+  can never see the cell -- and it was running on that very body while the pair
+  was found by hand. **The fix is a two-sided sweep**: record `(words, rows)`
+  for EVERY cell, then pair a +1-word row-winner with a -1-word cell. The agent
+  built one (`two.py` in its directory) and it closes the axis properly -- 2109
+  cells on the 300 body, exactly one -1-word cell, so the cancelled-pair axis is
+  closed there. Every "refsweep came back empty" on a word-exact body should be
+  read as "no single word-exact insertion helps", which is a much weaker claim.
+
+* **BEFORE DIAGNOSING A REGION FAULT, CHECK WHETHER THE EXTRA WORDS ARE YOUR OWN
+  DEVICES.** I briefed a three-region fault from a repeated
+  `lhu/addu/sh` round-trip "the target does not have". In two of the three
+  regions those three words **were the park's own cancelled pairs**. Only one
+  region was a genuine fault, and it was two words rather than three. A device
+  that emits nothing on a word count can still emit a recognisable shape in a
+  region histogram.
+
+* **A TARGET REGISTER THAT LOOKS LIKE A CALLEE-SAVED ALLOCATION MAY BE A RELOAD
+  REGISTER -- THIS IS NOW THE THIRD PARK IN ONE NIGHT WHERE THAT WAS THE
+  ANSWER.** On `func_lo16_8001AC4C` the target copies the parameter into a
+  callee-saved register, STORES it to a stack slot, REUSES that register for
+  something else, then RELOADS the parameter from the slot twice more -- and an
+  arithmetic use computed straight off the reload proves which slot it is. So
+  the target's value is a SPILLED local whose reload register happens to be
+  callee-saved, which is why one reload serves several calls where ours reloads
+  after every call. **The lever is the reload register's class, not `find_reg`'s
+  allocno priority** -- and the allocno route measured +4 words and +98 rows
+  over all 595 anchor pairs, which is the independent confirmation.
+  Compare `func_lo16_8001A768` (the target's uses of a register were reloads, so
+  nothing was allocated there) and `func_s65_8002458C` (no `Spilling reg` line
+  at all). **Read the target stream for a store-then-reload pattern before
+  concluding the target allocated anything.**
+
+* **STACK SLOT NUMBERS DO NOT CORRESPOND BETWEEN CANDIDATE AND TARGET.** On this
+  function our `0x50($sp)` holds one local and the target's `0x50($sp)` holds a
+  different one. Never match a slot across the two streams, and never infer "the
+  target spills X here" from the offset our X uses.
