@@ -1,7 +1,15 @@
 /* func_lo16_8001AC4C -- ovl_dng_lo16, 1288 target words (listing directive
-   0x1420).  WORD-EXACT.  NOT LANDED: 283 aligned rows remain.
+   0x1420).  WORD-EXACT.  NOT LANDED: 276 aligned rows remain.
 
-       built 1288 words, target 1288 words, 283 aligned differences
+       built 1288 words, target 1288 words, 276 aligned differences
+
+   2026-12-02d: 283 -> 276 on THE CROSS-VALUE MERGE, an axis no sweep in
+   tools/decomp varies.  `s32 bx' and `s32 ha' are deleted and their live
+   ranges merged into `cx' and `ny', with the `DP2' cancelled pair removed as
+   the word-payer.  The relocation census and the addressing shape are
+   BYTE-IDENTICAL to the 283 body on all six symbols, so this cell carries
+   none of the debt that got the earlier 276 rejected -- see the section at
+   the bottom of this header.
 
    *** THIS TOP BLOCK IS THE CURRENT STATE AND MUST BE UPDATED WITH THE BODY.
    It said 506 for three visits after the body had moved to 400 and then 399,
@@ -1128,6 +1136,143 @@
    so by removing materialisations the target has.  That is why the
    word-payer search could not succeed.
 
+   ===================================================================
+   2026-12-02d -- 283 -> 276.  THE CROSS-VALUE MERGE, AN AXIS NO SWEEP IN
+   tools/decomp VARIES AND THAT HAD NEVER BEEN RUN HERE
+   ===================================================================
+
+   THE CELL.  Delete `s32 bx' and `s32 ha', rename their references to `cx'
+   and `ny', and delete the `DP2' cancelled pair below `dir = d;'.  Pure C,
+   no new device, 1288 words and 276 aligned rows.  The declaration list goes
+   from 36 entries to 34.  The mechanism and the per-pair legality argument
+   are on the declarations in the body, so they are not repeated here; what
+   belongs in the header is WHY NOTHING FOUND IT AND WHAT IS NOW CLOSED.
+
+   WHY NO EARLIER VISIT COULD FIND IT.  The lever in the brief is "which
+   names share a hard register in the target", and `ha' shares one with
+   nothing: it is the only allocno in this function that crosses NO CALL and
+   still wins a hard register, so local-alloc hands it the caller-saved `$a3'
+   outright.  Its partner is selected by CALL COUNT, not by register, and no
+   register-sharing scan can nominate a pair on that basis.  The same sentence
+   had been written into a sibling park as "this residue offers no cross-value
+   merge candidate" and was wrong there for the same reason.
+
+   THE CALLS-CROSSED TABLE, which is the reading that picks the partner, off
+   the `.lreg' and `.greg' of the 283 body.  Name to pseudo is DECLARATION
+   ORDER, confirmed two independent ways: the HI/SI mode sequence of pseudos
+   98..121 matches the declared types exactly, and every pseudo's first use in
+   the `.rtl' matches the order the C assigns them (p1 before p2, then cnt,
+   dir, bx, by, cx, cy, tx, ty, i, k, c1, c2, ex, ey, nx, ny, w, ha).
+
+       name  pseudo  refs   len  crosses  register   class
+       d         80    12   686       23  SPILLED
+       e         82     5   876       26  SPILLED
+       r1        84     3   853       28  SPILLED
+       r2        86     8  1028       32  SPILLED
+       flags     88     5  2040       32  SPILLED
+       p2        98    29  1039       32  fp         callee
+       c1        99    24   172        8  s1         callee
+       c2       100    54   271       16  s0         callee
+       dir      101    19   414        4  s6         callee
+       k        102     4   272        8  s6         callee
+       w        103     5   142        7  s4         callee
+       bx       104     7   131        4  s3         callee
+       by       105     7   138        4  s4         callee
+       nx       106     8   502       13  SPILLED
+       ny       107     7   180        7  s3         callee
+       ex       108     4   303       12  s7         callee
+       ey       109     4   309       12  SPILLED
+       p1       110    20   877       28  SPILLED
+       cnt      111    12   843       28  SPILLED
+       cx       112    34   242        8  s4         callee
+       cy       113    34   228        8  s3         callee
+       tx       114     -     -        -  (no allocno, see below)
+       ty       115     -     -        -  (no allocno, see below)
+       i        116     -     -        -  (no allocno, see below)
+       ha       117     7    85        0  a3         CALLER
+       hb       118    10    22        0  a1         CALLER
+       t        119    11    12        0  a0         CALLER
+       tx2      120     -     -        -  (no allocno, see below)
+       ty2      121     -     -        -  (no allocno, see below)
+
+   READ IT AS "WHICH OF MY ALLOCNOS IS IN THE WRONG REGISTER CLASS", and the
+   answer is a three-name shortlist: `ha', `hb' and `t' are the only
+   quantities that cross no call, and they are the only ones in caller-saved
+   registers.  Everything else that wins a hard register crosses at least four
+   calls and is callee-saved.  The cross's one find is at the top of that
+   shortlist by reference count, and the other two are measurably worse
+   (`hb' pairs bottom out at 284 rows, `t' pairs at 285).
+
+   AND FIVE DECLARATIONS HAVE NO ALLOCNO AT ALL.  `tx', `ty', `i', `tx2' and
+   `ty2' have no `Register N used' line in the `.lreg' and no disposition in
+   the `.greg'.  That is not "crosses no call" -- their declaration's own
+   pseudo does not survive to local-alloc, because every use is through a
+   narrowed copy (`(s16)tx', the subscript `i') that a later pass created as a
+   different pseudo.  **DO NOT READ A ZERO IN THIS TABLE AS A LIVENESS FACT
+   FOR THOSE FIVE.**  It corroborates the header's older reading that the
+   target carries two narrowed pseudos per name across loop 2.
+
+   THE AXIS IS CLOSED TWO-SIDEDLY: 2525 CELLS, 0 MISSING, CANARY EVERY BATCH.
+
+       round 1, the 283 body, all 426 ordered same-type pairs
+                -> exactly two word-exact improvements, `ny'~`ha' and
+                   `cx'~`ha', both 1288 / 281, and they DO NOT STACK: the
+                   triple is 1287 / 286.  Best off-word 1287 / 278.
+       round 2, the 281 body, 392 pairs
+                -> a fixed point at 281, and a 1287 / 276 cell ONE WORD SHORT
+       round 3, both one-word-short bodies, 360 pairs each
+                -> the merge axis holds NO word-payer: its cheapest +1-word
+                   cell is 1289 / 278, two rows worse
+       the payer, from the cancelled pairs instead
+                -> removing `DP2' is +1 word and 0 rows, giving 1288 / 276.
+                   All six pairs were probed both ways on four bodies:
+                   doubling any pair is exactly inert, removing `DP3' is
+                   -1 word / +6 rows and removing either `DPd' is
+                   +2 words / +5 rows.
+       round 4, this body, 360 pairs            -> a fixed point
+       552 two-sided compositions on this body  -> MINIMUM 281 ROWS
+
+   The compositions are every name-disjoint (-k word, +k word) merge pair for
+   k = 1 and k = 2, plus every -2-word merge against both `DPd' removals.
+   Their best word-exact cell is five rows WORSE than this body, which is the
+   shape a closure should have: not "no single cell helps" but "no pair of
+   cells helps either".
+
+   THE CENSUS GATE IS PASSED, AND THAT IS WHAT SEPARATES THIS 276 FROM THE
+   ONE THE HEADER REJECTED.  The rejected cell had `D_8008333C' at 7 HI / 6 LO
+   against the target's 8 / 8, 52 `lui' against 53, and an addressing shape of
+   1 NO-LO plus 3 addiu-base plus 3 folded-lh against the target's 1 plus 7.
+   This body reads 4/4, 8/8, 18/14, 8/8, 9/9, 6/8 -- exact on all six -- with
+   53 HI and the shape line-for-line identical to the 283 body:
+   `D_8001F660' 2 NO-LO + 2 folded-lw, `D_8006CCD8' 8 addiu-base,
+   `D_8006CCE8' 4 NO-LO + 14 addiu-base, `D_8008333C' 1 addiu-base + 7
+   folded-lh, `D_800E2970' 9 addiu-base, `D_800EA000' 6 addiu-base.  So the
+   seven rows are not bought by deleting materialisations the target has.
+   WHAT IS STILL OPEN IS THE OTHER HALF OF REGION 27: the candidate reaches
+   `D_8008333C' as 1 x `lui/addiu/lh' plus 7 x `lui/lh %lo' where the target
+   uses 8 x `lui/addiu/lh', seven words short on addressing SHAPE at
+   identical relocation counts, and the merge did not move that.
+
+   ONE THING THE MERGE RETIRES FROM THE HEADER: "`DP2' and `DP3' only pay
+   together".  That was true of the body it was measured on and is false here
+   -- `DP2' alone is now the word-payer and `DP3' alone stays.  A paired
+   finding is a fact about an allocation, and this merge changed the
+   allocation.
+
+   AND THE DECLARATION-ORDER AXIS IS STILL AT ITS FIXED POINT ON THE NEW LIST,
+   verified rather than assumed, which matters because the merge CHANGED that
+   list.  All 34 slots for `ny' and all 34 for `cx' read 1288 / 276 -- the two
+   merged names are completely flat -- while `cnt' spans 276..319 and `p1'
+   spans 276..319 over the same 34 slots, both already where they belong.
+   That the two sensitive names still show a 43-row spread is also the check
+   that the slot sweep was doing anything at all.
+
+   THE TWO STANDING UNPAID OFFERS ARE NOT REACHED BY THIS.  They want a cell
+   that REMOVES words cheaply and the merge axis's cheapest word-remover on
+   this body is 1287 / 279, three rows worse than the base.  What the merge
+   did instead was supply a word-SHORT row-earner and let a device removal pay
+   the word back, which is the opposite direction.
+
 DECLARATIONS
        s8 unk_02;
    typedef struct UnkDngLo16Walk
@@ -1173,9 +1318,79 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     s16 dir;
     s16 k;
     s16 w;
-    s32 bx;
     s32 by;
     s32 nx;
+    /* THE CROSS-VALUE MERGE: `s32 bx' AND `s32 ha' ARE GONE, THEIR LIVE
+       RANGES NOW LIVE IN `cx' AND `ny', AND WITH THE `DP2' PAIR REMOVED AS
+       THE WORD-PAYER THAT IS 283 -> 276 ROWS, WORD-EXACT AND CENSUS-EXACT.
+       **NO SWEEP IN tools/decomp VARIES THIS AXIS**: partsweep joins sites
+       holding the SAME value and a merge joins sites holding DIFFERENT ones.
+
+       WHY IT PAYS, AND IT IS THE MECHANISM THE BRIEF PREDICTS.  `ha' was
+       the only allocno in this function that CROSSED NO CALL AT ALL and
+       still won a hard register, so local-alloc gave it the caller-saved
+       `$a3' for seven references.  Merging it into a quantity that crosses
+       seven calls (`ny') or eight (`cx') flips the merged quantity's `used1'
+       from `fixed_reg_set' to `call_used_reg_set' (global.c:919-923), its
+       candidate set becomes the nine callee-saved registers, and the whole
+       `$a3' allocno DISAPPEARS -- 24 register locals become 23 and `ha's
+       references move into the existing `$s3'/`$s4' quantity.
+       **A REGISTER-SHARING SCAN CANNOT PROPOSE THIS MERGE**, which is why no
+       earlier visit found it: `ha' shares a hard register with nothing, and
+       its partner is chosen by CALL COUNT, not by register.
+
+       THE LEGALITY IS BY INSPECTION AND IT IS THE WHOLE GATE -- an illegal
+       merge still compiles and can measure BETTER.  Both merges join live
+       ranges that are DISJOINT AND SEQUENTIAL, and no range is cut by either
+       `while (1)' back edge:
+
+         `cx' = old `bx' then old `cx'.  bx's first range is the three
+           references between `dir = d;' and the `cx = (s16)(r1 % ...)'
+           below it; loop 1 then owns `cx' and leaves it dead at the `break';
+           bx's second range is `cx = p1->unk_00 + ox1;' down to
+           `nx = cx + D_8006CCD8[(d + 2) & 7];', all of it after loop 1 and
+           before loop 2's unconditional `cx = (s16)(r1 % ...)' re-assignment.
+           Four intervals, strictly ordered, no overlap.
+         `ny' = old `ny' then old `ha'.  ny's last reference is the second
+           `c2 = ...' inside the `if (D_800E2970_s[r2].unk_0A != 0)' block,
+           which closes before `func_800A6D60(0);'.  ha's only writes are the
+           two arms below that -- both arms assign, so the merged name is
+           defined on every path -- and its reads are `t = hb - ny;',
+           `if (hb < ny)' and the two `<< 16's.  Nothing reads ny after the
+           height is stored and nothing reads the height before it is.
+
+       AND THE PROHIBITION ON NARROWING `bx' NOW ATTACHES TO `cx': the
+       declaration is `s32 cx;' and must stay s32.  `cx = p1->unk_00 + ox1;'
+       is the old range B -- the un-truncated 32-bit grid index that can be
+       -1, because `func_lo16_8001CCEC' is landed byte-exact at
+       csrc/ovl_dng_lo16.c:2888 and its `case 4:' arm writes `*ox = -1'.  A
+       `u16' there makes a write about 393K bytes past D_800EA000.
+
+       THE AXIS IS CLOSED, TWO-SIDEDLY, 2525 CELLS AND 0 MISSING.  Round 1 on
+       the 283 body, all 426 ordered same-type pairs: exactly two word-exact
+       improvements, `ny'~`ha' and `cx'~`ha', both 281, and they DO NOT STACK
+       (the triple `cx'+`ny'+`ha' is 1287 / 286).  Round 2 on 281, 392 pairs:
+       a fixed point, plus a 1287 / 276 cell one word SHORT.  Round 3 on both
+       one-word-short bodies, 360 pairs each: the merge axis holds no
+       word-payer.  The payer came from removing `DP2' (+1 word, 0 rows),
+       which the park had recorded as a pure -1-word atom.  Round 4 on this
+       body, 360 pairs: a fixed point.  Then 552 two-sided compositions, every
+       name-disjoint (-k word, +k word) merge pair for k = 1 and 2 plus every
+       -2-word merge against both `DPd' removals: MINIMUM 281 ROWS, five
+       WORSE than this body.  Canary between every batch, final canary
+       1288 / 276 OK.
+
+       WHICH NAME SURVIVES IS FREE AND SO IS THE SLOT.  All four survivor
+       choices for the two groups measure 1288 / 276, as do all three for the
+       alternative route `ny'+`ha'+`by' (also 1288 / 276 -- a second, equally
+       legal way to the same cell, where `ny = by + ...' becomes a
+       self-increment).  A cosmetic rename of both to `gx'/`gy' is also
+       1288 / 276, so the names here are the sweep's and carry no claim.
+       And the merged declarations are FLAT: all 34 slots for `ny' and all 34
+       for `cx' read 1288 / 276, while `cnt' still spans 276..319 and `p1'
+       276..319 over the same 34 slots and both are already at their optimum.
+       So the closed declaration-order axis is still at a fixed point here --
+       verified, not assumed. */
     s32 ny;
     s32 ex;
     s32 ey;
@@ -1197,7 +1412,9 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
        never recorded a round of it.  Swept to a FIXED POINT over all 1260
        single relocations AND all 630 transpositions, COVERAGE complete,
        canary every 512 -- then re-swept to a fixed point again after every
-       structural change below, three times.
+       structural change below, three times -- and re-verified
+       on THIS body, where `cnt' spans 276..319 over its 34 slots and `p1'
+       spans 276..319, both already at the optimum.
 
        `cnt' IS A THRESHOLD, NOT A POINT: every slot from here to the end of
        the block measures 1288 / 292, so the find is "anywhere after `ey'",
@@ -1207,6 +1424,8 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
        at 1290. */
     UnkDngRoom2970 *p1;
     s16 cnt;
+    /* `cx' CARRIES THE OLD `bx' TOO AND MUST STAY `s32' -- see the
+       merge note above. */
     s32 cx;
     s32 cy;
     s32 tx;
@@ -1217,18 +1436,15 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
        `(s16)(cy * N + cx)' and read only as an array subscript, where an
        s16 promotes to int identically. */
     s16 i;
-    s32 ha;
     s32 hb;
     s32 t;
     s32 tx2;
     s32 ty2;
-
     p1 = &D_800E2970_s[r1];
     p2 = &D_800E2970_s[r2];
     cnt = 0;
     func_lo16_8001CCEC(d, &ox1, &oy1, (s16 *)p1);
     func_lo16_8001CCEC((e + 4) & 6, &ox2, &oy2, (s16 *)p2);
-
     if (p1->unk_0A != 0)
     {
         func_lo16_800177D8_h(r1, p1->unk_00 + (u16)ox1, p1->unk_02 + (u16)oy1, 0);
@@ -1238,43 +1454,26 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
         func_lo16_800177D8_h(r2, p2->unk_00 + (u16)ox2, p2->unk_02 + (u16)oy2, 0);
     }
     func_800A6D60(1);
-
     dir = d;
-    /* DEVICE `DP2'/`DP3': two more cancelled pairs on the direction
-       parameter, and THEY ONLY PAY TOGETHER -- the one below `dir = d;' is
-       1287 words (pure -1 word, 0 rows) and the one below
-       `k = (d + 4) & 7;' is 1289 / 300 (+1 word, -6 rows).  Composed they
-       are 1288 / 300: one is the word-payer and the other the row-earner.
-       **refsweep CANNOT REACH THIS CELL** -- it accepts only word-exact
-       single insertions, and both halves are off-word alone, so its 10360
-       insertion points never see the pair.  Each half has an equivalence
-       class and all 20 combinations measure exactly 1288/300.  Safe for the
-       same reason as DP0/DP1: adjacent statements, nothing reads `d'
-       between them, int arithmetic so no signed overflow, and the
-       narrowing back is modulo. */
-    d++;
-    d--;
-    bx = p1->unk_00 + (u16)ox1;
+    cx = p1->unk_00 + (u16)ox1;
     /* DEVICE `CAST57': the `(u16)' is DROPPED on this one line and nowhere
-       else, 1 ROW (285 against 286).  VALUE-IDENTICAL, by this header's own
-       RANGE A argument: this `by' is overwritten by the uncast
-       `by = p1->unk_02 + oy1;' below before any 32-bit use, so its only
-       consumers are the 16-bit stores `a.unk_02 = by;' and
+       else, 1 ROW.  VALUE-IDENTICAL: this `by' is overwritten by the uncast
+       `by = p1->unk_02 + oy1;' after loop 1 before any 32-bit use, so its
+       only consumers are the 16-bit stores `a.unk_02 = by;' and
        `a.unk_02 = by + (u16)D_8006CCE8[dir];', and the low 16 bits of a sum
        do not depend on how the addend was extended.  It is NOT the
        prohibited class: no declaration narrows and no signed type becomes
        unsigned.  THE OTHER 37 `(u16)' CASTS ARE EXACTLY INERT -- all 41
-       single drops were measured on this body and 40 read 1288 / 286. */
+       single drops were measured on the 286 body and 40 read 1288 / 286. */
     by = p1->unk_02 + oy1;
-    a.unk_00 = bx;
+    a.unk_00 = cx;
     a.unk_06 = dir;
     a.unk_02 = by;
     if (p1->unk_0A != 0)
     {
-        a.unk_00 = bx + (u16)D_8006CCD8[dir];
+        a.unk_00 = cx + (u16)D_8006CCD8[dir];
         a.unk_02 = by + (u16)D_8006CCE8[dir];
     }
-
     cx = (s16)(r1 % *(s32 *)D_8001F660) + D_8006CCD8[dir];
     cy = (s16)(r1 / *(s32 *)D_8001F660) + D_8006CCE8[dir];
     tx = r2 % *(s32 *)D_8001F660;
@@ -1333,18 +1532,29 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
         cx += D_8006CCD8[a.unk_06];
         cy += D_8006CCE8[a.unk_06];
     }
-
     k = (d + 4) & 7;
+    /* DEVICE `DP3': a cancelled pair on the direction parameter.  ITS
+       PARTNER `DP2' -- the identical pair that used to sit below
+       `dir = d;' -- IS NOW DELETED, and that deletion is the word-payer for
+       the merge above: on the one-word-short merged body it is +1 word and
+       0 rows.  The park recorded the two as "they only pay together", and
+       that was true of the body it was measured on; it is not true once the
+       merge removes the `$a3' allocno.  Re-measured here: removing THIS pair
+       as well is 1287 / 282, one word short and six rows worse, so `DP3'
+       stays.  Doubling either pair is exactly inert.
+       SAFE, unchanged: `d' is an s16 parameter, the two statements are
+       adjacent so nothing reads it between them, the arithmetic happens in
+       int so there is no signed overflow, and the narrowing back is modulo
+       under this compiler, so the value is restored for every input. */
     d++;
     d--;
-    bx = p1->unk_00 + ox1;
+    cx = p1->unk_00 + ox1;
     by = p1->unk_02 + oy1;
-    c1 = (UnkDungeonCell *)(((by << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + bx) * 6 + (s32)D_800EA000_s);
-    c2 = (UnkDungeonCell *)((((by + D_8006CCE8[k]) << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + bx + D_8006CCD8[k]) * 6 +
+    c1 = (UnkDungeonCell *)(((by << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + cx) * 6 + (s32)D_800EA000_s);
+    c2 = (UnkDungeonCell *)((((by + D_8006CCE8[k]) << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + cx + D_8006CCD8[k]) * 6 +
                             (s32)D_800EA000_s);
     ex = p2->unk_00 + ox2;
     ey = p2->unk_02 + oy2;
-
     if (func_lo16_8001CE14(c1->unk_00, 0xF, 0x12) != 0)
     {
         c1->unk_00 = (c2->unk_04 >> 1) + d / 2 * 5 + 0x4F;
@@ -1376,8 +1586,7 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
         c2->unk_00 = c2->unk_04 + d / 2 * 10 + 0x27;
         c2->unk_02 += 0x60;
     }
-
-    nx = bx + D_8006CCD8[(d + 2) & 7];
+    nx = cx + D_8006CCD8[(d + 2) & 7];
     ny = by + D_8006CCE8[(d + 2) & 7];
     c1 = (UnkDungeonCell *)(((ny << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + nx) * 6 + (s32)D_800EA000_s);
     c2 = (UnkDungeonCell *)((((ny + D_8006CCE8[k]) << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + nx + D_8006CCD8[k]) * 6 +
@@ -1413,7 +1622,6 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
         c2->unk_00 = c2->unk_04 + d / 2 * 10 + 0x27;
         c2->unk_02 += 0x60;
     }
-
     if (D_800E2970_s[r2].unk_0A != 0)
     {
         k = e;
@@ -1438,7 +1646,10 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
                against 454).  `ny' is definitely assigned -- it is set by
                the unconditional `ny = by + D_8006CCE8[(d + 2) & 7];' at
                function scope above this block -- and both arms are
-               identical, so the device is the identity. */
+               identical, so the device is the identity.  `ny' NOW ALSO
+               CARRIES THE OLD `ha' -- see the merge note on the
+               declarations -- but not yet at this point, so the condition
+               reads the same grid row it always did. */
             if (ny)
             {
                 c2->unk_00 = c2->unk_04 + w / 2 * 10 + 0x27;
@@ -1453,7 +1664,6 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
             c2->unk_00 = c2->unk_04 + d / 2 * 10 + 0x27;
             c2->unk_02 += 0x60;
         }
-
         nx = ex + D_8006CCD8[(w - 2) & 7];
         ny = ey + D_8006CCE8[(w - 2) & 7];
         c1 = (UnkDungeonCell *)(((ny << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + nx) * 6 + (s32)D_800EA000_s);
@@ -1480,16 +1690,15 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
             c2->unk_02 += 0x60;
         }
     }
-
     func_800A6D60(0);
     dir = d;
     if (D_800E2970_s[r1].unk_0A != 0)
     {
-        ha = (s16)D_800EA000_s[((p1->unk_02 + oy1) << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + p1->unk_00 + ox1].unk_02;
+        ny = (s16)D_800EA000_s[((p1->unk_02 + oy1) << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + p1->unk_00 + ox1].unk_02;
     }
     else
     {
-        ha = (s16)D_800EA000_s[(p1->unk_02 << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + p1->unk_00].unk_02;
+        ny = (s16)D_800EA000_s[(p1->unk_02 << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + p1->unk_00].unk_02;
     }
     if (D_800E2970_s[r2].unk_0A != 0)
     {
@@ -1500,7 +1709,7 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
            printed anchor was just a closing brace, and the position came from its
            own best.c, not reconstructed.  SAFE: `hb' is s32, assigned on the
            line above, its address is never taken, and its only other uses are
-           `t = hb - ha;' and `if (hb < ha)'.  The value arrives through an
+           `t = hb - ny;' and `if (hb < ny)'.  The value arrives through an
            `(s16)' cast, so the increment cannot overflow. */
         hb++;
         hb--;
@@ -1513,7 +1722,7 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     {
         cnt = 1;
     }
-    /* DEVICE `DWT': two nested `do { } while (0)' around `t = hb - ha;',
+    /* DEVICE `DWT': two nested `do { } while (0)' around `t = hb - ny;',
        1 ROW (283 against 284).  Instruction-free, and a `do { } while (0)'
        has no condition variable, so there is nothing to gate.
        **THE DEPTH IS THE DEVICE AND TWO IS A STRICT PEAK**, measured on this
@@ -1524,7 +1733,7 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     {
         do
         {
-            t = hb - ha;
+            t = hb - ny;
         } while (0);
     } while (0);
     t = t < 0 ? -t : t;
@@ -1547,13 +1756,12 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
             hs = (t << 16) / cnt;
         } while (0);
     } while (0);
-    if (hb < ha)
+    if (hb < ny)
     {
         hs = -hs;
     }
-    h1 = ha << 16;
-    h0 = ha << 16;
-
+    h1 = ny << 16;
+    h0 = ny << 16;
     a.unk_00 = p1->unk_00 + (u16)ox1;
     a.unk_06 = dir;
     a.unk_02 = p1->unk_02 + (u16)oy1;
@@ -1584,7 +1792,6 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
         } while (0);
         a.unk_02 = p1->unk_02 + (u16)oy1 + (u16)D_8006CCE8[dir];
     }
-
     cx = (s16)(r1 % *(s32 *)D_8001F660) + D_8006CCD8[dir];
     cy = (s16)(r1 / *(s32 *)D_8001F660) + D_8006CCE8[dir];
     tx2 = r2 % *(s32 *)D_8001F660;
