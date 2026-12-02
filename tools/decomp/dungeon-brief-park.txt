@@ -1564,6 +1564,33 @@ resort, flag every one". It is now split on a line that is easy to apply:
   extended-ASCII bytes, so grep treats them as binary and silently finds
   NOTHING without it -- which makes this collision look impossible to confirm
   at exactly the moment you are trying to confirm it.
+* **A SWEEP CAN LOSE MEASUREMENTS SILENTLY UNDER CONCURRENCY, AND A MISSING
+  NUMBER IS WORSE THAN A WRONG ONE.** Two concurrent `aligndiff` sweeps, each
+  with its OWN per-candidate `AZURE_SCRATCH` and `TMPDIR`, produced **no output
+  at all for ~6% of candidates** (71 of the first 1200 in one, 68 in the
+  other) on 2026-12-01. The same candidates measure fine serially, and serially
+  the rate was **0 in 15576**. Three other agents' sweeps were running at the
+  time, so **the budget is machine-wide and your own second process can be what
+  tips it** -- this is not any of the known scratch/tmp collisions.
+  **The danger is the shape of the failure:** a sweep written
+  `if result is None: continue` turns a dropout into a silent hole in its own
+  coverage and still prints "DONE". An agent's own sweep had exactly that bug
+  and its first two runs were discarded. **So: print every missing measurement
+  and COUNT them, and do not believe an empty result that does not report zero
+  missing.** Prefer serial runs; if you must overlap, re-run the gaps.
+* **AND THE REVERSE OF THE PAIRED-CHANGES RULE: TWO INDIVIDUALLY POSITIVE
+  CHANGES CAN BE STRONGLY NEGATIVE TOGETHER.** On `func_lo16_80019AF8` a
+  devsweep device that genuinely PASSES the UB gate measures one row better
+  alone, and composed with a cancelled pair it is **twenty-one rows worse than
+  the pair by itself**. So a tool's apparent gain at a site can be almost
+  entirely its other, unsafe finds, with its one legitimate device actively
+  harmful in combination. Both directions are now measured on that single body
+  (two narrowings read 283 and 332 alone and 278 as a pair). **The only way to
+  see either direction is to measure every SUBSET, never the tool's answer as
+  given.** On that park, of eleven distinct finds across all bodies, three were
+  real and safe, one was safe but anti-synergistic, one was a regression that
+  read as a win only stacked on UB, and six were the uninitialised-condition
+  class -- neither tool's final answer was ever usable as given.
 * **Still try plain C first and still price what you tried.** The ruling widens
   what you may land; it does not make a device the first thing to reach for.
   `do { } while (0)`, a cancelled pair, a duplicated arm, a statement split and
