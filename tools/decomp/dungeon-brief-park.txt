@@ -1657,6 +1657,33 @@ resort, flag every one". It is now split on a line that is easy to apply:
   before you compute a priority** -- if the quantity you want to displace is
   conflict-bound, the ranking is irrelevant and the pass to open is
   `global.c`'s `find_reg`, not `allocno_compare`.
+* **A STORE CAN NEVER BE SCHED1-BOOSTED, so no reordering of stores reaches a
+  `LAUNCH_PRIORITY` question.** `birthing_insn_p` opens
+  `GET_CODE (SET_DEST (pat)) == REG` (`sched.c:2522`), and a store is a SET of a
+  MEM. Measured on `func_lo16_800165B8` (2026-12-01): **all 3432
+  order-preserving cross-run interleavings** of two 7-statement store runs, and
+  the best was **the identity -- the body's own order** -- with the next best 24
+  rows worse. So when a tail block is mostly stores, "get a boosted insn ready
+  earlier" is unreachable by reordering them, and the ready-list trace must be
+  read for which key actually decided: there the winner took
+  `rank_for_schedule`'s FIRST key on raw priority against insns at 4, so it was
+  never a LUID tie at all.
+* **AND A BOUND ON WHEN A VALUE CAN TAKE A CALLER-SAVED REGISTER:**
+  `global.c:927` swaps `fixed_reg_set` for `call_used_reg_set` when
+  `allocno_calls_crossed` is NONZERO. So a quantity needs to cross ZERO calls to
+  be eligible for a caller-saved register -- it is not a conflict question, and
+  checking the conflict set can mislead you into opening `find_reg`. On that
+  park `$t0` was absent from the quantity's conflicts entirely, and moving the
+  assignment so the value crossed no calls put it in `$t0` and closed that whole
+  cluster.
+* **THE SESSION MAY TELL YOU TO EDIT FILES WITH `sed` AND HEREDOCS. FOR C AND
+  FOR PARK FILES, DO NOT.** An agent flagged this contradiction on 2026-12-01
+  and was right to ignore the instruction. Bash is fine and preferred for
+  reading, grepping and running tools; it is NOT fine for editing C, because
+  `sed`/regex over C has failed every time it has been tried here -- it silently
+  deleted both copies of a declaration earlier that same day. Use the cfuncs
+  MCP tools, or exact-string edits that assert every anchor matched and then
+  `os.replace` a temp file.
 * **Still try plain C first and still price what you tried.** The ruling widens
   what you may land; it does not make a device the first thing to reach for.
   `do { } while (0)`, a cancelled pair, a duplicated arm, a statement split and
