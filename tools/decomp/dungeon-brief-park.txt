@@ -2354,3 +2354,22 @@ which it fails.
   grep for the idiom reported four hits in that park; THREE WERE PROSE in the
   header quoting the idiom. Confirm a text hit against the body, never the
   whole park file -- the same trap as reading a stub count out of `grep`.)
+
+* **A PARK'S TOP BLOCK IS A CLAIM ABOUT THE BODY AS IT STANDS, AND IT MUST MOVE
+  WITH THE BODY. A ROW COUNT FURTHER DOWN IS THE PROVENANCE OF THE VISIT THAT
+  WROTE IT.** If the two disagree, the top one is the wrong one.
+  `func_lo16_8001AC4C` carried `NOT LANDED: 506 aligned rows remain` through
+  bodies at 400, 399 and 398, because a rebuild PREPENDED a new section instead
+  of correcting the top. An agent read the lower section as authoritative, got
+  the right answer, and flagged it -- which is the only reason it was caught. It
+  would otherwise have told the next visit its base was 506 while every
+  measurement it took said 398.
+  **I then audited all five parks for the same fault and it is the only
+  instance** -- but note HOW the audit misled me, because the next person will
+  write the same script: matching `N aligned (rows remain|differences)` over the
+  first dozen lines reported three further "mismatches", and all three were the
+  pattern failing to match a different header wording (one park opens with a
+  narrative, one with a dispatcher note, one with `**2 ALIGNED DIFFERENCES**` in
+  emphasis markers). **There are at least nine header wordings across this
+  directory, so a mechanical check must print what it matched per park, or its
+  "mismatch" means nothing.** Read the top six lines instead; it is five files.
