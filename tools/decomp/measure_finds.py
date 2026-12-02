@@ -24,6 +24,9 @@ misleading once a park is near the floor -- below roughly ten rows its metric
 and the row count point in different directions.  Never apply a find because
 permrun logged a better score; measure it here first.  And never read
 `best=NNN' in nonmatchings/permlog.tsv as a row count.
+
+Scratch base: $SPD, else $AZURE_SCRATCH, else /tmp/azure-decomp.
+Run it under `uv run' like every other tool here.
 """
 import os, re, sys, glob, subprocess
 sys.path.insert(0, 'tools/decomp')
@@ -32,7 +35,15 @@ import parkresidue as pr
 
 func = sys.argv[1]
 topn = int(sys.argv[2]) if len(sys.argv) > 2 else 8
-SP = os.path.join(os.environ['SPD'], 'mf', func)
+# SPD is the base directory this builds `mf/<func>/' under.  It used to be
+# `os.environ['SPD']' with no default, so a plain invocation died with
+# `KeyError: SPD' -- AFTER a permuter run had already been spent producing the
+# finds this measures, which is the expensive moment to fail.  Fall back the
+# way the rest of the toolbox does.
+SPD = (os.environ.get('SPD')
+       or os.environ.get('AZURE_SCRATCH')
+       or '/tmp/azure-decomp')
+SP = os.path.join(SPD, 'mf', func)
 os.makedirs(os.path.join(SP, 'sp'), exist_ok=True)
 os.environ['AZURE_SCRATCH'] = os.path.join(SP, 'sp')
 os.environ['TMPDIR'] = SP
