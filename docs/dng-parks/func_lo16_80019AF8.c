@@ -3576,6 +3576,56 @@
    WHERE VISIT 6 SHOULD START -- *** DONE.  SEE VISIT 6 AT THE TOP. ***
    ===================================================================
 
+   ## THE PER-SYMBOL CENSUS SURPLUS ON `D_8001F668' IS EXPLAINED, PRICED, AND
+   ## A DEAD END -- BUT IT YIELDS THE PARK'S LARGEST PAYER
+   ## (dispatcher, 2026-12-02, measured on the 774/85 body)
+
+   THE SURPLUS, from `shape2.py' per symbol: candidate `D_8001F668' HI 3
+   against the target's 2, with 2 folded-lhu against 1 and 4 folded-sh against
+   2 -- three extra lo-carrying accesses and one extra HI.  Found only because
+   the gate was run PER SYMBOL; opcode 0x0F totals 57 against 57 and hides it.
+
+   THE MECHANISM, and it is the obvious one: the second counting loop
+   increments the global IN MEMORY on every iteration --
+
+       (&D_8001F668)[1] = 0;
+       for (i = 0; i < D_8001F664 * *(s32 *)D_8001F660; i++)
+           if (q->unk_0C == 0 && q->unk_0A != 0)
+               (&D_8001F668)[1] = (&D_8001F668)[1] + 1;
+
+   -- where the target keeps the count in a register.  The loop body contains
+   NO CALL and writes a different global from the one it reads, so a local
+   counter is semantics-neutral here: nothing can observe the intermediate
+   values.
+
+   PREDICTION AND MEASUREMENT AGREED ON THE WORDS AND THE LEVER IS STILL
+   UNAFFORDABLE.  I predicted the surplus was worth about three words; the
+   local-counter form reads exactly three fewer.  Every form measured on the
+   85 body, control re-measured at 774/85 each time:
+
+       form                                            words / rows
+       base                                              774 / 85
+       local counter, store after the loop (s16)          771 / 99
+       the same with an `s32' local                       771 / 98
+       keep the zero-store, local, store after            773 / 98
+       local initialised FROM the global, store after     773 / 98
+       local, stored inside at the end of the arm         771 / 100
+       carrier = the existing dead `dd' instead of a new
+         local                                            775 / 94
+
+   SO THE WHOLE FAMILY IS A PAYER, NOT A WIN: -1 to -3 words at +13 to +15
+   rows.  Do not re-open it as a row lever.
+
+   *** BUT THE -3-WORD CELL IS THE LARGEST PAYER THIS PARK HAS EVER HELD, and
+   *** payers are what it has always lacked -- its two-sided grid found a payer
+   *** and no payee over 16,833 + 11,426 cells.  Inventory as it stands:
+   ***     `u8 nv = *cc;' hoist          -1 word at ZERO rows   (the best)
+   ***     this family                   -1 .. -3 words at +13 .. +15 rows
+   *** A -3-word payer is only worth spending if a payee costing three words
+   *** buys MORE than fourteen rows.  The known payees do not: the cast at a
+   *** use is +1 word at ZERO rows, so three of them land back at 774 words and
+   *** 99 rows, worse than 85.  RECORDED SO THE ARITHMETIC IS NOT REDONE.
+
    *** WHERE VISIT 10 SHOULD START.  The live body is 774/89 ON THE UNIT AS
    IT STANDS AFTER COMMIT 6de4cb1d; if another sibling lands in `ovl_dng_lo16'
    first, re-measure the committed body from a pristine splice before trusting
