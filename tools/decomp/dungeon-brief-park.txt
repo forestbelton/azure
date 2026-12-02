@@ -2014,3 +2014,42 @@ which it fails.
   streams side by side and noticing a second displacement running the opposite
   way to the one the park described. The park's closure was honest and its
   partition was wrong, and those are different things.
+
+* **RELOAD TAKES THE LOWEST UNOCCUPIED GENERAL REGISTER AS ITS SPILL REGISTER,
+  SO MATCHING THE TARGET AT A REGISTER'S SITES IS EVIDENCE ABOUT WHAT IS *NOT*
+  ALLOCATED THERE.** Read it straight off `.greg`: the line is `Spilling reg
+  N.`, and N moves when the allocation fills the register that was free. On
+  `func_lo16_8001A768` the park body printed `Spilling reg 10` ($t2) and the
+  cell that deliberately allocated the disputed quantity INTO $t2 printed
+  `Spilling reg 12` ($t4) -- whereupon every one of the ~40 words in the
+  function that used $t2 became $t4, which is 40 of that cell's 56 rows.
+  Since the park already MATCHED the target at all ~40 of those words, the
+  target has nothing allocated to $t2, and the target's own `lhu $t2` are
+  RELOADS. **So the value is SPILLED in the target**, and that one reading
+  explained all six residual rows at once where two visits had been hunting a
+  register preference. The diagnostic generalises: if the candidate matches
+  the target across many words using register R, do not then try to allocate
+  something to R -- the target is using R for reload, and an allocation there
+  costs the whole function its spill register.
+
+* **EXTENDING A LIVE RANGE IS A STRONGER PRIORITY LEVER THAN ADDING
+  REFERENCES, AND IT PULLS THE OTHER WAY.** Priority is
+  `floor_log2(refs)*refs*10000/live_length` (global.c:587), so a device that
+  adds references AND lengthens the range can LOWER the quotient: one
+  instruction-free pure input took refs 12 -> 15 but live_length 5 -> 35, and
+  the priority fell 72000 -> 12857, moving the allocno from rank 0 of 46 to
+  rank 11. A park had dismissed priority as a lever on the grounds that extra
+  references "can only RAISE a rank already first" -- true of refs alone, and
+  wrong about the device. If you want an allocno allocated LATER, lengthen it;
+  a fourteen-cell ladder walked one quantity through eleven different
+  registers by placement alone.
+
+* **BUT ALLOCATION ORDER CANNOT BLOCK A REGISTER NO CONFLICTOR CAN HOLD.**
+  `global.c:1197-1201` sets the assigned register in every CONFLICTING
+  allocno's `hard_reg_conflicts`, so order blocks only what a conflictor can
+  actually take. Measured: four cancelled pairs each on three conflictors put
+  all three ahead of the target allocno and it still took the same register,
+  because two of them hard-conflict with it, one held `$lo`, and the other
+  seventeen cross calls. **Before spending on an order lever, list the
+  conflictors and ask which of them could hold the register you want blocked**
+  -- `;; N conflicts:` and the `crosses N call(s)` clause answer it.
