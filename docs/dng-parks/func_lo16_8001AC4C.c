@@ -965,6 +965,63 @@
    transfers.
 
 
+   ===================================================================
+   2026-12-02b -- THREE RESULTS FROM THE RETIRED LINEAGE THAT STILL HOLD
+   ===================================================================
+
+   The 506 -> 492 lineage was measured on the body whose loop 2 was invalid,
+   so its finds are retired.  Three of its results are NOT about that
+   allocation and carry forward.
+
+   (a) THE NESTING ORDER OF DUPLICATED ARMS IS A SIX-WORD DECISION, AND
+   devsweep CANNOT SEE IT.  All 16 ordered cells over three conditions,
+   COVERAGE 16/16 with a canary between every one:
+
+       no arm             1288/508      ox2 > h0           1288/493
+       h0 alone           1288/496      ox2 > h0 > cnt     1288/492
+       cnt alone          1288/496      ox2 > cnt > h0     1288/492
+       ox2 alone          1288/494      h0 > cnt > ox2     1287/507
+                                        h0 > ox2 > cnt     1282/552
+                                        cnt > ox2 > h0     1282/552
+
+   One condition must be OUTERMOST or the body loses SIX WORDS and sixty
+   rows, and the inner two commute exactly.  **devsweep nests greedily and
+   never permutes an existing nest**, so this axis is unsearched by
+   construction on every park devsweep has ever run on -- not just this one.
+   If an arm nest is re-added to the current body, permute it by hand.
+
+   (b) THE TARGET-SIDE READING OF REGION 27, which is a fact about the ROM
+   and so survives the retirement -- and it corroborates the loop-2 cause.
+   The target carries TWO narrowed pseudos per name across loop 2: 0xA0 holds
+   the finished narrowed value and is RELOADED at both compares (0x8001BC54,
+   0x8001BF98), while 0xA4 holds the shifted form and the call argument
+   re-narrows it with a bare `sra' off that stack load (0x8001BFE8, and
+   0xAC/0x8001BFB8 for the sibling).  The old candidate had neither -- it
+   spilled the RAW value and did the shift/narrow inside the loop, which is
+   also region 31's `sll+3 lw-2 sra+2' and region 28's missing 0xB4.  The
+   `tyc' find of that lineage was buying ONE of those hoists by hand in C,
+   which is exactly why it measures +144 ROWS once `break' makes loop.c hoist
+   them for real.
+
+   (c) CONCURRENT MEASUREMENT DID NOT DROP A CANDIDATE, INSTRUMENTED RATHER
+   THAN ASSUMED.  With four other agents' sweeps running throughout, one
+   identical known-answer cell was measured every 55 seconds from outside the
+   sweep, logged individually, in its own directory and AZURE_SCRATCH: **93
+   measurements, 0 anomalies**, spanning a 43-minute refsweep, a 27-minute
+   devsweep and every lattice, with every lattice also carrying its own
+   interleaved canary.  So the ~6 percent silent-drop warning did not
+   reproduce under five concurrent sweeps with per-process mkdtemp
+   intermediates.  Read it as evidence about the measurement harness under
+   load, not as a proof that no cell among thousands was dropped -- the
+   sample is one cell repeated, not the sweep space.
+
+   STILL OPEN AND BODY-INDEPENDENT ENOUGH TO RE-AIM AT THE CURRENT BODY: the
+   relocation census was not retaken, and `D_8006CCD8' at +5 HI / +3 LO is
+   still the live addressing fault.  The `bd' SINGLE-SITE placements remain
+   unmeasured -- the group cells are all negative, but the sibling result on
+   `g' (eleven placements inert, one a find) shows a rejected GROUP is not
+   evidence about its PARTS.
+
    DECLARATIONS
        s8 unk_02;
    typedef struct UnkDngLo16Walk

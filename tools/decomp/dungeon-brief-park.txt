@@ -2191,3 +2191,29 @@ which it fails.
   spilled them. **When a priority or calls-crossed question has no answer, ask
   whether the value is a quantity at all before assuming the gate is the
   obstacle.**
+
+* **devsweep NESTS GREEDILY AND NEVER PERMUTES AN EXISTING NEST, SO THE ORDER
+  OF NESTED DUPLICATED ARMS IS UNSEARCHED ON EVERY PARK IT HAS EVER RUN ON.**
+  Measured exhaustively on `func_lo16_8001AC4C`, 16 ordered cells over three
+  conditions, COVERAGE 16/16 with a canary between every one: one condition
+  must be OUTERMOST or the body loses **six words and sixty rows**
+  (1282/552 against 1288/492), while the inner two commute exactly. devsweep
+  builds a nest by adding one arm at a time and keeps whatever order it
+  happened to reach. **So wherever a park carries a nested arm device that
+  devsweep found, the permutation is an untried axis** -- and it is cheap,
+  `n!` cells for a nest of n. Check it before concluding a nest is priced.
+
+* **A SWEEP RUNNING UNDER CONCURRENT LOAD DID NOT DROP A CANDIDATE WHEN IT WAS
+  ACTUALLY INSTRUMENTED, WHICH SOFTENS THIS BRIEF'S OWN WARNING.** With four
+  other agents' sweeps live, one identical known-answer cell was measured from
+  outside the sweep every 55 seconds, logged individually, in its own
+  directory and `AZURE_SCRATCH`: **93 measurements, 0 anomalies**, across a
+  43-minute `refsweep`, a 27-minute `devsweep` and several lattices, each of
+  which also carried its own interleaved canary. So the "~6 percent silent
+  drop" this brief warns about did not reproduce with per-process `mkdtemp`
+  intermediates. **Read that as evidence about the measurement harness under
+  load, not as a proof that no cell among thousands was dropped** -- the
+  sample is one cell repeated, not the sweep space. The honest position is now:
+  a concurrent find is safe (sentinels can only hide a negative), and a
+  concurrent EMPTY result is weak evidence rather than no evidence. Instrument
+  it from outside if the answer matters, as that run did.
