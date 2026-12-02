@@ -2621,3 +2621,41 @@ which it fails.
   compositions, 7000 landing word-exact, minimum 11). That is a far stronger
   statement than the ten single-insertion negatives it replaces, and it is the
   shape a closure should have before a park is called finished.
+
+* **THE MERGE LEVER HAS A ONE-DUMP-READ SHORTLIST: THE QUANTITIES THAT CROSS NO
+  CALL YET HOLD A CALLER-SAVED REGISTER.** On `func_lo16_8001AC4C`, of 24
+  register locals exactly **three** crossed no call -- and those three were the
+  only ones in caller-saved registers, everything else holding a hard register
+  crossing at least four calls and sitting callee-saved. The 283 -> 276 merge is
+  the top of that shortlist by refs; the other two bottom out at 284 and 285.
+  So build the table from `crosses N call(s)` on each local's `.lreg` line
+  BEFORE measuring any cell: it names the candidates. The mechanism is that
+  merging such a name into one that crosses calls flips the merged `used1` from
+  `fixed_reg_set` to `call_used_reg_set` (global.c:919-923), the caller-saved
+  allocno **disappears**, and its refs move into the existing callee-saved
+  quantity.
+
+* **A ZERO IN THAT TABLE'S `crosses` COLUMN MAY MEAN "NO ALLOCNO AT ALL", NOT
+  "CROSSES NO CALL".** Five declarations on that body have no
+  `Register N used ...` line and no disposition, because the declaration's own
+  pseudo does not survive to local-alloc -- every use goes through a narrowed
+  copy created later as a different pseudo. **Check for the presence of the
+  line, not just the value**, or the shortlist above fills with names that
+  cannot be merged for the reason you think.
+
+* **TWO CELLS CAN SHARE A ROW COUNT WHERE ONE IS A DEBT AND THE OTHER IS NOT --
+  SO RUN THE CENSUS ON EVERY CANDIDATE, NOT ON THE ROW COUNT.** Two separate
+  1288/276 bodies were produced on the same park two hours apart. The first was
+  REJECTED: 52 `lui` against the target's 53, symbol census 6/6 against 8/8, so
+  its rows were bought by deleting address materialisations the target has. The
+  second was TAKEN: 53 `lui` against 53 and a census byte-identical to the body
+  it improved on. Identical row counts, opposite verdicts. **Decode opcode 0x0F
+  from the 32-bit word inside the function's range** -- one pass, and it is the
+  cheapest gate in the project.
+
+* **ovlverify's MASKED POSITIONAL COUNT AND aligndiff's ALIGNED ROWS CAN MOVE IN
+  OPPOSITE DIRECTIONS, AND THE PARK'S METRIC IS aligndiff's.** On that same
+  change the masked count went 1193 -> 1197 while the aligned rows went 283 ->
+  276. A positional compare is dominated by stack-slot and register
+  renumbering, which is why it reads ~1200 on a 283-row body. Report both when
+  they disagree rather than the flattering one, but rank on aligndiff.
