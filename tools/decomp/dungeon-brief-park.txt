@@ -3061,6 +3061,24 @@ which it fails.
   than its absence has no such defence. **Re-price every device on the body you
   hold, and read the sign, not the memory of the sign.**
 
+* **RETRACTED, SAME SESSION -- THE EVIDENCE BELOW WAS A TOOL ARTEFACT, THOUGH
+  THE PRACTICE STANDS.** `shape2.py` matched `%hi\((\w+)\)`, which CANNOT match
+  a listing's `%hi(D_8001F668 + 0x2)`, so symbol-plus-offset references were
+  dropped **from the target side only** -- inflating the candidate's relative HI
+  count and manufacturing a per-symbol "surplus" that does not exist. Patched;
+  after the fix that symbol reads **HI 3 / 2 lh / 2 lhu / 4 sh on BOTH sides,
+  identical**, and the census was exact per symbol the whole time. What the bad
+  reading cost: a brief entry, a park section, a memory entry, and six source
+  forms measured to "fix" a surplus that was never there -- the target
+  increments that counter in memory exactly as the body does. **The habit of
+  gating per symbol is still right** (a total genuinely can hide a per-symbol
+  difference, and `shape.py` produced a separate false finding by pairing each
+  `%hi` with the next `%lo` regardless of symbol), but check the TOOL against a
+  hand count before believing a census mismatch it reports -- that is now two
+  false findings from two different shape scripts in one day.
+  `func_lo16_8001AC4C`'s target has no offset forms, which is why its figures
+  were never affected. ORIGINAL ENTRY FOLLOWS, FOR THE RECORD:
+
 * **A TOTAL `lui` COUNT CAN PASS WHILE THE PER-SYMBOL CENSUS FAILS. THE GATE MUST
   BE PER SYMBOL.** On `func_lo16_80019AF8` at 85 rows I had been gating on
   opcode 0x0F totalling **57 against 57 -- exact** -- and calling the census

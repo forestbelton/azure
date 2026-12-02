@@ -47,8 +47,22 @@ def items_from_listing(path, func):
         if not m: continue
         addr, mn, ops = m.group(1), m.group(2).strip('.'), m.group(3)
         rel = []
-        hm = re.search(r'%hi\((\w+)\)', ops)
-        lm = re.search(r'%lo\((\w+)\)', ops)
+        # THE OFFSET FORM IS LOAD-BEARING, NOT A CURIOSITY.  A listing writes
+        # `%hi(D_8001F668 + 0x2)' when the reference is to a symbol PLUS an
+        # offset, and a bare `(\w+)' cannot match it -- so those references
+        # were silently dropped FROM THE TARGET SIDE ONLY, which inflated the
+        # candidate's relative HI count and manufactured a per-symbol
+        # "surplus" that does not exist.  On func_lo16_80019AF8 that cost a
+        # whole visit: a brief entry, a park section and a memory entry all
+        # claiming one symbol read HI 3 against 2, when it reads 3 against 3,
+        # plus six source forms measured to "fix" a surplus that was never
+        # there.  The symbol is captured WITHOUT the offset, because the
+        # census question is which symbol is materialised, not at what
+        # displacement.  (func_lo16_80019AF8's target has 1 such %hi and 3
+        # such %lo; func_lo16_8001AC4C's has none, which is why its figures
+        # were never wrong.)
+        hm = re.search(r'%hi\((\w+)(?:\s*\+\s*[^)]+)?\)', ops)
+        lm = re.search(r'%lo\((\w+)(?:\s*\+\s*[^)]+)?\)', ops)
         if hm: rel.append('R_MIPS_HI16 ' + hm.group(1))
         if lm: rel.append('R_MIPS_LO16 ' + lm.group(1))
         items.append((mn, addr, rel))

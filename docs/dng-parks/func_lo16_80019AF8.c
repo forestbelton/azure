@@ -2,7 +2,152 @@
    BODY LEFT IN THIS UNIT.
    PARKED by agent h191, batch 35, 2026-11-25.
 
-   *** LIVE BODY: 774 words / 774 target / 89 ALIGNED ROWS, AND THE CENSUS IS
+   *** VISIT 10, 2026-12-02 -- LIVE BODY: 774 words / 774 target / 84 ALIGNED
+   ROWS.  TWO ONE-STATEMENT CHANGES against the 774/85 body, a PAYER and a
+   PAYEE, each written up at its own site in the body:
+
+       words / rows   change
+       ------------   ---------------------------------------------------
+       774 /  85      the visit 9b body -- re-measured from a pristine
+                      splice AND as an `onefunc' standalone, both 774/85
+       773 /  83      + `nr = *cc;' hoisted above the `if (y)' arm, with
+                        `*cc = *cc - 1;' -> `*cc = nr - 1;'       -- PAYER
+       774 /  84      + `(u16)' on the subscript of
+                        `D_8001F6A8[D_8001F668 * 2] = idx;'       -- PAYEE
+
+   READ 84 FOR WHAT IT IS.  The payer is worth two rows and gives back a
+   `nop'; the payee is ONE INSERTED WORD THE TARGET DOES NOT HAVE (an `andi')
+   and costs one row.  It is compensation, it passes every gate this park
+   states, and it is one row.  Nothing here closes a region.
+
+   VERIFIED FROM A PRISTINE SPLICE AFTER PLACING THE BODY: 774 words / 84
+   aligned differences in the real unit and 774/84 as a standalone;
+   `ovlverify' target 774 / candidate 774, 142 differing (masked) against 140
+   at 85; `relcand' ok, 4 data symbols, 31 calls, 0 mismatch; `parkcheck' 0
+   bad; `braceaudit' all balanced; `clang-format' clean.  Decoded census:
+   `subu' 0/0, `or' 0/0, `lui' 57/57, `nop' 73/74, `addu' 85/84, and the
+   histogram `addu +1  andi +1  lhu -1  lw +3  nop -1  sh -1  sll -1  sra -1'
+   -- ten units against the 85 body's eight, the two extra being the payer's
+   `nop' and the payee's `andi'.
+   The bare `__asm__("")' still sits between `rc->unk_00 = cx;' and
+   `rc->unk_02 = cy;'.
+
+   THE PAYER IS ONE ATOM, NOT TWO.  It was preserved as a pair -- the hoist
+   plus a `do'-`while (0)' round `D_8001F664 = 2;' -- and the wrapper is
+   EXACTLY INERT: all 32 subsets of the two atoms and the three payee sites
+   were measured, 0 non-compiling, and the wrapper changes no cell.
+
+       cell (hoist = the `nr = *cc;' atom)            words / rows
+       -------------------------------------------   ------------
+       neither atom                                     774 /  85
+       the wrapper alone                                774 /  85
+       the hoist alone                                  773 /  83
+       both                                             773 /  83
+       any ONE payee alone                              775 /  86
+       the hoist + any ONE payee                        774 /  84
+       the hoist + any TWO payees                       775 /  85
+       the hoist + all three                            776 /  86
+
+   THE PAYEE CLASS IS WHAT VISIT 9 SAID IT WOULD BE, AND THE SWEEP THAT FOUND
+   IT IS ONLY VISIBLE FROM THE PAYING SIDE.  A cast sweep over every rvalue
+   expression node in the body -- 504 sites x `s16'/`u16'/`s8'/`u8'/`s32',
+   2520 cells, 279 non-compiling, canary 14 of 14 held at 773/83, 200
+   distinct outcomes -- has SIX cells at 774/84 and none below.  The six are
+   three sites, each in two widths:
+
+       site                                          legal because
+       ------------------------------------------   ------------------------
+       `D_8001F6A8[(u16)(D_8001F668 * 2)] = idx;'    0..0x802: zeroed here,
+         (also `(u8)', NOT taken: needs < 0x100)     +1 per outer pass, and
+                                                     `lim' bounds the passes
+       `idx = (s16)nxt;'                             `nxt' is `j' (< 16) or
+         (also `(s8)', NOT taken)                    an `(s16)' call result
+       `while ((s16)lim >= 0)'                       `lim' is 0x400 .. -1
+         (also `(s8)', ILLEGAL: 0x400 does not fit)
+
+   None truncates a pointer or the -1 sentinel.  The rows tie, so the site
+   was picked on the positional count: 142 here against 193 and 195.  The
+   same sweep re-run on a 774/84 composition (2525 cells, 279 non-compiling,
+   canary 14 of 14) has no word-exact cell below 84; it was run on the
+   `idx = (s16)nxt;' composition, NOT on this one.
+
+   THE PERMUTER WAS IMPORTED AT 773/83 AND SCREENED ON (WORDS, ROWS): 30
+   minutes, 4 jobs, 73 finds, 73 measured, 0 non-compiling, its own `base.c'
+   reading 773/83 through the same path.  Sixteen are word-exact.  ONE is
+   774/83 and it is ILLEGAL -- `lim = y; if (lim)', an assignment to the
+   outer loop's own counter; the same test through `j', `nn', `rx', `ry',
+   `rh', `cx', `cy', `x' or a fresh `s32' or `s16' local is exactly inert
+   at 773/83, i.e. the word is the store into `lim's stack slot.  One is 774/84, a `do'-`while (0)' round the `lim' pair, a
+   tie with this body.  The score winner is 774/93.
+
+   *** AND THE PER-SYMBOL "SURPLUS" THIS HEADER CARRIES BELOW IS A TOOL
+   ARTEFACT.  RETRACT IT.  `shape2.py' reads the target listing with
+   `%hi\((\w+)\)', which does not match `%hi(D_8001F668 + 0x2)', so the
+   target's four references to the SECOND counter -- one `lui', one `lhu',
+   two `sh', listing lines 779/782/795/798 -- are never counted, while the
+   candidate's object relocations for the same four are.  Counted by hand the
+   target has 57 `lui', 56 of them `%hi' and one the `0x1010101' constant,
+   and `D_8001F668' reads HI 3, 2 x `lh', 2 x `lhu', 4 x `sh' ON BOTH SIDES.
+   The census is EXACT per symbol on the 85 body and on this one.  So "the
+   target holds the second counter in a register" is false -- it increments
+   it in memory at 0x8001A6A0..0x8001A6AC exactly as this body does -- and
+   the six source forms priced against that reading were priced against
+   nothing.  `shape2.py' was not changed here; do not gate this park on its
+   `D_8001F668' line until it is.
+
+   *** WHAT THE TARGET SAYS ABOUT THE RESIDUE, READ OFF THE TWO STREAMS AND
+   `loop.c', NOT SWEPT.  Each is a statement about the target, with the
+   measurement that goes with it; none is in the live body.
+   (1) `&cnt' IS A NAMED LOCAL IN THE ORIGINAL.  The target materialises
+       `addiu $s6, $sp, 0x30' at word 553, INSIDE the outer loop and above
+       the inner one.  `loop.c:794-799' refuses to move a set out of a loop
+       only when the set is past a conditional exit AND the register is a
+       USER VARIABLE used in another block; a compiler temporary is always
+       movable, which is exactly why this body's unnamed address goes all
+       the way out and is spilled at 0xA0.  So route 1's `cb' is not a
+       device, it is the original's shape.  On the 774/85 body `cb = cnt;'
+       at the inner loop's top is 772/91, and 772/87 with `nxt = idx;' as
+       well, where words 498..550 carry two branch-displacement rows and
+       nothing else.
+   (2) THE TARGET'S SLOT 0xA0 HOLDS `&base[idx]' (`sw $v1, 0xA0($sp)' at
+       word 560, read back at 617).  Slots are monotone in pseudo number, so
+       that pointer is NOT one of the outer declarations -- it is a block
+       local or a temporary created inside the outer loop.  This body keeps
+       it in $s0 and spills the `&cnt' address there instead.
+   (3) THE TARGET NEVER HOLDS AN EXTENDED `y' IN A REGISTER.  It stores `y'
+       as a halfword at word 561 and re-extends it at the call (575, 581,
+       582), exactly as both bodies already do for `x'.  The `if (y)' arm is
+       what creates the hoisted extension here.  Dropping the arm with `cb'
+       in, `nxt = idx;' and no `lim' pair is 774/121 -- word-exact with
+       three devices fewer -- but with a 0xD8 frame.
+   (4) THE TARGET KEEPS A SIGN-EXTENDED COPY OF `d' IN $s5 ACROSS BOTH CALLS
+       (`sra $s5, $v0, 16' in the delay slot at 569, `addu $a0, $s5, $zero'
+       at 590) and that is the extra callee-saved demand that puts (2) on
+       the stack.  With an `s32' local assigned from `d' at the inner
+       loop's top and passed to func_lo16_8001AC4C, on the 774/121 cell
+       above, the frame is 0xE0 again and the body is 776/99; what is left
+       there is the `sll'/`srl 17' pair at 563/564 (this body folds it to
+       one `srl'), `%hi(D_8001F668)' re-materialised at each use in the
+       decrement block, and the room/`&cb[idx]' spill choice of (2).
+   (5) THE `lui' RE-MATERIALISATION IN (4) IS `loop.c' DECIDING TO HOIST.
+       The `.loop' dump prints the `%hi(D_8001F668)' and `D_8001F6A8'
+       address sets as "not desirable" in the 774/85 body's inner loop,
+       which it counts at 101 real insns, and as moved in the 776/99 cell
+       of (4), which it counts at 95.  Two bodies, so a number and a tell
+       rather than a cause -- but it reads as the `if (y)' arm and the
+       `lim' pair buying LOOP SIZE, which would be the first mechanism this
+       park has for why instruction-free devices pay here at all.
+   (6) `nxt = idx;' WITH NO CAST is the target's word 551
+       (`addu $s0, $s2, $zero', with the `(s16)idx' argument computed
+       separately at 555/556).  On the 774/85 body it is 774/88.
+   NONE OF (1)-(6) IS A ROW RESULT.  They say which statements are
+   compensation -- the `if (y)' arm, the `lim' pair, the unnamed `&cnt', the
+   `(s16)' on the seed, and now this visit's payer and payee -- and what
+   replaces them. ***
+
+   *** THE 774/85 AND 774/89 BODIES, SUPERSEDED BY VISIT 10 ABOVE.  THE BLOCK
+   BELOW IS THEIR HEADER, KEPT AS WRITTEN:
+   774 words / 774 target / 89 ALIGNED ROWS, AND THE CENSUS IS
    EXACT ON EVERY CLASS THE PARK TRACKS -- `subu' 0/0, `or' 0/0, `lui' 57/57
    and `nop' 74/74.  THREE CHANGES against the committed 774/102 body, each
    one statement:
@@ -5079,6 +5224,29 @@ s32 func_lo16_80019AF8(void)
                            at the `*cc' site was 774/235 and the arm at both
                            sites 775/237; those were measured on the 774/244
                            body and the two-site figure no longer holds.) */
+                        /* VISIT 10: THE `*cc' LOAD IS HOISTED AGAIN, THROUGH
+                           `nr' THIS TIME, AND IT IS THE PAYER -- 774/85 ->
+                           773/83, ONE WORD SHORT AND TWO ROWS BETTER, with
+                           `*cc = *cc - 1;' below becoming `*cc = nr - 1;'.
+                           The word it gives back is a `nop' (74 -> 73).
+                           GATED: `nr' is dead across this window -- its last
+                           read is `if ((s16)nr < 2)' above the whole arm and
+                           it is overwritten by `nr = *cn;' two statements
+                           below -- the two `if (y)' arms are identical and
+                           write only `rn', and nothing stores through `cc'
+                           or to `cnt' between this load and its use, so the
+                           value decremented is the value read here.  No
+                           uninitialised read comes back with it: this is
+                           not visit 6's `ncc'.
+                           THE `do'-`while (0)' ROUND `D_8001F664 = 2;' THAT
+                           WAS RECORDED AS THIS PAYER'S SECOND ATOM IS NOT
+                           ONE.  All 32 subsets of the two atoms and the
+                           three payees were measured: the wrapper is
+                           EXACTLY INERT in every one of the 16 pairs, so it
+                           is not in this body.  The payee is the
+                           `(u16)' on the first `D_8001F6A8' subscript
+                           below. */
+                        nr = *cc;
                         if (y)
                         {
                             /* VISIT 8: THE `ncc++; ncc--;' PAIR THAT
@@ -5099,7 +5267,7 @@ s32 func_lo16_80019AF8(void)
                         {
                             rn = &base[nxt];
                         }
-                        *cc = *cc - 1;
+                        *cc = nr - 1;
                         /* VISIT 5: THE DECREMENT GOES THROUGH `nr', AND THE
                            CARRIER'S IDENTITY IS THE WHOLE LEVER -- 5 ROWS.
                            GATED: `nr' is DEAD from here on.  Its last read is
@@ -5151,7 +5319,45 @@ s32 func_lo16_80019AF8(void)
                            move, because `stmtsweep' varies the position of a
                            simple ASSIGNMENT and this is a store through a
                            pointer. */
-                        D_8001F6A8[D_8001F668 * 2] = idx;
+                        /* VISIT 10: THE `(u16)' ON THIS SUBSCRIPT IS THE
+                           PAYEE -- +1 WORD AT +1 ROW, 773/83 -> 774/84 --
+                           AND IT IS COMPENSATION, NOT SHAPE.  It emits one
+                           `andi v0,v0,0xffff' the target does not have at
+                           this place; what it buys is a stream that is back
+                           in step from here down.  The honest reading of
+                           84 is "the payer's two rows less the one row any
+                           inserted word costs".
+                           GATED: `D_8001F668' is an `s16' zeroed at the top
+                           of this function and written nowhere else in the
+                           unit but the increment three statements below,
+                           which runs at most once per pass of the outer
+                           `do' and that loop is bounded by `lim' at 0x401
+                           passes.  So the product is in 0..0x802 here and
+                           the `(u16)' truncates nothing.  No pointer and no
+                           -1 sentinel is involved.
+                           TWO OTHER SITES ARE THE SAME CELL, 774/84, each
+                           one inserted word of the same kind:
+                             `idx = (s16)nxt;' at the foot of the outer loop
+                               -- an `sll'/`sra' pair where the target's
+                               word 694 is a plain `addu $s2, $s0, $zero';
+                               legal because `nxt' is `j' (a remainder, at
+                               most 16) on the `i <= 0' path and the
+                               `(s16)'-cast call result on the other;
+                             `while ((s16)lim >= 0)' -- an `sll' in front of
+                               the `bgez'; legal because `lim' runs 0x400
+                               down to -1.
+                           THIS SITE IS KEPT ON THE POSITIONAL COUNT, since
+                           the aligned rows tie: `ovlverify' reads 142
+                           differing (masked) here against 193 and 195 for
+                           the other two and 140 for the 774/85 body,
+                           because this word lands 20 words below the
+                           payer's and the other two land 90 below it.  The
+                           price is the histogram: this site adds an `andi'
+                           (10 units of mismatch), `idx = (s16)nxt;' reads
+                           6 with `addu' 84/84, and the 774/85 body reads 8.
+                           Any two of the three together are 775/85 and all
+                           three 776/86. */
+                        D_8001F6A8[(u16)(D_8001F668 * 2)] = idx;
                         rn->unk_0C = 1;
                         D_8001F6A8[D_8001F668 * 2 + 1] = nxt;
                         D_8001F668 = D_8001F668 + 1;
