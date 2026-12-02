@@ -424,7 +424,12 @@ containers: build/$(SLUS) build/$(TOWN) build/$(MAIN) build/$(DUNGEON)
 # of every link below -- all four of them. `rm -rf build` otherwise leaves the
 # project unlinkable until `make splat` is run again.
 build/%.ld: splat/%.yaml
-	splat split $<
+#	uv run, NOT bare `splat split'. make runs under the SYSTEM python, where
+#	splat is not installed -- it lives in the project venv. A bare invocation
+#	dies with ModuleNotFoundError the moment any splat/*.yaml is edited, and
+#	the failure reads as a broken repo rather than a missing interpreter. Cost
+#	an hour on 2026-12-02 after a one-line yaml COMMENT made this target stale.
+	uv run splat split $<
 
 build/$(SLUS): $(OFILES) build/$(SLUS).ld
 	$(LD) $(LDFLAGS) \
@@ -569,7 +574,7 @@ splat: $(SPLATFILES)
 	rm -rf asm build/asm
 	@for SPLATFILE in $(SPLATFILES); do \
 		echo "=== $$SPLATFILE === "; \
-		splat split $$SPLATFILE; \
+		uv run splat split $$SPLATFILE; \
 	done
 #	RESTORE THE RECOVERED LISTINGS. `rm -rf asm' above deletes them and splat
 #	does not put them back: they are listings for two symbols splat emits
