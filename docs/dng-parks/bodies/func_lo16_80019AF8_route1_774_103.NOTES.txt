@@ -107,3 +107,51 @@ alternative):
 *** fixed point over single relocations and single transpositions -- a 3-cycle
 *** is not reachable from either, by construction.  Twelve of the remaining
 *** rows are one unreached permutation.
+
+=========================================================================
+THE 3-CYCLE, VERIFIED INDEPENDENTLY (dispatcher, 2026-12-02)
+=========================================================================
+Decoded from `ovlverify --raw' on a pristine splice of the LIVE 102 body
+(774 words, 102 aligned).  The reading above is confirmed exactly, and it
+states more strongly than "twelve rows": it is ONE consistent permutation.
+
+  word   candidate            target               cand  -> tgt
+  107    sw r2,0x90(sp)       sw r2,0x8C(sp)       0x90  -> 0x8C
+  110    lw r10,0x90(sp)      lw r10,0x8C(sp)      0x90  -> 0x8C
+  118    sw r2,0x94(sp)       sw r2,0x90(sp)       0x94  -> 0x90
+  122    sw r9,0x8C(sp)       sw r9,0x94(sp)       0x8C  -> 0x94
+  146    lw r10,0x94(sp)      lw r10,0x90(sp)      0x94  -> 0x90
+  169    lw r10,0x90(sp)      lw r10,0x8C(sp)      0x90  -> 0x8C
+  256    lw r10,0x8C(sp)      lw r10,0x94(sp)      0x8C  -> 0x94
+  267    lw r10,0x8C(sp)      lw r10,0x94(sp)      0x8C  -> 0x94
+  275    lw r10,0x94(sp)      lw r10,0x90(sp)      0x94  -> 0x90
+  288    lw r9,0x90(sp)       lw r9,0x8C(sp)       0x90  -> 0x8C
+  328    lw r9,0x94(sp)       lw r9,0x90(sp)       0x94  -> 0x90
+  341    lw r10,0x90(sp)      lw r10,0x8C(sp)      0x90  -> 0x8C
+
+  12 of 12 are sp-relative memory ops on BOTH sides.
+  The map is consistent at every site, with NO exceptions:
+      0x8C -> 0x94   (3 sites)
+      0x90 -> 0x8C   (5 sites)
+      0x94 -> 0x90   (4 sites)
+  candidate slot set {0x8C,0x90,0x94} == target slot set {0x8C,0x90,0x94}
+  CYCLE STRUCTURE: (0x8C 0x94 0x90)
+
+WHAT THAT MEANS, AND WHY IT IS THE BEST ROW-PER-WORD LEAD LEFT HERE:
+
+* TWELVE ROWS FOR ZERO WORDS.  Same three slots, same mnemonics, same
+  registers (r2, r9, r10 -- reload temporaries, as expected for spill
+  slots); ONLY THE OFFSETS ARE ROTATED.  There is nothing to pay for.
+* THE DIRECTION IS PINNED.  The needed rotation sends 0x8C -> 0x94,
+  0x90 -> 0x8C, 0x94 -> 0x90.  Of the two non-identity 3-cycles on three
+  elements only one is the right way round, so a first cell that reads
+  WORSE is not evidence the axis is dead -- try the other.
+* IT IS A GENUINE PERMUTATION, NOT TWELVE INDEPENDENT FAULTS, which is
+  exactly what rules out the single-relocation and single-transposition
+  moves the declaration-order sweep generates.  That sweep's 1584-cell
+  fixed point is a fixed point over a move set THAT CANNOT EXPRESS THIS.
+* The frame is 0xE0 on BOTH sides, so these are three slots inside one
+  frame of identical size.  Do not look for a frame-size change.  Stack
+  slot numbers do not correspond between the two streams in general;
+  here they happen to be the same three, which is what makes the cycle
+  reading legitimate rather than a coincidence of arithmetic.
