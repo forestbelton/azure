@@ -1,4 +1,102 @@
 /* PARK: func_s03_80024020, csrc/ovl_dng_s03.c, agent-h249, 2026-11-26.
+   UPDATED agent-xpark, 2026-12-01: 339/208 -> 359/76.
+
+   DISPATCHER, same day: THE SPLICE DEFECT THIS PARK FOUND IS NOW FIXED IN
+   THE TOOLS, so `parksplice' yields 359 words / 76 rows directly and the
+   "357/80 as spliced" figure below is historical. It was never a real
+   measurement: `csrc/ovl_dng_s03.c' declares `func_800BCB04' at line 58,
+   which is correct for the unit's own call at line 121 and BELOW the stub at
+   line 11, so the spliced body's two call sites became implicit `int f()'.
+   That cost 2 words and 3 rows and cancelled against the body being 2 words
+   over, which is what made 357/357 look word-exact. `parkresidue.adopt' now
+   takes the splice position and re-inserts a park declaration whose only
+   copy in the unit sits below the body (two compatible prototypes are legal
+   C), and `parksplice.drop_known' no longer drops one as "park rot" for the
+   same reason. NO csrc/ CHANGE IS NEEDED OR WAS MADE: the committed unit is
+   correct as it stands, since its own call site is below its declaration.
+   The declaration will have to move up when this function LANDS at line 11,
+   and not before.
+
+   So the live figure is 359/76 -- TWO WORDS OVER, not word-exact. Close the
+   two words before reading the 76 rows.
+
+   ===================================================================
+   THIS PARK'S "WHAT I DID NOT SETTLE" IS SETTLED, and the cause was
+   shared with func_s11_80024004 (now 502/502, WORD-EXACT) and
+   func_s05_8002401C (825/363 -> 847/192).
+   ===================================================================
+
+   The change is TWO instruction-free asms, the first statements of the
+   `break' arm of the case-0 search loop:
+
+       __asm__("" ::"r"(x));
+       __asm__("" ::"r"(y));
+
+   WHY IT WORKS. This header's arithmetic was right and its DEFINITIONS
+   were wrong. It correctly derived that the target needs "TWO MORE
+   call-crossing allocnos ranked above 0.281, which pushes `o' and `b' out",
+   and correctly identified where they show in the listing (`addiu $s2,
+   $v1,0x20 / andi $s1,$s2,0xFFFF' -- the biased coordinate in its own
+   register). It then declared them unreachable: "NEITHER IS REACHABLE BY
+   DECLARING MORE LOCALS, AND THAT IS THE MEASURED FINDING OF THIS PARK",
+   with three spellings of the raw/masked split all at 339 words. That
+   measurement is correct and the conclusion drawn from it is not -- more
+   LOCALS is the wrong shape of the thing the derivation required:
+
+   * local-alloc's `combine_regs' (local-alloc.c:1831) ties the `andi'
+     output to its dying input unless `reg_qty[input] < 0', and
+     local-alloc.c:470-473 sets `reg_qty = -1' exactly when
+     `reg_basic_block[i] < 0' (referenced in MORE THAN ONE basic block) or
+     `reg_n_deaths[i] != 1'. A fourth local does not change either.
+   * A REFERENCE IN A SECOND BASIC BLOCK does. With one on `x' and one on
+     `y', both biased values get their own quantity, and `o' AND `b' both
+     lose their registers -- `o' to sp+0x20 and `b' to its `REG_EQUIV'
+     incoming argument home at sp+0x5C, which is what this header
+     correctly read off the target.
+   * The park's own untested hypothesis -- "the target takes the ADDRESS of
+     `b' somewhere" -- is NOT needed and is almost certainly wrong: the
+     fresh `lw $tN, 0x5C($sp)' at every use, and the alternation of $t0/$t1
+     within one insn in the sibling parks, are reload's signature, not
+     `assign_parms'' (cse would have shared the loads if the parm had been
+     in memory from the start).
+
+   PLAIN C CANNOT BUY THE REFERENCE -- a cancelled pair is inert at every
+   position measured on the sibling park, because combine folds the two
+   addiu away before flow counts the references. The pure-input asm
+   (`__asm__("" ::"r"(v))', a USE and only a use) is the carrier, per the
+   asm-device ruling of 2026-11-30; it emits nothing.
+
+   MEASURED (standalone, with the func_800BCB04 prototype in scope):
+     asm r(x) AND asm r(y) in the `break' arm   359 / 76   <-- KEPT
+     asm r(y) alone                             350 / 191
+     asm r(x) alone                             350 / 188
+     nothing                                    339 / 208
+
+   *** A REAL DEFECT IN csrc/ovl_dng_s03.c, REPORT-ONLY, NOT FIXED HERE ***
+   `csrc/ovl_dng_s03.c:58' carries `s32 func_800BCB04(s32, s32, s16);' in a
+   declaration block that sits BELOW the `INCLUDE_ASM' stub for this
+   function (line 11). `parksplice's `drop_known' matches it by name and
+   drops this park's own copy as rot, so the spliced body's two
+   `func_800BCB04' call sites precede the ONLY declaration of it and it
+   becomes an implicit `int f()'. Measured cost: 2 words and 3 rows.
+
+     spliced from committed csrc (no prototype)   357 / 80
+     the same body with the prototype restored    359 / 76
+
+   SO THE 357/80 "WORD-EXACT" READING IS TWO FAULTS CANCELLING, NOT A
+   LANDING. The with-prototype body is CLOSER in shape -- 3 opcode rows and
+   18 position rows against 4 and 20 -- while being 2 words over, which is
+   precisely the "word count improves while the histogram grows an opcode
+   class" signature. The fix is to move that declaration into the top block
+   beside `void func_s03_800245B4(u8 *p);' at line 9, which is the same
+   repair the comment at lines 5-8 of that file records having already been
+   made once for a different name. Then close the remaining 2 words.
+
+   EVERY PRICED TABLE BELOW IS NOW HISTORICAL -- the allocation has moved
+   comprehensively (`o' and `b' both in memory, every callee-saved name
+   shifted). Re-run all five sweeps.
+
+   --- THE ORIGINAL 2026-11-26 HEADER FOLLOWS, FOR ITS MEASUREMENTS ONLY ---
 
    TARGET 357 words. BEST BUILT 339 words, 208 ALIGNED DIFFERENCES
    (tools/decomp/aligndiff.py): 137 register-only (`R') rows, 30 `X', 31
@@ -218,6 +316,8 @@ void func_s03_80024020(u8 *p, UnkVec *b, u8 *c)
                 if ((s16)func_800A4688h(x, y, func_800BCB04(x, y, -0x400),
                                         *(s16 *)(s + 0x2A), *(u32 *)(s + 0x60)) != 0)
                 {
+                    __asm__("" ::"r"(x));
+                    __asm__("" ::"r"(y));
                     break;
                 }
                 i++;

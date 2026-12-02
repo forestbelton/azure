@@ -470,7 +470,7 @@ def sig_key(decl):
     return (re.sub(r"\s+", "", head), tuple(out))
 
 
-def adopt(unit, decls):
+def adopt(unit, decls, splice_idx=-1):
     """REPLACE the unit's own prototype for any name the park re-declares.
 
     A park body whose signature differs from the unit's declaration is a
@@ -484,6 +484,16 @@ def adopt(unit, decls):
     insert). A prototype change is real work the CALLERS have to be measured
     against; this only makes the park measurable so the size of the prize is
     known before an agent is sent.
+
+    SPLICE_IDX is where the body is going. It matters because "the unit
+    already declares this name" is NOT a reason to skip the park's copy when
+    the unit declares it BELOW the body: `csrc/ovl_dng_s03.c' declares
+    `func_800BCB04' at line 58, correct for its own call at line 121 and
+    useless to a park body spliced in at line 11. Skipping the park's copy
+    there made two call sites implicit `int f()' -- 2 WORDS and 3 ROWS, with
+    no compile error and no warning, so the park read as stale for a day. Two
+    compatible prototypes for one function are legal C, so when the unit's
+    copy comes too late the park's copy is inserted anyway.
     """
     out = []
     for line in decls.split("\n"):
@@ -506,6 +516,13 @@ def adopt(unit, decls):
             if sig_key(hit.group(0)) != sig_key(line):
                 unit = here.sub(line.strip().replace("\\", "\\\\"), unit,
                                 count=1)
+            # ... but if the unit's only declaration of this name sits BELOW
+            # where the body is going, it does not serve the body at all. See
+            # the docstring: this is a silent word-count fault, not a compile
+            # error. Insert the park's copy as well; duplicate compatible
+            # prototypes are legal.
+            if splice_idx >= 0 and hit.start() > splice_idx:
+                out.append(line)
         else:
             out.append(line)
     return unit, "".join(l + "\n" for l in out)
@@ -532,7 +549,7 @@ def splices(unit, stub, body, decls):
     """
     sig = body.split("\n", 1)[0].strip()
     decls = reproto(decls + sig.rstrip("{ ") + ";\n")
-    unit, decls = adopt(unit, decls)
+    unit, decls = adopt(unit, decls, unit.find(stub))
     spliced = unit.replace(stub, body.rstrip() + "\n")
     if not decls:
         yield spliced

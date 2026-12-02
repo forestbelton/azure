@@ -113,6 +113,26 @@ def decl_units(text):
     return out
 
 
+def _decl_symbol(t):
+    """The symbol a one-line declaration declares, or None.
+
+    `s32 f(s32, s16);' -> `f'; `extern u8 D_x[];' -> `D_x'. Used only to
+    locate the UNIT's copy of a declaration so its POSITION can be compared
+    against the splice point -- see `drop_known'.
+    """
+    t = t.strip().rstrip(";").strip()
+    if "{" in t:
+        return None
+    paren = t.find("(")
+    if paren >= 0:
+        head = t[:paren]
+        ids = re.findall(r"[A-Za-z_]\w*", head)
+        return ids[-1] if ids else None
+    t = re.sub(r"\[[^\]]*\]", "", t)
+    ids = re.findall(r"[A-Za-z_]\w*", t)
+    return ids[-1] if ids else None
+
+
 def drop_known(decls, unit, func="", quiet=False):
     """Drop any park declaration the UNIT already carries, and say which.
 
@@ -129,6 +149,13 @@ def drop_known(decls, unit, func="", quiet=False):
     # SEE _strip_comments: every match below is against code, never prose.
     unit = _strip_comments(unit)
     unit_norm = _norm(unit)
+    # WHERE THE PARK BODY GOES. A declaration the unit carries BELOW this
+    # point does not serve the spliced body at all, so dropping the park's
+    # copy as "already present" leaves the body's calls undeclared. See the
+    # `late' branch below.
+    _sp = (re.search(r"INCLUDE_ASM\s*\([^)]*?\b%s\b[^)]*?\)" % re.escape(func),
+                     unit) if func else None)
+    splice_idx = _sp.start() if _sp else -1
     # MATCHING BY EXACT TEXT WAS NOT ENOUGH. A unit that has since REFINED a
     # typedef the park also declares -- renamed a field, resized a pad -- no
     # longer contains the park's spelling, so the park's copy survived and the
@@ -143,10 +170,30 @@ def drop_known(decls, unit, func="", quiet=False):
     # present, and keeping the park's is not an option that compiles.
     tags = set(re.findall(r"\b(?:struct|union|enum)\s+([A-Za-z_]\w*)\s*\{",
                           unit))
-    kept, dropped, refined, protos, tagdiff = [], [], [], [], []
+    kept, dropped, refined, protos, tagdiff, late = [], [], [], [], [], []
     for decl in decl_units(decls):
         t = decl.strip()
         if t and len(_norm(t)) > 8 and _norm(t) in unit_norm:
+            # DROPPING IT IS ONLY SAFE IF THE UNIT'S COPY PRECEDES THE SPLICE
+            # POINT. `csrc/ovl_dng_s03.c' declares `func_800BCB04' at line 58,
+            # BELOW the stub at line 11 -- correct for the unit's own call at
+            # line 121, useless to a park body spliced in at 11. Dropping the
+            # park's copy made the body's two call sites implicit `int f()',
+            # which cost 2 WORDS and 3 ROWS and read as the park being stale.
+            # It took a day to find, and the same class had already bitten
+            # `ovl_dng_lo16'. A duplicate compatible PROTOTYPE or EXTERN is
+            # legal C, so the fix is to keep the park's copy; a struct/union/
+            # enum DEFINITION cannot be duplicated, so `_decl_symbol' returns
+            # None for those and they still drop.
+            sym = _decl_symbol(t)
+            if sym and splice_idx >= 0:
+                um = re.search(r"(?m)^[^;{\n]*\b%s\b[^;{\n]*;" % re.escape(sym),
+                               unit)
+                if um and um.start() > splice_idx:
+                    late.append("%s (the unit declares it BELOW the splice "
+                                "point)" % sym)
+                    kept.append(decl)
+                    continue
             dropped.append(t.split("\n")[0])
             continue
         # SAME RULE FOR A DATA SYMBOL. A park's `extern s32 D_800E3D6C;'
@@ -323,6 +370,12 @@ def drop_known(decls, unit, func="", quiet=False):
     if refined and not quiet:
         print("%s: %d park typedef(s) the unit has REDEFINED since: %s"
               % (func, len(refined), "; ".join(refined[:4])))
+    if late and not quiet:
+        print("%s: KEPT %d park declaration(s) the unit has only BELOW the "
+              "splice point -- dropping them would have left the spliced "
+              "body's calls undeclared (implicit `int'), which is a silent "
+              "WORD-COUNT fault, not a compile error: %s"
+              % (func, len(late), "; ".join(late[:4])))
     if dropped and not quiet:
         print("%s: dropped %d declaration(s) the unit already has "
               "(park rot from a sibling landing): %s"
