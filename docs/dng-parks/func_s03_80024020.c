@@ -1,5 +1,328 @@
 /* PARK: func_s03_80024020, csrc/ovl_dng_s03.c, agent-h249, 2026-11-26.
-   UPDATED agent-xpark, 2026-12-01: 339/208 -> 359/76.
+   UPDATED agent-s03closer, 2026-12-01: 359/76 -> 357/357 WORD-EXACT, 22 rows.
+
+   SEVEN CHANGES, EACH MEASURED ALONE AND IN ORDER, ALL PLAIN C EXCEPT
+   THE TWO PURE-INPUT ASMS THAT WERE ALREADY HERE:
+
+     359 / 76   the inherited body (two asms in the `break' arm)
+     357 / 72   move both asms to the loop's INCREMENT block     (+2 words)
+     357 / 61   `0xFFFD0000' chained store below the `unk_10' one (11 rows)
+     357 / 59   `q + 0x52' store above the `q + 0x54' store        (2 rows)
+     357 / 44   case 1/2's loop counter is `k', not `i'           (15 rows)
+     357 / 39   `if (p)' duplicated arm around `d = abs(dd)'       (5 rows)
+     357 / 31   case 0's `q' split out into a fresh local `g'      (8 rows)
+     357 / 30   `do {} while (0)' around the `r(x)' asm            (1 row)
+     357 / 22   a SECOND `do {} while (0)' nesting around it       (8 rows)
+
+   Residue: 18 register-only, 2 immediate, 2 opcode, 0 position.
+   NO position and NO length fault remain: the instruction stream is
+   structurally the target's apart from the two `ori' rows below.
+   All three row conventions agree at 22 -- aligned 22, `--strict' 22,
+   `ovlverify' masked 22 -- which is the no-cascade signature of a
+   word-exact body whose faults are all independent.
+   ALL FIVE SWEEPS WERE RE-RUN AFTER EVERY ONE of these changes and each
+   re-run printed its own base, so no number here is contaminated. On the
+   final body four of the five are EMPTY and devsweep's only remaining
+   finds are undefined behaviour -- see "SWEEP STATE AT HAND-BACK".
+   VERIFIED FROM A PRISTINE SPLICE of committed `csrc/ovl_dng_s03.c'; no
+   `csrc/' change is needed or was made; clang-format leaves the spliced
+   unit untouched.
+
+   ===================================================================
+   THE 2-WORD SURPLUS IS CLOSED, AND IT WAS A JUMP TRAMPOLINE, NOT A
+   MISSING OR EXTRA OPERATION. The two pure-input asms are KEPT; only
+   their PLACEMENT changed, from the `break' arm to the loop's
+   INCREMENT BLOCK (after the `if', before `i++').
+   ===================================================================
+
+   HOW IT WAS LOCALISED, in two commands and no sweeping. The
+   candidate-only word list from `aligndiff -v' was nine words, and
+   eight of them paired against target-only words in the same region
+   (the D_8006CCE8 `lui'/`addiu' pair moved early; the `lhu 0x50($fp)'
+   moved; a four-word store run moved; the 3-word vs 2-word `abssi2').
+   Exactly TWO were unpaired:
+
+       +   74   j 210 <func_s03_80024020+0x210>
+       +   75   nop
+
+   -- sitting between the jump table's `jr $v0'/`nop' and the first
+   word of case 0, and the loop's exit test read
+   `bnez $v0, +0x128' (= word 74) where the target reads
+   `bnez $v0, .Ls03_80024228' (= word 132 = +0x210) DIRECTLY.
+
+   THE CAUSE, read off the `-S' output. With the asms inside the
+   `break' arm the emitted stream is
+
+       $L36:  #APP / #NO_APP / j $L9          <- the break arm
+       $L5:   ...                             <- case 0
+
+   `jump.c' can only redirect `bne ...,$L36' to `$L9' and delete $L36
+   when $L36 holds NOTHING BUT the unconditional jump. The two
+   ASM_INPUTs emit no words but they ARE insns, so the arm survives
+   and costs `j' + its delay-slot `nop' -- exactly 2 words. An
+   instruction-free asm is free in BYTES but not free as a BASIC BLOCK
+   INHABITANT, and that distinction is the whole of this fix.
+
+   THE FIX. The requirement from the derivation below is only that `x'
+   and `y' be REFERENCED IN MORE THAN ONE BASIC BLOCK
+   (`local-alloc.c:470-473' sets `reg_qty = -1' when
+   `reg_basic_block[i] < 0'). The increment block
+   (`i++; ay += dy; ax += dx;') is already a distinct basic block --
+   `flow.c's `find_basic_blocks' starts one at the insn after a
+   JUMP_INSN -- it already exists in the target, and it already ends
+   in the loop-back `bnez', so putting the uses there buys the same
+   second block for ZERO words.
+
+   MEASURED (standalone; canary-interleaved, all serial, each run's own
+   AZURE_SCRATCH):
+
+     | asm r(x), asm r(y) placement                   | words | rows |
+     |------------------------------------------------|-------|------|
+     | increment block, FIRST (before `i++')   KEPT   |  357  |  72  |
+     | same, order r(y) then r(x)                     |  357  |  72  |
+     | increment block, LAST (after `ax += dx')       |  358  |  80  |
+     | break arm (the earlier 2026-12-01 body)        |  359  |  76  |
+     | r(y) in break arm + r(x) in increment block    |  359  |  75  |
+     | after the loop, before `s[0x72] = ...'         |  357  |  91  |
+     | r(x) ALONE in the increment block               |  348  | 185  |
+     | r(y) ALONE in the increment block               |  348  | 188  |
+     | none (historical)                              |  339  | 208  |
+
+   READ THREE THINGS OFF THAT TABLE.
+   * BOTH uses are needed and neither is half the win: either alone is
+     348 words, NINE SHORT -- worse in words than no device at all is
+     short, and 185/188 rows. The pair is not additive.
+   * POSITION WITHIN THE SAME BASIC BLOCK IS NOT FREE. First-statement
+     is 357/72; last-statement in the SAME block is 358/80. Same block,
+     same two uses, one word apart -- so "a second basic block" is the
+     necessary condition, not the sufficient one.
+   * The order of the two asms relative to each other is worth nothing
+     (both 357/72, and the two streams are byte-identical -- checked,
+     not assumed, per this brief's "same score is not same stream").
+
+   ===================================================================
+   THE SIX CHANGES AFTER THE WORD GAP CLOSED, 72 -> 22 ROWS
+   ===================================================================
+
+   1. STATEMENT ORDER ON TWO CHAINED STORES -- 11 ROWS, AND stmtsweep
+   CANNOT SEE EITHER OF THEM. `stmtsweep' skips any statement holding a
+   call, a deref, `[' or `->', and it does not consider a CHAINED
+   assignment at all, so all three of case 1/2's
+   `*(s32 *)(q + A) = *(s32 *)(q + B) = <expr>;' statements are invisible
+   to it. Moving the `0xFFFD0000' one BELOW the `b->unk_10' one is worth
+   11 rows (72 -> 61); it is pure placement, the three offsets are
+   distinct and independent. The fault it fixes is a load shadow: the
+   candidate put the `0xFFFD0000' block in `lw 0xC($t0)'s shadow, the
+   target puts it in `lw 0x10($t0)'s, and source order is what picks.
+   Likewise `*(s16 *)(q + 0x52) = *(u16 *)(p + 0x50);' above
+   `*(s16 *)(q + 0x54) = f;' is 2 more rows (61 -> 59); they compose
+   additively.
+
+   2. CASE 1/2's LOOP COUNTER IS `k', NOT A COUNTER OF ITS OWN -- 15 ROWS,
+   AND IT IS A CROSS-VALUE MERGE, WHICH partsweep IS BLIND TO BY
+   CONSTRUCTION. `k' is the facing index, assigned unconditionally at the
+   top and dead after `dy = D_8006CCE8[k];', so `for (k = 2; k >= 0; k--)'
+   is legal and definitely-assigned. 59 -> 44 rows, and it closed the
+   ENTIRE facing-table prologue region (the hoisted `lui'/`addiu' pair for
+   D_8006CCE8, 4 position rows, and the `srl' temp's register) plus `c's.
+     **A FRESH counter `j' IS EXACTLY INERT AT 59.** So this is not
+     "separate the two loops' counters" -- the park's old table already
+     recorded that as free -- it is specifically the MERGE WITH `k'.
+     partsweep groups candidate sites by the EXPRESSION ASSIGNED, and `i'
+     is assigned `0` while this loop assigns `2`, so the two never land in
+     one group and the merge is outside its space. It reported "no
+     partition helps" on every base, correctly and uselessly.
+
+   3. `if (p)' DUPLICATED ARM AROUND `d = __builtin_abs(dd);' -- 5 ROWS.
+   devsweep proposed this and `p' is a PARAMETER, so the gate-2 check
+   passes trivially. It gives the `d' abs the target's THREE-WORD
+   two-register form (`bgez $s2 / addu $s3,$s2,$zero / negu $s3,$s3')
+   instead of the two-word in-place form, and takes the body to 0 position
+   rows. THE CONDITION VARIABLE IS THE WHOLE LEVER and the obvious choices
+   are wrong: `if (dd)' is 359/48 and `if (ee)' is 358/53, both WORSE in
+   words as well as rows, though both are definitely assigned. The same
+   device on the `e' abs is inert with `if (p)', 358/43 with `if (b)' and
+   360/48 with `if (c)'.
+
+   4. CASE 0's `q' IS A SEPARATE LOCAL -- 8 ROWS. The park used one name
+   `q' for the else-arm's `*(u8 **)(*(u8 **)(s + 0x60) - 0x14)' and for
+   case 1/2's `(u8 *)n + 0x20'. The target holds the first in `$v1' and
+   the second in `$s0', so they are NOT one quantity. A fresh `u8 *g;' is
+   44 -> 31 and closes `c's four rows with it. Reusing the already-dead
+   `w' instead of a fresh local is only 35 -- so here the SPLIT is worth
+   more than any merge, which is the opposite of entry 2 and in the same
+   function.
+
+   5. `do {} while (0)' AROUND THE `r(x)' ASM, TWICE -- 9 ROWS, AND THE
+   SECOND NESTING IS WORTH MORE THAN THE FIRST. One wrapper is 31 -> 30;
+   a second wrapper around the first is 30 -> 22. A THIRD is also 22, so
+   it saturates at two. This is `flow.c:2128's `reg_n_refs += loop_depth'
+   on `x's reference and nothing else -- no words either way -- and at
+   depth 2 it puts `x_raw' in `$s2' and `y_raw' in `$s4', which is the
+   target's assignment, and closes the whole loop region bar the `ori's.
+     Wrapping the `r(y)' asm the same way is 358 words EVERY WAY it was
+     tried (alone, both in one wrapper, both in separate wrappers), so
+     only `x' takes it. Wrapping the `if (p)' abs device, or either
+     `dd'/`ee' statement, is inert or 372 words.
+
+   ===================================================================
+   WHAT IS LEFT: 22 ROWS, AND THE 2 OPCODE ROWS ARE A SOLVED MECHANISM
+   WITH NO FREE CARRIER YET
+   ===================================================================
+
+   THE RESIDUE BY REGION. Every row is a hard-register choice except the
+   two `ori's and one `lhu' offset:
+
+     words  53,54,59   `r'  wants $s2, has $v1                   3 rows
+     words  103,106    `ori' vs `addiu'  (see below)             2 rows
+     words  171-187    `dd' wants $s2/has $a1; `ee' wants
+                       $s4/has $a0; `d' wants $s3/has $v1; and
+                       word 177 is the `e' abs's two-word form  11 rows
+     words  232-250    `f' and the `%lo(func_s03_800245B4)'
+                       address hold each other's register
+                       ($s3 <-> $s4), a clean 2-cycle            5 rows
+     word   257        `lhu 0xA($t0)' vs `lhu 0x14($t0)'         1 row
+
+   THE TWO `ori' ROWS -- MECHANISM PROVEN, CARRIER NOT FOUND. The target
+   emits `sll $v1,$v1,6 / addiu $s2,$v1,0x20' and this body emits
+   `sll / ori $s2,$v1,0x20'. The cause is `combine.c:3787-3795': "If we
+   are adding two things that have no bits in common, convert the addition
+   into an IOR" -- `nonzero_bits' of `(ashift X 6)' has bits 0-5 clear and
+   0x20 is bit 5, so the test passes, `recog' then fails on
+   `(and (ior (ashift X 6) 32) 0xffff)' and `find_split_point' splits it
+   back into `sll' + `ori'. It is the `andi 0xFFFF' MASK that drags the
+   `plus' into the combined pattern: the SAME `(v << 6) + 0x20' at the two
+   `b->unk_00'/`b->unk_04' sites, whose consumer is `sll 16' and not an
+   `andi', already emits `addiu' in this body and matches the target at
+   both (listing 0x80024330 and 0x80024360 -- the target has `addiu' at
+   all FOUR sites).
+     **A SECOND USE OF THE RAW VALUE BLOCKS IT, AND THAT IS MEASURED.**
+     With `s32 xr, yr;' holding the un-truncated coordinate and a
+     `__asm__("" ::"r"(xr))' / `r(yr)' giving each a second use, the
+     opcode partition goes to **ZERO** -- both `ori's become `addiu'. But
+     it costs 2 words (359/37), so the USE is right and the CARRIER is
+     wrong, exactly as `func_b05_80174228' recorded for the pure input.
+     **That is the next axis: a FREE second reference to the raw value.**
+   SPELLINGS MEASURED AND REJECTED FOR THE `ori' (all on the 30-row base
+   unless noted; canary-interleaved):
+     | spelling                                          | words | rows |
+     |---------------------------------------------------|-------|------|
+     | `s32 xr,yr;' + `x = xr;'  (raw named, ONE use)    |  357  |  30  |
+     | `x = (...)*0x40;' then `x += 0x20;'  (split stmt) |  357  |  30  |
+     | `s32 x,y;' + `(u16)' casts at all 4 call sites    |  358  |  44  |
+     | shared-name intervening set (see below)           |  358  |  46  |
+     | the same + the plus writing back into `dd'        |  358  |  46  |
+     | `s32 xr,yr;' + `asm r(xr)'/`r(yr)'  -> 0 OPCODE   |  359  |  37  |
+   The first two leave the opcode count at 2, so naming the raw and
+   splitting the statement do NOT block the fold -- only a genuine second
+   USE does. `can_combine_p's `use_crosses_set_p' route
+   (`combine.c:928-930') was derived and tried both ways -- make both
+   coordinate bases share one name so each shift's source register is set
+   between the shift and the add -- and it is 358/46 with the opcode count
+   UP at 4, so that lever does not reach this fold.
+
+   WHAT WAS RE-MEASURED AND IS NOW INERT. The dispatcher's rule that a
+   park's rejected rows go stale when the allocation moves paid again, in
+   both directions. All four of these read 357/31 -- EXACTLY the base, no
+   better and no worse -- on the 31-row body:
+     * `r' merged into `dd'              (was 339/-- , historical)
+     * `r' merged into `d'
+     * `d' merged into `i'               (356/50 on the 44-row body: it
+       was a WORD-SHORT REGRESSION two changes earlier and is free now)
+     * `dd'/`ee' naming the loop's raw coordinates (50 rows on the
+       44-row body, 59 on the 59-row body)
+   And re-measured on the 59-row body, against the old header's claims:
+     * `s32 xr,yr;' + `x = (u16)xr;' four locals  357/59 (was 339/211)
+     * a FRESH second loop counter                357/59 (was 339/208)
+     * `s32 x,y;' + casts at the call sites       358/72 (was 339/211)
+   None of them is the 339-word body any more; the old table's numbers are
+   not comparable and should not be quoted.
+
+   ONE NEGATIVE WORTH KEEPING, because it refutes the obvious reading of
+   this park's own mechanism. Naming the raw coordinates `dd'/`ee' gives
+   them a reference in the post-loop tail -- a genuine second basic block
+   -- and WITHOUT the two asms that body is **339 words / 194 rows**,
+   i.e. exactly the undeviced body. So the thing the asms buy is a second
+   block for `x' and `y' THEMSELVES; a second block for the raw values
+   does nothing, and "reference in two basic blocks" is not a property you
+   can satisfy with whichever nearby value is convenient.
+
+   MEASURED ON THE 22-ROW BODY AND REJECTED (canary-interleaved; the
+   canary read 357/22 before and after every batch):
+     | change                                            | words | rows |
+     |---------------------------------------------------|-------|------|
+     | THIRD `do {} while (0)' around the `r(x)' asm     |  357  |  22  |
+     | `do {} while (0)' around `*(q+0x54) = f;'         |  357  |  25  |
+     | the same, double-nested                           |  357  |  25  |
+     | `do {} while (0)' around `n->unk_10 = ...245B4;'  |  357  |  28  |
+     | `do {} while (0)' around `*(b+0xA) = r;'          |  357  |  22  |
+     | `do {} while (0)' around `*(p+0x50) = d * 12;'    |  358  |  40  |
+     | `do {} while (0)' around the `if (p)' abs device  |  357  |  22  |
+     | `do {} while (0)' around `e = abs(ee);'           |  357  |  22  |
+     | `do {} while (0)' around `ee = ...;'              |  359  |  32  |
+     | `do {} while (0)' around both `dd'/`ee' stmts     |  372  | 156  |
+     | `s32 f;' declared above `s32 d;'                  |  357  |  22  |
+     | `s32 dd; s32 ee;' declared above `s32 d; s32 e;'  |  357  |  22  |
+     | `s32 f;' declared above `s32 i;'                  |  357  |  22  |
+   Note the wrapper around `*(q + 0x54) = f;' DOES bite -- it takes the
+   register-only count from 18 to 17 -- but pays 4 position rows for it,
+   so `f's register is reachable and the carrier is again wrong.
+   **DECLARATION ORDER IS INERT ON THIS BODY, all three permutations.**
+   That is expected rather than surprising and is worth saying once: the
+   `func_b05_80174228' lever works through `reload1's `alter_reg' walking
+   pseudos in regno order, so it only moves SPILL SLOTS -- and all four of
+   this body's slots (`o' 0x20, `dx' 0x24, `dy' 0x28, `b' 0x5C) already
+   match the target. There is no spill left to reorder.
+
+   SWEEP STATE AT HAND-BACK -- READ THE SCOPE, IT IS NOT UNIFORM. Every
+   sweep was re-run after EVERY change that landed, each with its own
+   AZURE_SCRATCH, and each printed its own base, so no number is
+   contaminated. On the 22-row body `widthsweep', `stmtsweep',
+   `partsweep' and `refsweep' ALL printed `base 22 rows, 357/357 words'
+   and ALL came back EMPTY -- refsweep over 23 names and 3171 insertion
+   points, "no cancelled pair helps". So four of the five are genuinely
+   exhausted on the final body, not merely unrun. devsweep's
+   finds were gated by hand and MOST OF THEM ARE UNDEFINED BEHAVIOUR --
+   `if (k)' and `if (x)' duplicated arms around `s = *(u8 **)p;', the
+   FIRST statement of the function, where neither `k' nor `x' is assigned
+   yet, and `if (d)' around a case-1/2 statement where `d' is assigned
+   only in case 0's tail. Its `best.c' carried one of those on every run.
+   The two safe finds -- `if (p)' and the `do {} while (0)' -- are in the
+   body above. **Do not take devsweep's best.c here.**
+
+   AND THE UB FINDS WERE SPLIT OUT AND PRICED, which is the only way to
+   know whether the rows are real. On the 22-row body devsweep reaches
+   **14 rows** with two `if (d)' duplicated arms in case 1/2 -- around
+   `n = func_8003FD64(0x201, D_80083498);' (19 rows) and around
+   `*(s16 *)(q + 0x4C) = rand() & 0xFFF;' (14 rows). `d' IS NOT ASSIGNED
+   ON ANY PATH THAT REACHES CASE 1/2: its only assignment is in case 0's
+   tail, and the switch dispatches on `*(s16 *)(p + 0xA)', so reaching
+   case 1 or 2 means case 0 did not run. Both are undefined behaviour.
+   Re-placed on definitely-assigned conditions at the SAME two sites:
+     | condition at `n = func_8003FD64(...)'             | words | rows |
+     |---------------------------------------------------|-------|------|
+     | `if (f)'   (assigned just above the loop)         |  357  |  27  |
+     | `if (k)'   (the loop counter)                     |  357  |  27  |
+     | `if (d)'   UNDEFINED -- do not use                |  357  |  19  |
+     | `if (f)' at the `rand()' site                     |  357  |  22  |
+   So the 8 rows are THE UNINITIALISED READ, not the free reference --
+   the same finding this brief records for `func_s62_80024DAC' and
+   `func_800ADE74', now confirmed a third time on a third park. `if (f)'
+   was the interesting one to try, because `f' is precisely the variable
+   whose register is wrong in that region, and it is a 5-row REGRESSION.
+   **There is no safe body at 14 rows. The honest floor devsweep offers
+   here is the 22 in this file.**
+     devsweep RAN TO COMPLETION and its own final answer is
+     `final 14 rows, 357/357 words' with devices
+     "do-while around `__asm__("" ::"r"(x));' | if (d) duplicated arm
+     around `*(s16 *)(q + 0x4C) = rand() & '" -- i.e. one device that is
+     already in the body above and one that is undefined behaviour. So
+     ALL FIVE SWEEPS ARE NOW EXHAUSTED ON THE 22-ROW BODY: four empty,
+     and devsweep's entire remaining margin is an uninitialised read.
+     The residue from here is the register assignment and the two `ori's,
+     and neither is reachable by any sweep in the toolbox.
+
+   --- PREVIOUS UPDATE, agent-xpark, 2026-12-01: 339/208 -> 359/76 ---
 
    DISPATCHER, same day: THE SPLICE DEFECT THIS PARK FOUND IS NOW FIXED IN
    THE TOOLS, so `parksplice' yields 359 words / 76 rows directly and the
@@ -262,6 +585,7 @@ void func_s03_80024020(u8 *p, UnkVec *b, u8 *c)
     u8 *o;
     u8 *w;
     u8 *q;
+    u8 *g;
     u16 x;
     u16 y;
     s32 i;
@@ -316,10 +640,16 @@ void func_s03_80024020(u8 *p, UnkVec *b, u8 *c)
                 if ((s16)func_800A4688h(x, y, func_800BCB04(x, y, -0x400),
                                         *(s16 *)(s + 0x2A), *(u32 *)(s + 0x60)) != 0)
                 {
-                    __asm__("" ::"r"(x));
-                    __asm__("" ::"r"(y));
                     break;
                 }
+                do
+                {
+                    do
+                    {
+                        __asm__("" ::"r"(x));
+                    } while (0);
+                } while (0);
+                __asm__("" ::"r"(y));
                 i++;
                 ay += dy;
                 ax += dx;
@@ -329,10 +659,10 @@ void func_s03_80024020(u8 *p, UnkVec *b, u8 *c)
         }
         else
         {
-            q = *(u8 **)(*(u8 **)(s + 0x60) - 0x14);
-            s[0x72] = q[0x24];
-            s[0x73] = q[0x25];
-            if ((*(u16 *)(q + 0x14) & 0x8000) != 0 && (*(u16 *)(c + 0x14) & 0x8000) != 0)
+            g = *(u8 **)(*(u8 **)(s + 0x60) - 0x14);
+            s[0x72] = g[0x24];
+            s[0x73] = g[0x25];
+            if ((*(u16 *)(g + 0x14) & 0x8000) != 0 && (*(u16 *)(c + 0x14) & 0x8000) != 0)
             {
                 *(s16 *)(p + 0xA) = 3;
                 break;
@@ -340,7 +670,14 @@ void func_s03_80024020(u8 *p, UnkVec *b, u8 *c)
         }
         dd = *(s8 *)(s + 0x72) - o[0x24];
         ee = *(s8 *)(s + 0x73) - o[0x25];
-        d = __builtin_abs(dd);
+        if (p)
+        {
+            d = __builtin_abs(dd);
+        }
+        else
+        {
+            d = __builtin_abs(dd);
+        }
         e = __builtin_abs(ee);
         if (d < e)
         {
@@ -362,7 +699,7 @@ void func_s03_80024020(u8 *p, UnkVec *b, u8 *c)
         {
             f = -1;
         }
-        for (i = 2; i >= 0; i--)
+        for (k = 2; k >= 0; k--)
         {
             n = func_8003FD64(0x201, D_80083498);
             if (n != NULL)
@@ -370,16 +707,16 @@ void func_s03_80024020(u8 *p, UnkVec *b, u8 *c)
                 n->unk_10 = (u32)func_s03_800245B4;
                 func_8004491C(n, (u32)func_s03_80024A1C);
                 q = (u8 *)n + 0x20;
-                *(s16 *)(q + 0x54) = f;
                 *(s16 *)(q + 0x52) = *(u16 *)(p + 0x50);
+                *(s16 *)(q + 0x54) = f;
                 *(s16 *)(q + 0x4C) = rand() & 0xFFF;
                 *(s16 *)(q + 0x4E) = *(u16 *)((u8 *)b + 0xA);
                 *(s32 *)(q + 0x4) = b->unk_00;
                 *(s32 *)(q + 0x8) = b->unk_04;
                 *(s32 *)(q + 0xC) = 0;
                 *(s32 *)(q + 0x10) = *(s32 *)(q + 0x1C) = b->unk_0C;
-                *(s32 *)(q + 0x18) = *(s32 *)(q + 0x24) = 0xFFFD0000;
                 *(s32 *)(q + 0x14) = *(s32 *)(q + 0x20) = b->unk_10;
+                *(s32 *)(q + 0x18) = *(s32 *)(q + 0x24) = 0xFFFD0000;
                 *(s16 *)(q + 0x50) = *(u16 *)((u8 *)b + 0xA);
                 *(u8 **)((u8 *)n + 0x20) = p;
                 *(s16 *)(q + 0x56) = *(u16 *)(p + 0xA) - 1;
