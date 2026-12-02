@@ -2724,3 +2724,39 @@ which it fails.
   word and two rows tonight, and it was caught only because an agent re-ran its
   CLOSING verification from a pristine splice instead of trusting its opening
   figure.
+
+* **READ A "FLAT" AXIS FOR THE OTHER METRIC BEFORE CLOSING IT.** A park recorded
+  a pointer's name count as flat -- eight names, five, four and three different
+  two-way splits all reading the same ROWS -- and closed the axis. Read for
+  WORDS the same table says one local PER CONVERTED SITE is a word cheaper,
+  **-1 word / +1 row at every subset size**, which turned a cell closed as "one
+  word long, out of reach" into a word-exact body. Every sweep here reports
+  `(words, rows)`; a verdict of "flat" that was formed on one of them has not
+  examined the other. The same trap in reverse is the two-sided sweep entry
+  above: a row-gated search cannot see a word-payer.
+
+* **RE-PRICE EVERY LIVE-RANGE SPLIT AFTER AN ALLOCATION MOVE, EVEN ONE THE PARK
+  CLOSED WITH A MECHANISM.** Giving a second loop its own copy of a name
+  measured **nine rows WORSE** on one body, and the park concluded "the lever is
+  not split-every-two-set-name, it is these two names specifically" -- a
+  mechanism-shaped conclusion from one measurement. Four allocation moves later
+  the same split is **+0 words and -13 rows**, the largest single row find of
+  its visit, and it composes uniformly across a 1022-cell lattice. That is the
+  seventh direction the stale-table rule has paid in. **And assert the
+  reference count when you rename**: a blind rename also rewrites the comments,
+  which on these parks discuss the old name constantly.
+
+* **WHEN A CLOSURE AND A CONTRADICTING DUMP BOTH LOOK RIGHT, THE TWO MAY BE
+  ABOUT DIFFERENT QUANTITIES -- CHECK BEFORE GENERALISING.** A park closed a
+  register route saying the target's value was "a spilled local whose reload
+  register happens to be callee-saved". I read region 0, saw a prologue
+  callee-save with a parameter written into it, and re-opened the closure. **A
+  full stack-slot trace of both streams showed the target does BOTH things, to
+  two different quantities**: one value lives in a callee-saved register, a
+  second is spilled and reloaded into a callee-saved one, a third is spilled and
+  reloaded into a caller-saved one. The park's note was exactly right about the
+  quantity it was written about, and my reading was right about a different one
+  -- I re-opened a correct closure **one quantity too far**. Both builds used
+  nine callee-saved registers and the same frame size; the only difference was
+  which of two quantities got the register. **Trace every candidate's slot and
+  register before concluding a park's register note is wrong.**
