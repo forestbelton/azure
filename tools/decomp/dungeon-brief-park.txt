@@ -1284,7 +1284,18 @@ resort, flag every one". It is now split on a line that is easy to apply:
        is ideal, since it already exists, already ends in the loop-back
        branch, and gives the same second-block reference. Word-exact on the
        first try there.
-    3. **Its CARRIER may not be free even when the device is.** A fresh local
+    3. **IT TERMINATES reorg's BACKWARD DELAY-SLOT SCAN.** `stop_search_p`
+       (`reorg.c:684`) ends `fill_simple_delay_slots`' backward walk on
+       `asm_noperands (PATTERN (insn)) >= 0` (`:709`) -- **true for an EXTENDED
+       asm too, so a register tie stops the scan exactly as a bare
+       `__asm__("")` does.** So an asm device can only help a delay slot from
+       BEFORE the insn it is meant to release, or from a block the scan never
+       enters; any device placed BETWEEN a branch and that insn is wasted, and
+       so is every "vary the tie's position" cell with it. Measured twice on
+       `func_s65_8002458C` before being read from source: a tie that moved the
+       candidate insn to a position the park's own table called eligible still
+       left the slot empty.
+    4. **Its CARRIER may not be free even when the device is.** A fresh local
        created to carry a reference can itself be desirable to hoist, cross
        the calls and spill -- 3 words on `func_b05_80174228`, where the answer
        was an EXISTING statement moved rather than a new local.
