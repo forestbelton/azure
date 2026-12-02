@@ -1,15 +1,21 @@
 /* PARK: func_s27_80024E64, csrc/ovl_dng_s27.c, agent-h40, 2026-11-23.
 
-   TARGET 650 words. LIVE BODY IS NOW **WORD-EXACT**: 650 words, 139 ALIGNED
-   DIFFERENCES (tools/decomp/aligndiff.py; ovlverify reports 305 masked on the
+   TARGET 650 words. LIVE BODY IS **WORD-EXACT**: 650 words, 122 ALIGNED
+   DIFFERENCES (tools/decomp/aligndiff.py; ovlverify reports 287 masked on the
    same body, which is the same body with words transposed inside three arms).
    1 member, 650 words (tools/decomp/dngfam.py), so no replication value -- it
    is worth its own 650 words.
 
-   THE SIX-WORD GAP IS CLOSED AND ITS CAUSE IS SETTLED -- SEE THE
-   CROSS-JUMPING PASS, 2026-12-01, AT THE BOTTOM. The 139 rows are the first
-   row count this park has ever had that MEANS anything, because every earlier
-   figure was taken six words short. Rank from 139, not from 152 or 145.
+   THE COMPENSATION WARNING THIS PARK CARRIED IS DISCHARGED. 650 used to be
+   reached with the 0x40000 window at 10/10/0 against the target's 9/8/3 --
+   word-exact by compensation, not by shape. The window is now 9/8/3 and
+   INSTRUCTION-FOR-INSTRUCTION IDENTICAL to the target across built 232..253,
+   with arm2 (built 243..250) now REGISTER-EXACT as well. Rank from 122, not
+   from 139, 152 or 145. See VOLATILE-DEPENDENCE PASS, 2026-12-01 (second pass
+   of the day), at the bottom -- it also REFUTES the stated cause the park
+   gave for the tail. 139 -> 122 came from three changes, all priced there:
+   the volatile tail + in-place `aa' pair (-5), an `if (aa)' duplicated arm
+   (-10) and an `i++/i--' cancelled pair (-2); the word count never left 650.
 
    THE FUNCTION OWNS jtbl_s27_80024028, TEN ENTRIES, one per case 0..9, and
    case 0 FALLS THROUGH into case 1. Entries, in order:
@@ -315,6 +321,9 @@
      asm at end of `else' + split tail (no asm)       650 w, 139
      asm at end of `else' + tail reorders             651-652 w, 140-143
 
+   [SUPERSEDED 2026-12-01 by the VOLATILE-DEPENDENCE PASS below: the window
+   described here is now 9/8/3 and the three faults named here are all fixed.
+   Kept because the per-fault prices are still the measurements.]
    THE LIVE BODY IS WORD-EXACT BY COMPENSATION, NOT BY SHAPE, AND THE NEXT
    AGENT SHOULD KNOW IT. With the asm at the end of the `else' arm the window
    is arm1 10 / arm2 10 / tail 0 = 20, against the target's 9 / 8 / 3 = 20.
@@ -340,7 +349,10 @@
    9 (tail -> 3, arm2 -> 8, falls through). 9+8+3 = 20. Everything but the
    last clause is in hand.
 
-   WHY THE EXACTLY-THREE TAIL RESISTED, AND IT IS A CONCRETE NEXT LEVER.
+   WHY THE EXACTLY-THREE TAIL RESISTED. ** THE DIAGNOSIS IN THIS PARAGRAPH IS
+   WRONG. IT IS REFUTED BOTH FROM SOURCE AND BY MEASUREMENT -- SEE THE
+   VOLATILE-DEPENDENCE PASS BELOW. ** Kept verbatim because it is the claim a
+   later session has to not re-derive:
    Putting the `__asm__("")' between the add and the store (`h = p+0xA + 1;
    asm; p+0xA = h;') DOES stop the sched1 hoist -- the dump order comes back
    to source order -- and it SHOULD leave the walk matching exactly the three
@@ -365,6 +377,246 @@
    cannot buy the shape, because whichever order you write, sched1 puts the
    load first and the result is case 8's sequence again.
 
+   VOLATILE-DEPENDENCE PASS, 2026-12-01 (second pass of the day):
+   650/134 AND THE 0x40000 WINDOW IS NOW SHAPE-EXACT AT 9/8/3.
+
+   Verified first: the park as it stood re-spliced from pristine committed
+   `csrc/ovl_dng_s27.c' at exactly 650 words / 139 aligned, and the window at
+   arm1 10 / arm2 10 / tail 0 against the target's 9 / 8 / 3. Everything
+   below was measured on an `onefunc.py' standalone that reproduces the unit
+   byte for byte (650/139 baseline, canary interleaved between every batch,
+   every canary read 650/139), and the final body was re-measured by
+   re-splicing THIS park into a fresh pristine unit copy: 650 words, 134
+   aligned, ovlverify 292 masked.
+
+   THE WHOLE RESIDUE WAS ONE SCHEDULING FACT, AND THE PARK'S STATED CAUSE WAS
+   NOT IT. Two independent refutations of "the two stores have different RTX
+   forms, so rtx_renumbered_equal_p rejects the third insn":
+
+     (1) FROM SOURCE. jump.c:4233-4287 -- rtx_renumbered_equal_p's FIRST
+         branch is entered when EITHER side is a REG **or a SUBREG of a REG**,
+         on both sides. It then compares only GET_MODE and the renumbered
+         hard register (`reg_x == reg_y && word_x == word_y'), and
+         reg_renumber is -1 for a hard reg so a post-reload
+         `(subreg:HI (reg:SI 2 v0) 0)' and `(reg:HI 2 v0)' BOTH reduce to
+         (2, word 0) and compare EQUAL. The subreg/reg difference cannot
+         reject anything.
+     (2) BY MEASUREMENT, in this very body. The WALK branch's tail
+         (`p+0xA = 8; p+0x10 = 0; p+0x16 = 0;') cross-jumps THREE DEEP into
+         case 9 in the same compilation -- `j $L104' with `li $2,8' in the
+         delay slot and $L104 sitting on case 9's `sh $2,10($19)' -- and its
+         store IS `(reg:HI 2 v0)' against case 9's. Giving case 9's `7' an
+         SImode origin so its store becomes a subreg too is EXACTLY INERT
+         (650 w, 139, unchanged) and does not move the locked-on tail either
+         (653 w, 144 with the tail barrier, same as without the c9 change).
+
+   WHAT IT REALLY WAS: sched1's PRIORITY, read off the `.sched' dump.
+   Basic block 35 (`from 646 to 661'), the locked-on tail, five insns:
+
+     ;; insn[ 649]: priority =    1   lhu  p+0xA
+     ;; insn[ 651]: priority =    2   addu +1
+     ;; insn[ 653]: priority =    2   sh   p+0xA
+     ;; insn[ 656]: priority =    1   sh   p+0x10 = 0
+     ;; insn[ 659]: priority =    1   sh   p+0x16 = 0
+     ;; ready list at T-2: 653 (2) 656 (1) 659 (1), now 653 659 656
+
+   sched.c schedules BACKWARD, T-1 first, and at T-2 it takes the highest
+   priority in the ready list. priority() (sched.c:1455) accumulates
+   `priority(pred) + insn_cost(pred) - 1' over LOG_LINKS, so only a LOAD
+   (cost 2) raises it: the lhu/addu/sh chain prices at 2 and the two
+   constant stores, which have NO LOG_LINKS AT ALL, price at 1. So `sh p+0xA'
+   is always taken at T-2 and the two zero stores always land in the load's
+   delay -- forward order [lhu, sh0x10, sh0x16, addu, sh0xA], which is
+   byte-identical to case 8's tail, so jump2 merges all five and the block
+   keeps 0 own words. THIS IS INDEPENDENT OF THE SOURCE ORDER OF THE THREE
+   STATEMENTS, which is why all five reorderings in the table above failed,
+   and it is why no barrier can fix it: a barrier insn placed between the add
+   and the store stops the hoist but then STOPS THE CROSS-JUMP WALK at two,
+   and it also eats the load-delay fill (a real `nop', +1 word) and takes the
+   `j''s delay slot, so even a three-deep merge would leave FOUR own words.
+
+   THE FIX IS A DEPENDENCE, NOT A BARRIER. The three stores need memory
+   dependences on each other so sched1 cannot reorder them at all; then the
+   emitted order is the source order [lhu, addiu, sh0xA, sh0x10, sh0x16], the
+   backward walk matches case 9's three stores exactly and stops at
+   `addiu $v0,$v0,1' vs `addiu $v0,$zero,7', and the load-delay gap is filled
+   by the `j' that cross-jumping creates. sched.c's output_dependence (and
+   true_/anti_dependence, all three the same shape at sched.c:852/880/902)
+   SHORT-CIRCUITS TO CONFLICT on `MEM_VOLATILE_P (x) && MEM_VOLATILE_P (mem)'
+   BEFORE memrefs_conflict_p is consulted. So spelling all three stores
+   `volatile' buys the dependence with NO INSN AT ALL:
+
+     *(volatile s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+     *(volatile s16 *)(p + 0x10) = 0;
+     *(volatile s16 *)(p + 0x16) = 0;
+
+   It has to be ALL THREE. `volatile' on only the two zero stores leaves
+   `sh p+0xA' independent and measures 644 w, 145 -- the pre-asm baseline.
+
+   THIS IS A NEW CATALOGUE ENTRY AND IT IS THE CONVERSE OF ONE ALREADY THERE.
+   docs/matching-levers.md:44312, "`read_dependence' NEEDS *BOTH* MEMREFS
+   VOLATILE", concludes that "marking one read `volatile' does not pin it
+   against the others". That is right for READS -- read_dependence
+   (sched.c:825) is nothing but the conjunction. For STORES it inverts:
+   output_dependence (sched.c:895) tests
+   `MEM_VOLATILE_P (x) && MEM_VOLATILE_P (mem) || (memrefs_conflict_p ...)',
+   so making a WHOLE GROUP of stores volatile pins them in source order
+   against each other for free, whatever their offsets, and that is the only
+   way found to stop sched1 reordering provably-disjoint constant stores.
+   Suggested title: VOLATILE PINS STORES AGAINST EACH OTHER BUT NOT READS --
+   output_dependence SHORT-CIRCUITS BEFORE memrefs_conflict_p.
+   A SECOND NEW ENTRY, from the same pass: rtx_renumbered_equal_p
+   (jump.c:4233) TREATS `(subreg:HI (reg:SI N) 0)' AND `(reg:HI M)' AS EQUAL
+   when both renumber to the same hard register, so a subreg/reg difference
+   is NEVER a reason a cross-jump stops. A park claimed it was, for a week.
+
+   AND THE in-place `aa' SPELLING NOW PAYS, WHICH IS THE PAIRED-CHANGE SHAPE.
+   The park already knew `aa = b+0xA; aa -= 0x10;' reproduces the target's
+   arm1 prefix exactly and cost a word alone (650 -> 649). With the volatile
+   tail it is worth 7 ROWS and is free: the tail's +3 and arm2's -2 pay for
+   arm1's -1. Neither change reaches 134 without the other.
+
+   THE SWEEP, ALL ON THE 650/139 BODY, CANARY-INTERLEAVED:
+
+     the park's own body (baseline)                   650 w, 139
+     volatile x3 + in-place aa + else-arm asm         650 w, 134  <-- LIVE
+     volatile x3 + else-arm asm                       651 w, 141
+     volatile x3, no asm                              647 w, 141
+     volatile x3 + in-place aa, no asm                646 w, 141
+     volatile on the two zero stores only             644 w, 145
+     case 9's `7' given an SImode origin (alone)      650 w, 139  (inert)
+     tail split via fresh `s32' + asm before store    653 w, 144
+     tail split via fresh `u16' + asm before store    653 w, 144
+     tail split via fresh `s16' + asm before store    653 w, 144
+     tail split via `h' + asm before store            653 w, 144
+     asm after the p+0xA store                        654 w, 145
+     tail DUPLICATED into both arms, no asm           648 w, 145
+     tail duplicated into both arms + else-arm asm    650 w, 139  (inert)
+     tail duplicated + in-place aa, no asm            647 w, 142
+     tail duplicated + in-place aa + else-arm asm     649 w, 140
+     (control) the if/else rebuilt verbatim + asm     650 w, 139  (inert)
+     (control) the if/else rebuilt verbatim, no asm   644 w, 145
+
+   TWO OLDER FIGURES RE-MEASURED AND BOTH REPRODUCE EXACTLY, so the tables
+   above them are trustworthy on this body: the 2026-11-23 "abs() on blocks 0
+   and 1" best reads 644 w, 145 again (the two `no asm' controls), and the
+   2026-12-01 "asm at end of the `else' arm" live body reads 650 w, 139 again.
+
+   TAIL DUPLICATION IS NOT THE ANSWER BUT IT IS INSTRUCTIVE: putting a copy
+   of the three statements in each arm does fix arm2 (10 -> 8, it no longer
+   needs a `j'+delay to reach the tail) but sched1 still hoists inside each
+   arm's bigger block, so both copies still merge five-deep into case 8's
+   tail. The `volatile' route gets arm2's two words for free, because once
+   the tail owns three words arm2 FALLS THROUGH into it exactly as the target
+   does.
+
+   THE ELSE-ARM `__asm__("")' IS STILL LOAD-BEARING and still a cross-jump
+   blocker for (A): without it arm1 and arm2 merge and arm1 collapses to 6
+   words (647 w, 141). Its placement is still the whole value.
+
+   WHAT IS LEFT, 122 ROWS: MOSTLY THE REGISTER EXCHANGE, PLUS ONE REAL ORDER
+   FAULT. The park's old "every remaining row is the same register exchange"
+   is NOT true any more -- see leads (a)-(c) below, which are about values and
+   positions, not registers.
+   Walking the aligned rows and taking (target index - built index): 0 to
+   built 177, then local wobbles that all return to 0 -- +-1 at 178..212 (the
+   abs blocks), +1 at 286..321 (the D_8006CCD8/D_8006CCE8 index pairs),
+   and ONE real excursion at built 336..349 / target 339..353 (deltas
+   3, 4, 7, 4) in the `(bx << 16) >> 10' stack-target construction, which
+   comes back to 0 by built 580. The 0x40000 window contributes NO rows of
+   position at all any more -- the profile is flat from built 234 to 286.
+   Row kinds: 74 R, 18 +, 16 -, 14 X.
+   So the next move is either the $v0/$v1-and-$a1/$a2 exchange the park has
+   always named, or the built 336..349 transposition, which is the only place
+   left where the two streams disagree about ORDER rather than about
+   registers.
+
+   THREE UNMEASURED LEADS IN THAT 336..349 BLOCK, all read off the listing and
+   NONE of them tried yet. They are about the stack-target construction
+   (`tt = (u8 *)&targ' and the three `tt + 0x2/0x6/0xA' stores):
+
+     (a) THE TARGET KEEPS A SECOND STACK POINTER. Target 337 is
+         `addiu $a3, $sp, 0x12' -- the address of `targ + 2' -- computed
+         before the first store and alongside the `$a2 = $sp + 0x10' the park
+         already knows about. This body computes no such thing. That is the
+         shape of a SEPARATE `s16 *' walking pointer over the three halfword
+         fields, e.g. `s16 *tv = (s16 *)(tt + 0x2);' with the stores spelled
+         `tv[0] / tv[2] / tv[4]'. Price it against the whole block.
+
+     (b) THE TARGET DOES NOT RELOAD WHAT IT JUST STORED. Right after
+         `sh $a1, 0x2($a2)' the target has `sll $a1,$a1,16 / sra $a1,$a1,16'
+         (targets 347, 348) -- it sign-extends the value still in the
+         register. This body re-reads the slot with `lh' for the following
+         `d = b+0x2 - tt+0x2'. So the target's source almost certainly holds
+         that component in a LOCAL and subtracts the local, not the memory.
+
+     (c) THE TARGET READS D_8006CCD8/D_8006CCE8 WITH `lh' AND THIS BODY WITH
+         `lhu' (built 337 and 350 against targets 341 and 354), inside the
+         stack-target block only -- the walk loop's reads agree. The source
+         here is already `*(s16 *)(k + (s32)D_8006CCD8)', so the sign
+         extension is being folded away because `(x + 1) << 5' truncated to
+         HImode cannot see it. This is the "A SECOND SET IS WHAT KEEPS A SIGN
+         EXTENSION ALIVE" family (leverindex.py --grep "SIGN EXTENSION");
+         the three entries to read first are
+         `A SECOND SET IS WHAT KEEPS A SIGN EXTENSION ALIVE' (:30304),
+         `A WIDE `s32' TEMPORARY KEEPS A SIGN EXTENSION force_to_mode WOULD
+         OTHERWISE DELETE' (:30032) and
+         `AN `s16' LOCAL WHOSE WIDENING IS ITS OWN STATEMENT PUTS THE SIGN
+         EXTENSION AT THE JOIN' (:28501).
+         (a), (b) and (c) may well be ONE change -- naming the component.
+
+   SWEEPS RE-RUN THREE TIMES, AND THEY COMPOSED TWICE. Every earlier sweep
+   negative in this park was scoped to a different body, so all five were
+   re-run after each change until all five came back empty:
+
+     cycle 1, on 134:  devsweep  134 -> 124   `if (aa)' duplicated arm
+                       widthsweep             a WRONG find, see below
+                       refsweep               CRASHED, see below
+                       stmtsweep, partsweep   empty
+     cycle 2, on 124:  refsweep  124 -> 122   `i++/i--' before `if (e != NULL)'
+                       widthsweep             the same WRONG find
+                       devsweep, stmtsweep, partsweep   empty
+     cycle 3, on 122:  ALL FIVE EMPTY -- including widthsweep, which no longer
+                       even proposes the `e' change, so that "find" was a
+                       coincidence of the 134/124 bodies and not a lever.
+
+   Both finds were verified serially, with a baseline canary measured
+   immediately before and after each, every canary reading the body's own
+   figure. Both are devices with no instruction: the word count stays 650.
+
+   THE `if (aa)' DEVICE PASSES THE DEFINITELY-ASSIGNED GATE, which devsweep
+   cannot check. It sits in the locked-on branch, after the 0x40000 if/else
+   that writes b+0x16 -- and `aa' is assigned in BOTH arms of that test, which
+   is unconditional on every path reaching the device. (Two of three such
+   finds on func_800ADE74 read an uninitialised local; this one does not.)
+   It is worth 10 rows and it is what makes arm2 register-exact.
+
+   refsweep CRASHED IN ITS OWN ERROR PATH -- A TOOL DEFECT, NOT A PARK ONE.
+   `tools/decomp/refsweep.py:237-238' prints
+   `"%s: standalone measures %d/%d against the unit's %d/%d -- NOT using it"'
+   with only `(orows, ow, rows, w)' -- FIVE conversions, FOUR arguments, `func'
+   missing -- so when the standalone does NOT reproduce the unit it dies with
+   `TypeError: not enough arguments for format string' instead of falling back
+   to sweeping the unit. That branch had evidently never fired before. The fix
+   is `% (func, orows, ow, rows, w)'. NOT APPLIED HERE: tools/decomp is shared
+   and other agents were running sweeps out of it at the time.
+   What made the branch fire was MY OWN concurrent measuring during the sweep,
+   which is the hazard the brief names; re-run serially it read the base
+   correctly and found the 2-row pair.
+
+   widthsweep REPORTS A 1-ROW FIND THAT IS WRONG, AND IT IS WRONG ON
+   SEMANTICS, NOT ON SCORE -- DO NOT APPLY IT. It proposes `u8 *e' -> `s32 *e'
+   in case 6's release loop, and reported 133 rows / 650 words "verified
+   against the real unit". `e' is only used as `*(s16 *)(e + 0x1E)', so
+   changing its pointee scales the offset by 4: the body then emits
+   `lhu $v0, 120($v1)' / `sh $v0, 120($v1)' where
+   asm/nonmatchings/ovl_dng_s27/func_s27_80024E64.s:645 and :649 have
+   `lhu $v0, 0x1E($a0)' / `sh $v0, 0x1E($a0)'. Re-measured here the same
+   change reads 650 w, 138 -- not 133 -- so its row figure does not even
+   reproduce; but the offset is the reason to reject it either way. This is
+   the devsweep/permuter gate-2 class arriving from WIDTHSWEEP, which the
+   park/brief notes had only ever recorded for the other two tools.
+
    THE JUMP TABLE IS UNCHANGED. `$L183' in the generated `.s' is still ten
    `.word's behind `.align 3' in `.rdata', same ten labels in the same order
    as `jtbl_s27_80024028', case 0 and case 1 distinct with case 0 falling
@@ -380,7 +632,7 @@
    void func_s27_800240EC(void);
    void func_s27_8002417C(u8 *, UnkVec *, u8 *, u8 *);
    UnkNode *func_s27_800241F8(u8 *, UnkVec *);
-   u8 *func_s27_8002443C(u8 *, UnkVec *, s16, s16);
+   UnkNode *func_s27_8002443C(u8 *v, UnkVec *q, s16 k, s16 a);
    s32 func_s27_80024DF4(u8 *, UnkVec *, u8 *, u8 *);
    extern s16 D_8006CCD8[];
    extern s16 D_8006CCE8[];
@@ -502,7 +754,19 @@ void func_s27_80024E64(u8 *p, UnkVec *b, u8 *c)
             *(s16 *)(p + 0x12) = *(s16 *)(p + 0x12) >> 5;
             if (*(s16 *)(p + 0x12) == 0)
             {
-                *(s16 *)(p + 0x12) = 1;
+                /* `if (aa)' duplicated arm: a free reference on `aa', worth
+                   10 rows. `aa' is assigned in BOTH arms of the 0x40000 test
+                   above, which is unconditional on every path here, so the
+                   condition is definitely assigned -- devsweep cannot check
+                   that and two of three such finds on another park were UB. */
+                if (aa)
+                {
+                    *(s16 *)(p + 0x12) = 1;
+                }
+                else
+                {
+                    *(s16 *)(p + 0x12) = 1;
+                }
             }
             *(s16 *)((u8 *)b + 0xE) =
                 (*(s16 *)(r + 0x2) - *(s16 *)((u8 *)b + 0x2)) / *(s16 *)(p + 0x12);
@@ -510,7 +774,8 @@ void func_s27_80024E64(u8 *p, UnkVec *b, u8 *c)
                 (*(s16 *)(r + 0x6) - *(s16 *)((u8 *)b + 0x6)) / *(s16 *)(p + 0x12);
             if ((*(u32 *)(*(u8 **)(q + 0x60) + 0x1C) & 0x40000) != 0)
             {
-                aa = *(s16 *)((u8 *)b + 0xA) - 0x10;
+                aa = *(s16 *)((u8 *)b + 0xA);
+                aa -= 0x10;
                 *(s16 *)((u8 *)b + 0x16) = (*(s16 *)(r + 0xA) - aa) / *(s16 *)(p + 0x12);
             }
             else
@@ -519,9 +784,9 @@ void func_s27_80024E64(u8 *p, UnkVec *b, u8 *c)
                     (*(s16 *)(r + 0xA) - *(s16 *)((u8 *)b + 0xA)) / *(s16 *)(p + 0x12);
                 __asm__("");
             }
-            *(s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
-            *(s16 *)(p + 0x10) = 0;
-            *(s16 *)(p + 0x16) = 0;
+            *(volatile s16 *)(p + 0xA) = *(u16 *)(p + 0xA) + 1;
+            *(volatile s16 *)(p + 0x10) = 0;
+            *(volatile s16 *)(p + 0x16) = 0;
         }
         else
         {
@@ -683,6 +948,12 @@ void func_s27_80024E64(u8 *p, UnkVec *b, u8 *c)
             for (i = 9; i >= 0; i--)
             {
                 e = *(u8 **)(p + 0x2C + i * 4);
+                /* cancelled pair: combine folds the two addiu, so it costs no
+                   instruction (650 words either way) and buys `i' two more
+                   references here -- 2 rows. `i' is the loop variable, so the
+                   references are always on a defined value. */
+                i++;
+                i--;
                 if (e != NULL)
                 {
                     *(s16 *)(e + 0x1E) = *(u16 *)(e + 0x1E) | 0x8000;

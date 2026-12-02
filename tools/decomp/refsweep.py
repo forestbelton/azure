@@ -234,8 +234,13 @@ def main():
                       % (func, orows, ow))
                 measure = m1
             else:
+                # FIVE conversions, FOUR arguments: `func' was missing, so
+                # this branch -- the fallback when the standalone does not
+                # reproduce the unit -- died with "TypeError: not enough
+                # arguments for format string" instead of falling back.  It had
+                # never fired until 2026-12-01.  An error path is code too.
                 print("%s: standalone measures %d/%d against the unit's %d/%d --"
-                      " NOT using it" % (orows, ow, rows, w))
+                      " NOT using it" % (func, orows, ow, rows, w))
 
     print("%s: base %d rows, %d/%d words" % (func, rows, w, tw))
     # ORDER BY WORD GAP FIRST, THEN ROWS -- and never gate on `ww == tw'.
