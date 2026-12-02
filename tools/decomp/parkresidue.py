@@ -85,9 +85,60 @@ def unit_of(func):
     return None, None
 
 
-DECL_RE = re.compile(
-    r"^\s*DECLARATIONS\b[^\n]*\n(.*?)^\s*END DECLARATIONS\s*$",
-    re.M | re.S)
+# The opening marker is matched LOOSELY on purpose -- see the note below about
+# "DECLARATIONS THIS BODY NEEDS (new; ...)". But `^\s*' also matches leading
+# INDENTATION, so a PROSE line inside the header whose first word happens to be
+# DECLARATIONS used to open the block early, and every later prose line was then
+# spliced into the unit as C. That cost a run on 2026-12-02 (parksplice emitted
+# ~40 lines of prose and died on "unterminated character constant").
+#
+# So anchor on END DECLARATIONS, which is unambiguous, and take the NEAREST
+# opening marker above it -- by construction the real marker is the one
+# immediately preceding its own block. Any earlier candidate is prose. If there
+# is more than one candidate we say so rather than choosing silently.
+_DECL_OPEN_RE = re.compile(r"^[ \t]*DECLARATIONS\b[^\n]*$", re.M)
+_DECL_END_RE = re.compile(r"^[ \t]*END DECLARATIONS\s*$", re.M)
+
+
+class _DeclMatch(object):
+    """Mimics the re.Match interface the callers use (group(1), start(), end())."""
+
+    def __init__(self, text, body_start, body_end, m_start, m_end):
+        self._text, self._b0, self._b1 = text, body_start, body_end
+        self._s, self._e = m_start, m_end
+
+    def group(self, n):
+        assert n == 1, n
+        return self._text[self._b0:self._b1]
+
+    def start(self, n=0):
+        return self._s if n == 0 else self._b0
+
+    def end(self, n=0):
+        return self._e if n == 0 else self._b1
+
+
+class _DeclFinder(object):
+    def search(self, text):
+        end = _DECL_END_RE.search(text)
+        if not end:
+            return None
+        opens = [m for m in _DECL_OPEN_RE.finditer(text) if m.end() <= end.start()]
+        if not opens:
+            return None
+        if len(opens) > 1:
+            skipped = [text[m.start():m.end()].strip()[:60] for m in opens[:-1]]
+            print("parkresidue: %d lines above END DECLARATIONS begin with that "
+                  "word; using the LAST and treating these as prose:"
+                  % len(opens), file=sys.stderr)
+            for s in skipped:
+                print("parkresidue:   skipped: %s" % s, file=sys.stderr)
+        chosen = opens[-1]
+        return _DeclMatch(text, chosen.end() + 1, end.start(),
+                          chosen.start(), end.end())
+
+
+DECL_RE = _DeclFinder()
 
 # A line that is plausibly a C declaration: an extern, a typedef, or a
 # function prototype. Agents write these inside prose, so matching the shape
