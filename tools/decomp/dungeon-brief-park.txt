@@ -2323,3 +2323,34 @@ which it fails.
   parameter, and `s16 *` parameters respectively). So the tool's refusal is
   conservative about these ten by design: a search tool should not propose a
   change that only a prototype inspection can clear.
+
+* **A LEAD'S ROW COUNT MEASURED ON AN OLDER BODY CAN BE *ABSORBED* BY A
+  DIFFERENT CHANGE RATHER THAN ADDED TO IT -- SO "FIND THE PARTNER THAT PAYS
+  THE PRICE" CAN BE THE WRONG QUESTION ENTIRELY.** On `func_lo16_80019AF8` a
+  cell measured **776/128** against a 774/140 body: twelve rows for two words,
+  with the price localised in one region. It looked like a textbook
+  pays-only-together setup and was dispatched as one. On the next body it is
+  **exactly inert, 774/130 either way** -- ten of its twelve rows ARE the rows a
+  free statement move buys, which it had been buying at two words by handing
+  the scheduler a spare insn. The right question was "find the same rows for
+  free", not "find the partner". The tell it was never a spelling: three
+  unrelated redundant re-assignments all land on exactly 776/128, i.e. it is a
+  BASIN. **This is the sixth direction the stale-table rule pays in**, after
+  rejected rows, kept devices, empty sweeps, removal figures and inert entries.
+
+* **THE IN-PLACE INCREMENT OF A LOOP-CARRIED VALUE IS OUTSIDE EVERY SWEEP'S
+  SPACE.** `x = (x + 1) % N;` computes the sum into a temp; `x = x + 1;
+  x = x % N;` updates in place, which is the target's own stream (`addiu` then
+  `div`). Worth 2 rows on `func_lo16_80019AF8`. **`stmtsweep` reported ZERO
+  movable assignments in that entire body** -- every assignment there carries a
+  subscript, an arrow, a deref or a call -- and it does not consider a compound
+  assignment at all, so neither split was reachable by any tool. Thirteen other
+  splits in the same body: ten exactly inert, three worse. So the lever is
+  specifically the in-place increment of a loop-carried index, not "split any
+  expression".
+  **Checked across the remaining parks and it is fully exploited:** only
+  `func_lo16_80019AF8` has the shape, its two reachable sites are taken, and
+  the one remaining site is measured-and-rejected in its own comment. (My first
+  grep for the idiom reported four hits in that park; THREE WERE PROSE in the
+  header quoting the idiom. Confirm a text hit against the body, never the
+  whole park file -- the same trap as reading a stub count out of `grep`.)
