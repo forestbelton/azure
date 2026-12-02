@@ -1730,6 +1730,40 @@ resort, flag every one". It is now split on a line that is easy to apply:
   was inert, while **removing the name entirely in favour of an array
   reference was worth 26 rows**. So when a name is in the way, consider
   deleting it rather than splitting it.
+* **`find_reg` HAS TWO PASSES AND PASS 1 DISCARDS THE PASS-0 CONSTRAINTS. So
+  ask WHICH PASS CHOSE before chasing `regs_someone_prefers`.** `global.c:907`
+  builds `used1` from `allocno_calls_crossed == 0 ? fixed_reg_set :
+  call_used_reg_set`; pass 0 then ORs `COMPL(regs_used_so_far)` and
+  `regs_someone_prefers[allocno]` -- but at `:966` **pass 1 does
+  `COPY_HARD_REG_SET (used, used1)`**, throwing both away, and pass 1 runs only
+  if pass 0 found nothing. **So the prefers set can only explain a choice pass 0
+  actually made.** If pass 0 found nothing and pass 1 picked, the prefers set is
+  irrelevant and the answer is the calls-crossed gate, which is BINARY and is
+  the whole story for a callee-saved register. `local-alloc.c`'s `find_free_reg`
+  carries the identical gate on `qty_n_calls_crossed`, and the count is a
+  whole-function sum (`global.c:420`). No `REG_ALLOC_ORDER` on MIPS, so the scan
+  is ascending regno.
+  **And the number was printed all along:** `dump_flow_info` emits
+  `; crosses N call(s)` on the very `Register N used R times across L insns`
+  line you have been reading refs and live length off. A park read that line
+  for three visits without seeing the clause.
+* **RETRY A MISSING CELL BEFORE CALLING IT A CONCURRENCY DROPOUT.** A sweep
+  reported `1125 MEASURED / 111 MISSING` with a foreign sweep running
+  throughout, which reads exactly like the ~6% dropout above -- and re-running
+  with each cell retried three times returned **exactly 111 again, every one
+  failing all three attempts.** They were deterministic: non-compiling C, from
+  a script that checked brace depth but not PAREN depth and so proposed
+  destinations inside a multi-line call argument list. A dropout measures on
+  retry; invalid C fails every time. The retry costs about 1% extra measuring
+  and tells you which you have. **Note also that across ~3000 cells that visit,
+  with another agent's sweep running the whole time, unexplained dropouts were
+  ZERO -- so do not assume the 6% figure reproduces.**
+* **A SWEEP CAN SILENTLY SKIP MOST OF ITS OWN AXIS. Check its coverage against
+  the body, not against its docstring.** An inherited position sweep had a bare
+  `"*"` in its `SKIP` tuple, so `s.startswith("*")` discarded **94 of 238**
+  movable statements -- every `*(s16 *)(p + 0xNN) = ...` store, 39% of its axis
+  -- while its docstring claimed it swept ~243. Count what the sweep actually
+  visited and compare it with what is in the function.
 * **Still try plain C first and still price what you tried.** The ruling widens
   what you may land; it does not make a device the first thing to reach for.
   `do { } while (0)`, a cancelled pair, a duplicated arm, a statement split and

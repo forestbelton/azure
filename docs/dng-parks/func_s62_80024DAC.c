@@ -4,7 +4,293 @@
    1130/280), agent-s62-4dac-2 (2026-12-01, 1130/280 -> 1130/60),
    agent-s62-4dac-3 (2026-12-01, 1130/60 -> **1130/38**, cluster 1
    closed, F1 closed, and the global allocation and the whole of case 0's
-   instruction stream now the target's).
+   instruction stream now the target's), agent-s62-4dac-4 (2026-12-01,
+   1130/38 -> **1130/36**, C54; the four items the previous visit left NOT
+   RUN are now all run to completion, and the `global.c' `find_reg' question
+   is ANSWERED FROM THE DUMP -- with the discovery that the eight-row
+   cluster this header calls "case 1's" is CASE 2's).
+
+   STATE 2026-12-01 (FOURTH visit of the day): **WORD-EXACT AT 1130 / 1130
+   WITH 36 ALIGNED ROWS**, down from 38.  Reproduced from a PRISTINE splice
+   of committed csrc: `parksplice.py func_s62_80024DAC <copy>' prints
+   "1130 words, 36 aligned differences"; `ovlverify' reads 1130/1130;
+   `parkcheck.py' 9 parks checked, 0 bad; clang-format no replacements.
+   ROW KINDS at 36: **23 `R', 5 `X', 3 `+', 5 `-'** (counted).
+   The 36 rows by word index from `aligndiff' (not estimated):
+       case 0, words 64..113                  16   <- 18 before C54
+       CASE 2's 0x38 clamp, words 297..337     8   <- NOT case 1's; see below
+       case 3/4, words 476..491                6
+       case 1's tail, words 259/260            2
+       the two `combine_regs' ties, 954/955
+         and 1053/1054                         4
+   16 + 8 + 6 + 2 + 4 = 36.
+
+   ### C54 -- `b3' AT CASE 2 RENAMED TO `b4'.  38 -> 36, WORD-EXACT, AND IT
+   ### IS A SINGLE CHANGE THAT A PARK-REJECTED CELL ALREADY COVERED.
+
+   Case 2's clamp temp -- the five lines C50 renamed from `t' to `b3' -- is
+   renamed again to `b4', 8 references, no declaration change (`b3' and `b4'
+   are both `s32' already).  **1130 / 36.**
+   So after C54 `b3' holds ONLY case 0's first trig value and `b4' holds
+   case 0's second trig value AND case 2's clamp.
+   LEGALITY, by inspection, as this park requires of every cross-value merge:
+   `b4's other value is case 0's second trig, last read in the `p + 0x2A'
+   store; case 0 falls through into CASE 1 and NOT into case 2, which is
+   reachable only through the jump table; case 2's first touch of `b4' is a
+   WRITE (`b4 = *(u16 *)(p + 0x38);'); case 2 ends in `break' and the shared
+   tail never reads `b4'; case 1 never reads it either.  The two ranges are
+   disjoint.  Identical declared type string, so the `w@case1 -> m' pointer
+   trap does not apply.
+   **IT IS THE FIFTH STALE NEGATIVE THIS PARK HAS SEEN FLIP, AND BY 15
+   ROWS.**  The 729-cell clamp-temp product sweep recorded "`b4' in case 2 is
+   51" on the 45-row body.  C52/C53 moved the allocation afterwards and
+   nobody re-ran the cheap entries.  Same cell, same spelling: **36.**
+   Reverting it measures exactly 1130/38 (`b4@case 2 -> b3' in this visit's
+   sweep log), which is the clean check that C54 is the whole difference.
+   WHERE THE TWO ROWS CAME FROM -- **NOT from the clamp.**  The clamp cluster
+   is still 8 rows and still `$s0'.  The rows closed are in CASE 0, words
+   64..113, 18 -> 16, because C54 changes WHICH of case 0's two trig temps is
+   the call-crossing one.  Do not read C54 as progress on the clamp.
+
+   ### THE FOUR ITEMS THE THIRD VISIT LEFT "NOT RUN" ARE NOW ALL RUN.
+
+     refsweep on the 38-row body  **COMPLETED** -- the run the third visit
+                  started and killed by PID.  25 names, 9222 insertion
+                  points, ~16 minutes: `final 38 rows, 1130/1130 words',
+                  `no cancelled pair helps'.  Re-run on the 36-row body
+                  after C54: also COMPLETED, `final 36 rows', nothing.
+                  So refsweep is now genuinely exhausted on both bodies,
+                  and this is the first time it has ever finished here.
+     the single-statement position sweep (`possweep.py')  **COMPLETED on
+                  BOTH bodies, and it has a PERENNIAL INVALID FIND of its
+                  own.**  1236 cells, 1125 measured, 111 unmeasurable, 0 bad
+                  canaries.  On the 38-row body its only sub-base cells are
+                  FOUR at 36; on the 36-row body the same four at 34 -- so
+                  like stmtsweep's unreachable move, **it now tracks the
+                  honest base and a future agent ranking by rows will take
+                  it.**  ALL FOUR ARE THE SAME ILLEGAL REORDERING and they
+                  are rejected:
+                      L417 `*(s32 *)((u8 *)v + 0x8) += v->unk_14;'  moved +2
+                      L418 `*(s16 *)((u8 *)v + 0x16) = 0x16;'  moved -1/-2/-3
+                  `UnkVec' is SIX `s32' (include/structs.h), so `unk_14'
+                  occupies bytes 0x14..0x17 and `*(s16 *)((u8 *)v + 0x16)'
+                  writes ITS OWN UPPER HALFWORD.  Every one of the four puts
+                  that store ABOVE the `+= v->unk_14' read, so the `+='
+                  reads a value the store has already clobbered -- a
+                  different program, for any `unk_14' whose high half is not
+                  already 0x16.  C39 put this statement BELOW the three `+='
+                  and that direction is the safe one; keep it there.  (C39's
+                  own table measured "up one 93" against an 89 base, so the
+                  same illegal cell was a 4-row REGRESSION then and is a
+                  2-row "win" now.)
+     the site-group merge/split sweep with the ITERATE  **COMPLETED** --
+                  never started on the 38-row body before.  Round 0: 250
+                  cells, 0 MISSING, 0 bad canaries, applied C54.  Round 1 on
+                  the 36-row body: 250 cells, 0 MISSING, nothing better than
+                  36, STOP.  **THE SET COUNT OF EVERY SITE GROUP IS NOW
+                  RECORDED** (the sweep prints it), because a fresh name over
+                  a group with several SETS can never be block-local
+                  (local-alloc.c:470-474).  The counts that matter:
+                  `t@case 1=3' -- **THREE sets, not the two this header
+                  claims** (the clamp's two plus the case-1-tail
+                  `t = *(u16 *)(p + 0x2C) - 0x50'), `t@case 6=3',
+                  `b4@case 2=2', `b3@case 0=1', `o@case 5=7', `e@TAIL=5'.
+     devsweep on the 36-row body  **RUN, and for the first time on this park
+                  it is CLEANLY EMPTY**: 244 statements, 25 names, 6344
+                  candidates per round, `final 36 rows', `no wrapper helps'.
+                  Nine of its ten historical finds here were uninitialised
+                  reads; this time there is no find at all, so there is
+                  nothing to gate.  The negative expected value stands as a
+                  priority judgement, but the tool is not proposing UB now.
+
+   ### EVERY SWEEP RE-RUN ON THE 36-ROW BODY AFTER C54.  ALL EMPTY.
+   ### Run SERIALLY, one process at a time, no `--jobs' anywhere.
+
+     widthsweep   exit 0, `no width change helps'.
+     partsweep    exit 0, `no partition helps'.  It now groups
+                  `*(u16 *)(p + 0x38)' and `*(s16 *)(p + 0x38)' over
+                  {b4, t} rather than {b3, t}, which is the consistency
+                  check that C54 is in the body it swept.
+     stmtsweep    exit 0, 8 movable assignments, `no safe move helps', and
+                  the perennial invalid find is still gone.
+     refsweep     exit 0, COMPLETED, `final 36 rows', nothing.
+     possweep     exit 0, COMPLETED, only the illegal find above.
+     merge/split  exit 0, round 1 returned the base.
+     devsweep     exit 0, `no wrapper helps'.
+
+   ### ON "COVERAGE NOT EARNED": THE 111 MISSING CELLS WERE **NOT** A
+   ### CONCURRENCY DROPOUT, AND THE RETRY IS WHAT PROVED IT.
+
+   `possweep' reported 1125 measured / 111 MISSING, which reads exactly like
+   the ~6 percent silent dropout the brief warns about -- another agent's
+   `refsweep' on `func_lo16_8001AC4C' was running for the whole of this
+   visit's measuring.  **I nearly recorded it that way.**  Re-running with
+   each cell retried up to THREE times returned **exactly 111 again, every
+   one failing all three attempts** -- so they are deterministic, not
+   transient.  They are destinations INSIDE A MULTI-LINE CALL ARGUMENT LIST:
+   the sweep refuses a statement with unbalanced parentheses but checks only
+   BRACE depth for the destination, so a move into the middle of a
+   continued expression is attempted and does not compile.  The legal space
+   is fully covered.
+   **The general rule, which cost nothing to apply: RETRY A MISSING CELL
+   BEFORE CALLING IT A DROPOUT.**  A dropout is transient and measures on a
+   retry; C that does not compile fails every time.  Three retries separate
+   them for about one percent extra measuring, and it converts "coverage not
+   earned" into a number you can actually stand behind.  Across this visit's
+   2472 possweep cells plus ~500 merge/split cells, the unexplained-dropout
+   count was **0**, with a foreign sweep running throughout -- so the ~6
+   percent figure did not reproduce on this machine tonight.
+
+   ### THE `global.c' `find_reg' QUESTION IS ANSWERED, AND THE ANSWER IS THE
+   ### CALLS-CROSSED GATE -- NOT `regs_someone_prefers', AND NOT A CONFLICT.
+
+   This header's item (2) says to "read `find_reg's pass-0
+   `regs_someone_prefers' skip".  That is not the operative mechanism.  Read
+   from `scratch/gcc-src/cdk-gcc-b18/global.c':
+
+   `find_reg' (:907) builds `used1' at :925-930 as
+       accept_call_clobbered ? call_fixed_reg_set
+     : allocno_calls_crossed[allocno] == 0 ? fixed_reg_set
+     : call_used_reg_set
+   then ORs in `no_global_alloc_regs', `losers',
+   `COMPL(reg_class_contents[class])' and `hard_reg_conflicts[allocno]'.
+   Pass 0 ADDITIONALLY ORs `COMPL(regs_used_so_far)' and
+   `regs_someone_prefers[allocno]' (:953-957); **pass 1 does
+   `COPY_HARD_REG_SET (used, used1)' and discards BOTH** (:966), and pass 1
+   runs only when pass 0 found nothing (the outer loop's guard is
+   `i >= FIRST_PSEUDO_REGISTER', so a `break' ends it).  MIPS defines no
+   `REG_ALLOC_ORDER', so the scan is ASCENDING REGNO: $v0=2, $v1=3,
+   $a0..$a3=4..7, $t0..$t7=8..15, $s0=16.
+   **THE GATE IS BINARY AND IT IS THE WHOLE STORY FOR A CALLEE-SAVED
+   REGISTER.**  `allocno_calls_crossed == 0' leaves caller-saved registers
+   as candidates and $v0/$v1 are tried LONG BEFORE $s0; `!= 0' makes `used1'
+   start as `call_used_reg_set', so **only $s0..$s7 can be chosen at all.**
+   `local-alloc.c's `find_free_reg' carries the IDENTICAL gate on
+   `qty_n_calls_crossed', so this holds in both allocators.
+   `allocno_calls_crossed' is a SUM OVER THE PSEUDOS of the allocno
+   (:420, `+= reg_n_calls_crossed[i]'), i.e. a WHOLE-FUNCTION quantity --
+   which is why "it crosses no call in case 1" was never the right reading.
+   **AND THE NUMBER IS PRINTED, on the very line this park has been reading
+   refs and live-length off for three visits.**  `dump_flow_info' (flow.c)
+   emits `; crosses N call(s)' after `Register N used R times across L
+   insns'.  `dump_conflicts' (global.c:1657) also prints a
+   `;; <pseudo> preferences:' line per allocno that this park has never
+   quoted.  `regs_someone_prefers[A]' is built in `prune_preferences'
+   (:835-885) from the `hard_reg_full_preferences' of LOWER-priority
+   conflicting allocnos only, minus A's own full preferences when
+   `allocno_size[J] <= allocno_size[A]' -- so it is order-dependent and
+   cancellable by A preferring the same register.  It is a real lever; it is
+   just not this body's.
+
+   READ OFF THE 36-ROW BODY'S OWN DUMPS (onefunc standalone, so
+   `grep -c ";; Function"' is 1 in both and the section scoping is
+   automatic).  Case 1's clamp is pseudo 95 (`t', set at insn 340
+   zero_extend and insn 409 sign_extend, and again at 1679 for case 6);
+   case 2's clamp is pseudo 93 (`b4' after C54, set at insn 726):
+       Register 95 used 26 times across 48 insns; dies in 12 places;
+                   **no `crosses' clause at all** -> 0 calls crossed
+       ;; 95 conflicts: 80 81 82 87 90 95 **2 4 29**   ($v0, $a0, $sp)
+       ;; 95 preferences: **3**                        ($v1)
+       -> disposition `95 in 3' = **$v1, WHICH IS THE TARGET'S REGISTER.**
+
+       Register 93 used 10 times across 21 insns; dies in 5 places;
+                   **crosses 1 call**
+       ;; 93 conflicts: 80 81 82 90 93 **2 4 17 18 29** ($v0,$a0,$s1,$s2,$sp)
+       -> `used1' starts as `call_used_reg_set', so only $s0..$s7 are
+          possible and $s0 is the first free one: `93 in 16' = **$s0.**
+   So the model predicts both dispositions exactly, from one printed number
+   each.
+
+   ### THE EIGHT-ROW CLUSTER IS **CASE 2's**, NOT CASE 1's, AND THAT IS WHY
+   ### THE THIRD VISIT'S NAMED EXPERIMENT MEASURED "STREAM UNCHANGED".
+
+   Item (2) below says "CASE 1's 0x38 CLAMP ... Case 1's `t' is in $s0 where
+   the target keeps it in $v1".  **Both halves are wrong on this body.**
+   Case 1's clamp is pseudo 95 and it is in $v1 ALREADY -- the target's
+   register -- and it contributes NO rows.  The eight rows at words
+   297..337 are the SECOND clamp block in the stream, and they belong to
+   CASE 2.  The proof is three independent readings that agree:
+     * words 259/260 are, by this header's own account, the
+       `*(u8 **)(D_800E3D18 + ...)' idiom in **case 1's TAIL** -- so case 1
+       is finished by word ~260 and word 297 is past it;
+     * the rows at 297..337 read `s0', and pseudo 95 is in `$v1', so they
+       cannot be case 1's or case 6's clamp.  Pseudo 93 is in `$s0';
+     * C54 renamed case 2's temp and nothing else, and it is the only change
+       in three visits that moved anything in this region's neighbourhood.
+   **THIS RETIRES THE MIS-SPECIFIED EXPERIMENT.**  The third visit split
+   CASE 1's `t' per set and reported "the stream is UNCHANGED, both fresh
+   names still get $s0".  Of course it was unchanged: it was changing an arm
+   that has no rows, and the `$s0' it was looking at belongs to a different
+   arm's quantity.  Re-measured this visit, `t@case 1 -> a FRESH local' is
+   1130/36, i.e. exactly INERT, and so is `t@case 6 -> fresh'.  That whole
+   axis is empty for the reason that it was never the right arm.
+   (Note also `t@case 1' has THREE sets, not two -- the clamp's two plus the
+   tail's `t = *(u16 *)(p + 0x2C) - 0x50' -- so the per-set recipe applied to
+   "both" of its sets was leaving a third behind.)
+
+   ### SO HERE IS THE ACTUAL REMAINING QUESTION, AND IT IS A TWO-WORD DEBT.
+
+   Case 2's clamp can only be given the target's `$v1' if its quantity
+   CROSSES NO CALL.  It crosses one, and the call is identifiable: `b4' also
+   holds case 0's second trig value, which is live across the SECOND
+   `func_800644B8' call inside the `p + 0x2A' store expression
+   (`... + (func_800644B8(*(s16 *)(D_800E3D7C + 0x2A) - 0x400) >> 4)').
+   **EVERY SPELLING THAT SEPARATES THE TWO VALUES COSTS EXACTLY TWO WORDS**,
+   because it removes a callee-saved allocno and with it a `sw'/`lw' pair --
+   the same shape as C49.  Measured this visit on the 36-row body, and the
+   two cells are the SAME partition from either side, which is why they
+   score identically:
+       `b4@case 2' -> a FRESH local   **1128 / 406**   (two words SHORT)
+       `b4@case 0' -> a FRESH local   **1128 / 406**   (two words SHORT)
+       `b4@case 2' -> `b3'            1130 /  38   (= reverting C54)
+       `b4@case 2' -> i / b / b2 / e / t / t3    1128 or 1112, 406..427
+   So the clamp is NOT a ranking problem, NOT a conflict problem and NOT a
+   `regs_someone_prefers' problem.  It is a **PAIRED CHANGE WAITING FOR A
+   TWO-WORD PARTNER**, which is this park's most familiar shape (C22+C23,
+   C34+C35, C48, C49+C50+C51, C52+C53).
+
+   **AND I RAN THAT EXPERIMENT RATHER THAN RECOMMENDING IT.  THE WORDS COME
+   BACK AND THE BASIN IS STILL 224 ROWS WORSE.  DO NOT RE-WALK IT.**
+   On the `b4@case 2 -> FRESH b5' body (1128 / 406), **refsweep ran to
+   COMPLETION** (26 names, 9604 insertion points, ~17 minutes), and because
+   the body is two words SHORT its `(abs(words - target), rows)' key is for
+   once the right one.  It DID find the words:
+       `v++; v--;' before `v->unk_10 -= v->unk_10 >> 3;'   **1130 / 260**
+       `p++; p--;' before `if ((*(u16 *)(o + 0x1E) & 0x8000) != 0)'  1130 / 410
+   -- so the two words are demonstrably recoverable, and the best word-exact
+   body in this basin is **260 rows against the 36 we already have.**
+   The merge/split sweep over the same body (265 cells, 0 MISSING, 0 bad
+   canaries) agrees from the other direction: its best move is
+   `b4@case 0 -> b5', which simply RE-UNIFIES the two values and lands back
+   on 1130 / 36 = C54.  Round 1 on that 36 then found nothing.
+   **So separating case 2's clamp from case 0's second trig is a 224-row
+   regression even after the word debt is paid.**  That is the measured
+   answer to "just give the clamp its own name".
+
+   **AND THE OTHER WAY TO CLEAR THE GATE -- KEEP ONE NAME, STOP IT CROSSING
+   THE CALL -- IS ALSO MEASURED AND ALSO CLOSED.**  `b4' crosses one call
+   because case 0's second trig value is live across the SECOND
+   `func_800644B8' call, which sits INLINE inside the `p + 0x2A' store
+   expression.  Four spellings of hoisting that call out:
+       2nd call hoisted ABOVE `b4 =', fresh local  **1127 / 418** (3 SHORT)
+       2nd call hoisted ABOVE `b4 =', into `b3'    **1127 / 433** (3 SHORT)
+       2nd call split out, ORDER KEPT, fresh local **1130 /  36** (INERT)
+       2nd call split out, ORDER KEPT, into `b3'   **1130 /  36** (INERT)
+   The order-keeping pair is inert because `b4's USE is still below the
+   call either way, so the live range still spans it; and the two that
+   actually reorder the calls lose THREE words.  (They also reorder two
+   calls, which is a bigger legality claim than C52's statement move and
+   would need a ruling -- but they are regressions, so the question does
+   not arise.)
+   **WHAT IS LEFT FOR THE CLAMP, STATED NARROWLY:** the eight rows need a
+   quantity that holds case 2's clamp, crosses NO call, AND does not cost
+   the eighth callee-saved register.  Every partition of the existing names
+   has now been measured at the (name, arm) granularity on this body.  The
+   unmeasured granularity is the one this header already flags as needing a
+   dataflow model -- the per-DEF-USE-CHAIN cut BELOW an arm -- and the one
+   place it could bite is `t@case 1', which has **THREE** sets (the clamp's
+   two plus the tail's `t = *(u16 *)(p + 0x2C) - 0x50'), so no two-way split
+   of it has ever produced a one-set name.
 
    **IF YOU PATCH THIS HEADER WITH A SCRIPT, WRITE A TEMP FILE AND
    `os.replace' IT.**  In Python, `open(P, "w")' is evaluated before the
@@ -36,6 +322,7 @@
    The 38 rows, counted by word index from `aligndiff' (not estimated):
        case 0, words 64..113                  18
        case 1's 0x38 clamp, words 297..337     8   <- NEW this visit
+         [FOURTH VISIT: this is CASE 2's clamp, not case 1's]
        case 3/4, words 476..491                6
        words 259/260                           2
        the two `combine_regs' ties, 954/955
@@ -1137,7 +1424,13 @@
          0x2A and the 0x2C sites and does not help (0x2A is a 58-row
          REGRESSION; 0x2C is inert).
 
-   **(2) CASE 1's 0x38 CLAMP, words 297..337, 8 rows.**  Case 1's `t' is in
+   **(2) CASE 1's 0x38 CLAMP, words 297..337, 8 rows.**
+   **[FOURTH VISIT: THE ARM IS WRONG.  Words 297..337 are CASE 2's clamp,
+   case 1's is already in the target's $v1 and contributes NO rows, and the
+   cause is the calls-crossed gate rather than `regs_someone_prefers'.  The
+   paragraph below is superseded -- see "THE EIGHT-ROW CLUSTER IS CASE 2's"
+   and "A TWO-WORD DEBT" at the head of this header.  Read it as history.]**
+   Case 1's `t' is in
    $s0 where the target keeps it in $v1.  **THE WHOLE NAMING AXIS IS
    MEASURED EMPTY** -- the 729-cell product over the three clamp arms, the
    full site-group merge/split sweep, and splitting `t' per SET into two
@@ -1999,17 +2292,17 @@ void func_s62_80024DAC(u8 *p, UnkVec *v, UnkSlot *s)
         case 2:
             b = func_800A07D0(*(s16 *)((u8 *)v + 0x2), *(s16 *)((u8 *)v + 0x6), *(s16 *)(p + 0x28),
                               *(s16 *)(p + 0x2A));
-            b3 = *(u16 *)(p + 0x38);
-            *(s16 *)(p + 0x38) = ((b3 & 0x800) != 0) ? (b3 | 0xF800) : (b3 & 0x7FF);
+            b4 = *(u16 *)(p + 0x38);
+            *(s16 *)(p + 0x38) = ((b4 & 0x800) != 0) ? (b4 | 0xF800) : (b4 & 0x7FF);
             b = ((b & 0x800) != 0) ? (b | -0x800) : (b & 0x7FF);
             if (__builtin_abs(*(s16 *)(p + 0x38) - b) > 0x800)
             {
                 *(s16 *)(p + 0x38) = (b & -0x1000) | (*(u16 *)(p + 0x38) & 0xFFF);
             }
-            b3 = *(s16 *)(p + 0x38);
-            if (__builtin_abs(b - b3) > 0x80)
+            b4 = *(s16 *)(p + 0x38);
+            if (__builtin_abs(b - b4) > 0x80)
             {
-                *(s16 *)(p + 0x38) = (*(s16 *)(p + 0x96) != 0) ? (b3 + 0x80) : (b3 - 0x80);
+                *(s16 *)(p + 0x38) = (*(s16 *)(p + 0x96) != 0) ? (b4 + 0x80) : (b4 - 0x80);
             }
             else
             {
