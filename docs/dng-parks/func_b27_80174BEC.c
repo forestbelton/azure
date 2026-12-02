@@ -1,8 +1,41 @@
-/* func_b27_80174BEC -- PARK.  484/484 words, WORD-EXACT, 12 ALIGNED
-   DIFFERENCES (2026-12-01 second visit; 484/20 at the start of it, 484/30
-   before that, 479/484 and 105 rows two visits ago).
+/* func_b27_80174BEC -- PARK.  484/484 words, WORD-EXACT, 8 ALIGNED
+   DIFFERENCES (2026-12-01 third visit; 484/12 at the start of it, 484/20
+   and 484/30 before that, 479/484 and 105 rows three visits ago).
+   `ovlverify' on the spliced unit now agrees exactly: `target 484 words,
+   candidate 484 words, 8 differing (masked)'.
 
-   **RESIDUE B IS CLOSED.  20 -> 12.**  The eight scheduling rows fell to one
+   **RESIDUE A IS HALF CLOSED.  12 -> 8, IN PLAIN C, NO DEVICE.**  The
+   reg-reg copy of `ax' now EXISTS and is emitted at the target's own word
+   203, inside the term load's shadow, at all four sites.  The change is one
+   name reused:
+
+       bx = ax;                     <- the copy the target has
+       ax = <the table term>;       <- the term REUSES ax's NAME
+       bx += ax;
+       *(s32 *)(w + 0xA4) = bx;
+
+   THE SEMANTIC GATE, CHECKED FIRST because this is a cross-value name merge
+   and those are the class the brief makes you justify as C: `ax' is read for
+   the last time by `bx = ax;' on the line above, and after the group neither
+   `ax' nor `ay' is read again before the next iteration reassigns them
+   (`*(w + 0xAC) = -((rand() & 0x7FFF) << 1);' and everything after it touch
+   neither).  `bx'/`by' are assigned and then read inside the same
+   `if (n != NULL)' block on every path.  So the merge is value-preserving and
+   nothing reads an uninitialised local -- it is NOT the undefined-behaviour
+   class `devsweep' keeps proposing.
+
+   `can_combine_p' (combine.c) refuses to fold `bx = ax' into `bx += t' when
+   the two are not adjacent and `use_crosses_set_p (src, INSN_CUID (i2))' is
+   true -- i.e. when the copy's SOURCE REGISTER is SET between the copy and
+   the add.  Naming the term `ax' is exactly such a set, it costs no
+   instruction, and it also stops local-alloc's `combine_regs' tying `bx' to
+   `ax' (ax no longer dies at the copy).  Both halves of the old two-device
+   pair, for free, in C.  The eight rows that remain are ONE REGISTER: the
+   term lands in ax's register ($s1/$s0) where the target has it in $v0, and
+   the section "RESIDUE A" below proves that cap is structural for this
+   route.
+
+   RESIDUE B IS CLOSED (second visit).  The eight scheduling rows fell to one
    device: the `-0x14' statement's `rand() & 0x1F' goes into a PER-LOOP local
    (`tr' / `tr2') carrying an INSTRUCTION-FREE register tie,
    `__asm__("" : "=r"(tr) : "0"(tr));'.  That gives the `andi's destination a
@@ -10,9 +43,7 @@
    LAUNCH_PRIORITY inheritance stops, and sched1 emits the whole group in the
    target's exact order.  The dump line that proves it, and the four
    conditions the device has to satisfy at once, are in the section
-   "RESIDUE B: HOW IT CLOSED" below.  Everything that remains is RESIDUE A's
-   12 rows -- the sum wants $v1 and a reg-reg copy of `ax' in the load-delay
-   slot -- and those are now the whole park.
+   "RESIDUE B: HOW IT CLOSED" below.
 
    WHAT IT IS.  The spawner for the two mover steps landed in the same unit.
    A four-state machine on p[0x9B] (a balanced compare tree over {0,1,2,3};
@@ -41,8 +72,10 @@
    ===================================================================
    THE LADDER.  Every number is ALIGNED ROWS AT 484/484 WORDS, measured alone
    from the body named, with aligndiff on an onefunc standalone that
-   reproduces the real unit's figure exactly (both read 484/20 for the body
-   below; ovlverify's positional count on the spliced unit is 22).
+   reproduces the real unit's figure exactly -- on the CURRENT body both read
+   484/8, and `ovlverify's positional count on the spliced unit is 8 too, so
+   the three measurements finally agree.  (At 20 rows ovlverify read 22, which
+   is the transposition inflation the brief warns about; it is gone now.)
    ===================================================================
 
    LANDED ON EARLIER VISITS (105 -> 30).  Do not disturb any of these.
@@ -100,18 +133,237 @@
       hoisting the SUBEXPRESSION out of the call argument.
 
    ===================================================================
-   THE REMAINING 20 ROWS
+   THE REMAINING 8 ROWS -- RESIDUE A, AND THE WHOLE PARK
    ===================================================================
 
-   RESIDUE A -- 12 ROWS.  Rows 203/205/206 and 215/217/219, and the same four
-   in the second loop.  The target emits `addu $v1,$s1,$zero' in the
-   `lh'/`lhu' load-delay slot and then `addu $v1,$v1,$v0'; the candidate adds
-   in place and the slot takes a `nop', so THE WORD COUNT IS EQUAL and the
-   target simply has ONE MORE REAL INSN -- a reg-reg copy of `ax' -- per axis
-   per loop.
+   WHAT IS LEFT, verbatim from aligndiff on the body below (4 sites, 2 rows
+   each):
+       R  204  204 80174F1C  sll s1,v0,0x13      sll $v0, $v0, 19
+       R  205  205 80174F20  addu v1,v1,s1       addu $v1, $v1, $v0
+       R  216/217, 337/338, 349/350   the same, with $s0 for the y axis
+   Everything else about the group is now right: `addu $v1,$s1,$zero' sits at
+   word 203 in the term load's shadow, the sum is in $v1, the stores and the
+   order all match.  THE ONE FAULT IS THAT THE TERM IS IN ax's REGISTER.
 
-   THE THREE PASSES INVOLVED ARE NOW ALL IDENTIFIED AND THE GATE IS cse, NOT
-   combine.
+   ================= THE DELAY-SLOT QUESTION IS SETTLED, AND THE PARK AND THE
+   ================= BRIEF WERE BOTH ASKING THE WRONG PASS.
+
+   Read out of the compiler source; no measurement needed.
+
+   * **WORD 203 IS NOT A DELAY SLOT AND `reorg' NEVER LOOKS AT IT.**
+     `config/mips/mips.md:115-133' carries three `define_delay's and only
+     three -- `(eq_attr "type" "branch")', `"jump"' and `"call"' -- under the
+     comment *";; Delay slots, can't describe load/fcmp/xfer delay slots
+     here"*.  `num_delay_slots' is generated from those, and `reorg.c' only
+     ever enqueues an insn in `unfilled_slots' when `num_delay_slots (insn) >
+     0' (reorg.c:839 and :4461); `fill_simple_delay_slots' iterates
+     `unfilled_slots' and nothing else.  A `lh' has type "load", so it has no
+     delay slot, so NEITHER the forward nor the backward scan ever runs at
+     that position.  The brief's governing fact about those two scans is about
+     BRANCH slots and does not apply here at all.
+   * **THE `nop' IS PRINTED AT ASSEMBLY-OUTPUT TIME BY `final_prescan_insn'**
+     (config/mips/mips.c:4498-4525).  cc1psx emits the text `#nop' and maspsx
+     turns it into a real `nop'.  The test is
+         if (length == 0 || reg_mentioned_p (mips_load_reg, pattern) || ...)
+           fputs ("\t#nop\n", asm_out_file);
+     so the nop appears whenever the insn FOLLOWING a load mentions the loaded
+     register **or has `get_attr_length () == 0'**.
+   * **THEREFORE AN INSTRUCTION-FREE `asm' CAN NEVER FILL A LOAD SHADOW.**
+     Its length is 0, so `final_prescan_insn' prints the `#nop' even though an
+     insn is sitting there.  Measured: on the 488/25 device body the `.s' reads
+     `lh $2,0($2)' / `#APP' / `#NO_APP' / `#nop' / `sll $2,$2,19' -- the asm
+     DID win that position and bought nothing.
+   * **THE ONLY PASS THAT CAN PUT A REAL INSN THERE IS sched2**, through
+     `define_function_unit "memory" ... (eq_attr "type" "load") 2/3 0'
+     (mips.md:148-156), which is why the scheduler leaves a gap after a load
+     at all.
+
+   ================= WHY THE 488/25 DEVICE BODY CANNOT REACH WORD 203,
+   ================= FROM ITS OWN `.sched2' TRACE.  THIS IS AN IMPOSSIBILITY
+   ================= RESULT FOR THE WHOLE "copy; asm; add" FAMILY.
+
+   On the 488/25 body (the two instruction-free devices the second visit
+   found) the x site schedules as: T-30 insn 375 `lh $v0,0($v0)', T-29 the
+   contested position, T-28 insn 376 `sll $v0,$v0,19', T-27 insn 378
+   `addu $a0,$a0,$v0'.  The trace line at the contested clock is
+
+       ;; ready list at T-29: 386 (2) 356 (2) 355 (2), now 386 356 355
+
+   -- THREE ZERO-LENGTH asm INSNS, all at priority 2, and insn 386 (the `ay'
+   keep-alive, `(asm_operands ("") ("") [(reg/v:SI 16 s0)] ...)') wins.
+   **INSN 354, THE COPY, IS NOT IN THAT LIST AND CANNOT BE.**  sched runs
+   BACKWARD, so an insn is ready only once every insn that depends on it is
+   already scheduled.  The copy's chain is 354 (copy) -> 355 (the `bx' tie)
+   -> 378 (the add).  378 is at T-27, so 355 is ready from T-28; T-28 is
+   taken by the `sll' at priority 6, so 355 can be placed no earlier than
+   T-29, and 354 no earlier than T-30 -- which is the `lh's own clock.  The
+   copy is exactly ONE CLOCK short of the slot, and the insn that costs it
+   that clock is the device that made the copy exist.
+   GENERALLY: any spelling of the shape `copy; <anything>; add' puts an insn
+   in the copy->add dependence chain and therefore pushes the copy above the
+   load.  Word 203 requires the copy's ONLY consumer to be the add.  That is
+   why "name the term and load it first" did not move it either (488/25,
+   second visit) -- it was never a priority question.
+
+   ================= WHAT ACTUALLY KILLS A BARE `bx = ax; bx += t;', AND THE
+   ================= PARK'S OWN "cse EATS THE COPY" IS NOT IT.
+
+   Measured from the dumps of the two-use spelling (`bx = ax;' with the plain
+   store going through `bx', so the copy's value has two uses):
+     * the `.cse' dump STILL CARRIES `(insn 346 (set (reg/v:SI 96)
+       (reg/v:SI 94)))' -- a plain reg-reg copy.  **cse did not touch it.**
+     * the `.combine' dump has turned that same insn into
+       `(set (reg/v:SI 96) (ashiftrt:SI (reg:SI 175) ...))' -- combine
+       substituted `ax's OWN PRODUCER forward into the copy, which is a
+       different fold from the one this park used to name.
+   So the park's statement that "cse normalises every copy spelling before the
+   allocator sees it" is at best incomplete: for the store-through-the-copy
+   family cse leaves the copy alone and COMBINE removes it, by forward
+   substitution of the producer.  `make_regs_eqv' (cse.c) does make `bx'
+   canonical here, because `bx' is assigned in BOTH spawn loops and its last
+   use is therefore beyond the first loop's `cse_basic_block_end' -- the first
+   disjunct of the gate, satisfied for free by the two loops and NOT needing
+   the entry-block dead set the second visit priced.
+
+   ================= THE FREE COMBINE BLOCKER, AND WHY IT CAPS AT 8 ROWS.
+
+   `can_combine_p' (combine.c) returns 0 for the pair (i2 = the copy, i3 = the
+   add) when
+       ! all_adjacent
+       && (GET_CODE (src) != MEM || ! find_reg_note (insn, REG_EQUIV, src))
+       && use_crosses_set_p (src, INSN_CUID (insn))
+   and `use_crosses_set_p' (combine.c) is true for a REG when
+   `reg_last_set[regno]' has a CUID greater than i2's -- i.e. when the copy's
+   source register is SET between the copy and the add.  The set is not in
+   `bx's dependence chain, so it does NOT cost the copy its clock: this is the
+   one blocker that is compatible with word 203.
+   THE SET MUST CARRY A LIVE VALUE, which is the whole cap.  Measured: an
+   instruction-free tie on the SOURCE,
+   `bx = ax; __asm__("" : "=r"(ax) : "0"(ax)); bx += <term>;', is 484/12 --
+   INERT -- and the `.flow' dump says why: the body has SIX `asm_operands' at
+   `.rtl' and at `.cse2' and only TWO at `.flow', so **flow deleted all four
+   source ties as dead sets** (nothing reads `ax' after them).  Giving the tie
+   a live output by adding `__asm__("" ::"r"(ax));' after the store keeps it,
+   and costs words instead: 488/27, and 490/33 with the keep-alive before the
+   store.
+   So the only live value available between the copy and the add is THE TERM
+   ITSELF, which means the term must share `ax's name, which means it shares
+   `ax's REGISTER.  `ax' is tied to `jx' (`sll $s1,$s1,16 / sra $s1,$s1,4'
+   over jx's callee-saved register, which the target does too), gcc 2.7.2 has
+   no live-range splitting, so one pseudo gets one hard register and the term
+   cannot also be $v0.  **8 rows is the floor for this route and the next
+   agent should not re-spell it.**
+   THE `.greg' DUMP SAYS THE SAME THING WITHOUT THE ARGUMENT.  On the body
+   below, `ax' is pseudo 94 and `ay' pseudo 95, and the dispositions read
+   `94 in 17  95 in 16' -- $s1 and $s0, the target's own registers for them.
+   Their conflict sets are
+       ;; 94 conflicts: ... 2 3 16 29
+       ;; 95 conflicts: ... 2 3 29
+   so **both conflict with hard reg 2 ($v0)**, because their first segment is
+   live across the `-0x14' chain, which holds $v0.  $v0 was never available to
+   the merged pseudo; this is not a priority or preference question and no
+   `expand_preferences'/`combine_regs' spelling can reach it.
+
+   THE NEXT AXIS, STATED PRECISELY.  Word 203 needs a copy whose ONLY
+   consumer is the add, surviving combine with NOTHING between it and the add
+   and with the term in its own pseudo.  From `can_combine_p's own list the
+   remaining free refusals are:
+     * `INSN_CUID (insn) < last_call_cuid && ! CONSTANT_P (src)' -- a CALL
+       between the copy and the add in SOURCE order.  **DERIVED NEGATIVE, do
+       not spend a compile on it.**  A CALL_INSN is a memory barrier in
+       `sched_analyze' (`flush_pending_lists'), so sched can move neither the
+       x store above it nor the call below the store.  The only call in the
+       region is the spin's `rand()', which the target emits AFTER word 219 --
+       so hoisting it between the copy and the add puts the `jal' before word
+       203 in the emitted stream, which the target does not have.  (The park's
+       earlier 484/74 hoist is a different experiment -- it moved `ax ='
+       too -- and a first cut with the spin call hoisted measured 488/49 with
+       the park's own spin statement still in place, i.e. one call too many;
+       the clean version cannot reach the target's order by the argument
+       above.)
+     * **A VOLATILE INSN between i2 and i3** -- `can_combine_p's last loop,
+       `volatile_insn_p (PATTERN (p))', which is true for an `ASM_INPUT', i.e.
+       a bare `__asm__("")'.  This DOES block the fold, and it is still
+       useless: `sched_analyze_2' (sched.c:1973-1987) takes the branch
+       `code != ASM_OPERANDS' for an ASM_INPUT and makes it depend on every
+       register's last use and set and flushes the pending memory lists, so it
+       is a FULL scheduling barrier sitting between the copy and the add.
+       Measured 30 rows on the second visit's body.
+     * `find_reg_note (i3, REG_NO_CONFLICT, dest)' -- only reachable through
+       `emit_no_conflict_block', i.e. multi-word (DImode) arithmetic.
+     * the copy's src being a HARD register -- e.g. `register s32 ax
+       __asm__("$17");'.  **DERIVED NEGATIVE.**  The refusal
+       (can_combine_p, "don't extend the life of a hard register") needs
+       either `! HARD_REGNO_MODE_OK (REGNO (src), SImode)' -- false for any
+       GPR -- or `SMALL_REGISTER_CLASSES', and the whole clause is inside
+       `#ifdef SMALL_REGISTER_CLASSES'.  `grep -rn SMALL_REGISTER_CLASSES
+       config/mips/' returns NOTHING, so on this target the clause does not
+       exist.  An explicit register variable therefore buys no combine
+       refusal at all.
+     * `GET_CODE (src) == MEM && mem_last_set > from_cuid' -- the copy's src a
+       MEM with a store between.  Costs a `lw' the target does not have.
+     * a CLOBBER in a PARALLEL i3 mentioning src or dest -- `bx += t' is a
+       bare `addsi3', so there is no PARALLEL to carry one.
+   Everything else on that list needs `ZERO_EXTRACT', `STRICT_LOW_PART',
+   autoincrement or a libcall and is unreachable on this target.
+
+   AND COMBINE ALWAYS GETS TO TRY, SO THERE IS NO "no LOG_LINK" ESCAPE.
+   `flow.c:2131-2147' builds the LOG_LINK from a SET to `reg_next_use[regno]'
+   whenever the register is still needed after the set and the use is in the
+   same basic block; the only extra condition is `asm_noperands (PATTERN (y))
+   < 0' and that one is guarded by `regno >= FIRST_PSEUDO_REGISTER', so it
+   never applies to a pseudo.  Giving `bx' two uses does not help either: the
+   link goes to the FIRST use, combine substitutes `ax' into it (a store
+   `*(w+0xA4) = bx' -> `*(w+0xA4) = ax' is a valid insn, so it succeeds) and
+   `distribute_links' hands the link on to the add.  That is measured: the
+   store-through-the-copy spellings are 484/12.
+
+   SO THE HONEST READING OF THE LAST 8 ROWS: every free `can_combine_p'
+   refusal is now enumerated from the source and each one is either
+   unreachable on MIPS, costs an instruction, or is a scheduling barrier that
+   destroys the order the first 4 rows just bought.  The term-renaming route
+   is the only survivor and it is capped at 8.  If the next visit wants these
+   rows it should question the PREMISE instead -- that the target's word 203
+   is a copy of a plain local -- rather than spell against combine again.
+
+   ===================================================================
+   MEASURED THIS VISIT (third).  Base is the 12-row body unless said.
+   ===================================================================
+       `bx = ax; ax = <term>; bx += ax;' both axes, separate bx/by  8  <- KEPT
+       ditto with ONE sum name for both axes                        8  (tie)
+       ditto with both copies hoisted above both term assignments   8  (tie)
+       ditto, `s32 by, bx' declared in the other order             8  (tie)
+       ditto, `s32 bx; s32 by;' on separate lines                  8  (tie)
+       the two plain stores moved BELOW both copies                12
+       y axis reusing the x sum's name (`ax' as the second sum)    12
+       x term in `ay' and y term in `ax' (cross reuse)   467 words / 85
+       `ax = ->x;' then `bx += ax << 19;' (reuse an EARLIER link
+         of the term chain, so the final `sll' is fresh)           16
+       `*(base+ox) = bx + ax;' instead of `bx += ax;'              12
+       ONE name for both fixed-point bases, so the x fold is
+         blocked by `a = jy << 12' for free           486 words / 41
+       --- the instruction-free devices, all re-measured here ---
+       the second visit's pair (tie on bx + keep-alive on ax)
+                                                      488 words / 25
+       ditto, both merged into ONE asm
+         `__asm__("" : "=r"(bx) : "0"(bx), "r"(ax));'              12
+       ditto with the keep-alive BEFORE the copy                   12
+       ONE sum name for both axes + the merged asm                 14
+       ONE sum name for both axes + the two-asm pair  488 words / 29
+       tie on the SOURCE, `__asm__("" : "=r"(ax) : "0"(ax));'      12
+         (flow deletes it -- see above)
+       ditto with both source ties before the x add                12
+       source tie + `__asm__("" ::"r"(ax));' after the store
+                                                      488 words / 27
+       ditto with the keep-alive before the store     490 words / 33
+       --- plain copies with no device (all 484 words) ---
+       `bx = ax; bx += <term>;'                                    12
+       plain store routed through the copy, both axes               12
+       ditto, per axis, copy immediately before its own store       12
+
+   THE OLD RESIDUE-A TABLE IS BELOW AND IS STILL THE RECORD OF WHAT HAS BEEN
+   TRIED, but note that its diagnosis line -- "the gate is cse, not combine"
+   -- is now measured FALSE for the two-use family (see above).
 
    (a) THE PREFERENCE QUESTION THE PARK LEFT OPEN IS ANSWERED: the call is
        `expand_preferences' (global.c).  For any `single_set' insn whose dest
@@ -323,7 +575,8 @@
 
    THE SPELLING TABLE FOR THE CLOSURE.  All 484 words unless stated; rows are
    aligndiff on the onefunc standalone, which reproduces the real unit's
-   figure exactly (both read 484/12 for the body below), with the 20-row park
+   figure exactly (both read 484/12 for the SECOND VISIT's body -- the body
+   below is now the third visit's and reads 484/8), with the 20-row park
    body interleaved as a canary between every batch and reading 20 every time.
        per-loop `tr'/`tr2' + asm tie + second addend        12  <- KEPT
        ditto with `tr' as the FIRST addend                  16
@@ -429,7 +682,28 @@
        the three `mv + 0x2/0x6/0xA = b + ...' stores as A,6,2        44
        ditto as 2,A,6                                                32
 
-   ALL FIVE SWEEPS ARE EMPTY ON THE 12-ROW BODY TOO (2026-12-01, second
+   ALL FIVE SWEEPS ARE EMPTY ON THE 8-ROW BODY (2026-12-01, THIRD visit),
+   re-run because the term rename moved the allocation again ($s1/$s0 now
+   carry the term, and the whole group's emitted order changed).  Each
+   printed `standalone agrees (8 rows, 484 words)' and `base 8 rows, 484/484
+   words', and each ran with its OWN `AZURE_SCRATCH', so none is
+   contaminated:
+       refsweep    21 names, 3711 insertion points -- "no cancelled pair helps"
+       devsweep    130 statements, 21 names, 2860 candidates/round
+                                            -- "no wrapper helps"
+       stmtsweep   8 movable assignments    -- "no safe move helps"
+       widthsweep                           -- "no width change helps"
+       partsweep   4 groups now -- jx/jy, w/w2, r/r2, tr/tr2, 2 partitions
+                   each, all kept split     -- "no partition helps"
+   NOTE WHAT partsweep DOES **NOT** LIST: it groups by the EXPRESSION
+   assigned, so it never saw the merge that bought this visit's 4 rows
+   (`ax' holding `jx << 12' and then the table term -- two DIFFERENT values
+   under one name).  That is TWENTY-FIVE empty sweep runs on five bodies, and
+   the only two things that have moved this park in two visits are both
+   outside what the five tools vary: a register tie, and a cross-value name
+   merge.
+
+   ALL FIVE SWEEPS WERE ALSO EMPTY ON THE 12-ROW BODY (2026-12-01, second
    visit), re-run because the device moved the allocation.  Each printed
    `base 12 rows, 484/484 words' and each ran with its OWN `AZURE_SCRATCH',
    so none is contaminated:
@@ -601,15 +875,47 @@
    The `.sched1' line for that body reads `304 (2)', not 7f000001.  Reading
    the dump rather than the row count is what separated the two faults.
 
-   NEXT AGENT'S BEST MOVE: RESIDUE A's 12 ROWS, and they are the whole park
-   now.  Thirty-four spellings are spent on it, six of them compiling to
-   byte-identical streams, because cse normalises every copy before the
-   allocator sees it -- do not spend a visit on it without a NEW pass-level
-   idea.  What IS new since those 34 were measured: the allocation has MOVED
-   (the fixed-point block's $v0/$v1 assignment and the whole emitted order of
-   the group changed with the device), so the brief's stale-rejected-list rule
-   applies to every one of them.  The cheapest four were re-measured on the
-   12-row body this visit and are recorded with the residue-A table.
+   NEXT AGENT'S BEST MOVE (written on the third visit, at 484/8).
+
+   **DO NOT SPELL AGAINST combine AGAIN.**  The third visit enumerated every
+   free `can_combine_p' refusal out of the source and ruled each one out by
+   derivation or measurement -- the list and the reasons are in "THE NEXT
+   AXIS, STATED PRECISELY" above.  **And do not go looking at `reorg' or at
+   delay-slot filling: word 203 is not a delay slot in gcc's model at all**
+   (mips.md declares `define_delay' for branch/jump/call only and says so in a
+   comment; the `nop' is `final_prescan_insn's text).  Those two sentences are
+   the whole of what the third visit can hand over as "settled".
+
+   What is left to QUESTION, in order of cost:
+
+   1. **THE PREMISE.**  The 8 rows say the target has the table term in $v0
+      while the copy's source is in $s1.  The term-renaming route cannot do
+      that because one pseudo gets one hard register (gcc 2.7.2 has no
+      live-range splitting).  So either the target's source has a combine
+      refusal this park has not found, or word 203 is NOT a copy of a plain
+      local.  Things it could be instead, none of them priced yet:
+        * the sum being a value that ALREADY lives in $v1 for another reason,
+          with `addu $v1,$s1,$zero' as reload's or regmove's copy rather than
+          the source's;
+        * the whole group being a two-element array/struct loop in the source,
+          so the copy is an induction-variable move.
+      **IT IS NOT `regmove'.**  Read this visit and it is a dead end: the
+      `.regmove' dump is BYTE-IDENTICAL to the `.combine' dump apart from
+      combine's own two statistics lines, i.e. the pass changes nothing on
+      this function.  `regmove_optimize' (regmove.c:115) only rewrites
+      operands of insns that HAVE A MATCHING CONSTRAINT, and `addsi3' on MIPS
+      is three-address with none, so there is nothing for it to do.  Do not
+      re-read that dump.
+   2. The term's register, taken as an allocation question on the 8-row body
+      rather than a combine question: `.greg' for the merged `ax' pseudo, and
+      whether anything PREFERS $v0 there.  The body has changed twice since
+      any `.greg' was read.
+   3. The 34-spelling residue-A table below is now TWO bodies stale (12-row
+      and 8-row).  It is a record of what was tried, not of what is possible;
+      the third visit found a 4-row win inside a family ("name one local for
+      two different values") that `partsweep' deliberately does not search and
+      that the table does not contain.  CROSS-VALUE NAME MERGES ARE THE AXIS
+      NO TOOL IN THIS PROJECT VARIES.
 
    DECLARATIONS
    u8 *func_8003DF74(u8 *, UnkSlot *, s16 *, s16);
@@ -667,6 +973,8 @@ void func_b27_80174BEC(u8 *p, UnkVec *b, u8 *c, u8 *d)
     s16 jy;
     s32 ax;
     s32 ay;
+    s32 bx;
+    s32 by;
     s16 i;
     s32 tr;
     s32 tr2;
@@ -733,10 +1041,14 @@ void func_b27_80174BEC(u8 *p, UnkVec *b, u8 *c, u8 *d)
                     *(s32 *)(w + 0xA4) = ax;
                     ay = jy << 12;
                     *(s32 *)(w + 0xA8) = ay;
-                    ax += (((UnkDngB27Pair4 *)(tbl.b + ((*(u16 *)(d + 0x2A) >> 7) & 0x1C)))->x << 19);
-                    *(s32 *)(w + 0xA4) = ax;
-                    ay += (((UnkDngB27Pair4 *)(tbl.b + ((*(u16 *)(d + 0x2A) >> 7) & 0x1C)))->y << 19);
-                    *(s32 *)(w + 0xA8) = ay;
+                    bx = ax;
+                    ax = ((UnkDngB27Pair4 *)(tbl.b + ((*(u16 *)(d + 0x2A) >> 7) & 0x1C)))->x << 19;
+                    bx += ax;
+                    *(s32 *)(w + 0xA4) = bx;
+                    by = ay;
+                    ay = ((UnkDngB27Pair4 *)(tbl.b + ((*(u16 *)(d + 0x2A) >> 7) & 0x1C)))->y << 19;
+                    by += ay;
+                    *(s32 *)(w + 0xA8) = by;
                     *(s32 *)(w + 0xAC) = -((rand() & 0x7FFF) << 1);
                     *(s32 *)(w + 0xB0) = 0x1000;
                     r->unk_1E = 0x1000;
@@ -782,10 +1094,14 @@ void func_b27_80174BEC(u8 *p, UnkVec *b, u8 *c, u8 *d)
                     *(s32 *)(w2 + 0x60) = ax;
                     ay = jy << 12;
                     *(s32 *)(w2 + 0x64) = ay;
-                    ax += (((UnkDngB27Pair4 *)(tbl.b + ((*(u16 *)(d + 0x2A) >> 7) & 0x1C)))->x << 19);
-                    *(s32 *)(w2 + 0x60) = ax;
-                    ay += (((UnkDngB27Pair4 *)(tbl.b + ((*(u16 *)(d + 0x2A) >> 7) & 0x1C)))->y << 19);
-                    *(s32 *)(w2 + 0x64) = ay;
+                    bx = ax;
+                    ax = ((UnkDngB27Pair4 *)(tbl.b + ((*(u16 *)(d + 0x2A) >> 7) & 0x1C)))->x << 19;
+                    bx += ax;
+                    *(s32 *)(w2 + 0x60) = bx;
+                    by = ay;
+                    ay = ((UnkDngB27Pair4 *)(tbl.b + ((*(u16 *)(d + 0x2A) >> 7) & 0x1C)))->y << 19;
+                    by += ay;
+                    *(s32 *)(w2 + 0x64) = by;
                     *(s32 *)(w2 + 0x68) = -((rand() & 0x7FFF) << 1);
                     *(s32 *)(w2 + 0x74) = 0x400;
                     r2->unk_1C = 0x800;
