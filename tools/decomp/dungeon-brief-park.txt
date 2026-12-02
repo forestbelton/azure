@@ -2760,3 +2760,35 @@ which it fails.
   nine callee-saved registers and the same frame size; the only difference was
   which of two quantities got the register. **Trace every candidate's slot and
   register before concluding a park's register note is wrong.**
+
+* **RECORD EVERY INDEPENDENT REASON A CELL IS FORBIDDEN, NOT THE FIRST ONE YOU
+  FOUND.** `func_lo16_8001AC4C`'s accumulator narrowing is prohibited for TWO
+  unrelated reasons, and the park had kept only the subtler one: that `&h1` is
+  passed as an `s32 *` whose callee does a four-byte read-modify-write and reads
+  `acc+2`. The second, recovered from a sweep log hours later, is that
+  `h1 = ha << 16` **truncates to zero in 16 bits** -- the low half of a left
+  shift by 16 is all zeros, so the narrowed accumulator is identically 0 and
+  loses its whole integer part. The aliasing argument needs the callee's body to
+  make it; the truncation argument is visible in the assignment itself. **The
+  one-line reason is what survives a rebuild of the park header**, and this cell
+  now measures 1288/249 -- word-exact and a row BETTER than the live body -- so
+  every future visit meets it as a bargain and has to be talked out of it again.
+  `widthsweep` edits declaration text only: no address-taken check, no
+  value-range check.
+
+* **RUN `ListAgents` BEFORE EVERY DISPATCH, NOT JUST BEFORE SWEEPING A COPY.**
+  The existing rule says never sweep a live agent's working copy. The same check
+  prevents a worse waste: **I briefed a fresh agent on a question another agent
+  had been working for six hours**, because I reasoned from the park file and the
+  commit log, which say nothing about work in flight. A park is the state of the
+  *last* visit, not of the current ones. The check is one call. Two further
+  rules follow from it:
+  - **Two agents must never be told to write the same park file.** The last
+    writer silently erases the other -- no conflict, no error, just missing
+    prose. With more than one agent on a function, have each keep its bodies in
+    its own `.agentwork/` directory and **report the winning body as literal C**;
+    place it yourself.
+  - **Tell a long-running agent when its base moves.** An agent that started
+    before a landing is measuring a different allocation, and on these parks a
+    single split has swung from +9 rows to -13 across four allocation moves.
+    Send it the new figure and the two changes that produced it.

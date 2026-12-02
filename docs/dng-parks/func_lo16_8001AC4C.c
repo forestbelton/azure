@@ -1352,6 +1352,19 @@
      one-row win.  IT IS THE SAME PROHIBITION.  All 84 other single width
      changes over the 28 width-changeable declarations are measured and none
      is word-exact below 250.
+       AND IT HAS A SECOND, INDEPENDENT BREAK THAT THIS PARK HAD STOPPED
+       RECORDING -- recovered from the 2026-12-02 01:51 sweep log, where
+       `widthsweep' first proposed it on the 400 body.  `h1 = ha << 16;'
+       TRUNCATES TO ZERO IN 16 BITS: the low half of `ha << 16' is all
+       zeros, so an `s16 h1' is identically 0 and the fixed-point height
+       accumulator loses its whole integer part.  That break needs no
+       callee and no aliasing argument -- it is visible in the assignment
+       itself -- and EITHER break alone disqualifies the cell.  Record both,
+       because the aliasing one is the harder sell to a future visit and the
+       truncation one settles it in a line.  `widthsweep' edits declaration
+       text only and has no address-taken check and no value-range check;
+       this is the exact trap its own docstring warns about, reached from
+       the other side.
 
    ## THE NAMED REGISTER LEAD, RE-PRICED -- AND THE PARK'S ORIGINAL CLOSURE
    ## WAS THE CORRECT READING OF THE TARGET, NOT THE "LONG-LIVED LOCAL" ONE
