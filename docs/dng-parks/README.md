@@ -90,3 +90,51 @@ one. A hand-rolled splice is NOT a substitute -- one written during batch 12
 omitted that reconciliation entirely and duplicated a `typedef struct` the
 unit already had, which fails with `redefinition of struct' and looks like a
 broken park.
+
+## State of the remaining parks, 2026-12-01 -- AND SIX OF ELEVEN HAVE A WORD GAP
+
+Figures below are each park's OWN stated header figure, collected by reading
+the headers, not re-measured. Four of the eleven headers needed a distinct
+regex to read at all (there are seven different wordings in use across the
+directory), so if you automate this, **print which pattern matched each park
+and treat an unmatched park as unmatched** -- an inventory that silently drops
+four parks is worse than no inventory.
+
+    park                        target   built    gap   rows
+    func_b27_80174BEC              484     484     +0      8
+    func_s65_8002458C              873     873     +0     11
+    func_lo16_800165B8             398     398     +0     50
+    func_s27_80024E64              650     650     +0    139
+    func_s62_80024DAC             1130    1130     +0    280
+    func_lo16_8001A768             280     287     +7    125
+    func_s05_8002401C              842     825    -17    363
+    func_s03_80024020              357     339    -18    208
+    func_s11_80024004              502     481    -21    227
+    func_lo16_80019AF8             774     738    -36    423
+    func_lo16_8001AC4C            1288    1326    +38    716
+
+**Only five are word-exact, so only five have a row count that means
+anything.** For the other six the length difference inflates every aligndiff
+bucket, and ranking the directory by rows puts them in an order that is mostly
+an artifact of their gaps. Rank those six by GAP, and close the gap before
+reading the rows at all.
+
+### A cross-park lead: THREE PARKS ARE SHORT BY NEARLY THE SAME AMOUNT
+
+`func_s11_80024004` is -21, `func_s03_80024020` is -18 and
+`func_s05_8002401C` is -17. Three bodies landing within four words of each
+other, all SHORT -- the candidate missing instructions the target has -- is
+the shape of one shared idiom rather than three unrelated faults. Each park
+records itself as a one-member family per `dngfam.py`, so this is NOT
+replication: they are different functions, which is what makes a common cause
+interesting rather than tautological.
+
+Nobody has looked for it, because a park agent sees one function and this is
+only visible across the directory. Worth one pass: diff the three parks'
+residue partitions against each other and look for a target idiom all three
+are missing. If it is one mechanism it is worth ~56 words across three parks,
+and all three become measurable for the first time.
+
+**This is also the standing argument for keeping the inventory honest.** The
+three-way coincidence was invisible while four of the eleven parks were
+dropping out of the table on a regex miss.
