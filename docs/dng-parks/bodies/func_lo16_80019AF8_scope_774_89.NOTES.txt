@@ -1,0 +1,92 @@
+func_lo16_80019AF8 -- 774 words / 89 aligned rows, 2026-12-02
+=============================================================
+THE TWELVE 3-CYCLE ROWS ARE CLOSED, FOR ZERO WORDS.  Body: the .c beside
+this file.  To be placed in the park once the concurrent visit finishes;
+kept here because .agentwork/ is swept and /tmp is not durable.
+
+VERIFIED BY THE DISPATCHER, independently of the agent's own figures:
+  aligndiff   built 774 words, target 774 words, 89 aligned differences
+  ovlverify   target 774, candidate 774, 144 differing (masked)
+              -- 156 at 101, 158 at 102
+  relcand     1 function checked, 0 with a mismatch
+  gates       subu 0/0, or 0/0, lui 57/57, nop 74/74 (EXACT -- it was
+              75/74 on the 102 body), addu 85/84
+  the twelve 3-cycle words  0 of 12 still differing -- CLOSED
+
+*** THE AXIS I BRIEFED WAS THE WRONG ONE, AND THE RIGHT ONE IS NEW. ***
+
+I briefed this as a 3-cycle of three DECLARATIONS.  Only ONE of the three
+slots belongs to a declaration at all:
+
+  slot        pseudo   what it is
+  0x8C (140)      97   `s8 *pc' -- a declared local
+  0x90 (144)     182   sign-extension temp of `s16 y'
+  0x94 (148)     188   sign-extension temp of `s16 x'
+
+Both temps are created by EXPANDING `idx = y * *(s32 *)D_8001F660 + x;'.
+No declaration list can reach them.
+
+THE MECHANISM, MEASURED NOT ASSUMED: stack slot offset is STRICTLY
+MONOTONE IN PSEUDO NUMBER -- reload1.c:759 walks `alter_reg (i, -1)' over
+pseudos ASCENDING, before any spilling.  All ELEVEN slots in this function
+obey it with no exception: 0x78=81, 0x80=82, 0x88=96, 0x8C=97, 0x90=182,
+0x94=188, 0x98=222, 0x9C=252, 0xA0=613, 0xA4=796, 0xA8=799.
+
+So the candidate's order is pc(97) < sx(y)(182) < sx(x)(188) and the
+target's is sx(y) < sx(x) < pc.  sx(y) IS ALREADY BELOW sx(x) -- the right
+way round.  The fault was never a 3-cycle of declarations; it is ONE
+DISPLACEMENT of `pc' from below the two temps to above them, which only
+APPEARS as a 3-cycle of offsets.
+
+BOTH 3-CYCLES OF THE THREE OWNING NAMES ARE WORSE AND THE TWELVE ROWS
+SURVIVE IN BOTH -- 774/125 and 774/116, with 0x90 and 0x94 not moving at
+all (they are expand temps) and `pc' moving DOWN, to 0x80 and 0x74.
+Permuting the outer block only redistributes the numbers 80..110 among
+themselves and CAN NEVER CROSS A BODY TEMP.  That is exactly why the
+park's 1584-cell declaration-order fixed point was real and useless here.
+
+THE CHANGE IS ONE EDIT: `s8 *pc' leaves the outer block and is declared in
+an inner block opened AFTER the `idx' assignment, with the `if (*pc > 0)
+... else ...' region re-indented into it.  The bare `__asm__("")' stays
+where it was, inside the moved region.
+
+THE GUARD WAS WATCHED FIRING.  Opening the same block ONE STATEMENT
+EARLIER, above `idx = ...', reads 774/101 -- exactly the base.  So the
+mechanism confirms itself: `pc's pseudo must be created AFTER the
+sign-extend temps, not merely inside a narrower block.  `s8 *pc =
+&fl[idx];' as an initialiser instead of a separate assignment is also
+774/89.
+
+LEGALITY SCREENED BEFORE THE ROWS WERE READ: `pc' has exactly five code
+references (comment-stripped scan, not a raw grep) and all five are inside
+the new block; `&pc' occurs ZERO times anywhere in the unit; it is assigned
+before every read on every path; the function has NO goto and NO labels, so
+nothing can jump into the block.
+
+*** THE NEW GENERAL LEVER: DECLARATION SCOPE IS DISTINCT FROM DECLARATION
+*** ORDER.  Narrowing a scope moves a pseudo ACROSS body temps; permuting
+*** the declaration list only reorders pseudos within the declared range.
+*** No local in this body has ever been tried the other way.  `pc' was the
+*** only one of the four declared locals that spills -- `x', `y' and `lim'
+*** are live function-wide and cannot be narrowed -- so THIS fault is
+*** exhausted, but the axis is untouched project-wide.
+
+THE WIDER PERMUTATION IS A GENUINE FIXED POINT, re-based on the 89 body
+(32 declarations once `pc' leaves): all 992 single relocations and all 9920
+3-cycles -- 10,912 cells, 0 non-compiling, ZERO word-exact cells below 89.
+The declaration axis is spent on this body.
+
+TWO PARK CORRECTIONS THIS FORCES:
+* The VISIT 8 comment above `s32 nr' prices `s8 *pc's position IN THE OUTER
+  BLOCK as a 3-row lever and calls it "the first declaration-order find in
+  this park".  `pc' is no longer in that block; re-price or delete it.
+* A precondition line reads "Spilling reg 9. / 10. / 65." in the `.greg' as
+  three PSEUDO spills.  It is not: that is reload picking HARD registers
+  $t1/$t2/$lo as reload registers, and there is NO "Register N now on
+  stack." line anywhere in the dump.
+
+THE 89 BODY'S REMAINING RESIDUE is concentrated in words ~500-620 (slots
+0xA0/0xA8, pseudos 613/796/799 -- the `&fl'/`&cnt' address temps) and is
+displacement-and-schedule shaped, NOT a clean permutation.  Regions 23/24/25
+are untouched by this change, so route 1's closed region 23 remains the
+better base if that residue is attacked.
