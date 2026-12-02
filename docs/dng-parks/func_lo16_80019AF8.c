@@ -1779,23 +1779,43 @@ s32 func_lo16_80019AF8(void)
     else
     {
         i = 0;
-        for (y = D_8001F664 * *(s32 *)D_8001F660 - 1; y >= 0; y--)
+        /* THE CANCELLED PAIR THAT USED TO BE HERE MUST NOT COME BACK, AND
+           THE LOOP MUST STAY IN THIS `while' FORM WITH `y--' BEFORE `i++'.
+           This closes regions 3 AND 4 together: the target STRENGTH-REDUCES
+           `cnt[i]' (`addiu $s0,$s0,0x4' in the `bgez' delay slot, store at
+           `0x10($s0)') where the candidate used to recompute it with
+           `sll'+`addu'.
+
+           The pair was costing the giv.  `loop.c:3961' does
+           `benefit -= add_cost * bl->biv_count' before `loop.c:3996' tests
+           `v->lifetime * threshold * benefit < insn_count', and three
+           increments in the loop (`i++', `i--', `i++') made `biv_count' 3,
+           which drove the benefit NEGATIVE -- the dump prints
+           `giv of insn 239 not worth while, -62 vs 19.'  With one increment
+           the same giv scores 62 >= 19 and the dump reads `giv at 239 reduced
+           to (reg:SI 892)'.  Those printed numbers pin THIS loop's constants
+           at threshold 31, add_cost 2, copy_cost 4, insn_count 19 -- read them
+           off your own dump rather than quoting them, they are per-loop.
+
+           And `y--' has to be BEFORE `i++': after it is 775/155, which is the
+           `for' loop again.  Dropping the pair ALONE is also 775/155, one word
+           LONG, because sched2 does put `i++' in the `lhu 0x80($sp)' shadow and
+           then `fill_simple_delay_slots'' backward scan takes the NEAREST
+           eligible insn and steals `i++' for the `bgez' slot.  Writing `y--'
+           in the body puts the y load/decrement/store ahead of the two stores
+           in RTL, so sched2 can leave the giv increment last and reorg takes
+           IT -- leaving `i++' in the shadow, and region 4 then matches the
+           target instruction for instruction.  `y = y - 1' is byte-identical;
+           every position between the `fl' store and `i++' is 774/142.
+
+           Trip count, `i' range and `y''s exit value (-1) are identical to the
+           `for'. */
+        y = D_8001F664 * *(s32 *)D_8001F660 - 1;
+        while (y >= 0)
         {
-            /* Cancelled pair, and it is THE LAST WORD plus 6 rows: 775/192 ->
-               774/186, WORD-EXACT.  GATED: `i = 0;' is the statement
-               immediately above this loop, so `i' is definitely assigned and
-               this is not the uninitialised-read class; `i' runs 0..15 here so
-               the increment cannot overflow.  It compiles to NOTHING -- the
-               loop still has exactly one `addu $17,$17,1' -- and what it buys
-               is the schedule: the load shadow of `lhu $t1,0x80($sp)' that the
-               candidate used to fill with a `#nop' now takes a real insn, which
-               is the region-4 fault visit 2 named.  Found by `refsweep' on the
-               775-word body, round 0; its round-0 best on every earlier body
-               was the uninitialised `dd' pair instead. */
-            i++;
-            i--;
             fl[i] = (func_800A6D30() & 3) != 0;
             *(s32 *)cnt[i] = 0;
+            y--;
             i++;
         }
         for (y = 0; y < D_8001F664; y++)
@@ -1873,7 +1893,6 @@ s32 func_lo16_80019AF8(void)
                     cy = y * (0x40 / D_8001F664) + (func_800A6D30() & 7) + 6;
                     rc = &D_800E2970_s[idx];
                     rc->unk_00 = cx;
-                    rc->unk_02 = cy;
                     /* THE BLOCKER SITS ONE STATEMENT EARLIER THAN IT USED TO,
                        AND THAT IS WORTH A WORD OF SHAPE.  The target
                        cross-jumps EXACTLY ONE insn of these two copies -- the
@@ -1884,6 +1903,7 @@ s32 func_lo16_80019AF8(void)
                        Moved ABOVE the D_800EA000_s store the merge covers that
                        one `sh' and stops at the asm: 776/193 -> 775/192. */
                     __asm__("");
+                    rc->unk_02 = cy;
                     D_800EA000_s[(cy << g->unk_14) + cx].unk_02 = func_800A6D30() & 0x60;
                 }
             }
