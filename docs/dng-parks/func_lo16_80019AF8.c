@@ -472,13 +472,42 @@
                     over rc/room, `0' over i/nr, `D_800E2970_s' over
                     base/q), no partition helps
        devsweep     base 102, 2 devices already in the body, 116 statements
-                    / 29 names -> 3480 candidates a round
-       refsweep     base 102, 29 names / 6478 insertion points
+                    / 29 names -> 3480 candidates a round, `final 102 rows,
+                    774/774', **no wrapper helps**
+       refsweep     base 102, 29 names / 6478 insertion points, and round 0
+                    FOUND A CELL -- see below, it is REJECTED ON SHAPE
 
    So the park is NOT blocked on tooling any more, and the figure to quote for
-   the standalone is 774/102 on both paths.  The three fast sweeps are clean
-   negatives on the live body; the two long ones were launched and their logs
-   are in the visit's work directory. ***
+   the standalone is 774/102 on both paths.  Four of the five sweeps are clean
+   negatives on the live body. ***
+
+   *** AND `refsweep's FIND IS THE THIRD CELL THIS VISIT REJECTED ON A TEST
+   ITS OWN SWEEP DOES NOT APPLY -- AND IT IS THE `or' VISIT 7 DELETED, COMING
+   BACK.**  Round 0 of 6478 insertion points reports `101 rows, 774 words' for
+   `cn++; cn--;' immediately after `cn = &cnt[nxt][...]'.  Re-measured by
+   hand: 774/101, one row better than the live body.  Censused:
+
+       body                  words/rows   subu   addu   or    lui
+       -------------------   ----------   ----   ----   ---   ---
+       TARGET                     774       0     84     0     57
+       LIVE                   774 / 102     0     86     0     57
+       `refsweep' round 0     774 / 101     0     85   **1**   57
+
+   **It emits exactly the `or' that VISIT 7 deleted this park's `cn' pair to
+   get rid of**, and region 27 -- which the live body CLOSES -- reopens to
+   carry it.  The row and the `or' are inseparable: all 31 locals were swept
+   as the carrier at that anchor and `cn' is the ONLY one that reads 774/101
+   (next best `nxt' 775/105, `lim' 775/107, `dd' 775/106, `cc' 774/110), so
+   there is no spelling of that row without the alien mnemonic.
+   `refsweep' then TAKES its round-0 cell as the base for round 1, so
+   **everything that run prints after round 0 is scoped to a body this park
+   rejects and its `final' figure is not usable here.**
+   So three different searches each beat the live body by a row or two and
+   each fails one of the two shape tests: the permuter's payer by a `subu',
+   the wrapper sweep's floor cell by a 58th `lui', and `refsweep's round 0 by
+   an `or'.  That is the strongest form of the rule this park has produced:
+   **on a word-exact body, run the census and the alien-mnemonic check on a
+   sweep's own best answer before adopting it.** ***
 
 
    ===================================================================
@@ -2961,9 +2990,13 @@
        here at all.  IT IS ALSO WHERE THE 776/98 CELL'S MISSING TWO WORDS
        SHOULD BE SOUGHT: the pair axis cannot pay for that cell, while a split
        is a word with rows attached.
-   (2) Re-run the pair and wrapper axes on the LIVE body; both were closed on
-       old-unit bodies that still carried the `ncc' hoist, and dropping it
-       moved the allocation and closed a region.
+   (2) The TWO-SIDED pair axis on the LIVE body.  `refsweep' has now been run
+       there and its only find is shape-rejected (the `or'), and `devsweep',
+       `stmtsweep', `widthsweep' and `partsweep' are clean negatives there --
+       but `refsweep' sees only word-exact SINGLE insertions, so the two-sided
+       grid is still open on this body; it was closed on old-unit bodies that
+       carried the `ncc' hoist, and dropping that hoist moved the allocation
+       and closed a region.  THE TOOL SWEEPS RUN AGAIN, so use them.
    (3) The route-1 line, 774/108 on the old unit -- four rows behind rather
        than eight, and still the only change that CLOSES REGION 23 and cuts
        the surplus `lw' from +3 to +1.  Its pair axis is closed (best
@@ -4007,24 +4040,49 @@ s32 func_lo16_80019AF8(void)
                    the search loop's `idx = (idx + 1) % ...': alone that is
                    774/196, but stacked on this pair it is 774/208 -- 21 rows
                    WORSE than this pair by itself. */
-                /* VISIT 8: AND THE PAIR IS WRAPPED, WHICH IS ONE OF THE
-                   TWO WORDS THAT PAY FOR `q2'.  The wrapper is +1 word and +1
-                   row by itself -- it is permuter find `output-4800-3', which
-                   that run's own gate threw away for being one word long.
-                   Leave-one-out: 773/103 without it.  Depths 1 to 4 all read
-                   the same, so the depth is not a lever on this statement,
-                   unlike the one in the `nr < 2' arm. */
-                do
-                {
-                    lim++;
-                    lim--;
-                } while (0);
+                /* VISIT 9: VISIT 8's `do'-`while (0)' WRAPPER ROUND THIS PAIR
+                   IS GONE AND THE BODY IS BYTE-IDENTICAL WITHOUT IT.  The
+                   wrapper was visit 8's +1-word payer for the `q2' split
+                   (permuter find `output-4800-3'); the `(s16)' cast on
+                   func_lo16_8001A768's return pays that word instead, so the
+                   wrapper has nothing left to buy.  Measured three ways on
+                   the cast body -- wrapper plus a second bare pair below it,
+                   a bare pair below `cc = ...', and this, the wrapper
+                   REPLACED by the bare pair -- all three are 774/101 and all
+                   774 decoded words are EQUAL, 0 differing.  So take the one
+                   that carries one device instead of two.
+                   Still worth 10 rows: without any pair here, 774/111.
+                   SATURATES AT ONE; a second pair anywhere in this block, and
+                   the wrapper at depths 1 to 4, are all 775/102.  DO NOT also
+                   add devsweep's `if (pc)' arm around the search loop's
+                   `idx = (idx + 1) % ...': alone that is 774/196, but stacked
+                   on this pair it is 774/208. */
+                lim++; lim--;
                 cc = &cnt[idx][(u16)d >> 1];
                 if (*cc != 0)
                 {
                     dd = d;
                     func_lo16_8001A710();
-                    nxt = func_lo16_8001A768(&dd, x, y, fl, cnt[0], 1, idx);
+                    /* VISIT 9: THE `(s16)' CAST ON THIS RETURN IS THE
+                       EXTENSION THE TARGET PERFORMS, AND IT CLOSES REGION 26.
+                       Target words 586/587 are `sll $v0, $v0, 16' and
+                       `sra $s0, $v0, 16' before the `bltz'; we emitted a bare
+                       `move', which was region 26's whole `-1 word /
+                       addu +1  sll -1  sra -1'.  Commit 6de4cb1d landed this
+                       callee with an `s32' return where this park had declared
+                       `s16', so the extension is no longer reachable through
+                       the prototype -- it has to be written at the USE.
+                       Alone: 775/102, one word LONG at ZERO row cost, with
+                       `addu' +2 -> +1 and `sll'/`sra' -2 -> -1.  The bare
+                       `lim' pair above pays the word and the two together are
+                       774/101.  Leave-one-out: 773/103 without the cast.
+                       The cast at the `nxt >= 0' test instead is 775/104, in
+                       the func_lo16_8001AC4C argument instead 775/104, and all
+                       three casts together 775/105, so it is THIS site; and
+                       `s16 nxt' at the declaration is 779/309, which is the
+                       brief's "a narrowed declaration and a cast at a use are
+                       not interchangeable" at its widest. */
+                    nxt = (s16)func_lo16_8001A768(&dd, x, y, fl, cnt[0], 1, idx);
                     if (nxt >= 0)
                     {
                         if (func_lo16_8001AC4C((s16)d, dd, idx, nxt, fl) != 0)
