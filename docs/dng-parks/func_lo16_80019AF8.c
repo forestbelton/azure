@@ -50,11 +50,30 @@
    displacement-and-schedule shaped rather than a clean permutation.
 
    VERIFIED HERE FROM A PRISTINE SPLICE AFTER PLACING THE BODY: 774 words /
-   **89 aligned differences** in the real unit; `ovlverify' target 774 /
-   candidate 774, 144 differing (masked) against 156 at 101 and 158 at 102;
-   `relcand' ok, 4 data symbols, 31 calls, 0 mismatch; `parkcheck' 0 bad;
-   `braceaudit' 34 comments in span, all balanced.  The standalone agrees at
-   774/89 on both the commented and the comment-stripped body. ***
+   **85 aligned differences** in the real unit; `ovlverify' target 774 /
+   candidate 774, 140 differing (masked) against 144 at 89, 156 at 101 and 158
+   at 102; `relcand' ok, 4 data symbols, 31 calls, 0 mismatch; `parkcheck' 0
+   bad; `braceaudit' 36 comments in span, all balanced; `clang-format' clean.
+   The standalone agrees at 774/85.  Class partition at 85: 36 register-only,
+   10 immediate/displacement, 9 opcode, 30 position; 81 independent, 4 branch
+   displacements.  The four rows 89 -> 85 came off REGISTER-ONLY (38 -> 36) and
+   POSITION (32 -> 30), NOT the displacement class, so they are not the
+   spill-slot renumbering that closed the twelve rows earlier. ***
+
+   *** AND A GATE CORRECTION THE DISPATCHER OWES THIS PARK: EVERY `lui' FIGURE
+   BELOW IS AN OPCODE TOTAL, WHICH IS NECESSARY AND NOT SUFFICIENT.  Opcode
+   0x0F totals 57 against 57 -- exact -- while `shape2.py' PER SYMBOL reads
+   total symbol-HI 56 against the target's 55, with `D_8001F668' at **HI 3
+   against 2**, 2 folded-lhu against 1 and 4 folded-sh against 2.  Both are
+   true at once: a plain constant materialisation is a `lui' that is not a
+   symbol `%hi', so one of the target's two non-symbol `lui' became a symbol HI
+   here and the total still balanced.  THIS SURPLUS IS PRE-EXISTING -- the 85
+   body's census is byte-identical to the 89 body's -- and it is A LEAD, not
+   just a gate failure: three more lo-carrying accesses to one global than the
+   target, four words paid for elsewhere on a word-exact body, which names the
+   statement to attack.  The target keeps that value in a register across the
+   region where this body reloads and restores it.  Gate PER SYMBOL from here
+   on. ***
 
    *** THE CENSUS AND THE SHAPE DECIDED THIS BODY, NOT THE ROW COUNT, and the
    numbers are on the record.  Decoded from the 32-bit words inside the
@@ -4329,6 +4348,31 @@ s32 func_lo16_80019AF8(void)
               and never tried `s16'.  RE-PRICED on visit 4b's 130 body:
               `u16' is identical at 774/130, `s32' is 774/131 AND worse in
               shape (region 27 gains `lh +1  lhu -1'). */
+    /* VISIT 10: `qd' IS A STAGING COPY OF THE `D_800E2970_s' BASE AND IT IS
+       WORTH FOUR ROWS.  Its only job is to be materialised ABOVE
+       `D_80081468h[3] = 1;' and read back below it (see its site in the
+       `nr < 2' arm).  Found by the permuter on the 89 body at score 4860 --
+       SIXTEENTH of 45 by the permuter's own metric, while the score winner
+       was 775/111.  Census is BYTE-IDENTICAL to the 89 body on every class
+       (`subu' 0/0, `or' 0/0, `lui' 57/57, `nop' 74/74, `addu' 85/84, whole-
+       body delta `addu +1  lhu -1  lw +3  sh -1  sll -1  sra -1'), so not
+       one of the 774 words changes CLASS -- but do not call it a
+       displacement, because `aligndiff's own partition says otherwise: the
+       four rows come off REGISTER-ONLY (38 -> 36) and POSITION (32 -> 30),
+       while immediate/displacement stays at 10 and opcode at 9.  So this is
+       a register-assignment-and-schedule change that happens to be
+       census-neutral, not the slot renumbering visit 9b found.
+       THIS DECLARATION'S POSITION IS FREE, AND THAT IS MEASURED, NOT
+       ASSUMED: `qd' before each of the other 32 declarations in this block,
+       plus last in the block, is 774/85 in ALL 33 SLOTS.  That is consistent
+       with visit 9b's reading -- permuting the declaration list only
+       redistributes pseudos within the declared range -- and it means the
+       lever here is the STATEMENT PAIR at the site, not this line.
+       `qd' can also be the EXISTING `q2' instead of a fresh local, at
+       exactly 774/85: `q2' is unwritten and unread until the tail loop
+       assigns it, so the carrier's identity is not the lever either.  A
+       fresh local is kept because it entangles no other live range. */
+    UnkDngRoom2970 *qd;
     s32 lim;
     /* *** SUPERSEDED: `s8 *pc' IS NO LONGER IN THIS BLOCK.  Visit 8 put a
        comment here pricing `pc's position among these declarations at 3 rows
@@ -4628,8 +4672,61 @@ s32 func_lo16_80019AF8(void)
     D_80081468h[3] = nr;
     if ((s16)nr < 2)
     {
+        /* VISIT 10: THE `D_800E2970_s' BASE IS MATERIALISED HERE, ABOVE THE
+           `D_80081468h[3]' STORE, AND READ BACK BELOW IT -- FOUR ROWS.  This
+           is the whole change; `qd' is declared in the outer block between
+           `s16 d;' and `s32 lim;'.  LEGAL, and trivially so: the RHS is the
+           ADDRESS of a global array, not a memory read, so there is nothing
+           for `D_80081468h[3] = 1;' to alias -- the two statements commute
+           unconditionally, `qd' is written before it is read, and `q' ends up
+           holding exactly what it held before.  Nothing is deleted and no
+           statement moves across a branch or a `return'.
+           THE SHAPE GATES BOTH PASS AND THE CENSUS DOES NOT MOVE AT ALL:
+           `subu' 0, `or' 0, `lui' 57/57, `nop' 74/74 -- so this buys its rows
+           without deleting an address materialisation the target performs,
+           which is how the 774/101 cell in the header's census table was
+           lost.
+           ** IT IS A PAIR, AND NEITHER HALF PAYS ALONE.  Decomposed on the
+           89 body, every cell canaried against a base of 774/89:
+
+               774 / 89   the swap ALONE, no local at all
+                          (`q = D_800E2970_s;' above the store)   INERT
+               774 / 89   the local ALONE, assigned and read
+                          BELOW the store -- no move              INERT
+               774 / 89   `qd' declared and never used            INERT
+               774 / 85   the local AND the move above the store  <- KEPT
+
+           So the carrier has to exist AND the materialisation has to sit
+           above the `D_80081468h[3]' store; either on its own is exactly
+           nothing.  That is why no sweep in this park could offer it:
+           `stmtsweep' varies the position of a simple assignment and would
+           have measured the swap alone at 0, and `refsweep'/`devsweep' see
+           only single insertions.  It is the brief's paired-change case,
+           and it is the first one measured on this function.
+           ** AND IT DOES NOT GENERALISE -- THE SITE IS THE LEVER, NOT THE
+           SHAPE.  The same device applied at every other place in this body
+           where a global address materialisation sits below a store, each
+           cell measured ON TOP of this one so each is a stacking test too,
+           canary 774/85:
+
+               774 / 85   `rm = &D_800E2970_s[idx];' staged above
+                          `D_800E2970_s[idx].unk_0A = 1;'          INERT
+               774 / 85   same, base staged and the subscript left
+                          at the use (`room = &rm[idx];')          INERT
+               776 / 97   the tail `q = &D_800E2970_s[i];' loop,
+                          base staged above `(&D_8001F668)[1] = 0;'
+               776 / 97   the same with `qd' itself as the carrier
+               785 / 308  `base = D_800E2970_s;' moved above
+                          `d = func_800A6D30() & 6;', no local
+               785 / 309  the same with a staging local
+
+           The two 785s are an ELEVEN-WORD cliff and they are the park's
+           `loop.c' diagnosis showing its face: moving that assignment up
+           puts the base where `move_movables' treats it as an invariant of
+           a different loop.  Do not re-run any of these six. */
+        qd = D_800E2970_s;
         D_80081468h[3] = 1;
-        q = D_800E2970_s;
+        q = qd;
         /* This bare `do { } while (0)' is worth 7 rows and 0 words.  It has
            NO condition variable, so there is nothing to gate -- it is a pure
            identity wrapper.  Depth 2 is inert (244) and wrapping `q->unk_02'
