@@ -2590,3 +2590,34 @@ which it fails.
   that earned rows did so by removing materialisations the target has. **Vary
   the anchor before concluding the pointer is too expensive**, and note that a
   one-anchor search tool cannot see a two-pointer space at all.
+
+* **"WHICH NAMES SHARE A HARD REGISTER IN THE TARGET" CANNOT FIND A MERGE WHOSE
+  PARTNER THE TARGET SPILLS -- AND THAT IS THE MERGE THAT PAYS.** This lever is
+  in the brief and it is sound as far as it reaches, but on
+  `func_lo16_8001A768` it found no pair and the park wrote down "this residue
+  offers no cross-value merge candidate". The merge that took it 6 -> 4 joins a
+  name the target holds in `$s0` to a value the target holds in **no register
+  at all**. No register-sharing scan can propose that, by construction.
+  **So run the merge cross directly** -- every legal pair of locals, renaming
+  one to the other -- rather than only the pairs a target-register scan
+  nominates. On that park it was a 356-cell sweep with exactly one legal
+  improvement in it (a sibling cell measured one row better and was ILLEGAL,
+  clobbering an outer counter, so check liveness per pair). **No sweep in
+  `tools/decomp` varies this axis at all.**
+  The mechanism to expect: merging a name that CROSSES A CALL changes the
+  merged quantity's `used1` from `fixed_reg_set` to `call_used_reg_set`
+  (global.c:919-923), so its candidate set becomes the nine callee-saved and it
+  stops competing for the caller-saved register the residue was about. Read
+  `crosses N call(s)` off each candidate's `.lreg` line first; the useful lever
+  is "which of my allocnos is in the wrong register CLASS".
+
+* **A NEGATIVE MEASURED ON BOTH SIGNS OF THE WORD GAP IS WORTH RECORDING AS
+  SUCH.** I re-opened two parks tonight on the argument that their closures had
+  only ever examined word-exact SINGLE insertions. On one that was right and it
+  landed. On `func_lo16_8001A768` the two-sided cross came back **minimum rows
+  equal to the base at any word count** -- 1092 cells over 40 anchors x 28
+  names spanning words 272-285, plus 1905 word-cancelling compositions with a
+  minimum of 13 rows, and the whole thing re-run on the improved body (8731
+  compositions, 7000 landing word-exact, minimum 11). That is a far stronger
+  statement than the ten single-insertion negatives it replaces, and it is the
+  shape a closure should have before a park is called finished.
