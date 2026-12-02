@@ -1,7 +1,7 @@
 /* func_lo16_8001AC4C -- ovl_dng_lo16, 1288 target words (listing directive
-   0x1420).  WORD-EXACT.  NOT LANDED: 306 aligned rows remain.
+   0x1420).  WORD-EXACT.  NOT LANDED: 300 aligned rows remain.
 
-       built 1288 words, target 1288 words, 306 aligned differences
+       built 1288 words, target 1288 words, 300 aligned differences
 
    *** THIS TOP BLOCK IS THE CURRENT STATE AND MUST BE UPDATED WITH THE BODY.
    It said 506 for three visits after the body had moved to 400 and then 399,
@@ -1117,6 +1117,20 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     func_800A6D60(1);
 
     dir = d;
+    /* DEVICE `DP2'/`DP3': two more cancelled pairs on the direction
+       parameter, and THEY ONLY PAY TOGETHER -- the one below `dir = d;' is
+       1287 words (pure -1 word, 0 rows) and the one below
+       `k = (d + 4) & 7;' is 1289 / 300 (+1 word, -6 rows).  Composed they
+       are 1288 / 300: one is the word-payer and the other the row-earner.
+       **refsweep CANNOT REACH THIS CELL** -- it accepts only word-exact
+       single insertions, and both halves are off-word alone, so its 10360
+       insertion points never see the pair.  Each half has an equivalence
+       class and all 20 combinations measure exactly 1288/300.  Safe for the
+       same reason as DP0/DP1: adjacent statements, nothing reads `d'
+       between them, int arithmetic so no signed overflow, and the
+       narrowing back is modulo. */
+    d++;
+    d--;
     bx = p1->unk_00 + (u16)ox1;
     by = p1->unk_02 + (u16)oy1;
     a.unk_00 = bx;
@@ -1188,6 +1202,8 @@ s32 func_lo16_8001AC4C(s16 d, s16 e, s16 r1, s16 r2, u8 *flags)
     }
 
     k = (d + 4) & 7;
+    d++;
+    d--;
     bx = p1->unk_00 + ox1;
     by = p1->unk_02 + oy1;
     c1 = (UnkDungeonCell *)(((by << ((UnkDngLo16Grid *)D_8008333C)->unk_14) + bx) * 6 + (s32)D_800EA000_s);
