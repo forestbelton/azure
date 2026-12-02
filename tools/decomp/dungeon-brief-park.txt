@@ -1182,6 +1182,39 @@ resort, flag every one". It is now split on a line that is easy to apply:
   the check -- the boosted insn's parenthetical falls from `7f000001` to `2`.
   **Read that line, not the row count:** one spelling that looked like it had
   worked had lost the boost already and its rows were a register swap instead.
+* **THERE ARE THREE INSTRUCTION-FREE ASM DEVICES, NOT ONE, AND THEY DIFFER BY
+  WHAT THEY ARE IN RTL -- a USE, a SET, or neither. Choose by that, never by
+  "it is an asm".** All three emit nothing; they are not interchangeable.
+    - `__asm__("")` -- a bare ASM_INPUT, no operands, so it is NEITHER a use
+      nor a set of anything. This is the placeable cross-jump blocker and
+      sched1 barrier above. Because `volatile_refs_p` returns 0 for ASM_INPUT
+      (`rtlanal.c`), it does not even set `loop_has_volatile`.
+    - `__asm__("" : "=r"(x) : "0"(x))` -- a use AND a set. Reach for it when
+      you WANT the second set: `reg_n_sets[i] == 2` is what kills the
+      `birthing_insn_p` boost, per the tie bullet above.
+    - `__asm__("" :: "r"(x))` -- a use and ONLY a use. Reach for it when you
+      need a reference to a pseudo but must NOT add a set. The case that
+      produced it: an outer (while-level) movable must satisfy `loop.c:804`'s
+      `n_times_set == 1`, so every EXISTING local is disqualified (each is
+      assigned elsewhere in the loop) while a FRESH local's set is DEAD and
+      cse1 deletes a set whose destination is never used. A pure input breaks
+      that deadlock -- it makes the set live for zero instructions without
+      disqualifying the movable, which the tie WOULD do.
+  **A dead set is not a device.** It is free and therefore worthless: cse1 or
+  flow removes it before the pass you are aiming at ever sees it. Whenever a
+  device is meant to be seen by a pass, ask what keeps it alive until then.
+  One source fact clears the obvious objection to using any of these inside a
+  loop: an extended asm with no outputs is implicitly volatile, so
+  `volatile_refs_p` sees ASM_OPERANDS with `MEM_VOLATILE_P` and `prescan_loop`
+  sets `loop_has_volatile = 1` -- but **that flag is read in exactly ONE place
+  in all of `loop.c`, line 6156, inside `check_dbra_loop`, the loop-REVERSAL
+  test, and nowhere in `scan_loop`'s movable machinery or in `move_movables`.**
+  A volatile asm in a loop body therefore does not block hoisting. (Derived
+  from source 2026-12-01 and pre-screened only; the pure-input device itself is
+  under measurement on `func_b05_80174228` and this bullet will say what it
+  measured. The RTL classification and the `loop_has_volatile` fact are
+  verified either way -- they are two greps in
+  `scratch/gcc-src/cdk-gcc-b18/loop.c`.)
 * **Still try plain C first and still price what you tried.** The ruling widens
   what you may land; it does not make a device the first thing to reach for.
   `do { } while (0)`, a cancelled pair, a duplicated arm, a statement split and
