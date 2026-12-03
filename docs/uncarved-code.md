@@ -1248,3 +1248,69 @@ codemap band summary. The devkit addresses. Now the decompressor. **The test
 was cheap and available in every case** — read the function body, check the
 run boundaries, pin the object, decompress the payload. A conclusion is worth
 exactly the weakest link you actually measured.
+
+---
+
+# The compressed `0x80016000` object: how it can actually be carved
+
+Verified independently with `tools/decomp/lzss.py` and a texture control in the
+same run:
+
+```
+uv run python tools/decomp/lzss.py data/dungeon/dungeon.bin 0x4a3014 0x4a7014 > obj.bin
+  0x04A3014 -> 30096 bytes
+  0x04A7014 -> 30096 bytes
+  TOTAL 60192 bytes  jr=431  prologues=333  paired=331 (99.4%)  branch-closure=96.6%
+```
+
+**~432 function boundaries.** Strings `ATK    DEF` / `MAX    MAX`, Shift-JIS in
+the header — a stats/menu module. Its descriptor is in `slus_006.14` at
+`0x542e0`/`0x542e8`, two adjacent `nsec 8, dest 0` packets at LBA 14684/14692.
+It is **not** `ovl_dng_lo16` (0.6% window overlap, the control rate).
+
+## *** THE CONSTRAINT NOBODY HAS STATED: YOU CANNOT CARVE THIS THE NORMAL WAY ***
+
+The gate is `make containers` reproducing the four images **byte for byte**, and
+**the bytes on disc are the compressed stream.** Carving the decompressed code
+as `asm`/`c` and linking it into `dungeon.bin` would require **recompressing
+bit-exactly** — and an LZSS encoder's output depends on its match-selection
+policy (greedy vs lazy, tie-breaking, window search order), which is a property
+of a 1997 build tool that is **not on the disc**. Reproducing it is a research
+problem in its own right and may be impossible.
+
+So the three options are:
+
+1. **Leave it `bin` and study the decompressed buffer separately.** Honest,
+   zero risk, and gains no decompiled code in the project.
+2. **Write a bit-exact recompressor.** Would allow a normal carve. Requires
+   reverse-engineering a compressor from its output alone; high risk of never
+   converging.
+3. **A SECOND GATE — the right answer, and standard practice for compressed
+   overlays.** Keep the compressed blob as `bin` in the container, so
+   `make containers` stays byte-exact and untouched. Separately, build the
+   object as its own target from `asm`/`c` sources and verify **that** output
+   against the decompressed buffer byte for byte. The decompressed image is a
+   perfectly good reference: it is deterministic, reproducible from the
+   container with the command above, and 60,192 bytes of it.
+
+**Option 3 makes ~432 functions real, gated decompilation work** without
+touching the container's byte-exactness, and without needing a compressor. It
+needs: a `data/` reference produced by the extraction command (or produced at
+build time, which is better — no derived binary in the repo), a build rule for
+the object, and a comparison step alongside `tools/check.py`.
+
+The same structure applies to the devkit blob at `0xf824` (33,474 bytes, 219
+`jr $ra`, 100% closure, thirteen source filenames in its rodata) — though that
+one is dev-only code and is a scope decision, not automatically work.
+
+## What is NOT yet known about it
+
+* Its **vram is inferred** as `0x80016000` from the descriptor's `dest` plus
+  codemap pinning the decompressed buffer at 147/148 and 164/164. That is
+  strong, but no loader literal states it the way `t = D_80164800` does for
+  a38.
+* Whether the two halves are **one object or two** is established only by
+  codemap reporting a single constant delta across the join, plus
+  `0x8001d590 == 0x80016000 + 0x7590` (the first half's own length).
+* **Nothing has disassembled it yet.** The function count is a `jr $ra`+delay
+  boundary count, not a symbol table.

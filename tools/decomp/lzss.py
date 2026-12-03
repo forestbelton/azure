@@ -64,3 +64,34 @@ def classify(b):
     return (len(b), jr, len(pro), paired,
             100.0*paired/len(pro) if pro else 0.0,
             100.0*bi/bt if bt else 0.0)
+
+
+# ---------------------------------------------------------------------------
+# CLI: extract a decompressed object from a container.
+#
+#   uv run python tools/decomp/lzss.py data/dungeon/dungeon.bin 0x4a3014 0x4a7014
+#
+# Concatenates the decompressed output of each stream offset in order and
+# writes it to stdout as raw bytes (redirect it), printing a classification
+# line to stderr. The 0x80016000 object is the two offsets above, in that
+# order: 30096 + 30096 = 60192 bytes, 431 `jr $ra`, 99.4% frame-paired,
+# 96.6% branch closure.
+# ---------------------------------------------------------------------------
+if __name__ == '__main__':
+    import sys
+    if len(sys.argv) < 3:
+        sys.stderr.write(__doc__ or '')
+        sys.stderr.write('usage: lzss.py <container> <stream-offset> [more...]\n')
+        raise SystemExit(2)
+    blob = open(sys.argv[1], 'rb').read()
+    out = b''
+    for a in sys.argv[2:]:
+        off = int(a, 0)
+        piece = decomp(blob[off:])
+        sys.stderr.write('  0x%07X -> %d bytes\n' % (off, len(piece)))
+        out += piece
+    c = classify(out)
+    if c:
+        sys.stderr.write('  TOTAL %d bytes  jr=%d  prologues=%d  paired=%d (%.1f%%)'
+                         '  branch-closure=%.1f%%\n' % c)
+    sys.stdout.buffer.write(out)
