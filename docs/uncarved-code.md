@@ -1,5 +1,123 @@
 # Uncarved code in DUNGEON.BIN and TOWN.BIN (2026-12-02)
 
+> ## *** TOWN ROUND 3: 45 MORE OBJECTS CARVED, THE 0xF0 GAP IS EXPLAINED, ***
+> ## *** AND IT WAS NEVER A GAP. ***
+>
+> Added 2026-12-02 by the third town carve agent. All four containers build
+> byte-identical with 58 tier-2 town objects live, 3,948 functions in all
+> (+2,842 today). **92.0% of the 4,281 `jr $ra` in the `bin, assets` region
+> are now inside a carved `code` segment**, up from the handful the previous
+> round covered.
+>
+> **1. THE 0x80016000 FAMILY IS 54 OBJECTS AND THE MAGIC ENUMERATES IT.**
+> Sweep town.bin for a SECTOR-ALIGNED pair `{0x00000000, 0x4C070707}` -- the
+> first record of the `{id, 0x4C070707, entry}` header this file already
+> documents as the family's membership test -- and you get **54 hits and
+> nothing else** in 16.9 MB. Nine were carved in round 2. The other 45 are
+> carved now: 2,842 functions, every one of them real MIPS at vram
+> 0x80016000.
+>
+> **2. THE 0xF0 GAP IS AN ARTEFACT OF THE CLUSTER DEFINITION, NOT A DISC
+> FORMAT.** Round 2 recorded "27 of the 33 begin between 0xC0 and 0x400 bytes
+> AFTER a read range ends ... modal offset 0xF0, six times over ... the code
+> is wedged into the slack between reads" and left the mechanism open. There
+> is no slack. **A cluster starts at its first `jr $ra`**, and the objects
+> start *exactly* on the read end -- resources are mastered back to back.
+> **25 of the 43 clusters sit on a read end whose first two words are
+> `{0x00000000, 0x4C070707}`, gap zero.** The "0xC0..0x400" is the distance
+> from an object's first byte to the END OF ITS FIRST FUNCTION: a
+> 0xB4..0x120 assert-rodata block ("Assertion failed: file \"%s\", line %d",
+> `lshop.c`, `main.c`, `player.c`, `cdhd_cntr`, the OSETDT sizeof string)
+> followed by one or two two-word frameless leaves (`jr $ra` / `move $v0,
+> $zero`). 0xF0 is the modal size of that prologue. Neither a fixed header
+> nor an alignment pad: both candidates in the brief are wrong.
+>
+> **3. WHAT READS THEM: A 38-ENTRY PACKET TABLE INSIDE `ovl_town_12f8`,** at
+> vram **`0x8001C1EC`**, file **`0x02B19EC`**. Ordinary
+> `{(nsec << 23) | dest, lba}` pairs, every `dest` `0x80016000`, LBAs
+> 5071..6628 unsorted. It is one of the **rodata islands this file already
+> described** -- `splat/town.bin.yaml`'s own note says ovl_town_12f8 carries
+> "195 undecodable words in thirteen runs over 0x2B09F8..0x2B1B58" -- nobody
+> had decoded them. Ten more objects are named by smaller tables and lone
+> descriptors inside other family members (7 at `0x0056C00`, 5 at
+> `0x03E7B74`, 3 at `0x04A18FC`, 2 at `0x03FF8D8` / `0x04814F4` /
+> `0x06F5C6C`, plus singletons). **48 of 54 objects now have a static
+> descriptor, and every one of the 39 carved objects that has one has its
+> measured text end INSIDE that descriptor's `nsec` extent.**
+>
+> **4. WHY THE 399-PACKET SWEEP MISSED IT, AND IT IS NOT A METHOD FAILURE.**
+> That sweep covered `slus_006.14` and town.bin **`0xB000..0x96000`** -- the
+> RESIDENT overlay. The table is at `0x2B19EC`, inside a tier-2 overlay that
+> was still typed `bin` when the sweep ran. The enumeration was closed over
+> the wrong region. **Re-run it over the newly carved tier-2 text and it
+> closes.** The lesson generalises: each carve round makes the next sweep
+> see more, so a sweep's region list is part of its result.
+>
+> **5. THE NAMED LEAD -- `func_80053CFC` / `D_801131B8 + 0x2C` -- IS A DEAD
+> END FOR THIS QUESTION, and here is the chain.** `func_8009D5C0`
+> (`csrc/ovl_town.c`) fills eleven words of `D_801131B8` and publishes its
+> address with `*(u32 *)0x80016000 = (u32)d` -- so the resident module record
+> is reachable from inside any 0x80016000 overlay as `*(u32 *)0x80016000`,
+> and that is how the family talks to the engine. **It never writes +0x2C or
+> +0x34.** Every one of the nine round-2 overlays does, in one function each
+> (`func_t12f8_8001A484` and its siblings): `d->unk_28`, `d->unk_34` and
+> `d->unk_2C` get three addresses in the overlay's own data. `+0x34` is the
+> `(descriptor, record)` pair table `func_8008AF2C` walks -- and **it is all
+> zeroes on disc in all nine**; it is built at run time by
+> `func_t12f8_8001A044`, which walks a 28-byte-stride table whose head is a
+> runtime pointer (`*(u32 *)D_t12f8_8001C370`) and inserts entries through
+> `func_t12f8_800196E4`. `+0x2C`, which `func_8008AFB0` hands
+> `func_80053CFC` as the packet `dest`, points at a `{0x00000007, ...}`
+> display/primitive block near the end of each overlay's own window, **not
+> at a load address for new code**. So that path streams sub-resources into
+> the resident module's scratch area; it is not the loader for the 45. The
+> descriptor table in (3) is.
+>
+> **6. FIVE OF ROUND 2's TWELVE TEXT STARTS STILL EXCLUDED REAL FUNCTIONS,**
+> and this is the same error class the round-2 banner itself corrected --
+> the rule it replaced the prologue scan with ("lowest internal `jal`
+> target") cannot see a leading function nothing calls internally. Fixed,
+> rebuilt, byte-identical:
+>
+> | object | published | corrected | what was outside |
+> |---|---|---|---|
+> | `ovl_town_4360` | +0x3250 | **+0x3248** | the first function's `lui`/`lw` pair (0 functions, 1 mislabelled) |
+> | `ovl_town_4380` | +0xD8 | **+0xC8** | **2** two-word leaves |
+> | `ovl_town_4390` | +0x154 | **+0x130** | **3** three-word `lui`/`jr`/`addiu` leaves |
+> | `ovl_town_4378` | +0xD0 | **+0xC0** | **2** two-word leaves |
+> | `ovl_town_4388` | +0xD0 | **+0xC0** | **2** two-word leaves |
+>
+> The three `0x80020000` objects and `ovl_town_12f8` re-measure to their
+> published starts; their lower candidates are pointer tables
+> (`80025940 800259c4 ...`), not code.
+>
+> **7. RABBITIZER `isValid()` IS NOT "THE ASSEMBLER WILL TAKE IT".** The
+> round-2 banner's second confirmation -- "rabbitizer decodes every word" --
+> accepts MIPS II+ opcodes that `as -march=mips1` rejects. My first carve
+> attempt put a text start on a rodata word that decodes as `bgezl $zero`
+> and the build died at `asm/ovl_town_03ef000.s:13`. A MIPS1 ban list
+> (`beql bnel b*zl ll sc sync t* mov[fntz] mul madd clz d*`) is part of the
+> test, not an optimisation.
+>
+> **8. SIX OBJECTS AT `0x08CD000..0x08D2000` HAVE NO DESCRIPTOR ANYWHERE.**
+> Their LBAs (7583, 7585, 7587, 7589, 7591, 7593) occur as a word **zero**
+> times in any of the four images, and no packet's extent covers them. They
+> carry the family magic, they pin 13/15 (87%) at 0x80016000 against a 20%
+> runner-up, and they build byte-identical -- but their extent is
+> scan-derived, not loader-derived. Say so when quoting them.
+>
+> **WHAT IS LEFT IN THE ASSETS REGION: 342 `jr $ra`, 8%.** By run:
+> `0x026E398` (22, best pin 47% at 0x80405000), `0x02D3E8C` (7),
+> `0x02DA5A4` (3), `0x078BCCC..0x0795384` (67, immediately before
+> `ovl_town_4740`, the 0x80020000 family, no `4C070707` magic), and the
+> `D_800D3C00` band -- `0x07F4C94` (57), `0x07FFC4C` (53), `0x0832A14` (30),
+> `0x0837DCC` (64), `0x0843980` (19) -- whose best deltas are 34-48% at
+> `0x806f`/`0x8070`, i.e. still the threshold-floor noise round 2 demolished.
+> **That band is the one real remaining prize and no single delta explains
+> it**, which is what several small objects sharing a base looks like -- the
+> same shape `0x645000` had before the magic sweep split it into ten.
+
+
 > ## *** ALL TWELVE REMAINING TOWN TIER-2 OVERLAYS ARE CARVED. ***
 > ## *** FIVE TEXT STARTS IN THE TABLE BELOW WERE WRONG. ***
 >

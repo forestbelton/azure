@@ -257,6 +257,55 @@ segments:
   # which some are guesses, and one arithmetic slip in it breaks the link.
   # `python3 tools/scan-container.py town.bin --anchors` is the inventory and
   # is regenerated from the image; docs/town-map.md reads it.
+  # ######################################################################
+  # THE 0x80016000 FAMILY IS 54 OBJECTS, AND 48 OF THEM HAVE A STATIC
+  # DESCRIPTOR. 2026-12-02, third town carve agent.
+  #
+  # Sweeping town.bin for a SECTOR-ALIGNED word pair {0x00000000,
+  # 0x4C070707} -- the first record of the 12-byte {id, 0x4C070707, entry}
+  # header this family opens with -- returns 54 hits and nothing else.
+  # Nine were carved earlier today; the other 45 are carved below, 2,833
+  # functions.
+  #
+  # WHAT READS THEM. A 38-entry packet table at vram 0x8001C1EC (file
+  # 0x02B19EC) INSIDE ovl_town_12f8 -- ordinary {(nsec << 23) | dest, lba}
+  # pairs, every dest 0x80016000. It is a rodata island between that
+  # object's functions, which is why the note on ovl_town_12f8 below
+  # already records "195 undecodable words in thirteen runs over
+  # 0x2B09F8..0x2B1B58" without knowing what they were. A further ten
+  # objects are named by smaller tables and by single descriptors scattered
+  # through the family's own members (0x0056C00 in the resident overlay has
+  # 7; 0x03E7B74 has 5; 0x04A18FC has 3). Together: 48 of 54.
+  #
+  # The previous packet sweep could not see this. It swept slus_006.14 and
+  # town.bin 0xB000..0x96000 -- the RESIDENT overlay -- and the table is at
+  # 0x2B19EC, inside a tier-2 overlay that was still `bin` when the sweep
+  # ran. The enumeration was closed over the wrong region, not incomplete
+  # in principle.
+  #
+  # EVERY CARVED TEXT END IS INSIDE ITS DESCRIPTOR'S nsec EXTENT. The
+  # descriptor gives the boundary; the scan only locates the text inside it.
+  # Checked for all 39 of the 45 that have one; no text end runs past.
+  #
+  # THE SIX AT 0x08CD000..0x08D2000 HAVE NO DESCRIPTOR. Their LBAs
+  # (7583, 7585, 7587, 7589, 7591, 7593) appear as a word nowhere in any of
+  # the four images, and no packet extent covers them. They are carved on
+  # the header magic plus a codemap pin of 13/15 (87%) at 0x80016000 against
+  # a 20% runner-up, and all four containers stay byte-identical. Treat the
+  # extent as scan-derived, not loader-derived.
+  #
+  # THE 0xF0 GAP IS NOT A HEADER AND NOT A PAD. docs/uncarved-code.md
+  # recorded that 27 uncovered clusters begin 0xC0..0x400 bytes after a read
+  # range ends, modal 0xF0 six times, and called the mechanism unexplained.
+  # It is an artefact of how a cluster was defined. A cluster starts at its
+  # FIRST `jr $ra`; the objects start exactly where the previous read ends,
+  # because resources are mastered back to back; so the "gap" is just the
+  # distance from an object's first byte to the end of its first function --
+  # a 0xB4..0x120 assert-rodata block ("Assertion failed: file", lshop.c,
+  # main.c, cdhd_cntr) plus one or two two-word frameless leaves. 0xF0 is
+  # the modal size of that prologue, nothing more. 25 of the 43 clusters
+  # sit on a read end whose first words are {0, 0x4C070707, entry}.
+  # ######################################################################
   - [0x20b000, bin, assets]
   # THE TWELVE REMAINING TIER-2 OVERLAYS, 2026-12-02. Each is read by a static
   # CD descriptor in slus_006.14 or in the carved town overlay, and each is
@@ -387,16 +436,32 @@ segments:
   # 206 functions, zero undecodable words.
   - name: ovl_town_4360
     type: code
-    start: 0x3e8250
-    vram: 0x80019250
+    start: 0x3e8248
+    vram: 0x80019248
     exclusive_ram_id: town_low
     symbol_name_format: t4360_$VRAM
     subsegments:
-      - [0x3e8250, asm, ovl_town_4360]
+      - [0x3e8248, asm, ovl_town_4360]
   - name: assets_c
     type: bin
     start: 0x3ed950
-    vram: 0x8047a5ec
+    vram: 0x8047A5EC
+    exclusive_ram_id: town_fill
+  # head 0x03EF000: {0, 0x4C070707, entry} record header; text +0x164..0x03F391C;
+  # 164 functions; codemap --pin ranks 0x80016000 FIRST at 62/63 internal targets.
+  - name: ovl_town_03ef000
+    type: code
+    start: 0x3ef164
+    vram: 0x80016164
+    exclusive_ram_id: town_low
+    symbol_name_format: t03ef000_$VRAM
+    subsegments:
+      - [0x3ef164, asm, ovl_town_03ef000]
+      - [0x3f391c, data]
+  - name: fill_03f3920
+    type: bin
+    start: 0x3f3920
+    vram: 0x8047BE00
     exclusive_ram_id: town_fill
   # OBJECT 3/12 -- descriptor D_800D4368, file 0x03F5000..0x03F9800, 9
   # sectors, dest 0x80016000. `--pin` ranks 0x80016000 FIRST at 32/32 (100%);
@@ -447,12 +512,12 @@ segments:
   # 16-aligned.
   - name: ovl_town_4380
     type: code
-    start: 0x3fe0d8
-    vram: 0x800160d8
+    start: 0x3fe0c8
+    vram: 0x800160c8
     exclusive_ram_id: town_low
     symbol_name_format: t4380_$VRAM
     subsegments:
-      - [0x3fe0d8, asm, ovl_town_4380]
+      - [0x3fe0c8, asm, ovl_town_4380]
   - name: assets_f
     type: bin
     start: 0x3ff6d0
@@ -464,17 +529,127 @@ segments:
   # subsegment out to 0x402830.
   - name: ovl_town_4390
     type: code
-    start: 0x400154
-    vram: 0x80016154
+    start: 0x400130
+    vram: 0x80016130
     exclusive_ram_id: town_low
     symbol_name_format: t4390_$VRAM
     subsegments:
-      - [0x400154, asm, ovl_town_4390]
+      - [0x400130, asm, ovl_town_4390]
       - [0x402824, data]
   - name: assets_g
     type: bin
     start: 0x402830
-    vram: 0x804864c8
+    vram: 0x804864C8
+    exclusive_ram_id: town_fill
+  # head 0x0437800: {0, 0x4C070707, entry} record header; text +0xC0..0x043A2E8;
+  # 112 functions; codemap --pin ranks 0x80016000 FIRST at 27/27 internal targets.
+  - name: ovl_town_0437800
+    type: code
+    start: 0x4378c0
+    vram: 0x800160C0
+    exclusive_ram_id: town_low
+    symbol_name_format: t0437800_$VRAM
+    subsegments:
+      - [0x4378c0, asm, ovl_town_0437800]
+      - [0x43a2e8, data]
+  - name: fill_043a2f0
+    type: bin
+    start: 0x43a2f0
+    vram: 0x804BB558
+    exclusive_ram_id: town_fill
+  # head 0x0450800: {0, 0x4C070707, entry} record header; text +0xC0..0x0451C64;
+  # 42 functions; codemap --pin ranks 0x80016000 FIRST at 18/18 internal targets.
+  - name: ovl_town_0450800
+    type: code
+    start: 0x4508c0
+    vram: 0x800160C0
+    exclusive_ram_id: town_low
+    symbol_name_format: t0450800_$VRAM
+    subsegments:
+      - [0x4508c0, asm, ovl_town_0450800]
+      - [0x451c64, data]
+  - name: fill_0451c70
+    type: bin
+    start: 0x451c70
+    vram: 0x804D1B28
+    exclusive_ram_id: town_fill
+  # head 0x0458000: {0, 0x4C070707, entry} record header; text +0xC8..0x04598B0;
+  # 52 functions; codemap --pin ranks 0x80016000 FIRST at 19/19 internal targets.
+  - name: ovl_town_0458000
+    type: code
+    start: 0x4580c8
+    vram: 0x800160C8
+    exclusive_ram_id: town_low
+    symbol_name_format: t0458000_$VRAM
+    subsegments:
+      - [0x4580c8, asm, ovl_town_0458000]
+  - name: fill_04598b0
+    type: bin
+    start: 0x4598b0
+    vram: 0x804D7F80
+    exclusive_ram_id: town_fill
+  # head 0x0470000: {0, 0x4C070707, entry} record header; text +0x198..0x047155C;
+  # 41 functions; codemap --pin ranks 0x80016000 FIRST at 18/18 internal targets.
+  - name: ovl_town_0470000
+    type: code
+    start: 0x470198
+    vram: 0x80016198
+    exclusive_ram_id: town_low
+    symbol_name_format: t0470000_$VRAM
+    subsegments:
+      - [0x470198, asm, ovl_town_0470000]
+      - [0x47155c, data]
+  - name: fill_0471560
+    type: bin
+    start: 0x471560
+    vram: 0x804EE868
+    exclusive_ram_id: town_fill
+  # head 0x0480000: {0, 0x4C070707, entry} record header; text +0xC0..0x0481440;
+  # 43 functions; codemap --pin ranks 0x80016000 FIRST at 17/17 internal targets.
+  - name: ovl_town_0480000
+    type: code
+    start: 0x4800c0
+    vram: 0x800160C0
+    exclusive_ram_id: town_low
+    symbol_name_format: t0480000_$VRAM
+    subsegments:
+      - [0x4800c0, asm, ovl_town_0480000]
+  - name: fill_0481440
+    type: bin
+    start: 0x481440
+    vram: 0x804FD3C8
+    exclusive_ram_id: town_fill
+  # head 0x048E000: {0, 0x4C070707, entry} record header; text +0xC0..0x048F4E8;
+  # 45 functions; codemap --pin ranks 0x80016000 FIRST at 17/17 internal targets.
+  - name: ovl_town_048e000
+    type: code
+    start: 0x48e0c0
+    vram: 0x800160C0
+    exclusive_ram_id: town_low
+    symbol_name_format: t048e000_$VRAM
+    subsegments:
+      - [0x48e0c0, asm, ovl_town_048e000]
+      - [0x48f4e8, data]
+  - name: fill_048f4f0
+    type: bin
+    start: 0x48f4f0
+    vram: 0x8050A048
+    exclusive_ram_id: town_fill
+  # head 0x049E800: {0, 0x4C070707, entry} record header; text +0xC0..0x04A14F8;
+  # 127 functions; codemap --pin ranks 0x80016000 FIRST at 22/23 internal targets.
+  - name: ovl_town_049e800
+    type: code
+    start: 0x49e8c0
+    vram: 0x800160C0
+    exclusive_ram_id: town_low
+    symbol_name_format: t049e800_$VRAM
+    subsegments:
+      - [0x49e8c0, asm, ovl_town_049e800]
+      - [0x4a14f8, data]
+  - name: fill_04a1500
+    type: bin
+    start: 0x4a1500
+    vram: 0x80519418
     exclusive_ram_id: town_fill
   # OBJECT 7/12 -- descriptor D_800D23B0, file 0x04CF800..0x04D1800, 4
   # sectors, dest 0x80016000. 18/18 (100%), runner-up 4/18. Text +0x110.
@@ -491,7 +666,452 @@ segments:
   - name: assets_h
     type: bin
     start: 0x4d10c0
-    vram: 0x805535a8
+    vram: 0x805535A8
+    exclusive_ram_id: town_fill
+  # head 0x04D9000: {0, 0x4C070707, entry} record header; text +0xC0..0x04DA3D4;
+  # 41 functions; codemap --pin ranks 0x80016000 FIRST at 17/17 internal targets.
+  - name: ovl_town_04d9000
+    type: code
+    start: 0x4d90c0
+    vram: 0x800160C0
+    exclusive_ram_id: town_low
+    symbol_name_format: t04d9000_$VRAM
+    subsegments:
+      - [0x4d90c0, asm, ovl_town_04d9000]
+      - [0x4da3d4, data]
+  - name: fill_04da3e0
+    type: bin
+    start: 0x4da3e0
+    vram: 0x8055B5A8
+    exclusive_ram_id: town_fill
+  # head 0x04F9000: {0, 0x4C070707, entry} record header; text +0xC0..0x04FA488;
+  # 43 functions; codemap --pin ranks 0x80016000 FIRST at 17/17 internal targets.
+  - name: ovl_town_04f9000
+    type: code
+    start: 0x4f90c0
+    vram: 0x800160C0
+    exclusive_ram_id: town_low
+    symbol_name_format: t04f9000_$VRAM
+    subsegments:
+      - [0x4f90c0, asm, ovl_town_04f9000]
+      - [0x4fa488, data]
+  - name: fill_04fa490
+    type: bin
+    start: 0x4fa490
+    vram: 0x8057A288
+    exclusive_ram_id: town_fill
+  # head 0x051E000: {0, 0x4C070707, entry} record header; text +0xF8..0x0520C24;
+  # 124 functions; codemap --pin ranks 0x80016000 FIRST at 35/35 internal targets.
+  - name: ovl_town_051e000
+    type: code
+    start: 0x51e0f8
+    vram: 0x800160F8
+    exclusive_ram_id: town_low
+    symbol_name_format: t051e000_$VRAM
+    subsegments:
+      - [0x51e0f8, asm, ovl_town_051e000]
+      - [0x520c24, data]
+  - name: fill_0520c30
+    type: bin
+    start: 0x520c30
+    vram: 0x8059DEF0
+    exclusive_ram_id: town_fill
+  # head 0x0552000: {0, 0x4C070707, entry} record header; text +0x100..0x0555674;
+  # 148 functions; codemap --pin ranks 0x80016000 FIRST at 50/50 internal targets.
+  - name: ovl_town_0552000
+    type: code
+    start: 0x552100
+    vram: 0x80016100
+    exclusive_ram_id: town_low
+    symbol_name_format: t0552000_$VRAM
+    subsegments:
+      - [0x552100, asm, ovl_town_0552000]
+      - [0x555674, data]
+  - name: fill_0555680
+    type: bin
+    start: 0x555680
+    vram: 0x805CF3C0
+    exclusive_ram_id: town_fill
+  # head 0x0581000: {0, 0x4C070707, entry} record header; text +0xF8..0x0582EC4;
+  # 63 functions; codemap --pin ranks 0x80016000 FIRST at 29/29 internal targets.
+  - name: ovl_town_0581000
+    type: code
+    start: 0x5810f8
+    vram: 0x800160F8
+    exclusive_ram_id: town_low
+    symbol_name_format: t0581000_$VRAM
+    subsegments:
+      - [0x5810f8, asm, ovl_town_0581000]
+      - [0x582ec4, data]
+  - name: fill_0582ed0
+    type: bin
+    start: 0x582ed0
+    vram: 0x805FAE38
+    exclusive_ram_id: town_fill
+  # head 0x0594800: {0, 0x4C070707, entry} record header; text +0xF8..0x05975E4;
+  # 111 functions; codemap --pin ranks 0x80016000 FIRST at 31/31 internal targets.
+  - name: ovl_town_0594800
+    type: code
+    start: 0x5948f8
+    vram: 0x800160F8
+    exclusive_ram_id: town_low
+    symbol_name_format: t0594800_$VRAM
+    subsegments:
+      - [0x5948f8, asm, ovl_town_0594800]
+      - [0x5975e4, data]
+  - name: fill_05975f0
+    type: bin
+    start: 0x5975f0
+    vram: 0x8060C860
+    exclusive_ram_id: town_fill
+  # head 0x05B2000: {0, 0x4C070707, entry} record header; text +0xC8..0x05B3694;
+  # 50 functions; codemap --pin ranks 0x80016000 FIRST at 20/20 internal targets.
+  - name: ovl_town_05b2000
+    type: code
+    start: 0x5b20c8
+    vram: 0x800160C8
+    exclusive_ram_id: town_low
+    symbol_name_format: t05b2000_$VRAM
+    subsegments:
+      - [0x5b20c8, asm, ovl_town_05b2000]
+      - [0x5b3694, data]
+  - name: fill_05b36a0
+    type: bin
+    start: 0x5b36a0
+    vram: 0x80627338
+    exclusive_ram_id: town_fill
+  # head 0x05C7000: {0, 0x4C070707, entry} record header; text +0xC8..0x05C8954;
+  # 63 functions; codemap --pin ranks 0x80016000 FIRST at 18/18 internal targets.
+  - name: ovl_town_05c7000
+    type: code
+    start: 0x5c70c8
+    vram: 0x800160C8
+    exclusive_ram_id: town_low
+    symbol_name_format: t05c7000_$VRAM
+    subsegments:
+      - [0x5c70c8, asm, ovl_town_05c7000]
+      - [0x5c8954, data]
+  - name: fill_05c8960
+    type: bin
+    start: 0x5c8960
+    vram: 0x8063AD60
+    exclusive_ram_id: town_fill
+  # head 0x05DB800: {0, 0x4C070707, entry} record header; text +0xD0..0x05DD938;
+  # 80 functions; codemap --pin ranks 0x80016000 FIRST at 25/25 internal targets.
+  - name: ovl_town_05db800
+    type: code
+    start: 0x5db8d0
+    vram: 0x800160D0
+    exclusive_ram_id: town_low
+    symbol_name_format: t05db800_$VRAM
+    subsegments:
+      - [0x5db8d0, asm, ovl_town_05db800]
+      - [0x5dd938, data]
+  - name: fill_05dd940
+    type: bin
+    start: 0x5dd940
+    vram: 0x8064DCD0
+    exclusive_ram_id: town_fill
+  # head 0x05FF000: {0, 0x4C070707, entry} record header; text +0xF8..0x0601728;
+  # 88 functions; codemap --pin ranks 0x80016000 FIRST at 37/37 internal targets.
+  - name: ovl_town_05ff000
+    type: code
+    start: 0x5ff0f8
+    vram: 0x800160F8
+    exclusive_ram_id: town_low
+    symbol_name_format: t05ff000_$VRAM
+    subsegments:
+      - [0x5ff0f8, asm, ovl_town_05ff000]
+      - [0x601728, data]
+  - name: fill_0601730
+    type: bin
+    start: 0x601730
+    vram: 0x8066F488
+    exclusive_ram_id: town_fill
+  # head 0x0617000: {0, 0x4C070707, entry} record header; text +0x100..0x0619944;
+  # 99 functions; codemap --pin ranks 0x80016000 FIRST at 40/40 internal targets.
+  - name: ovl_town_0617000
+    type: code
+    start: 0x617100
+    vram: 0x80016100
+    exclusive_ram_id: town_low
+    symbol_name_format: t0617000_$VRAM
+    subsegments:
+      - [0x617100, asm, ovl_town_0617000]
+      - [0x619944, data]
+  - name: fill_0619950
+    type: bin
+    start: 0x619950
+    vram: 0x80684E58
+    exclusive_ram_id: town_fill
+  # head 0x0629000: {0, 0x4C070707, entry} record header; text +0xC0..0x062A3F8;
+  # 41 functions; codemap --pin ranks 0x80016000 FIRST at 17/17 internal targets.
+  - name: ovl_town_0629000
+    type: code
+    start: 0x6290c0
+    vram: 0x800160C0
+    exclusive_ram_id: town_low
+    symbol_name_format: t0629000_$VRAM
+    subsegments:
+      - [0x6290c0, asm, ovl_town_0629000]
+      - [0x62a3f8, data]
+  - name: fill_062a400
+    type: bin
+    start: 0x62a400
+    vram: 0x806945C8
+    exclusive_ram_id: town_fill
+  # head 0x0645000: {0, 0x4C070707, entry} record header; text +0xF8..0x0647DDC;
+  # 107 functions; codemap --pin ranks 0x80016000 FIRST at 29/29 internal targets.
+  - name: ovl_town_0645000
+    type: code
+    start: 0x6450f8
+    vram: 0x800160F8
+    exclusive_ram_id: town_low
+    symbol_name_format: t0645000_$VRAM
+    subsegments:
+      - [0x6450f8, asm, ovl_town_0645000]
+      - [0x647ddc, data]
+  - name: fill_0647de0
+    type: bin
+    start: 0x647de0
+    vram: 0x806AF2C0
+    exclusive_ram_id: town_fill
+  # head 0x0649000: {0, 0x4C070707, entry} record header; text +0xC0..0x064A750;
+  # 54 functions; codemap --pin ranks 0x80016000 FIRST at 20/20 internal targets.
+  - name: ovl_town_0649000
+    type: code
+    start: 0x6490c0
+    vram: 0x800160C0
+    exclusive_ram_id: town_low
+    symbol_name_format: t0649000_$VRAM
+    subsegments:
+      - [0x6490c0, asm, ovl_town_0649000]
+  - name: fill_064a750
+    type: bin
+    start: 0x64a750
+    vram: 0x806B05A0
+    exclusive_ram_id: town_fill
+  # head 0x064B000: {0, 0x4C070707, entry} record header; text +0xC0..0x064C74C;
+  # 54 functions; codemap --pin ranks 0x80016000 FIRST at 20/20 internal targets.
+  - name: ovl_town_064b000
+    type: code
+    start: 0x64b0c0
+    vram: 0x800160C0
+    exclusive_ram_id: town_low
+    symbol_name_format: t064b000_$VRAM
+    subsegments:
+      - [0x64b0c0, asm, ovl_town_064b000]
+      - [0x64c74c, data]
+  - name: fill_064c750
+    type: bin
+    start: 0x64c750
+    vram: 0x806B0F10
+    exclusive_ram_id: town_fill
+  # head 0x064D000: {0, 0x4C070707, entry} record header; text +0xC0..0x064E6F4;
+  # 52 functions; codemap --pin ranks 0x80016000 FIRST at 20/20 internal targets.
+  - name: ovl_town_064d000
+    type: code
+    start: 0x64d0c0
+    vram: 0x800160C0
+    exclusive_ram_id: town_low
+    symbol_name_format: t064d000_$VRAM
+    subsegments:
+      - [0x64d0c0, asm, ovl_town_064d000]
+      - [0x64e6f4, data]
+  - name: fill_064e700
+    type: bin
+    start: 0x64e700
+    vram: 0x806B1880
+    exclusive_ram_id: town_fill
+  # head 0x064F000: {0, 0x4C070707, entry} record header; text +0xC0..0x0650558;
+  # 46 functions; codemap --pin ranks 0x80016000 FIRST at 19/19 internal targets.
+  - name: ovl_town_064f000
+    type: code
+    start: 0x64f0c0
+    vram: 0x800160C0
+    exclusive_ram_id: town_low
+    symbol_name_format: t064f000_$VRAM
+    subsegments:
+      - [0x64f0c0, asm, ovl_town_064f000]
+      - [0x650558, data]
+  - name: fill_0650560
+    type: bin
+    start: 0x650560
+    vram: 0x806B2240
+    exclusive_ram_id: town_fill
+  # head 0x0651000: {0, 0x4C070707, entry} record header; text +0xC0..0x06523A4;
+  # 41 functions; codemap --pin ranks 0x80016000 FIRST at 17/17 internal targets.
+  - name: ovl_town_0651000
+    type: code
+    start: 0x6510c0
+    vram: 0x800160C0
+    exclusive_ram_id: town_low
+    symbol_name_format: t0651000_$VRAM
+    subsegments:
+      - [0x6510c0, asm, ovl_town_0651000]
+      - [0x6523a4, data]
+  - name: fill_06523b0
+    type: bin
+    start: 0x6523b0
+    vram: 0x806B2DA0
+    exclusive_ram_id: town_fill
+  # head 0x0652800: {0, 0x4C070707, entry} record header; text +0x1EC..0x0653604;
+  # 27 functions; codemap --pin ranks 0x80016000 FIRST at 13/14 internal targets.
+  - name: ovl_town_0652800
+    type: code
+    start: 0x6529ec
+    vram: 0x800161EC
+    exclusive_ram_id: town_low
+    symbol_name_format: t0652800_$VRAM
+    subsegments:
+      - [0x6529ec, asm, ovl_town_0652800]
+      - [0x653604, data]
+  - name: fill_0653610
+    type: bin
+    start: 0x653610
+    vram: 0x806B33DC
+    exclusive_ram_id: town_fill
+  # head 0x0654000: {0, 0x4C070707, entry} record header; text +0x118..0x065696C;
+  # 92 functions; codemap --pin ranks 0x80016000 FIRST at 31/31 internal targets.
+  - name: ovl_town_0654000
+    type: code
+    start: 0x654118
+    vram: 0x80016118
+    exclusive_ram_id: town_low
+    symbol_name_format: t0654000_$VRAM
+    subsegments:
+      - [0x654118, asm, ovl_town_0654000]
+      - [0x65696c, data]
+  - name: fill_0656970
+    type: bin
+    start: 0x656970
+    vram: 0x806B3EE4
+    exclusive_ram_id: town_fill
+  # head 0x0657800: {0, 0x4C070707, entry} record header; text +0x118..0x065A120;
+  # 76 functions; codemap --pin ranks 0x80016000 FIRST at 25/25 internal targets.
+  - name: ovl_town_0657800
+    type: code
+    start: 0x657918
+    vram: 0x80016118
+    exclusive_ram_id: town_low
+    symbol_name_format: t0657800_$VRAM
+    subsegments:
+      - [0x657918, asm, ovl_town_0657800]
+  - name: fill_065a120
+    type: bin
+    start: 0x65a120
+    vram: 0x806B4E8C
+    exclusive_ram_id: town_fill
+  # head 0x065B000: {0, 0x4C070707, entry} record header; text +0xC0..0x065C570;
+  # 47 functions; codemap --pin ranks 0x80016000 FIRST at 19/19 internal targets.
+  - name: ovl_town_065b000
+    type: code
+    start: 0x65b0c0
+    vram: 0x800160C0
+    exclusive_ram_id: town_low
+    symbol_name_format: t065b000_$VRAM
+    subsegments:
+      - [0x65b0c0, asm, ovl_town_065b000]
+  - name: fill_065c570
+    type: bin
+    start: 0x65c570
+    vram: 0x806B5E2C
+    exclusive_ram_id: town_fill
+  # head 0x0671800: {0, 0x4C070707, entry} record header; text +0xC0..0x06731D8;
+  # 61 functions; codemap --pin ranks 0x80016000 FIRST at 16/16 internal targets.
+  - name: ovl_town_0671800
+    type: code
+    start: 0x6718c0
+    vram: 0x800160C0
+    exclusive_ram_id: town_low
+    symbol_name_format: t0671800_$VRAM
+    subsegments:
+      - [0x6718c0, asm, ovl_town_0671800]
+      - [0x6731d8, data]
+  - name: fill_06731e0
+    type: bin
+    start: 0x6731e0
+    vram: 0x806CB17C
+    exclusive_ram_id: town_fill
+  # head 0x068D000: {0, 0x4C070707, entry} record header; text +0xCC4..0x0691A58;
+  # 137 functions; codemap --pin ranks 0x80016000 FIRST at 41/42 internal targets.
+  - name: ovl_town_068d000
+    type: code
+    start: 0x68dcc4
+    vram: 0x80016CC4
+    exclusive_ram_id: town_low
+    symbol_name_format: t068d000_$VRAM
+    subsegments:
+      - [0x68dcc4, asm, ovl_town_068d000]
+      - [0x691a58, data]
+  - name: fill_0691a60
+    type: bin
+    start: 0x691a60
+    vram: 0x806E5C60
+    exclusive_ram_id: town_fill
+  # head 0x06AA000: {0, 0x4C070707, entry} record header; text +0xC0..0x06ABA3C;
+  # 61 functions; codemap --pin ranks 0x80016000 FIRST at 19/19 internal targets.
+  - name: ovl_town_06aa000
+    type: code
+    start: 0x6aa0c0
+    vram: 0x800160C0
+    exclusive_ram_id: town_low
+    symbol_name_format: t06aa000_$VRAM
+    subsegments:
+      - [0x6aa0c0, asm, ovl_town_06aa000]
+      - [0x6aba3c, data]
+  - name: fill_06aba40
+    type: bin
+    start: 0x6aba40
+    vram: 0x806FE2C0
+    exclusive_ram_id: town_fill
+  # head 0x06CC800: {0, 0x4C070707, entry} record header; text +0xC0..0x06CDD54;
+  # 46 functions; codemap --pin ranks 0x80016000 FIRST at 20/20 internal targets.
+  - name: ovl_town_06cc800
+    type: code
+    start: 0x6cc8c0
+    vram: 0x800160C0
+    exclusive_ram_id: town_low
+    symbol_name_format: t06cc800_$VRAM
+    subsegments:
+      - [0x6cc8c0, asm, ovl_town_06cc800]
+      - [0x6cdd54, data]
+  - name: fill_06cdd60
+    type: bin
+    start: 0x6cdd60
+    vram: 0x8071F140
+    exclusive_ram_id: town_fill
+  # head 0x06E1800: {0, 0x4C070707, entry} record header; text +0xC8..0x06E31D8;
+  # 57 functions; codemap --pin ranks 0x80016000 FIRST at 24/24 internal targets.
+  - name: ovl_town_06e1800
+    type: code
+    start: 0x6e18c8
+    vram: 0x800160C8
+    exclusive_ram_id: town_low
+    symbol_name_format: t06e1800_$VRAM
+    subsegments:
+      - [0x6e18c8, asm, ovl_town_06e1800]
+      - [0x6e31d8, data]
+  - name: fill_06e31e0
+    type: bin
+    start: 0x6e31e0
+    vram: 0x80732CA8
+    exclusive_ram_id: town_fill
+  # head 0x06EF800: {0, 0x4C070707, entry} record header; text +0x800..0x06F147C;
+  # 43 functions; codemap --pin ranks 0x80016000 FIRST at 17/17 internal targets.
+  - name: ovl_town_06ef800
+    type: code
+    start: 0x6f0000
+    vram: 0x80016800
+    exclusive_ram_id: town_low
+    symbol_name_format: t06ef800_$VRAM
+    subsegments:
+      - [0x6f0000, asm, ovl_town_06ef800]
+      - [0x6f147c, data]
+  - name: fill_06f1480
+    type: bin
+    start: 0x6f1480
+    vram: 0x8073FAC8
     exclusive_ram_id: town_fill
   # OBJECT 8/12 -- descriptor D_800D4378, file 0x06F4800..0x06F6800, 4
   # sectors, dest 0x80016000. 17/17 (100%), runner-up 3/17. 40 functions.
@@ -501,12 +1121,12 @@ segments:
   # 0x6F5BF0. NOT A COPY of object 9: 179 bytes differ over 0x1800.
   - name: ovl_town_4378
     type: code
-    start: 0x6f48d0
-    vram: 0x800160d0
+    start: 0x6f48c0
+    vram: 0x800160c0
     exclusive_ram_id: town_low
     symbol_name_format: t4378_$VRAM
     subsegments:
-      - [0x6f48d0, asm, ovl_town_4378]
+      - [0x6f48c0, asm, ovl_town_4378]
       - [0x6f5be4, data]
   - name: assets_i
     type: bin
@@ -519,17 +1139,63 @@ segments:
   # 0x6F83F0.
   - name: ovl_town_4388
     type: code
-    start: 0x6f70d0
-    vram: 0x800160d0
+    start: 0x6f70c0
+    vram: 0x800160c0
     exclusive_ram_id: town_low
     symbol_name_format: t4388_$VRAM
     subsegments:
-      - [0x6f70d0, asm, ovl_town_4388]
+      - [0x6f70c0, asm, ovl_town_4388]
       - [0x6f83e4, data]
   - name: assets_j
     type: bin
     start: 0x6f83f0
     vram: 0x80778298
+    exclusive_ram_id: town_fill
+  # head 0x06FD800: {0, 0x4C070707, entry} record header; text +0x3FC..0x06FEF60;
+  # 42 functions; codemap --pin ranks 0x80016000 FIRST at 16/16 internal targets.
+  - name: ovl_town_06fd800
+    type: code
+    start: 0x6fdbfc
+    vram: 0x800163FC
+    exclusive_ram_id: town_low
+    symbol_name_format: t06fd800_$VRAM
+    subsegments:
+      - [0x6fdbfc, asm, ovl_town_06fd800]
+  - name: fill_06fef60
+    type: bin
+    start: 0x6fef60
+    vram: 0x8077DAA4
+    exclusive_ram_id: town_fill
+  # head 0x0705000: {0, 0x4C070707, entry} record header; text +0x1DC..0x07064E0;
+  # 42 functions; codemap --pin ranks 0x80016000 FIRST at 16/16 internal targets.
+  - name: ovl_town_0705000
+    type: code
+    start: 0x7051dc
+    vram: 0x800161DC
+    exclusive_ram_id: town_low
+    symbol_name_format: t0705000_$VRAM
+    subsegments:
+      - [0x7051dc, asm, ovl_town_0705000]
+  - name: fill_07064e0
+    type: bin
+    start: 0x7064e0
+    vram: 0x80783D20
+    exclusive_ram_id: town_fill
+  # head 0x071A000: {0, 0x4C070707, entry} record header; text +0x1DC..0x071B508;
+  # 42 functions; codemap --pin ranks 0x80016000 FIRST at 16/16 internal targets.
+  - name: ovl_town_071a000
+    type: code
+    start: 0x71a1dc
+    vram: 0x800161DC
+    exclusive_ram_id: town_low
+    symbol_name_format: t071a000_$VRAM
+    subsegments:
+      - [0x71a1dc, asm, ovl_town_071a000]
+      - [0x71b508, data]
+  - name: fill_071b510
+    type: bin
+    start: 0x71b510
+    vram: 0x80797A1C
     exclusive_ram_id: town_fill
   # OBJECT 10/12 -- descriptor D_800D4740, file 0x0796000..0x079D800, 15
   # sectors, dest 0x80020000. 11/11 (100%) and NO second candidate at all:
@@ -580,7 +1246,100 @@ segments:
   - name: assets_l
     type: bin
     start: 0x7a1bf0
-    vram: 0x80816ce8
+    vram: 0x80816CE8
+    exclusive_ram_id: town_fill
+  # head 0x08CD000: {0, 0x4C070707, entry} record header; text +0x140..0x08CDCC4;
+  # 23 functions; codemap --pin ranks 0x80016000 FIRST at 13/14 internal targets.
+  - name: ovl_town_08cd000
+    type: code
+    start: 0x8cd140
+    vram: 0x80016140
+    exclusive_ram_id: town_low
+    symbol_name_format: t08cd000_$VRAM
+    subsegments:
+      - [0x8cd140, asm, ovl_town_08cd000]
+      - [0x8cdcc4, data]
+  - name: fill_08cdcd0
+    type: bin
+    start: 0x8cdcd0
+    vram: 0x80942238
+    exclusive_ram_id: town_fill
+  # head 0x08CE000: {0, 0x4C070707, entry} record header; text +0x140..0x08CECC4;
+  # 23 functions; codemap --pin ranks 0x80016000 FIRST at 13/14 internal targets.
+  - name: ovl_town_08ce000
+    type: code
+    start: 0x8ce140
+    vram: 0x80016140
+    exclusive_ram_id: town_low
+    symbol_name_format: t08ce000_$VRAM
+    subsegments:
+      - [0x8ce140, asm, ovl_town_08ce000]
+      - [0x8cecc4, data]
+  - name: fill_08cecd0
+    type: bin
+    start: 0x8cecd0
+    vram: 0x809426A8
+    exclusive_ram_id: town_fill
+  # head 0x08CF000: {0, 0x4C070707, entry} record header; text +0x13C..0x08CFCC0;
+  # 23 functions; codemap --pin ranks 0x80016000 FIRST at 13/14 internal targets.
+  - name: ovl_town_08cf000
+    type: code
+    start: 0x8cf13c
+    vram: 0x8001613C
+    exclusive_ram_id: town_low
+    symbol_name_format: t08cf000_$VRAM
+    subsegments:
+      - [0x8cf13c, asm, ovl_town_08cf000]
+  - name: fill_08cfcc0
+    type: bin
+    start: 0x8cfcc0
+    vram: 0x80942B14
+    exclusive_ram_id: town_fill
+  # head 0x08D0000: {0, 0x4C070707, entry} record header; text +0x13C..0x08D0CC0;
+  # 23 functions; codemap --pin ranks 0x80016000 FIRST at 13/14 internal targets.
+  - name: ovl_town_08d0000
+    type: code
+    start: 0x8d013c
+    vram: 0x8001613C
+    exclusive_ram_id: town_low
+    symbol_name_format: t08d0000_$VRAM
+    subsegments:
+      - [0x8d013c, asm, ovl_town_08d0000]
+  - name: fill_08d0cc0
+    type: bin
+    start: 0x8d0cc0
+    vram: 0x80942F90
+    exclusive_ram_id: town_fill
+  # head 0x08D1000: {0, 0x4C070707, entry} record header; text +0x13C..0x08D1CC0;
+  # 23 functions; codemap --pin ranks 0x80016000 FIRST at 13/14 internal targets.
+  - name: ovl_town_08d1000
+    type: code
+    start: 0x8d113c
+    vram: 0x8001613C
+    exclusive_ram_id: town_low
+    symbol_name_format: t08d1000_$VRAM
+    subsegments:
+      - [0x8d113c, asm, ovl_town_08d1000]
+  - name: fill_08d1cc0
+    type: bin
+    start: 0x8d1cc0
+    vram: 0x8094340C
+    exclusive_ram_id: town_fill
+  # head 0x08D2000: {0, 0x4C070707, entry} record header; text +0x200..0x08D2D84;
+  # 25 functions; codemap --pin ranks 0x80016000 FIRST at 13/14 internal targets.
+  - name: ovl_town_08d2000
+    type: code
+    start: 0x8d2200
+    vram: 0x80016200
+    exclusive_ram_id: town_low
+    symbol_name_format: t08d2000_$VRAM
+    subsegments:
+      - [0x8d2200, asm, ovl_town_08d2000]
+      - [0x8d2d84, data]
+  - name: fill_08d2d90
+    type: bin
+    start: 0x8d2d90
+    vram: 0x8094394C
     exclusive_ram_id: town_fill
   # OBJECT 12/12 -- descriptor D_800D4748, file 0x08D3000..0x08D7800, 9
   # sectors, dest 0x80020000. 9/10 (90%) -- the weakest of the twelve, but
