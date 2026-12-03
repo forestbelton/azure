@@ -954,3 +954,73 @@ discoverable** packets. Three genuinely runtime sites remain unresolved
 elsewhere. So the claim is "compressed code exists", which needs one example
 and has one — not "every dest-0 payload everywhere is compressed", which would
 need the enumeration fully closed.
+
+---
+
+# *** RETRACTED: "THERE IS COMPRESSED CODE" — THE PAYLOADS ARE TEXTURES ***
+
+The section above is withdrawn **one hour after I committed it**, by the test I
+should have run before asserting it.
+
+**The test.** I ported `func_8004068C` (`csrc/unk_12DEC.c:876`) to Python —
+`tools/decomp/lzss.py`. It is LZSS: a control byte consumed bit by bit, literal
+on 0, back-reference on 1; the long form takes a 12-bit offset and 4-bit length
+with `off == 0` as the end marker; the short form takes a 2-bit length and an
+8-bit offset where `0` means `0x100`.
+
+**The result.** Both dest-0 payloads I had cited as closest-to-code decompress
+cleanly from stream offset `+0x34`, each producing exactly **8192 bytes**. The
+`0x34` bytes in front are a table of 16-byte records:
+
+```
+01 00 10 00  34 00 00 00  00 03 00 00  40 00 80 00
+01 00 10 00  18 1A 00 00  00 03 40 00  40 00 80 00
+07 00 10 00  94 34 00 00  C0 7B 10 00  00 00 00 00
+```
+
+`{flags, stream offset, x/y, w=0x40, h=0x80}`, with offsets `0x34`, `0x1A18`,
+`0x3494` pointing at successive sub-streams — and the call site is
+`func_8004068C(e->unk_00, D_80081480); LoadImage(&e->rect, ...)`.
+
+**They are compressed TEXTURES.** The decompressed output scores jr=0,
+prologues=0, branch closure 0–2%.
+
+## What survives and what does not
+
+| claim | status |
+|---|---|
+| 0 of 105 dest-0 dungeon payloads scan as code | **stands** |
+| Nothing writes to `0x800E6000..0x800FE800` (0 of 399) | **stands** |
+| `ovl_dng_a38` calls four addresses nothing maps | **stands — still unexplained** |
+| `func_8004068C` produces a38's callees | **WITHDRAWN** |
+| "There is compressed code on this disc" | **WITHDRAWN — back to unknown** |
+| "Every byte-scanning method has a blind spot of this shape" | **WITHDRAWN** |
+
+The dest-0 path I examined is an **asset** path. The decompressor I pointed at
+is demonstrably an image decompressor in this call chain. My chain was
+plausible at every link and wrong at the last one, and the last link was the
+only one I did not test.
+
+## What is actually gained
+
+1. **The LZSS format is now implemented and verified** — `tools/decomp/lzss.py`,
+   `decomp(bytes) -> bytes` plus the `classify()` scorer. A region that opens
+   with a `{flags, offset, x/y, w, h}` record table followed by LZSS
+   sub-streams is an **asset bank**, and that is now a measurement rather than
+   an inference. Useful for exactly the large low-density regions still
+   outstanding.
+2. **The branch-closure discriminator gained a positive control.** These
+   texture banks score 8–12% where real code scores 97–100% — so the test is
+   validated against compressed data as well as against plain data (0.0%).
+3. **a38's four calls remain the open question**, and are now *more*
+   interesting, not less: the obvious explanation has been eliminated by
+   measurement rather than left hanging.
+
+## The lesson, since this is the fourth time today
+
+Every one of these has the same shape: a chain where each link is plausible,
+and the one link I did not test is the one that was wrong. The packer. The
+codemap band summary. The devkit addresses. Now the decompressor. **The test
+was cheap and available in every case** — read the function body, check the
+run boundaries, pin the object, decompress the payload. A conclusion is worth
+exactly the weakest link you actually measured.
