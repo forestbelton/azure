@@ -1,5 +1,111 @@
 # Uncarved code in DUNGEON.BIN and TOWN.BIN (2026-12-02)
 
+> ## *** a38's FOUR CALLS ARE ANSWERED, AND THERE *IS* COMPRESSED CODE — THREE BLOBS, DECOMPRESSED ***
+>
+> Added 2026-12-02 by the dungeon four-regions agent. All four containers
+> byte-identical after every change
+> (`27f9fcc384a570a991e349b920881e7070c0e13c` for dungeon.bin).
+>
+> **1. `ovl_dng_a38`'s four unresolved calls are RAW CODE at dungeon.bin file
+> `0x941000`, read by a packet nobody had looked for.** The carved dungeon
+> overlay holds a **six-entry packet table at vram `0x800DF3CC`** (file
+> `0xf9c6c`), 8-byte records `{(nsec << 23) | dest, lba}`:
+>
+> | vram | nsec | dest | lba | file |
+> |---|---|---|---|---|
+> | `0x800DF3CC` | 19 | `0x80016000` | 13660 | `0x2a3000` — **`ovl_dng_lo16`, already carved** |
+> | `0x800DF3D4` | 19 | `0x80016000` | 14931 | `0x51e800` — lo16's byte-identical twin |
+> | `0x800DF3DC` | 5 | `0x80025000` | 24681 | `0x1829800` |
+> | `0x800DF3E4` | 8 | `0x80025000` | 24686 | `0x182c000` |
+> | `0x800DF3EC` | 12 | `0x800F6000` | 16307 | `0x7ce800` |
+> | `0x800DF3F4` | 2 | `0x800F6000` | 17048 | `0x941000` |
+>
+> Entry 1 reproduces `ovl_dng_lo16`'s carved start **and** vram exactly, which
+> is the anchor that makes the rest measurements. **The 399-packet sweep missed
+> this table because it swept `slus_006.14` and `ovl_town` and never
+> `ovl_dungeon`.**
+>
+> The last two entries read two different objects into the same `0x800F6000`
+> window, and they separate six for six:
+>
+> | caller | target | 2-sector read (`0x941000`) | 12-sector read (`0x7ce800`) |
+> |---|---|---|---|
+> | `ovl_dng_a38` | `0x800F6598` `0x800F685C` `0x800F692C` `0x800F6B2C` | **4 of 4 function starts** | 0 of 4 |
+> | `csrc/ovl_dng_b57.c` | `0x800F6D28` `0x800F6DFC` | 0 of 2 | **2 of 2 function starts** |
+>
+> Both are now carved: **`ovl_dng_f6a` (30 functions) and `ovl_dng_f6b` (21
+> functions), 51 in all**, boundaries from the packets' own `nsec`.
+>
+> **2. THERE IS COMPRESSED CODE ON THIS DISC. Three blobs, decompressed, with
+> the numbers.** The codec is `func_8004068C` (LZSS; see
+> `splat/dungeon.bin.yaml`'s note at `0xf800` for the full specification). A
+> blob is a 16-byte record `{0x00100005, stream offset, {x,y}, {w=0x40,h=0x80}}`
+> — the `{x,y,w,h}` is the **VRAM staging rect for the compressed chunk**, which
+> is why asset banks and code banks share a header shape.
+>
+> | stream | in | out | `jr $ra` | frame-paired | branch closure | load address |
+> |---|---|---|---|---|---|---|
+> | `0xf824` | 16,382 | 33,474 | 219 | **99.4%** | **100%** | `0x8021aea0`, 251/256 (98%), runner-up 10% |
+> | `0x4a3014` | 14,322 | 30,096 | 192 | **98.7%** | **100%** | `0x80016000`, 147/148 (99%) |
+> | `0x4a7014` | 14,336 | 30,096 | 239 | **99.4%** | **93.9%** | `0x8001d590`, 164/164 (100%) |
+>
+> Known code in these images scores 97–100% on both; known data scores 0–9%.
+> `0x4a3014` and `0x4a7014` **concatenate into ONE 60,192-byte linked object at
+> `0x80016000`** — codemap, run blind on the decompressed buffer, reports one
+> run of constant delta over the whole of it — and `0x8001d590` is
+> `0x80016000 + 0x7590`, the first half's own length. **They have a descriptor**:
+> `slus_006.14` file `0x542e0`/`0x542e8`, two adjacent `nsec 8, dest 0` packets
+> at LBA 14684 and 14692. That is ~350 functions of retail code, at
+> `ovl_dng_lo16`'s own slot, that no byte scan could ever have found.
+>
+> `0xf824` is different: 270 of its 464 `jal`s target `0x8021`/`0x8022`/`0x8025`,
+> it carries `Assertion failed: file "%s", line %d` with **thirteen source
+> filenames** (`win_cmd.c`, `win_stat.c`, `win_item.c`, `wit_foot.c`,
+> `wit_item.c`, `wf_selec.c`, `win_menu.c`, `win_uni.c`, `wu_gage.c`,
+> `wu_selct.c`, `wme_selc.c`, `wft_foot.c`, `win_foot.c`) and the build-host
+> paths `c:\vx035\data\dungeon\mst` / `...\pst`, and it loads **past the 2 MB
+> retail limit**. `codemap.py` cannot see it: its `RAM` constant is
+> `(0x80010000..0x80200000, 0x80400000..0x80800000)` and `0x8021xxxx` is in
+> neither window. **This is the devkit case the town agent correctly withdrew
+> for town.bin** — but on completely different evidence: 98% against a 10%
+> runner-up, not an 11/12-at-threshold hit.
+>
+> **3. The dest-0 texture result REPRODUCES independently.** Running the LZSS
+> decoder over every record header in the whole container returns ~70 blobs;
+> every one whose file range matches a dest-0 packet in
+> `docs/town-read-packets-2026-12-02.txt` decompresses to 8,192 bytes with
+> **0 `jr $ra`** and 0–15% closure. The scan found those packets without being
+> told about them.
+>
+> **4. Three claims in `splat/dungeon.bin.yaml`'s `0x0` note are wrong.**
+> * *"inside the 22-sector preamble town.bin and main.bin share byte-for-byte"*
+>   — dungeon.bin matches town.bin and main.bin only over `0x0..0x7800`; it
+>   diverges at exactly `0x7800`, which is where the head block starts. town and
+>   main match each other to `0xb000`. And **dungeon.bin has no preamble at all**:
+>   the ISO 9660 directory in `az.bin` gives `DUNGEON.BIN;1` at LBA 12310, size
+>   27,813,888 — the container file *is* the extracted file, offset 0 is byte 0.
+> * *"the 0x7804..0xbdd4 head block"* — its `jr $ra` run to `0xf7e4`, and
+>   `0xf800` is where the compressed blob begins, so the block is
+>   `0x7804..0xf800`.
+> * *"handlers in 0x8010ae28..0x8010d810 that exist on no container"* — under
+>   the delta its own head pointer implies (`0x801036f8`, from
+>   `0x8010aefc` ↔ file `0x7804`) those nine targets land at file
+>   `0x7730..0xa118`, i.e. **inside the block itself**. Only 2 of 9 are on a
+>   function start, so the delta is not established; but "exists on no
+>   container" is not established either, and the stronger statement should not
+>   have been made.
+>
+> **5. `ovl_dng_lo20` may have swallowed an 8-sector foreign object, and I did
+> not fix it.** Packet-table entry 4 reads file `0x182c000`, 8 sectors, to
+> `0x80025000` — and `codemap --pin 0x182c000 0x1830000` independently returns
+> **`0x80025000` at 12/12 (100%)**, at delta `0x7e7f9000`. lo20's own delta is
+> `0x7e7f5000`. That range is inside lo20's carved `c` subsegment. Supporting
+> it: lo20's text pins **94/109 (86%)** as carved, but **94/95 (99%)** over
+> `0x1830000..0x18337ec` alone, and `0x1829814..0x182c000` pins **nothing at
+> all**. Re-carving a landed, decompiled, byte-exact unit was out of scope here.
+> Stated as an open question, not a finding.
+>
+
 > ## *** TOWN ROUND 3: 45 MORE OBJECTS CARVED, THE 0xF0 GAP IS EXPLAINED, ***
 > ## *** AND IT WAS NEVER A GAP. ***
 >

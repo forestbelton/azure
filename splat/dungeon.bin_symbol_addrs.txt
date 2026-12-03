@@ -205,3 +205,26 @@ func_lo20_800277F4 = 0x800277F4; // segment:ovl_dng_lo20 type:label
 // the symbol stays merged, with two C definitions under it.
 func_lo20_80025514 = 0x80025514; // segment:ovl_dng_lo20 type:func size:0x10
 func_lo20_80025524 = 0x80025524; // segment:ovl_dng_lo20 type:func size:0xC
+
+// ovl_dng_f6a (file 0x7ce800, vram 0x800F6000, the 12-sector half of the
+// 0x800F6000 pair). csrc/ovl_dng_b57.c names thirteen addresses inside this
+// object's window BY HAND, and before the carve they came from
+// dungeon.bin_undefined_syms_auto.txt as plain `func_800Fxxxx` / `D_800Fxxxx`.
+// Carving the object makes splat define them instead, under the segment's
+// symbol_name_format -- `func_f6a_800F6D28' -- and the link then fails on
+// thirteen undefined references in a file this carve may not edit. Declaring
+// them here keeps the un-prefixed spelling, which is what b57 compiles
+// against. This is the ONLY reason these entries exist.
+func_800F6D28 = 0x800F6D28; // segment:ovl_dng_f6a type:func
+func_800F6DFC = 0x800F6DFC; // segment:ovl_dng_f6a type:func
+func_800F72E4 = 0x800F72E4; // segment:ovl_dng_f6a type:func
+func_800F784C = 0x800F784C; // segment:ovl_dng_f6a type:func
+func_800F7A38 = 0x800F7A38; // segment:ovl_dng_f6a type:func
+D_800FB3C8 = 0x800FB3C8; // segment:ovl_dng_f6a
+D_800FB8DF = 0x800FB8DF; // segment:ovl_dng_f6a
+D_800FBAD7 = 0x800FBAD7; // segment:ovl_dng_f6a
+D_800FBD96 = 0x800FBD96; // segment:ovl_dng_f6a
+D_800FBE1C = 0x800FBE1C; // segment:ovl_dng_f6a
+D_800FBE20 = 0x800FBE20; // segment:ovl_dng_f6a
+D_800FBE22 = 0x800FBE22; // segment:ovl_dng_f6a
+D_800FBE54 = 0x800FBE54; // segment:ovl_dng_f6a

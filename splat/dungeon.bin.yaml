@@ -47,6 +47,48 @@ segments:
   # is file 0xa1800, which is the overlay at 0xa3000 seen through a window
   # that starts 0x1800 early.
   - [0x0, bin]
+  # *** COMPRESSED CODE, DECOMPRESSED AND MEASURED 2026-12-02. ***
+  #
+  # 0xf800 is a 0x20-byte record table -- two records
+  # `{0x00100005, stream offset, {x,y}, {w=0x40,h=0x80}}` with offsets 0x24
+  # and 0x4024 -- followed by two LZSS sub-streams. The codec is
+  # `func_8004068C` (csrc/unk_12DEC.c:876): a control byte consumed LSB-first,
+  # 0 = literal, 1 = back-reference, long form 12-bit offset / 4-bit length
+  # with offset 0 as the end marker, short form 2-bit length / 8-bit offset
+  # where 0 means 0x100. The {x,y,w,h} fields are the VRAM staging rect the
+  # compressed 0x4000-byte chunk is uploaded to, which is why these headers
+  # look like texture records; what is IN them is not.
+  #
+  #   0xf824..0x13822  (16,382 bytes in) -> 33,474 bytes out. 219 `jr $ra`,
+  #     167 prologues, 166 FRAME-PAIRED (99.4%), BRANCH CLOSURE 100%. Known
+  #     code in this container scores 97-100% and known data 0-9%, so this is
+  #     code by the project's own discriminator. Its rodata names its sources:
+  #     `Assertion failed: file "%s", line %d` with win_cmd.c, win_stat.c,
+  #     win_item.c, wit_foot.c, wit_item.c, wf_selec.c, win_menu.c, win_uni.c,
+  #     wu_gage.c, wu_selct.c, wme_selc.c, wft_foot.c, win_foot.c, plus the
+  #     build-host paths `c:\vx035\data\dungeon\mst` and `...\pst`.
+  #   0x13824..0x16ae6 (12,994 in) -> 28,150 out. 0 `jr $ra`. Data.
+  #
+  # IT LOADS ABOVE RETAIL RAM. Of its 464 `jal`s, 270 target 0x8021/0x8022/
+  # 0x8025 and 194 the resident engine at 0x8003-0x8007. Scoring every delta
+  # that puts a jal two words after a `jr $ra`, **0x8021aea0 takes 251 of 256
+  # (98%) and the runner-up takes 10%** -- so it is a linked object at
+  # 0x8021aea0..0x80223162, past the 2 MB retail limit, addressable only in
+  # the 8 MB devkit window. codemap cannot see it at all: its RAM constant is
+  # (0x80010000..0x80200000, 0x80400000..0x80800000) and 0x8021xxxx is in
+  # neither. An assert-enabled UI build, mastered and never read -- no
+  # descriptor in slus, ovl_town or ovl_dungeon reads file 0x0..0x9f000.
+  #
+  # (This is the devkit case the town agent correctly WITHDREW for town.bin.
+  # That one rested on 11/12-at-threshold codemap hits; this one rests on a
+  # 98%-vs-10% delta, assert rodata with thirteen source filenames and a DOS
+  # build path. Different evidence, opposite verdict.)
+  #
+  # An EXHAUSTIVE scan -- every single byte offset in 0x0..0xa3000 tried as an
+  # LZSS stream start -- finds exactly ONE stream in this region that
+  # decompresses to code, and it is this one.
+  - [0xf800, bin, dng_lzss_F800]
+  - [0x16b00, bin]
   # The dungeon overlay: 863 functions at 0x80088760 -- the SAME address as
   # town.bin's overlay, the first byte after the resident engine's last
   # (0x8008875F). The two are therefore mutually exclusive at runtime, and an
@@ -388,6 +430,123 @@ segments:
   # code base -- lo16 itself works it as `b = (u8 *)0x80010000` and
   # `*(u16 *)(b + 0x3714)`. A loader with no codemap support is a data read.
   - [0x2ac590, bin]
+  # *** TWO MORE COMPRESSED CODE OBJECTS, AND THESE ARE RETAIL. ***
+  #
+  # Same container format as 0xf800 above (see that note for the codec), but
+  # as two separate 16-byte headers 0x4000 apart rather than one two-record
+  # table, and THESE HAVE A DESCRIPTOR: slus_006.14 file 0x542e0 and 0x542e8
+  # (vram 0x80080AE0 / 0x80080AE8) hold the adjacent packets
+  #
+  #   nsec 8, dest 0, lba 14684  -> file 0x4a3000..0x4a7000
+  #   nsec 8, dest 0, lba 14692  -> file 0x4a7000..0x4ab000
+  #
+  # so the boundaries below come from `nsec`, not from a scan hit. dest 0 is
+  # the work-buffer sentinel, i.e. read then decompressed, which is exactly
+  # the path csrc/unk_12DEC.c takes. The 399-packet sweep in
+  # docs/town-read-packets-2026-12-02.txt does not list these two.
+  #
+  #   0x4a3014..0x4a6806 (14,322 in) -> 30,096 out. 192 `jr $ra`, 98.7%
+  #     frame-paired, 100% branch closure. Strings `ATK    DEF`, `MAX    MAX`.
+  #   0x4a7014..0x4aa814 (14,336 in) -> 30,096 out. 239 `jr $ra`, 99.4%
+  #     frame-paired, 93.9% branch closure.
+  #
+  # CONCATENATED THEY ARE ONE OBJECT AT 0x80016000. codemap, run on the
+  # 60,192-byte decompressed buffer with no hint, reports ONE run of constant
+  # delta over the whole thing at load address 0x80016000. Pinned separately
+  # the halves score 147/148 (99%) at 0x80016000 and 164/164 (100%) at
+  # 0x8001d590 -- and 0x8001d590 is 0x80016000 + 0x7590, the first half's own
+  # length, which is what two consecutive halves of one link look like.
+  # 0x80016000 is ovl_dng_lo16's slot, so this is a sibling overlay, not lo16:
+  # only 0.6% of its 24-byte windows occur in the carved lo16, the same rate
+  # as an unrelated control.
+  #
+  # LEFT AS `bin` BECAUSE IT IS NOT INSTRUCTIONS ON DISC. splat can only
+  # `.incbin` what is in the file; `textbin` would be a false claim about
+  # these bytes. Reaching the ~350 functions means decompressing offline and
+  # carving the output as a synthetic object, which is different work.
+  #
+  # An exhaustive scan of every 4-aligned offset in 0x2ac590..0x995000 finds
+  # exactly these two streams decompressing to code and no others.
+  - [0x4a3000, bin, dng_lzss_4A3000]
+  - [0x4a7000, bin, dng_lzss_4A7000]
+  - [0x4ab000, bin]
+  # The 12-sector half of the 0x800F6000 pair -- see the table in the note on
+  # ovl_dng_f6b below. csrc/ovl_dng_b57.c's func_800F6D28 and func_800F6DFC
+  # are function starts HERE and nowhere else.
+  - name: ovl_dng_f6a
+    type: code
+    start: 0x7ce800
+    vram: 0x800f6000
+    exclusive_ram_id: dng_buf
+    symbol_name_format: f6a_$VRAM
+    subsegments:
+      - [0x7ce800, data]
+      - [0x7ce870, asm, ovl_dng_f6a]
+      - [0x7d1244, data]
+  - [0x7d4800, bin]
+  # *** THE 0x800F6000 WINDOW, AND IT ANSWERS a38's FOUR UNRESOLVED CALLS. ***
+  #
+  # A SIX-ENTRY PACKET TABLE in the carved overlay at vram 0x800DF3CC
+  # (dungeon.bin file 0xf9c6c), 8-byte records `{(nsec << 23) | dest, lba}`:
+  #
+  #   0x800DF3CC  19 sec  dest 0x80016000  lba 13660  -> file 0x2a3000  = ovl_dng_lo16 (carved)
+  #   0x800DF3D4  19 sec  dest 0x80016000  lba 14931  -> file 0x51e800  = lo16's byte-identical twin
+  #   0x800DF3DC   5 sec  dest 0x80025000  lba 24681  -> file 0x1829800 = ovl_dng_lo20's first bytes
+  #   0x800DF3E4   8 sec  dest 0x80025000  lba 24686  -> file 0x182c000
+  #   0x800DF3EC  12 sec  dest 0x800F6000  lba 16307  -> file 0x7ce800
+  #   0x800DF3F4   2 sec  dest 0x800F6000  lba 17048  -> file 0x941000  <- carved below
+  #
+  # Entry 1 is the ANCHOR: it reproduces ovl_dng_lo16's own carved start and
+  # vram exactly, which is what makes the other five measurements rather than
+  # guesses. The sweep in docs/town-read-packets-2026-12-02.txt missed this
+  # table because it swept slus and ovl_town and never ovl_dungeon.
+  #
+  # The last two entries read TWO DIFFERENT OBJECTS into the SAME 0x800F6000
+  # window, and that is what `docs/uncarved-code.md` could not explain:
+  #
+  #   ovl_dng_a38 calls 0x800F6598, 0x800F685C, 0x800F692C and 0x800F6B2C.
+  #   Under the 2-sector read (file 0x941000 <-> 0x800F6000) all FOUR land on
+  #   a word whose two predecessors are `jr $ra` + delay -- 4 of 4 function
+  #   starts. Under the 12-sector read they land 0 of 4.
+  #
+  #   csrc/ovl_dng_b57.c calls 0x800F6D28 and 0x800F6DFC. Under the 12-sector
+  #   read (file 0x7ce800) both are function starts, 2 of 2. Under the
+  #   2-sector read, 0 of 2.
+  #
+  # Six for six, cleanly split. The code a38 calls is NOT compressed and NOT
+  # missing: it is raw MIPS at file 0x941000, and the 21 `jr $ra` there were
+  # the "0x941000 cluster" that scored nothing on codemap -- codemap needs
+  # INTERNAL jal targets and this object has two.
+  #
+  # THE 12-SECTOR OBJECT AT 0x7ce800 IS DELIBERATELY NOT CARVED. Its vram
+  # window is the same 0x800F6000, so a segment for it and a segment for this
+  # one overlap in VRAM inside one exclusive_ram_id, and splat's cross-id
+  # fallthrough would rename csrc/ovl_dng_b57.c's hand-written
+  # `func_800F6D28` / `func_800F6DFC` into the other object's namespace --
+  # undefined symbols in a file this carve may not edit. Measured and left:
+  # file 0x7ce800..0x7d4800, data 0x7ce800..0x7ce870 (a 0x50-byte table of
+  # pointers into its own window, then the same 0x20-byte halfword table this
+  # object opens with), text 0x7ce870..0x7d1244 (30 `jr $ra`, zero
+  # undecodable words end to end), tail 0x7d1244..0x7d4800.
+  #
+  # BOUNDARIES HERE COME FROM THE PACKET, not from a scan: start 0x941000,
+  # nsec 2, so the read ends at 0x942000. Text start 0x941020 is the word
+  # after the 0x20-byte halfword table (`0001 0000 0001 0001 ...`) that BOTH
+  # objects open with, and rabbitizer decodes every word from it to the text
+  # end with ZERO invalid words; from 0x941000 there are two. Text end
+  # 0x941d48 is the last `jr $ra` plus its delay slot, the same rule the 116
+  # objects took; what follows to 0x942000 is a byte table (04 21 04 21 ...).
+  - name: ovl_dng_f6b
+    type: code
+    start: 0x941000
+    vram: 0x800f6000
+    exclusive_ram_id: dng_buf
+    symbol_name_format: f6b_$VRAM
+    subsegments:
+      - [0x941000, data]
+      - [0x941020, asm, ovl_dng_f6b]
+      - [0x941d48, data]
+  - [0x942000, bin]
   - name: ovl_dng_b01
     type: code
     start: 0x995000
@@ -945,7 +1104,18 @@ segments:
   # (0x8016a800 down to 0x80148800). Same thing the 45 `textbin` regions hold;
   # this one was never converted because its run is not at the region's head.
   # Nothing else in the region scores, down to >= 4 internal targets.
-  - [0x10d0470, bin]
+  # CONVERTED 2026-12-02: 0x10d0470..0x10f7000 is b45's bank tail plus its six
+  # relinked slot copies, the same thing the 45 `textbin` regions hold, and it
+  # passes the same two tests a76543f2 used to select them: 4.24 `jr $ra` per
+  # 1024 words (threshold 4) and ~96% word identity against b45's own text
+  # under relocation masking (threshold 40%). Each copy pins 7/7 internal
+  # targets at its own slot vram. 0x10f7000..0x1271000 is NINE further banks
+  # (9 * 0x2a000) with ZERO `jr $ra` and ZERO prologues in 387,072 words --
+  # measured, not assumed -- so it stays `bin`. Every code marker in the
+  # region docs/uncarved-code.md calls 0x10D0470..0x1271000 is accounted for
+  # by these six copies: 168 of 168.
+  - [0x10d0470, textbin, dng_text_10D0470]
+  - [0x10f7000, bin]
   - name: ovl_dng_b55
     type: code
     start: 0x1271000
@@ -971,7 +1141,11 @@ segments:
   # ovl_dng_b57's SIX OTHER SLOT COPIES, swept 2026-12-02: file 0x12cb000,
   # 0x12d1000, 0x12d7000, 0x12dd000, 0x12e3000 and 0x12e9000, the same
   # -0x6000-per-copy relink as b45's above. Nothing else scores here.
-  - [0x12ca430, bin]
+  - [0x12ca430, textbin, dng_text_12CA430]
+  # 0x12ef000..0x1343000 is TWO further banks with ZERO `jr $ra` and ZERO
+  # prologues in 86,016 words. b57's copies are 198 of 198 of the code markers
+  # between here and b31f.
+  - [0x12ef000, bin]
   - name: ovl_dng_b31f
     type: code
     start: 0x1343000
