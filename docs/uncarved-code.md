@@ -770,3 +770,54 @@ descriptors above: `0x02AB9B8` by `D_800812F8`, `0x04CF9C4` by `D_800D23B0`,
 * **`D_80080C50`** (133 sectors, dest 0x80176800, LBA 280) is below main.bin's
   base 1817, so it is a fourth file on the disc that this project does not
   carry. Same for `D_800D1BF4`-adjacent LBAs under 1817.
+
+---
+
+# a38's callees arrive via a dest-0 read, not a direct write (2026-12-02)
+
+Earlier in this file I left open whether the code `ovl_dng_a38` calls at
+`0x800F6598` / `0x800F692C` / `0x800F6B2C` / `0x800F685C` is **compressed on
+disc** (findable by no byte scan) or **streamed uncompressed** to that address
+(findable at whatever LBA reads it). The 399-packet sweep settles half of it.
+
+**No static packet writes to that buffer's address. Zero of 399.**
+
+| dest | packets |
+|---|---|
+| `0x80000000` (= dest **0**, the work-buffer sentinel) | **257** |
+| `0x80016000` | 41 |
+| `0x801BEE40` | 35 |
+| `0x80020000` | 19 |
+| `0x801BDE40` | 15 |
+| `0x801C4640` | 9 |
+| `0x80088760` / `0x8011AC98` | 3 / 3 |
+| everything else | ≤2 each |
+| **anything inside `0x800E6000..0x800FE800`** | **0** |
+
+The packer computes `w0 = (nsec << 23) | (dest & 0x7FFFFF)`, so a recorded dest
+of `0x80000000` masks to **0** — "read into the current work buffer", which is
+`D_8008148C`, which `csrc/unk_12DEC.c:1380` sets to `0x800E6000` (size
+`0x18800`) whenever `kind == 2`, the dungeon overlay. **257 of the 399 reads go
+there.**
+
+**So the "streamed uncompressed to an absolute address" case is ruled out.**
+Nothing names `0x800F6xxx` as a destination; the only way bytes reach it is as
+part of a dest-0 payload landing in the work buffer.
+
+**What is still open, and it is now a narrower question.** A dest-0 payload is
+on the disc *verbatim at its own LBA* — so if a38's callees arrive that way
+untransformed, they are still findable, just at the payload's LBA rather than
+at a code-looking address. They are only invisible to a byte scan if
+`func_8004068C` (the decompressor) or `func_80041588` (pointer-table
+relocation) transforms them on the way in.
+
+**The test:** take the dest-0 packets whose LBAs fall in dungeon.bin, run the
+frame-pairing/branch-closure classifier over each payload, and see whether any
+of them scans as code. If one does, that payload is a38's callees and nothing
+is compressed. If none does — 257 payloads, all failing a classifier that
+separates known code at 97–99% from known data at 0.0% — then the transform is
+real and **this project has code that exists on disc only in compressed form**,
+which no method in this file can find.
+
+That single measurement is worth running before anyone claims the images are
+fully enumerated.
