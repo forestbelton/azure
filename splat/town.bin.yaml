@@ -211,7 +211,20 @@ segments:
   # 7.9999, zero fraction 0.00397, chi-square 251.8, and both zlib and xz
   # EXPAND it. It ends exactly where the first image blob begins. Nothing
   # reads it; do not spend time on it.
-  - [0x96000, bin, filler]
+  # vram IS SET HERE, and it is bookkeeping for the carve below, not a claim
+  # about RAM. A list-form `bin` entry inherits the previous segment's vram
+  # chain, so with everything from here down chained off the town overlay's
+  # 0x80088760 the 15 MB of filler and assets occupied
+  # 0x80113760..0x80A78760 -- which CONTAINS 0x80121C90, where the
+  # ovl_town_b9c overlay below really loads, and both splat and ld reject the
+  # overlap. Starting the asset chain at 0x80130000 puts the whole of it above
+  # that object (0x80130000 + 0xF4E128 of regions = 0x8107E128, and
+  # 0x80126968 < 0x80130000), so no real vram in this container collides with
+  # a bin region's placeholder one and no new exclusive_ram_id is needed.
+  - name: filler
+    type: bin
+    start: 0x96000
+    vram: 0x80130000
   # Everything the game shows or plays: 80 image blobs, 33 KCET sequences, 16
   # VAB banks, 43 runs of tier-2 code, 272 sectors of Shift-JIS script (the
   # English one in full-width characters and the Japanese one still beside
@@ -225,6 +238,67 @@ segments:
   # `python3 tools/scan-container.py town.bin --anchors` is the inventory and
   # is regenerated from the image; docs/town-map.md reads it.
   - [0x20b000, bin, assets]
+  # A TIER-2 OVERLAY, read by the static descriptor at vram 0x80080B9C.
+  #
+  # That descriptor is `{0x1891AC98, 0x00001DCA}` in csrc/gp_data.c, i.e.
+  # nsec 0x31 = 49, dest 0x8011AC98, LBA 7626. With town.bin's base LBA 3077
+  # (file = (lba - 3077) * 2048) that is file 0x08E2800..0x08FB000. Its only
+  # reader is func_8003E4FC(6, &D_80080B9C, 0) at csrc/unk_1C540.c:6470.
+  #
+  # Three measurements put the object here and nowhere else:
+  #  1. codemap.py --pin 0x8e2800 0x8fb000 ranks `vram 0x8011ac98` FIRST at
+  #     29/30 internal targets after a `jr $ra` (97%); the runner-up is in the
+  #     noise. The descriptor's `dest` and the blind delta search agree to the
+  #     byte, which is what "conclusive" means here.
+  #  2. The lowest internal `jal` target in the whole 49-sector read is
+  #     0x80121C90, which is EXACTLY the first `addiu $sp,$sp,-N` in it, at
+  #     file 0x08e97f8. The 0x6ff8 bytes before it are Shift-JIS text
+  #     (0x82xx/0x81xx pairs) and a pointer table into this object's own text,
+  #     so they stay in the `assets` region above rather than becoming a
+  #     `.rodata` subsegment -- that split is a separate job.
+  #  3. TEXT END is the last `jr $ra` plus its delay slot, file 0x08ee4c4 --
+  #     the same rule dungeon.bin's 116 objects and ovl_dng_a38 took. 66
+  #     `jr $ra` in all. What follows to 0x08fb000 is bitmask tables
+  #     (783c3018 fefffc7e fefffeff ...), hence the `data` subsegment.
+  #
+  # The segment ENDS at 0x08ee4d0, not 0x08ee4c4: splat emits
+  # `__romPos = ALIGN(__romPos, 16)` after a code segment, so an end 4 mod 16
+  # inserts twelve bytes of padding and the container comes out twelve bytes
+  # long. That is the same trap this file's text-end and data-end notes above
+  # both record.
+  #
+  # NO exclusive_ram_id, which took two failed links to establish. The vram
+  # does not collide with anything REAL in this container -- ovl_town owns
+  # 0x80088760..0x80113760 and nothing else here has a true address -- so the
+  # only collisions were with the placeholder vrams splat chains onto the bin
+  # regions, and those are fixed at the `filler` segment above where they
+  # belong. An exclusive_ram_id does NOT fix them: splat then rejects the
+  # segment itself with `Overlay segment ovl_town_b9c ... overlaps with the
+  # global vram range ([0x80088760, 0x80A78760])`, because the bin chain still
+  # claims the address globally. `symbol_name_format` is kept and carries the
+  # disambiguation that twelve FURTHER tier-2 overlays at 0x80016000 and
+  # 0x80020000 will need (see docs/uncarved-code.md).
+  - name: ovl_town_b9c
+    type: code
+    start: 0x8e97f8
+    vram: 0x80121c90
+    symbol_name_format: b9c_$VRAM
+    subsegments:
+      - [0x8e97f8, asm, ovl_town_b9c]
+      - [0x8ee4c4, data]
+  # vram IS REQUIRED on this one `bin` segment, and it is arithmetic, not a
+  # claim about RAM. A list-form `bin` entry inherits the previous segment's
+  # vram chain, so after the real-vram segment above the rest of the container
+  # would restart its chain at 0x80126968 and run back under `filler` and
+  # `assets`; ld then rejects the link with three VMA overlaps. 0x8096BC30 is
+  # where this offset already sat in the chain before the carve:
+  # 0x80288760 (assets) + (0x8ee4d0 - 0x20b000). With it set, `dev_tail` and
+  # `asset_blob_tail` below inherit 0x80A78760 and 0x80FE2F60 again, exactly
+  # the addresses they had when the whole region was one `bin`.
+  - name: assets_tail
+    type: bin
+    start: 0x8ee4d0
+    vram: 0x809837f8
   # 2,773 sectors, 1,956 of them (71%) entirely zero, and not one image blob,
   # sound bank or sequence in the whole 5.4 MB. It opens with a PSY-Q debugger
   # CONFIGURATION FILE in ASCII -- `#version / 4.112`, `#readram0`,

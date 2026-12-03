@@ -1,5 +1,129 @@
 # Uncarved code in DUNGEON.BIN and TOWN.BIN (2026-12-02)
 
+> ## *** TOWN ROUND 2: SIX CLAIMS BELOW ARE WRONG. ***
+>
+> Added 2026-12-02 by the town carve agent, after closing the
+> `func_8003E4FC(6, ...)` enumeration. Every measurement below still stands;
+> six inferences do not, and the headline reading is inverted.
+>
+> **1. There are 54 kind-6 call sites, not 52.** `grep -rn
+> "func_8003E4FC(6,\|func_8003E4FC(0x6," csrc/` returns 55 lines and exactly
+> one is a comment (`unk_1C540.c:6532`). Minor, but the count was load-bearing
+> in the brief.
+>
+> **2. `D_80080C48` (kind 3) reads MAIN.BIN, not "neither".** main.bin's base
+> LBA is **1817**, so `file = (lba - 1817) * 2048` and main.bin spans
+> LBA 1817..3075 -- one sector below town.bin's 3077. Three independent
+> anchors, each exact to the byte: `D_80080AC0` (2 sectors, dest 0x8002C000,
+> LBA 1882) lands on `0x20800`, which main.bin.yaml already types as
+> `.rodata str/monsters` at vram 0x8002C000; `D_80080C48` (14 sectors, dest
+> 0x80088760, LBA 1884) lands on `0x21800..0x28800`, which that yaml already
+> types as the GAME OPTION overlay at vram 0x80088760; and `D_800811A0`
+> (55 sectors, LBA 1826) lands on `0x4800`, which it types as `snd_bank.vb`.
+> `D_8007164C`/`D_80071644` (dest 0x80020000, LBA 3018/3027) land on
+> `0x258800..0x269000`, which contains the card overlay at `0x25d000` vram
+> 0x80020000. The "container: neither" rows in the tables below are wrong
+> wherever the LBA is 1817..3075.
+>
+> **3. The read enumeration is NOT 17 of 52 resolved -- it is essentially
+> closed, and the method is a sweep, not a grep.** Every static packet is
+> two words, `w0 = (nsec << 23) | (dest & 0x7FFFFF)`, `w1 = lba`. Sweeping
+> slus_006.14 and the carved ovl_town for every 4-aligned word pair that is a
+> valid packet (nsec 1..0x200; dest 0 or 4-aligned in RAM; lba inside one of
+> the three containers) and keeping only those **something points at** -- a
+> pointer word in either region, a `lui`/`addiu` materialisation in either
+> region's code, or an 8-byte table step off an accepted one -- yields
+> **399 packets: 263 town, 124 dungeon, 12 main**. Town coverage is
+> **7,344,128 bytes in 82 merged runs, 43.5% of the container**, not the
+> handful of ranges the tables below list.
+>
+> **4. "5 of 43 clusters intersect a known read" becomes 10 of 43, and the
+> count was never the finding -- the OFFSETS are.** With the closed
+> enumeration: **6 clusters fully covered, 4 partly, 33 not at all.** But
+> **27 of those 33 begin between 0xC0 and 0x400 bytes AFTER the end of a read
+> range and end before the next read begins**, and the modal offset is
+> **0xF0 exactly, six times over**. The uncarved code is not scattered through
+> the region; it is wedged into the slack between what the loader reads and
+> where the next resource starts. That is a mechanism, and a count of
+> uncovered clusters cannot see it.
+>
+> **5. THE DEVKIT FINDING DOES NOT HOLD UP.** The 6 objects codemap put at
+> `0x806f`/`0x8070` score **11/12 and 13/15 internal targets** -- twelve, the
+> sweep's own minimum, at the sweep's own 90% threshold. Pinned at the exact
+> boundaries the loader gives, a REAL object in this container scores **60/60,
+> 61/62, 32/32, 35/35, 29/30**. Four of the six sit inside file ranges that
+> static descriptors at `D_800D3C00`..`D_800D3C48` read to **`0x80016000`** --
+> retail RAM, 0x6E9000 away from `0x806f9000`. So the devkit band is a weak
+> delta over content that is read into low RAM, not code at an 8 MB address.
+> The `#readram0`/`#writeram0` config is real but sits at file **0x9FB012**,
+> i.e. in `dev_tail` and OUTSIDE the assets region; and the 113 `FNO_*`
+> strings at `0x80D950..0x80E910` are a **32-byte `{u32 id; char name[28]}`
+> name table** (`SB01_NORM_STEP`, `ANMWAY_LEFT`, `func_town_map_set`) -- the
+> scenario tool's id/name dump, data, not a debug code build. There is no
+> `LNK`, `CPE`, `PS-X EXE` or `SYM` magic anywhere in town.bin.
+>
+> **6. The 38 unexplained clusters were never the biggest prize. The
+> DESCRIPTORS were.** Thirteen tier-2 code overlays in town.bin are each read
+> by a static descriptor AND independently confirmed by codemap at that
+> descriptor's own `dest`, at 90-100%. They are tabulated in
+> "TOWN TIER-2 OVERLAYS" below. One is carved
+> (`ovl_town_b9c`, 66 functions); the other twelve are hand-work.
+
+> ## *** SIX MORE CLAIMS WERE WRONG — SECOND ROUND OF CORRECTIONS ***
+>
+> From the town carve agent, each verified by me afterwards.
+>
+> **A. THE DEVKIT FINDING DOES NOT HOLD. It was mine and it is withdrawn.**
+> I argued six objects at `0x806f`/`0x8070` were past the retail 2 MB limit and
+> therefore dev-only. Demolished three ways:
+> * those six score **11/12, 13/15, 12/13, 11/12** internal targets — twelve,
+>   which is *codemap's own minimum*, at its own 90% threshold. A **real**
+>   object in this container pinned at loader-exact boundaries scores
+>   **60/60, 61/62, 32/32, 35/35**. They are threshold-floor hits, not objects.
+> * four of the six sit inside file ranges that static descriptors at
+>   `D_800D3C00..D_800D3C48` read to **`0x80016000` — retail RAM.**
+> * **the PSY-Q debugger config is not in the assets region at all.**
+>   `#version`/`#readram0`/`#writeram0` are at file **`0x9FB000..0x9FB071`**,
+>   which is `dev_tail` — the assets region *ends* at `0x9fb000`. I repeated
+>   the yaml's "opens with" attribution without checking the offset.
+> * the 113 `FNO_*` strings are a **32-byte `{u32 id; char name[28]}` name
+>   table** at `0x80D950..0x80E910` (`SB01_NORM_STEP`, `ANMWAY_LEFT`) — the
+>   scenario tool's id/name dump, i.e. **data**, not a debug code build. And
+>   there is no `LNK`/`CPE`/`PS-X EXE`/`SYM` magic anywhere in town.bin.
+>
+> **B. `main.bin`'s base LBA is 1817**, `file = (lba - 1817) * 2048`, spanning
+> LBA 1817..3075 — one sector below town.bin's 3077. **Every "neither" verdict
+> in this file with an LBA in 1817..3075 is wrong.** Verified: the kind-3
+> descriptor (LBA 1884) → main file `0x21800`, and `splat/main.bin.yaml:61`
+> already has a segment there at vram `0x80088760`; LBA 1882 → `0x20800`,
+> already `.rodata str/monsters`. Two independent anchors. (LBA 280 is still
+> below 1817 — a fourth disc file this project does not carry.)
+>
+> **C. 54 kind-6 submit sites, not 52**, of 55 grep lines (one is a comment).
+>
+> **D. The enumeration is essentially closed, and a grep was never going to do
+> it.** Sweeping slus and the carved ovl_town for every 4-aligned valid
+> `{(nsec<<23)|dest, lba}` pair, keeping only those something *reaches*, gives
+> **399 packets — 263 town, 124 dungeon, 12 main** — and town read coverage of
+> **7,344,128 bytes in 82 merged runs, 43.48%** of the container. Method and
+> full list: `docs/town-read-packets-2026-12-02.txt`.
+>
+> **E. My intersection COUNT was the wrong statistic; the OFFSETS are the
+> finding.** Re-run: 6 clusters fully covered, 4 partly, 33 not at all — but
+> **27 of the 33 begin between 0xC0 and 0x400 bytes AFTER a read range ends**
+> and finish before the next begins, modal offset **0xF0, six times exactly**.
+> The code is wedged in the slack between reads. A count cannot see that.
+>
+> **F. `unk_154BC`'s town range is TWO records**, not unbounded: the `0x28`
+> head-word test holds at `0x07C4000` and `0x07D9800` and fails at
+> `0x07EF000`. My "arg0 is unbounded" caution would have swallowed five
+> clusters on a false positive.
+>
+> **AND THE FIVE "COVERED" CLUSTERS ARE ALL REAL CODE**, covered by the tier-2
+> descriptors below — not by `unk_154BC` at all. Town's two map records contain
+> **zero** of the 43 clusters, so the dungeon-side "map records, not code"
+> result transfers cleanly.
+
 > ## *** THREE CLAIMS BELOW ARE WRONG. READ THIS FIRST. ***
 >
 > Corrected 2026-12-02 by the carve agent, each verified by me afterwards.
@@ -545,3 +669,104 @@ raced here.
 
 This does not affect the a38 carve: its vram comes from the loader's literal
 `t = D_80164800` and from codemap's independent delta, which agree exactly.
+
+
+---
+
+# TOWN TIER-2 OVERLAYS (2026-12-02, round 2)
+
+Thirteen code objects in town.bin, each read by a static CD descriptor and
+each confirmed independently by `codemap.py --pin` ranking the descriptor's
+own `dest` FIRST. `file` is the descriptor's own extent
+(`file = (lba - 3077) * 2048`, `nsec` sectors), so the boundaries come from the
+loader, not from a scan hit. `pin` is internal `jal` targets landing two words
+after a `jr $ra` at that vram.
+
+| file | nsec | vram | pin | descriptor | text start | text end |
+|---|---|---|---|---|---|---|
+| 0x02AB800..0x02B5000 | 19 | 0x80016000 | 61/62 (98%) | `D_800812F8` | +0x1C | 0x02B35CC |
+| 0x03E5000..0x03EF000 | 20 | 0x80016000 | 60/60 (100%) | `D_800D4360` | +0x3250 | 0x03ED950 |
+| 0x03F5000..0x03F9800 | 9 | 0x80016000 | 32/32 (100%) | `D_800D4368` | +0x1218 | 0x03F8BB0 |
+| 0x03F9800..0x03FE000 | 9 | 0x80016000 | 32/32 (100%) | `D_800D4370` | +0x1218 | 0x03FD3B0 |
+| 0x03FE000..0x0400000 | 4 | 0x80016000 | 17/17 (100%) | `D_800D4380` | +0xE0 | 0x03FF6D0 |
+| 0x0400000..0x0403800 | 7 | 0x80016000 | 35/35 (100%) | `D_800D4390` | +0x154 | 0x0402824 |
+| 0x04CF800..0x04D1800 | 4 | 0x80016000 | 18/18 (100%) | `D_800D23B0` | +0x110 | 0x04D10B4 |
+| 0x06F4800..0x06F6800 | 4 | 0x80016000 | 17/17 (100%) | `D_800D4378` | +0xD8 | 0x06F5BE4 |
+| 0x06F7000..0x06F8800 | 3 | 0x80016000 | 17/17 (100%) | `D_800D4388` | +0xD8 | 0x06F83E4 |
+| 0x0796000..0x079D800 | 15 | 0x80020000 | 11/11 (100%) | `D_800D4740` | +0x78 | 0x079CDC8 |
+| 0x079D800..0x07A2000 | 9 | 0x80020000 | 3/3 (100%) | `D_800D4750` | +0x298 | 0x07A1BF0 |
+| 0x08D3000..0x08D7800 | 9 | 0x80020000 | 9/10 (90%) | `D_800D4748` | +0x1C8 | 0x08D7020 |
+| 0x08E2800..0x08FB000 | 49 | 0x8011AC98 | 29/30 (97%) | `D_80080B9C` | +0x6FF8 | **CARVED** |
+
+161 sectors, 329,728 bytes. `text start` is an offset into the read: each of
+these objects opens with a header and rodata, so a `code` segment must begin
+at the text, not at the descriptor's `start`.
+
+The eight `0x80016000` objects open with the SAME 12-byte record header --
+`{u32 id, 0x4C070707, entry pointer into its own text}` repeated -- which is
+the membership test for this family, the way the head-word pointer test is for
+dungeon.bin's banks.
+
+**The three "copies" are not copies.** `0x03F5000` vs `0x03F9800` differ in 43
+bytes over 0x4800, and `0x06F4800` vs `0x06F7000` in 179 over 0x1800. They are
+distinct objects that share a base, so both of each pair is work -- the
+"ONLY ONE COPY OF EACH IS CARVED" rule does not apply here.
+
+## And the 25-descriptor table nobody had read: `D_800D3C00`
+
+`0x800D3C00..0x800D3CC8` in the carved town overlay is a **25-entry packet
+table**, every entry `dest 0x80016000`, LBAs 0x1BE3..0x1CF5 monotone, covering
+file `0x07EF000..0x087C000`. It is immediately followed at `0x800D3CC8` by the
+function-pointer dispatch table that `csrc/ovl_town_800BF3F0.c` reaches as
+`D_800D3C00 + 0x124` and up -- which is why the symbol's name sits on the
+packet table and its documented uses sit 0x124 past it.
+
+**None of those 25 ranges pins as code at `0x80016000`.** They are read into
+the same buffer the code overlays use, and what is in them is data or
+compressed. This is where the brief's `0x806f` objects live.
+
+## The five clusters that ARE covered, settled
+
+The brief asked whether the five covered clusters sit inside `unk_154BC`'s
+town reads and are therefore map records rather than code. **They do not.**
+`unk_154BC`'s town bases are `0x07C4000` and `0x07D1000`, and no cluster
+starts inside either read.
+
+**And `arg0`'s town range is TWO, which the brief's caution #1 said was
+unbounded.** The family tiles at 43 sectors (0x15800) from `0x07C4000`, and the
+dungeon side's membership test -- a `0x00000028` head word -- holds at `k = 0`
+(`0x07C4000`) and `k = 1` (`0x07D9800`) and at no later `k`:
+
+    k=0  0x07C4000  00000028 0000000A 00000208 00000BF8
+    k=1  0x07D9800  00000028 00000025 000009A4 00001C94
+    k=2  0x07EF000  7002A417 02FA1780 2C178070 50807003   <- not a record
+
+So the town half of that function reads `0x07C4000..0x07EF000` and stops.
+That matters because `0x07C4000 + k * 0x15800` for `k = 2, 5, 12, 13` would
+otherwise have swallowed five of the 33 uncovered clusters
+(`0x07F4C94`, `0x07FFC4C`, `0x0832A14`, `0x0837DCC`, `0x0843980`,
+`0x08CD02C`) on a formula with no bound. It does not: `k = 2` is where
+`D_800D3C00`'s own table takes over the same region. The covered clusters are covered by the tier-2
+descriptors above: `0x02AB9B8` by `D_800812F8`, `0x04CF9C4` by `D_800D23B0`,
+`0x08EAB08` by `D_80080B9C`, `0x03E8278` and `0x06F0030` partly by the
+`D_800D43xx` family, `0x078BCCC` partly by `D_800D4740`/`D_800D4750`, and
+`0x08CD02C` partly by `D_800D4748`. All are real code.
+
+## What is still open
+
+* Raw packet list and merged coverage: `docs/town-read-packets-2026-12-02.txt`.
+* **The 33 clusters in the unread slack.** Their `jal` targets are 100% in the
+  `0x8001` band (824 of 824 in `0x645000..0x065C570`, 146 of 146 in
+  `0x04378E4..0x043A2E8`, 258 of 258 in `0x068DCDC..0x0691A58`), so they are
+  linked MIPS at a `0x8001xxxx` base -- but no SINGLE delta explains a whole
+  cluster (12-16%), which is what several objects sharing one base looks like.
+  Sub-dividing them is the next measurement, and a descriptor for any one of
+  them would settle the dev-residue question outright.
+* **The runtime sites.** `unk_264E0.c:1173` takes its LBA from a record
+  `csrc/ovl_town.c:4591` hands it; `ovl_town.c:41931` submits `s + 0xD8` of a
+  heap object filled by `func_800B6D54`; `unk_264E0.c:1131` walks a chain whose
+  head `D_8006ADC0[0]` the town overlay writes. Each is reachable only by
+  tracing a runtime value, and each is a candidate reader for the 33.
+* **`D_80080C50`** (133 sectors, dest 0x80176800, LBA 280) is below main.bin's
+  base 1817, so it is a fourth file on the disc that this project does not
+  carry. Same for `D_800D1BF4`-adjacent LBAs under 1817.

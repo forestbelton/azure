@@ -24,3 +24,21 @@ func_800A652C = 0x800A652C;
    already holding D_800D185C. Two separate incomplete arrays are the only
    shape that measures 73 words / 0 differing. */
 D_800D185D = 0x800D185D;
+
+/* D_80126494, D_8012669C, D_80126884 -- three RAM scratch addresses the TOWN
+   OVERLAY hands func_800B7A6C as u16 buffers (csrc/ovl_town.c:44040, 44043,
+   44062). They were auto-generated into town.bin_undefined_syms_auto.txt
+   until the ovl_town_b9c segment was added: that segment's vram
+   0x80121C90..0x8012695C now CONTAINS all three, so splat stops minting them
+   as undefined -- and it does not mint them as labels either, because each is
+   mid-function in the b9c listing (0x80126494 is the `lw $ra, 0x10($sp)` of
+   one of its epilogues) and nothing inside that object references them.
+
+   That is not a boundary error. These are addresses in RAM that the resident
+   town overlay uses while the b9c overlay is NOT loaded -- the two share the
+   0x8012 band, exactly as ovl_town and ovl_dungeon share 0x80088760 -- so
+   the only thing needed is for the names to resolve, and an absolute address
+   is the whole definition. */
+D_80126494 = 0x80126494;
+D_8012669C = 0x8012669C;
+D_80126884 = 0x80126884;
