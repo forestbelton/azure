@@ -447,8 +447,19 @@ build/$(SLUS): $(OFILES) build/$(SLUS).ld
 # function of its own and so has no defining `glabel` anywhere now that those
 # 113 words are landed as one C function -- see the file's own header and
 # splat/town.bin_symbol_addrs.txt.
+#
+# --no-check-sections, 2026-12-02, for the same reason dungeon.bin needs it
+# (see that rule's note): this container's tier-2 overlays SHARE RAM BY
+# DESIGN. Eight of them load at 0x80016000 and three at 0x80020000, so their
+# VMA ranges genuinely overlap -- `section .ovl_town_4360 VMA
+# [80019250,8001e94f] overlaps section .ovl_town_12f8 VMA [8001616c,8001ddcf]`
+# is the game's own layout, not a mistake. Nothing about the output depends on
+# VMA: every section is placed by LMA through splat's AT(..._ROM_START), and
+# `objcopy -O binary` lays the file out by LMA. tools/check.py still compares
+# the result to data/town/town.bin byte for byte, so the authority is
+# unchanged.
 build/$(TOWN): $(OFILES) build/$(TOWN).ld splat/$(TOWN)_extra_syms.txt
-	$(LD) $(LDFLAGS) \
+	$(LD) $(LDFLAGS) --no-check-sections \
 		--script=build/$(TOWN).ld \
 		--script=splat/$(TOWN)_undefined_funcs_auto.txt \
 		--script=splat/$(TOWN)_undefined_syms_auto.txt \

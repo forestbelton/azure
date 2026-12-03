@@ -1,5 +1,77 @@
 # Uncarved code in DUNGEON.BIN and TOWN.BIN (2026-12-02)
 
+> ## *** ALL TWELVE REMAINING TOWN TIER-2 OVERLAYS ARE CARVED. ***
+> ## *** FIVE TEXT STARTS IN THE TABLE BELOW WERE WRONG. ***
+>
+> Added 2026-12-02 by the second town carve agent. All four containers build
+> byte-identical with the twelve live. 1,040 functions in all.
+>
+> **1. Every one of the twelve pins reproduced.** Re-measured one `--pin` per
+> object before carving, exactly as the table states them: 61/62, 60/60,
+> 32/32, 32/32, 17/17, 35/35, 18/18, 17/17, 17/17, 11/11, 3/3, 9/10. The two
+> thin ones hold: `#11`'s 3/3 and `#10`'s 11/11 are the ONLY candidates
+> codemap prints for those windows -- there is no runner-up line at all --
+> and `#12`'s 9/10 beats its runner-up 3/10.
+>
+> **2. FIVE of the twelve `text starts at` values are wrong, all late, all
+> from the same rule.** The column was taken as the first
+> `addiu $sp, $sp, -N`, and in this family that is not the first instruction
+> of the text:
+>
+> | # | file | published | measured | why |
+> |---|---|---|---|---|
+> | 1 | `0x02AB800` | +0x1C | **+0x16C** | +0x1C is a word of the header that happens to read `0x27BDFFE0`; the next word is `0x00001215`, and 0x1C..0x16C is this object's assert rodata (`lshop.c`, `main.c`, `player.c`) |
+> | 5 | `0x03FE000` | +0xE0 | **+0xD8** | the function opens `lui`/`lw` and only then the prologue |
+> | 8 | `0x06F4800` | +0xD8 | **+0xD0** | same shape as 5 |
+> | 9 | `0x06F7000` | +0xD8 | **+0xD0** | same shape as 5 |
+> | 10 | `0x0796000` | +0x78 | **+0x178** | +0x78 is two bytes inside the string `"GAME OVER\0"`, where 0xBD 0x27 complete a `0x27BDxxxx` word; the text begins with a FRAMELESS LEAF and the object's first prologue is 0x398 bytes further on |
+>
+> Each corrected start was confirmed two independent ways: it is the lowest
+> internal `jal` target in the object (5, 8, 9) or the word after the last
+> pointer of the header table (1, 10), **and** rabbitizer decodes every word
+> from it to the text end. At the published starts, `#1` has 216 undecodable
+> words and `#10` begins mid-string; at the corrected ones, eleven of the
+> twelve decode with ZERO invalid words end to end.
+>
+> **3. The three `#8`/`#9`-style pairs really are distinct, as the table
+> says** -- and the generated listings prove it independently: `#3` and `#4`
+> both yield 107 functions but byte-different asm, `#8` and `#9` both 40.
+>
+> **4. THE REAL OBSTACLE WAS NOT IN THIS DOCUMENT AND NOT IN THE YAML.** It
+> is a splat symbol-routing rule, and it cost most of a session. A FUNCTION
+> symbol is routed to a segment by VROM (`ElementBase.getSegmentForVrom`);
+> a data symbol or branch label by VRAM. Both check the global segment
+> first. splat sets the global segment's ROM range to [min, max] over every
+> GLOBAL segment **that has a vram** -- and `filler`, `assets_tail` and
+> `ovl_town_b9c` all had one, so that range was `[0xb000, 0x9fb000]` and
+> contained the ROM of all twelve objects. Every function symbol inside them
+> was therefore created in the GLOBAL segment as `func_8001616C`, while the
+> defining label came from the overlay as `D_t12f8_8001616C` -- untyped,
+> hence `D_`, with branch labels referenced and never defined. One object,
+> ~390 undefined symbols. The tell is `glabel D_..._8001616C` sitting on a
+> word that is plainly `addiu $sp, $sp, -0x20`.
+>
+> The fix is to give every vram-carrying segment except the resident overlay
+> an `exclusive_ram_id` (`town_fill` for the placeholder bins, `town_b9c`
+> for b9c), which shrinks the global ROM range to `[0xb000, 0x7e000]`.
+> dungeon.bin never hit this because none of its bins carry a vram: its
+> global ROM range is the overlay's own `[0xa3000, 0xf7700]`.
+>
+> **5. town.bin's link now needs `--no-check-sections`, as dungeon's does.**
+> Eight objects at 0x80016000 and three at 0x80020000 genuinely overlap in
+> VMA. Placement is by LMA through splat's `AT(..._ROM_START)` and
+> `objcopy -O binary`, so the output is unchanged and `tools/check.py` is
+> still the authority.
+>
+> **6. One `extra_syms` entry was needed, not one per object.**
+> `D_t12f8_8001B8A8`, a rodata island inside object 1's text that the
+> object's own code names three times. Expectation 5 of the carve brief --
+> "expect this per object" -- did not hold: the other eleven needed nothing,
+> and the ten `func_8002xxxx` entries the resident overlay calls into the
+> 0x80020000 family were NOT un-minted, because a global segment cannot see
+> into an overlay's namespace and splat keeps minting them as undefined.
+>
+
 > ## *** TOWN ROUND 2: SIX CLAIMS BELOW ARE WRONG. ***
 >
 > Added 2026-12-02 by the town carve agent, after closing the
@@ -682,25 +754,28 @@ own `dest` FIRST. `file` is the descriptor's own extent
 loader, not from a scan hit. `pin` is internal `jal` targets landing two words
 after a `jr $ra` at that vram.
 
-| file | nsec | vram | pin | descriptor | text start | text end |
-|---|---|---|---|---|---|---|
-| 0x02AB800..0x02B5000 | 19 | 0x80016000 | 61/62 (98%) | `D_800812F8` | +0x1C | 0x02B35CC |
-| 0x03E5000..0x03EF000 | 20 | 0x80016000 | 60/60 (100%) | `D_800D4360` | +0x3250 | 0x03ED950 |
-| 0x03F5000..0x03F9800 | 9 | 0x80016000 | 32/32 (100%) | `D_800D4368` | +0x1218 | 0x03F8BB0 |
-| 0x03F9800..0x03FE000 | 9 | 0x80016000 | 32/32 (100%) | `D_800D4370` | +0x1218 | 0x03FD3B0 |
-| 0x03FE000..0x0400000 | 4 | 0x80016000 | 17/17 (100%) | `D_800D4380` | +0xE0 | 0x03FF6D0 |
-| 0x0400000..0x0403800 | 7 | 0x80016000 | 35/35 (100%) | `D_800D4390` | +0x154 | 0x0402824 |
-| 0x04CF800..0x04D1800 | 4 | 0x80016000 | 18/18 (100%) | `D_800D23B0` | +0x110 | 0x04D10B4 |
-| 0x06F4800..0x06F6800 | 4 | 0x80016000 | 17/17 (100%) | `D_800D4378` | +0xD8 | 0x06F5BE4 |
-| 0x06F7000..0x06F8800 | 3 | 0x80016000 | 17/17 (100%) | `D_800D4388` | +0xD8 | 0x06F83E4 |
-| 0x0796000..0x079D800 | 15 | 0x80020000 | 11/11 (100%) | `D_800D4740` | +0x78 | 0x079CDC8 |
-| 0x079D800..0x07A2000 | 9 | 0x80020000 | 3/3 (100%) | `D_800D4750` | +0x298 | 0x07A1BF0 |
-| 0x08D3000..0x08D7800 | 9 | 0x80020000 | 9/10 (90%) | `D_800D4748` | +0x1C8 | 0x08D7020 |
-| 0x08E2800..0x08FB000 | 49 | 0x8011AC98 | 29/30 (97%) | `D_80080B9C` | +0x6FF8 | **CARVED** |
+| file | nsec | vram | pin | descriptor | text start | text end | status |
+|---|---|---|---|---|---|---|---|
+| 0x02AB800..0x02B5000 | 19 | 0x80016000 | 61/62 (98%) | `D_800812F8` | **+0x16C** | 0x02B35CC | **CARVED** `ovl_town_12f8`, 234 fn |
+| 0x03E5000..0x03EF000 | 20 | 0x80016000 | 60/60 (100%) | `D_800D4360` | +0x3250 | 0x03ED950 | **CARVED** `ovl_town_4360`, 206 fn |
+| 0x03F5000..0x03F9800 | 9 | 0x80016000 | 32/32 (100%) | `D_800D4368` | +0x1218 | 0x03F8BB0 | **CARVED** `ovl_town_4368`, 107 fn |
+| 0x03F9800..0x03FE000 | 9 | 0x80016000 | 32/32 (100%) | `D_800D4370` | +0x1218 | 0x03FD3B0 | **CARVED** `ovl_town_4370`, 107 fn |
+| 0x03FE000..0x0400000 | 4 | 0x80016000 | 17/17 (100%) | `D_800D4380` | **+0xD8** | 0x03FF6D0 | **CARVED** `ovl_town_4380`, 51 fn |
+| 0x0400000..0x0403800 | 7 | 0x80016000 | 35/35 (100%) | `D_800D4390` | +0x154 | 0x0402824 | **CARVED** `ovl_town_4390`, 85 fn |
+| 0x04CF800..0x04D1800 | 4 | 0x80016000 | 18/18 (100%) | `D_800D23B0` | +0x110 | 0x04D10B4 | **CARVED** `ovl_town_23b0`, 59 fn |
+| 0x06F4800..0x06F6800 | 4 | 0x80016000 | 17/17 (100%) | `D_800D4378` | **+0xD0** | 0x06F5BE4 | **CARVED** `ovl_town_4378`, 40 fn |
+| 0x06F7000..0x06F8800 | 3 | 0x80016000 | 17/17 (100%) | `D_800D4388` | **+0xD0** | 0x06F83E4 | **CARVED** `ovl_town_4388`, 40 fn |
+| 0x0796000..0x079D800 | 15 | 0x80020000 | 11/11 (100%) | `D_800D4740` | **+0x178** | 0x079CDC8 | **CARVED** `ovl_town_4740`, 58 fn |
+| 0x079D800..0x07A2000 | 9 | 0x80020000 | 3/3 (100%) | `D_800D4750` | +0x298 | 0x07A1BF0 | **CARVED** `ovl_town_4750`, 24 fn |
+| 0x08D3000..0x08D7800 | 9 | 0x80020000 | 9/10 (90%) | `D_800D4748` | +0x1C8 | 0x08D7020 | **CARVED** `ovl_town_4748`, 29 fn |
+| 0x08E2800..0x08FB000 | 49 | 0x8011AC98 | 29/30 (97%) | `D_80080B9C` | +0x6FF8 | 0x08EE4C4 | **CARVED** `ovl_town_b9c`, 66 fn |
 
 161 sectors, 329,728 bytes. `text start` is an offset into the read: each of
 these objects opens with a header and rodata, so a `code` segment must begin
-at the text, not at the descriptor's `start`.
+at the text, not at the descriptor's `start`. **All thirteen are carved as of
+2026-12-02**, 1,106 functions in all; the five text starts in bold were
+corrected when they were -- see the banner at the top of this file and the
+per-object notes in `splat/town.bin.yaml`.
 
 The eight `0x80016000` objects open with the SAME 12-byte record header --
 `{u32 id, 0x4C070707, entry pointer into its own text}` repeated -- which is

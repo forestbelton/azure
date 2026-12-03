@@ -42,3 +42,20 @@ D_800D185D = 0x800D185D;
 D_80126494 = 0x80126494;
 D_8012669C = 0x8012669C;
 D_80126884 = 0x80126884;
+
+/* D_t12f8_8001B8A8 -- a RODATA ISLAND inside ovl_town_12f8's text, at file
+   0x2B10A8. The object's own code materialises it three times
+   (`lui %hi` + `addiu %lo` at 0x80019ED8 and 0x8001A490, and an
+   `lh $a0, %lo(...)($v0)` at 0x8001A498), but spimdisasm emits the word as a
+   bare `.short 0x0D31` inside the surrounding function's body and mints no
+   label for it -- and it mints no UNDEFINED symbol either, because the
+   address is inside a claimed segment. That is the same shape as the three
+   D_8012xxxx entries above: the bytes round-trip either way, only the name
+   has to resolve, and for a fixed-vram overlay an absolute address is the
+   whole definition.
+
+   0x2B09F8..0x2B1B58 holds 195 words that do not decode as R3000
+   instructions, in thirteen runs; this is the only one of them anything
+   references by name. Carving those runs into `.rodata` subsegments is the
+   real fix and is NOT done here. */
+D_t12f8_8001B8A8 = 0x8001B8A8;

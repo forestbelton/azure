@@ -220,11 +220,31 @@ segments:
   # overlap. Starting the asset chain at 0x80130000 puts the whole of it above
   # that object (0x80130000 + 0xF4E128 of regions = 0x8107E128, and
   # 0x80126968 < 0x80130000), so no real vram in this container collides with
-  # a bin region's placeholder one and no new exclusive_ram_id is needed.
+  # a bin region's placeholder one.
+  #
+  # exclusive_ram_id: town_fill, ADDED 2026-12-02, and the sentence that used
+  # to end this note -- "and no new exclusive_ram_id is needed" -- is WRONG.
+  # It is needed, and not for any vram reason: a GLOBAL segment that carries
+  # a vram extends splat's global ROM range (`_add_global_segment`), and with
+  # `filler` and `assets_tail` global that range was [0xb000, 0x9fb000],
+  # covering the ROM of all twelve tier-2 objects carved below. splat then
+  # creates their FUNCTION symbols in the global segment (lookup by VROM)
+  # while their defining labels come from the overlay segment (lookup by
+  # VRAM), and the listings come out referencing names they do not define.
+  # The id takes these placeholder regions out of the global set; it changes
+  # nothing about where they land. Full mechanism: the long note at the head
+  # of the tier-2 block below.
+  #
+  # With --no-check-sections now on the Makefile's town rule these vrams no
+  # longer affect the output at all. They are kept because the chain is
+  # monotone and documents itself, and because the link still works without
+  # that flag for everything except the deliberately-overlapping tier-2
+  # objects.
   - name: filler
     type: bin
     start: 0x96000
     vram: 0x80130000
+    exclusive_ram_id: town_fill
   # Everything the game shows or plays: 80 image blobs, 33 KCET sequences, 16
   # VAB banks, 43 runs of tier-2 code, 272 sectors of Shift-JIS script (the
   # English one in full-width characters and the Japanese one still beside
@@ -238,6 +258,347 @@ segments:
   # `python3 tools/scan-container.py town.bin --anchors` is the inventory and
   # is regenerated from the image; docs/town-map.md reads it.
   - [0x20b000, bin, assets]
+  # THE TWELVE REMAINING TIER-2 OVERLAYS, 2026-12-02. Each is read by a static
+  # CD descriptor in slus_006.14 or in the carved town overlay, and each is
+  # independently confirmed by `codemap.py --pin <file range>` ranking that
+  # descriptor's own `dest` FIRST. The file range is the DESCRIPTOR's
+  # (file = (lba - 3077) * 2048, nsec sectors), not a scan hit. All twelve
+  # pins were re-measured before carving; the numbers are in the per-object
+  # notes below and in docs/uncarved-code.md's TOWN TIER-2 table.
+  #
+  # ELEVEN OF THE TWELVE LOAD BELOW 0x80088760 -- eight at 0x80016000 and
+  # three at 0x80020000 -- so their windows all overlap each other, and ONE
+  # exclusive_ram_id, `town_low`, serves all eleven. One id per RAM SPACE,
+  # never one per object: dungeon_carve.py's docstring records what 116 ids
+  # did to splat's cross-id fallthrough. symbol_name_format PER SEGMENT is
+  # what keeps eight objects at 0x80016000 from all generating the same
+  # func_80016154. The prefix starts with a letter (t4360_, not 4360_)
+  # because the generated names have to be C identifiers.
+  #
+  # ########################################################################
+  # THE ONE THING THAT HAD TO BE RIGHT, and it is NOT the vram arithmetic
+  # this file's earlier notes are about. It cost most of a session.
+  #
+  # splat routes a symbol to a segment TWO different ways. A FUNCTION symbol
+  # goes through `ElementBase.getSegmentForVrom` (spimdisasm
+  # common/ElementBase.py:199) because MipsSectionText passes `symbolVrom`;
+  # a data symbol or a branch label goes through `getSegmentForVram`. BOTH
+  # check the global segment FIRST -- the one by ROM, the other by VRAM.
+  #
+  # splat sets the global segment's ROM range to [min rom, max rom] over
+  # every GLOBAL segment that has a vram (util/metadata/segment_manager.py
+  # `_add_global_segment`; a segment with no vram is skipped entirely). With
+  # `filler`, `assets_tail` and `ovl_town_b9c` carrying vrams as plain global
+  # segments, that range was **[0xb000, 0x9fb000]** -- which contains the ROM
+  # of every one of these twelve objects. So every function symbol inside
+  # them was created in the GLOBAL segment, named `func_8001616C` and typed
+  # function, while the DEFINING label came from the overlay segment, named
+  # `D_t12f8_8001616C` and never typed function at all -- and spimdisasm then
+  # emitted branch labels (`.Lt12f8_800161A0`) it never defined. One object
+  # produced 390 undefined symbols; `glabel D_t12f8_...` on a word that is
+  # plainly `addiu $sp, $sp, -0x20` is the tell.
+  #
+  # The fix is to take every vram-carrying segment EXCEPT the resident town
+  # overlay out of the global set, by giving it an exclusive_ram_id:
+  # `town_fill` for the placeholder `assets_*`/`filler` bins and `town_b9c`
+  # for the b9c overlay. The global ROM range then shrinks to B000's own
+  # **[0xb000, 0x7e000]**, which contains no tier-2 object, and the function
+  # symbols route to their own overlay segment. Every listing then comes out
+  # all `glabel func_<prefix>_<vram>` with its `.L` labels defined.
+  #
+  # dungeon.bin never hit this because none of ITS bins carry a vram: its
+  # global ROM range is the overlay's own [0xa3000, 0xf7700] and every
+  # carved object sits outside it. MEASURE THE RANGE before believing a
+  # listing: monkey-patch `splat.util.symbols.initialize_spim_context` to
+  # print `manager.global_rom_start/_end` and raise. It is three lines and it
+  # answers in one run what the symptom does not.
+  # ########################################################################
+  #
+  # THE BINS' vrams ARE BOOKKEEPING, not a claim about RAM, and with
+  # --no-check-sections in the Makefile's town rule they no longer change the
+  # output at all. Each is where that offset sits in the one linear chain
+  # that starts at `filler`'s 0x80130000: 0x80130000 plus the total SIZE of
+  # every bin region before it, skipping the carved code. They are kept so
+  # the placeholder chain stays monotone and above every real address here.
+  #
+  # TEXT ENDS ARE 16-ALIGNED. splat emits `__romPos = ALIGN(__romPos, 16)`
+  # after a code segment, so an end at 4 or 8 or 12 mod 16 pads the container
+  # long; six of these objects carry a trailing `data` subsegment purely for
+  # that. The text end itself is the last `jr $ra` plus its delay slot.
+  #
+  # FIVE OF THE TWELVE TEXT STARTS IN docs/uncarved-code.md ARE WRONG, all in
+  # the same direction and all from the same rule. That table took the first
+  # `addiu $sp, $sp, -N`, and in this family that is not the first
+  # instruction of the text:
+  #
+  #   #1  0x02AB800  +0x1C  -> +0x16C   (+0x1C is a word inside the header)
+  #   #5  0x03FE000  +0xE0  -> +0xD8    (function opens `lui`/`lw`, not the
+  #   #8  0x06F4800  +0xD8  -> +0xD0     prologue; the jal target proves it)
+  #   #9  0x06F7000  +0xD8  -> +0xD0
+  #   #10 0x0796000  +0x78  -> +0x178   (+0x78 is inside "GAME OVER\0")
+  #
+  # The corrected starts were measured two ways and the two agree: the lowest
+  # internal `jal` target in the object, and rabbitizer rejecting every word
+  # of the proposed text. At the published starts #1 had 216 undecodable
+  # words and #10 began mid-string; at the corrected ones, eleven of the
+  # twelve decode with ZERO invalid words end to end.
+  #
+  # OBJECT 1/12 -- descriptor D_800812F8, file 0x02AB800..0x02B5000, 19
+  # sectors, dest 0x80016000. `codemap.py --pin 0x2ab800 0x2b5000` ranks
+  # vram 0x80016000 FIRST at 61/62 internal targets (98%); runner-up 10/59.
+  # 234 functions.
+  #
+  # TEXT STARTS AT +0x16C. The header is two 12-byte {id, 0x4C070707, entry}
+  # records, then 0x00010F48, and the word after that happens to be
+  # 0x27BDFFE0 -- which is why a prologue scan stopped at +0x1C. The word
+  # AFTER it is 0x00001215, which rabbitizer rejects, and what follows is
+  # this object's assert rodata ("Assertion failed: file \"%s\", line %d",
+  # lshop.c, main.c, player.c, "((u_long)p - (u_long)ost_w)/
+  # sizeof(OSETDT)"). That rodata ends with a ten-byte table at 0x2AB962 and
+  # the text begins at 0x2AB96C.
+  #
+  # KNOWN AND NOT FIXED: this object carries RODATA ISLANDS between its
+  # functions -- 195 undecodable words in thirteen runs over
+  # 0x2B09F8..0x2B1B58. spimdisasm emits `.word`/`.short` for them so the
+  # bytes round-trip and the container stays byte-identical; the cost is that
+  # the function after each island loses its symbol, and that ONE of them,
+  # 0x8001B8A8, is referenced by name from this object's own code and so
+  # needs an absolute in splat/town.bin_extra_syms.txt. dungeon.bin's b31f
+  # and lo20 have the same complaint and the same answer: a `.rodata`
+  # subsegment each, when somebody reads them.
+  - name: ovl_town_12f8
+    type: code
+    start: 0x2ab96c
+    vram: 0x8001616c
+    exclusive_ram_id: town_low
+    symbol_name_format: t12f8_$VRAM
+    subsegments:
+      - [0x2ab96c, asm, ovl_town_12f8]
+      - [0x2b35cc, data]
+  - name: assets_b
+    type: bin
+    start: 0x2b35d0
+    vram: 0x8034596c
+    exclusive_ram_id: town_fill
+  # OBJECT 2/12 -- descriptor D_800D4360, file 0x03E5000..0x03EF000, 20
+  # sectors, dest 0x80016000. `--pin 0x3e5000 0x3ef000` ranks 0x80016000
+  # FIRST at 60/60 (100%); runner-up 8/60. Text +0x3250 (0x3E8250), end
+  # 0x3ED950, which is already 16-aligned, so no trailing `data`.
+  # 206 functions, zero undecodable words.
+  - name: ovl_town_4360
+    type: code
+    start: 0x3e8250
+    vram: 0x80019250
+    exclusive_ram_id: town_low
+    symbol_name_format: t4360_$VRAM
+    subsegments:
+      - [0x3e8250, asm, ovl_town_4360]
+  - name: assets_c
+    type: bin
+    start: 0x3ed950
+    vram: 0x8047a5ec
+    exclusive_ram_id: town_fill
+  # OBJECT 3/12 -- descriptor D_800D4368, file 0x03F5000..0x03F9800, 9
+  # sectors, dest 0x80016000. `--pin` ranks 0x80016000 FIRST at 32/32 (100%);
+  # runner-up 5/32. Text +0x1218, end 0x3F8BB0, 16-aligned. 107 functions.
+  # NOT A COPY of object 4 below, which shares its base and its function
+  # count: the two differ in 43 bytes over 0x4800, and the generated listings
+  # differ with them. dungeon's "only one copy of each is carved" does not
+  # transfer here.
+  - name: ovl_town_4368
+    type: code
+    start: 0x3f6218
+    vram: 0x80017218
+    exclusive_ram_id: town_low
+    symbol_name_format: t4368_$VRAM
+    subsegments:
+      - [0x3f6218, asm, ovl_town_4368]
+  - name: assets_d
+    type: bin
+    start: 0x3f8bb0
+    vram: 0x80482eb4
+    exclusive_ram_id: town_fill
+  # OBJECT 4/12 -- descriptor D_800D4370, file 0x03F9800..0x03FE000, 9
+  # sectors, dest 0x80016000. 32/32 (100%), runner-up 5/32. Text +0x1218,
+  # end 0x3FD3B0, 16-aligned. 107 functions. See object 3's note.
+  - name: ovl_town_4370
+    type: code
+    start: 0x3faa18
+    vram: 0x80017218
+    exclusive_ram_id: town_low
+    symbol_name_format: t4370_$VRAM
+    subsegments:
+      - [0x3faa18, asm, ovl_town_4370]
+  - name: assets_e
+    type: bin
+    start: 0x3fd3b0
+    vram: 0x80484d1c
+    exclusive_ram_id: town_fill
+  # OBJECT 5/12 -- descriptor D_800D4380, file 0x03FE000..0x0400000, 4
+  # sectors, dest 0x80016000. 17/17 (100%), runner-up 3/17. 51 functions.
+  #
+  # TEXT STARTS AT +0xD8, not the +0xE0 the doc's table gives. 0x800160D8 is
+  # the LOWEST internal `jal` target in the whole object and the two words
+  # before it are `jr $ra` / `move $v0, $zero`, so a function starts there;
+  # it opens `lui $v0, 0x8001` / `lw $v1, 0x6000($v0)` and only then
+  # `addiu $sp, $sp, -0x18`, which is why a prologue scan landed eight bytes
+  # late. Two more two-instruction leaf stubs sit at +0xC8 and +0xD0; nothing
+  # inside the object calls them, so they stay in the header. End 0x3FF6D0,
+  # 16-aligned.
+  - name: ovl_town_4380
+    type: code
+    start: 0x3fe0d8
+    vram: 0x800160d8
+    exclusive_ram_id: town_low
+    symbol_name_format: t4380_$VRAM
+    subsegments:
+      - [0x3fe0d8, asm, ovl_town_4380]
+  - name: assets_f
+    type: bin
+    start: 0x3ff6d0
+    vram: 0x80485a44
+    exclusive_ram_id: town_fill
+  # OBJECT 6/12 -- descriptor D_800D4390, file 0x0400000..0x0403800, 7
+  # sectors, dest 0x80016000. 35/35 (100%), runner-up 6/26. Text +0x154.
+  # 85 functions. End 0x402824 is 4 mod 16, hence the trailing `data`
+  # subsegment out to 0x402830.
+  - name: ovl_town_4390
+    type: code
+    start: 0x400154
+    vram: 0x80016154
+    exclusive_ram_id: town_low
+    symbol_name_format: t4390_$VRAM
+    subsegments:
+      - [0x400154, asm, ovl_town_4390]
+      - [0x402824, data]
+  - name: assets_g
+    type: bin
+    start: 0x402830
+    vram: 0x804864c8
+    exclusive_ram_id: town_fill
+  # OBJECT 7/12 -- descriptor D_800D23B0, file 0x04CF800..0x04D1800, 4
+  # sectors, dest 0x80016000. 18/18 (100%), runner-up 4/18. Text +0x110.
+  # 59 functions. End 0x4D10B4 is 4 mod 16; `data` out to 0x4D10C0.
+  - name: ovl_town_23b0
+    type: code
+    start: 0x4cf910
+    vram: 0x80016110
+    exclusive_ram_id: town_low
+    symbol_name_format: t23b0_$VRAM
+    subsegments:
+      - [0x4cf910, asm, ovl_town_23b0]
+      - [0x4d10b4, data]
+  - name: assets_h
+    type: bin
+    start: 0x4d10c0
+    vram: 0x805535a8
+    exclusive_ram_id: town_fill
+  # OBJECT 8/12 -- descriptor D_800D4378, file 0x06F4800..0x06F6800, 4
+  # sectors, dest 0x80016000. 17/17 (100%), runner-up 3/17. 40 functions.
+  # TEXT STARTS AT +0xD0, not +0xD8, for exactly the reason object 5's note
+  # gives -- same two leaf stubs, same `lui`/`lw` opening, and 0x800160D0 is
+  # the lowest internal `jal` target. End 0x6F5BE4 is 4 mod 16; `data` out to
+  # 0x6F5BF0. NOT A COPY of object 9: 179 bytes differ over 0x1800.
+  - name: ovl_town_4378
+    type: code
+    start: 0x6f48d0
+    vram: 0x800160d0
+    exclusive_ram_id: town_low
+    symbol_name_format: t4378_$VRAM
+    subsegments:
+      - [0x6f48d0, asm, ovl_town_4378]
+      - [0x6f5be4, data]
+  - name: assets_i
+    type: bin
+    start: 0x6f5bf0
+    vram: 0x80776db8
+    exclusive_ram_id: town_fill
+  # OBJECT 9/12 -- descriptor D_800D4388, file 0x06F7000..0x06F8800, 3
+  # sectors, dest 0x80016000. 17/17 (100%), runner-up 3/17. Text +0xD0 (see
+  # object 8). 40 functions. End 0x6F83E4 is 4 mod 16; `data` out to
+  # 0x6F83F0.
+  - name: ovl_town_4388
+    type: code
+    start: 0x6f70d0
+    vram: 0x800160d0
+    exclusive_ram_id: town_low
+    symbol_name_format: t4388_$VRAM
+    subsegments:
+      - [0x6f70d0, asm, ovl_town_4388]
+      - [0x6f83e4, data]
+  - name: assets_j
+    type: bin
+    start: 0x6f83f0
+    vram: 0x80778298
+    exclusive_ram_id: town_fill
+  # OBJECT 10/12 -- descriptor D_800D4740, file 0x0796000..0x079D800, 15
+  # sectors, dest 0x80020000. 11/11 (100%) and NO second candidate at all:
+  # codemap prints one line for this window. 58 functions.
+  #
+  # TEXT STARTS AT +0x178, not the +0x78 the doc's table gives, and +0x78 is
+  # not a boundary of anything -- it is two bytes inside the string
+  # "GAME OVER\0", where the bytes 0xBD 0x27 happen to complete a 0x27BDxxxx
+  # word. The header is a string block ("TOTAL", "SCORE", "GAME OVER",
+  # "SURVIVAL", "P ANG=%d") plus two pointer tables, the last pointer being
+  # 0x80025EA0 at 0x796174; the text begins at 0x796178 with `move $a1, $a0`,
+  # a FRAMELESS LEAF, and the first `addiu $sp, $sp, -N` in the object is
+  # 0x398 bytes further on at 0x796510. End 0x79CDC8 is 8 mod 16; `data` out
+  # to 0x79CDD0.
+  - name: ovl_town_4740
+    type: code
+    start: 0x796178
+    vram: 0x80020178
+    exclusive_ram_id: town_low
+    symbol_name_format: t4740_$VRAM
+    subsegments:
+      - [0x796178, asm, ovl_town_4740]
+      - [0x79cdc8, data]
+  - name: assets_k
+    type: bin
+    start: 0x79cdd0
+    vram: 0x80816020
+    exclusive_ram_id: town_fill
+  # OBJECT 11/12 -- descriptor D_800D4750, file 0x079D800..0x07A2000, 9
+  # sectors, dest 0x80020000. 3/3 (100%), and again no second candidate --
+  # thin, but the descriptor's own dest is the only delta that scores.
+  # 24 functions. Text +0x298, end 0x7A1BF0, 16-aligned.
+  #
+  # ITS ENTRY POINT IS A SYMBOL THE RESIDENT OVERLAY ALREADY CALLS:
+  # func_80020298 is one of ten `func_8002xxxx` entries in
+  # splat/town.bin_undefined_funcs_auto.txt, and 0x80020298 is exactly this
+  # object's text start. splat keeps minting all ten, because the resident
+  # overlay is a GLOBAL segment and global segments cannot see into an
+  # overlay's namespace, so no extra_syms entry was needed for any of them.
+  - name: ovl_town_4750
+    type: code
+    start: 0x79da98
+    vram: 0x80020298
+    exclusive_ram_id: town_low
+    symbol_name_format: t4750_$VRAM
+    subsegments:
+      - [0x79da98, asm, ovl_town_4750]
+  - name: assets_l
+    type: bin
+    start: 0x7a1bf0
+    vram: 0x80816ce8
+    exclusive_ram_id: town_fill
+  # OBJECT 12/12 -- descriptor D_800D4748, file 0x08D3000..0x08D7800, 9
+  # sectors, dest 0x80020000. 9/10 (90%) -- the weakest of the twelve, but
+  # still first, with the runner-up at 3/10. Text +0x1C8, end 0x8D7020,
+  # 16-aligned. 29 functions.
+  - name: ovl_town_4748
+    type: code
+    start: 0x8d31c8
+    vram: 0x800201c8
+    exclusive_ram_id: town_low
+    symbol_name_format: t4748_$VRAM
+    subsegments:
+      - [0x8d31c8, asm, ovl_town_4748]
+  - name: assets_m
+    type: bin
+    start: 0x8d7020
+    vram: 0x809482c0
+    exclusive_ram_id: town_fill
   # A TIER-2 OVERLAY, read by the static descriptor at vram 0x80080B9C.
   #
   # That descriptor is `{0x1891AC98, 0x00001DCA}` in csrc/gp_data.c, i.e.
@@ -267,21 +628,32 @@ segments:
   # long. That is the same trap this file's text-end and data-end notes above
   # both record.
   #
-  # NO exclusive_ram_id, which took two failed links to establish. The vram
-  # does not collide with anything REAL in this container -- ovl_town owns
-  # 0x80088760..0x80113760 and nothing else here has a true address -- so the
-  # only collisions were with the placeholder vrams splat chains onto the bin
-  # regions, and those are fixed at the `filler` segment above where they
-  # belong. An exclusive_ram_id does NOT fix them: splat then rejects the
-  # segment itself with `Overlay segment ovl_town_b9c ... overlaps with the
-  # global vram range ([0x80088760, 0x80A78760])`, because the bin chain still
-  # claims the address globally. `symbol_name_format` is kept and carries the
-  # disambiguation that twelve FURTHER tier-2 overlays at 0x80016000 and
-  # 0x80020000 will need (see docs/uncarved-code.md).
+  # exclusive_ram_id: town_b9c, CHANGED 2026-12-02, and the note that used to
+  # stand here ("NO exclusive_ram_id, which took two failed links to
+  # establish") was right about the symptom and wrong about the cause.
+  #
+  # The old failure was `Overlay segment ovl_town_b9c ... overlaps with the
+  # global vram range ([0x80088760, 0x80A78760])`, and it happened because
+  # the placeholder bin chain was GLOBAL and claimed 0x80121C90 globally.
+  # Now the bins carry `exclusive_ram_id: town_fill`, the global vram range
+  # is the resident overlay's own [0x80088760, 0x800FB760], and this
+  # segment's 0x80121C90..0x80126968 sits above it with nothing to collide
+  # with. The id is REQUIRED, not optional: a global segment that carries a
+  # vram extends splat's global ROM range, and this one at ROM 0x8E97F8
+  # stretched it to cover every tier-2 object below -- which routes their
+  # function symbols into the global segment and breaks every listing. The
+  # long note at the head of the tier-2 block above has the mechanism.
+  #
+  # Cost of the change: splat no longer mints D_b9c_80126494,
+  # D_b9c_8012669C and D_b9c_80126884 into town.bin_undefined_syms_auto.txt.
+  # Nothing referenced those PREFIXED spellings -- the resident overlay uses
+  # the unprefixed ones, which splat/town.bin_extra_syms.txt has defined
+  # absolutely since this segment was first added.
   - name: ovl_town_b9c
     type: code
     start: 0x8e97f8
     vram: 0x80121c90
+    exclusive_ram_id: town_b9c
     symbol_name_format: b9c_$VRAM
     subsegments:
       - [0x8e97f8, asm, ovl_town_b9c]
@@ -299,6 +671,7 @@ segments:
     type: bin
     start: 0x8ee4d0
     vram: 0x809837f8
+    exclusive_ram_id: town_fill
   # 2,773 sectors, 1,956 of them (71%) entirely zero, and not one image blob,
   # sound bank or sequence in the whole 5.4 MB. It opens with a PSY-Q debugger
   # CONFIGURATION FILE in ASCII -- `#version / 4.112`, `#readram0`,
