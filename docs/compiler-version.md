@@ -446,34 +446,6 @@ document makes against PSY-Q 4.0 above. Note also that old-gcc's
 split-address templates and no regmove. It is vanilla 2.7.2 plus PSX patches,
 and it is the obviously-named trap. Only `-cdk` is the SN compiler.
 
-## Installing the SDK
-
-`psyq/` is still needed -- for its headers, and for the libraries the
-`libmatch`/`libscan` tools read -- even though nothing runs its compiler any
-more. The compiler binaries below are kept as the provenance reference: they
-are what the native build was verified byte-for-byte against, and
-`tools/validate-psyq.py` records their hashes.
-
-The compiler is not in the repository (`psy-q/` is ignored). It comes from
-track 1 of the 4.1 disc image, which is MODE2/2352: strip each sector to its
-2048 data bytes, then unpack the ISO.
-
-    python3 - <<'EOF'
-    src = "PlayStation Programmer Tool - Runtime Library Version 4.1 (Japan) (Track 1).bin"
-    with open(src, "rb") as f, open("track1.iso", "wb") as o:
-        while (s := f.read(2352)):
-            o.write(s[24:24 + 2048])
-    EOF
-    7z x track1.iso COMPILER PSSN
-
-Copy `COMPILER/CC1PSX.EXE`, `CPPPSX.EXE` and `CC1PLPSX.EXE` over
-`psy-q/compiler/` (the 4.0 copies are kept in `psy-q/compiler-4.0/`), and
-`PSSN/ASPSX.EXE` to `psy-q/psyq/aspsx-2.67.exe` for reference. The 4.0
-`ccpsx.exe` driver stays; it only forwards options.
-
-The 4.1 disc image lives in `~/Downloads/Programmer Tool - Runtime Library
-Version 4.1 (Japan)_DTL-S2330_redump/`.
-
 ## main.bin's 0x80400000 twin is 4.0, not 4.1
 
 **Established 2026-11-11.** Everything above is about the GAME code, which is
