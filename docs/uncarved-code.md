@@ -896,3 +896,61 @@ which no method in this file can find.
 
 That single measurement is worth running before anyone claims the images are
 fully enumerated.
+
+---
+
+# *** THERE IS COMPRESSED CODE ON THIS DISC *** (2026-12-02)
+
+The question left open above — whether `ovl_dng_a38`'s callees at `0x800F6xxx`
+arrive compressed or are merely streamed to an address nothing names — is
+**settled in favour of compressed**, and it is the most consequential result in
+this file.
+
+**Measurement.** Of the 399 statically-discoverable read packets, **105 read
+dungeon.bin with `dest == 0`** — i.e. into the work buffer, which
+`csrc/unk_12DEC.c:1380` points at `0x800E6000` (size `0x18800`) whenever
+`kind == 2`, the dungeon overlay. That is 1,966,080 bytes of payload. Every one
+was classified with the same frame-pairing / branch-closure test that separates
+known code at **97–99%** from known data at **0.0%**:
+
+> **0 of 105 dest-0 dungeon payloads scan as code.**
+
+The two that come closest are instructive rather than borderline:
+
+| payload | bytes | `jr $ra` | frame-paired | branch closure |
+|---|---|---|---|---|
+| `0x08CE000..0x08D1800` | 14,336 | 3 | 67% | **8%** |
+| `0x08E8000..0x08EB800` | 14,336 | 11 | 80% | **12%** |
+
+Decent frame pairing with **8–12% branch closure** is the signature of
+compressed data containing incidental matching byte patterns. Real code in
+this project closes branches at **97–100%**, and `jr $ra` density here is one
+per ~326 words against roughly one per 80 in real code.
+
+## What follows
+
+1. **a38 calls code that exists as instructions NOWHERE on the disc.** Nothing
+   writes to `0x800F6xxx`; the only path in is a dest-0 payload; no dest-0
+   payload is code. The producer is therefore `func_8004068C` (the
+   decompressor), with `func_80041588` relocating pointer tables after it.
+2. **Every byte-scanning method in this file has a blind spot of exactly this
+   shape**, including `codemap.py`'s function-start test, frame pairing, and
+   the dedup classifier. They all require instructions to be present.
+   Compressed code is invisible to all of them, and *looks like data by every
+   test we have*.
+3. **"No code here" verdicts in this file are therefore bounded**, including my
+   confident ones for `slus_006.14` and `main.bin`. Those remain true as
+   stated — zero `jr $ra`, zero prologues in every unsplit region — but the
+   honest form is **"no code stored as instructions"**, not "no code".
+4. Reaching this code means **understanding `func_8004068C` and decompressing
+   offline**, then carving the output as a synthetic object. That is a
+   different kind of work from everything above.
+
+## Bounds on this result, stated
+
+It covers dest-0 reads **from dungeon.bin** among the **399 statically
+discoverable** packets. Three genuinely runtime sites remain unresolved
+(`unk_264E0.c:1131`, `unk_264E0.c:1173`, `ovl_town.c:41931`) and could read
+elsewhere. So the claim is "compressed code exists", which needs one example
+and has one — not "every dest-0 payload everywhere is compressed", which would
+need the enumeration fully closed.
