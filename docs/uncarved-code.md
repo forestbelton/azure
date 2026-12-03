@@ -475,3 +475,73 @@ that `textbin` was correctly withheld from them.
 
 Both look like data streamers rather than code loaders. "Looks like" is not a
 finding; their LBAs need checking against the container windows.
+
+---
+
+# a38's four unresolved calls land in a RUNTIME-POPULATED buffer (2026-12-02)
+
+`ovl_dng_a38` (carved) calls four addresses that no container holds:
+`func_a38_80169D28` → `0x800F6598`; `func_a38_80170F68` → `0x800F692C` and
+`0x800F6B2C`; `func_a38_80171D74` → `0x800F685C`. The dungeon overlay's loaded
+extent ends at `0x800E5F60` (`0x80088760 + 0xBB*0x800`), slus ends at
+`0x800AC800`, and main.bin's `0x80088760` overlay ends at `0x8008B380` — so
+nothing static maps `0x800F6xxx`.
+
+**They are all inside a work buffer whose base and size are verified from
+decompiled source**, not inferred. `csrc/unk_12DEC.c:1378-1386`:
+
+```c
+if (kind == 2) {
+    D_8008148C = (u32)D_800E6000;   /* buffer base */
+    D_80080A7C = 0x18800;           /* buffer size */
+} else {
+    D_8008148C = (u32)&D_80126804;
+    D_80080A7C = 0x38000;
+}
+```
+
+so the kind-2 buffer is **`0x800E6000..0x800FE800`**, and:
+
+| a38 call target | inside `0x800E6000..0x800FE800`? |
+|---|---|
+| `0x800F6598` | yes |
+| `0x800F692C` | yes |
+| `0x800F6B2C` | yes |
+| `0x800F685C` | yes |
+
+**`kind == 2` is the DUNGEON overlay** — its static descriptor at `0x80080C40`
+reads LBA 12636 for dungeon.bin+`0xa3000`. So while the dungeon overlay is
+resident, this is the buffer, and a38 calls into it.
+
+The same function also takes a per-kind entry function pointer,
+`D_80082E60.unk_04 = D_6CE44[kind].unk_00`, and streams the payload in
+`0x100`-sector chunks to `(p->unk_00 & 0x7FFFFF) + (i << 11)` where
+`p = D_8006CE44[kind].unk_04`.
+
+## What this does and does not establish
+
+**Established:** a38 calls code that is not present at any static address, and
+the only region that can hold it is a buffer filled at run time.
+
+**NOT established: whether that payload is compressed.** Two possibilities and
+I have not separated them:
+1. **Compressed.** `func_8004068C` is a decompressor and `func_80041588`
+   relocates pointer tables inside the buffer. If the payload arrives
+   compressed, **no byte scan of any container can ever find this code** — it
+   does not exist as instructions on the disc. That would be a real blind spot
+   in every method in this file.
+2. **Streamed uncompressed to that address.** The streamer writes to the
+   packet's own `dest` field, so if some kind's packet has a dest inside
+   `0x800E6000..0x800FE800`, the code is on the disc verbatim and a byte scan
+   would find it in whichever container that packet's LBA names.
+
+**The test that separates them** is to decode the `D_8006CE44[kind]` table
+(slus vram `0x8006CE44`, file `0x40644`) and read each kind's packet `dest` and
+`lba`. A dest inside the buffer range means case 2; no such dest, with the
+decompressor in the path, means case 1. **That table is also in the town
+agent's scope** (the brief lists `D_8006CE44[kind].unk_04` as one of the
+static-table paths), so it is deliberately left for that work rather than
+raced here.
+
+This does not affect the a38 carve: its vram comes from the loader's literal
+`t = D_80164800` and from codemap's independent delta, which agree exactly.
