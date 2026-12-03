@@ -470,6 +470,16 @@ segments:
   - [0x4a3000, bin, dng_lzss_4A3000]
   - [0x4a7000, bin, dng_lzss_4A7000]
   - [0x4ab000, bin]
+  # ovl_dng_lo16 BYTE-IDENTICAL TWIN.  Verified: 0x2a3000..0x4a3000 and
+  # 0x51e800..0x71e800 are the same 2,097,152 bytes, so lo16 carved extent
+  # 0x2a3000..0x2ac584 reappears here at delta 0x27b800.  This region alone
+  # held 76 of dungeon.bin loose function epilogues -- the single largest
+  # block outside a code segment -- and it is NOT decompilation work: it is
+  # a relink-verbatim copy, the same category as the 47 textbin regions
+  # above.  Typed as text so it stops reading as unexplained data;
+  # .incbin keeps the bytes exact.
+  - [0x51e800, textbin, dng_text_51E800]
+  - [0x528000, bin]
   # The 12-sector half of the 0x800F6000 pair -- see the table in the note on
   # ovl_dng_f6b below. csrc/ovl_dng_b57.c's func_800F6D28 and func_800F6DFC
   # are function starts HERE and nowhere else.
