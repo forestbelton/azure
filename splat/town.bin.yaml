@@ -422,7 +422,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t12f8_$VRAM
     subsegments:
-      - [0x2ab96c, asm, ovl_town_12f8]
+      - [0x2ab96c, c, ovl_town_12f8]
       - [0x2b35cc, data]
   - name: assets_b
     type: bin
@@ -441,7 +441,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t4360_$VRAM
     subsegments:
-      - [0x3e8248, asm, ovl_town_4360]
+      - [0x3e8248, c, ovl_town_4360]
   - name: assets_c
     type: bin
     start: 0x3ed950
@@ -456,7 +456,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t03ef000_$VRAM
     subsegments:
-      - [0x3ef164, asm, ovl_town_03ef000]
+      - [0x3ef164, c, ovl_town_03ef000]
       - [0x3f391c, data]
   - name: fill_03f3920
     type: bin
@@ -477,7 +477,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t4368_$VRAM
     subsegments:
-      - [0x3f6218, asm, ovl_town_4368]
+      - [0x3f6218, c, ovl_town_4368]
   - name: assets_d
     type: bin
     start: 0x3f8bb0
@@ -493,7 +493,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t4370_$VRAM
     subsegments:
-      - [0x3faa18, asm, ovl_town_4370]
+      - [0x3faa18, c, ovl_town_4370]
   - name: assets_e
     type: bin
     start: 0x3fd3b0
@@ -517,7 +517,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t4380_$VRAM
     subsegments:
-      - [0x3fe0c8, asm, ovl_town_4380]
+      - [0x3fe0c8, c, ovl_town_4380]
   - name: assets_f
     type: bin
     start: 0x3ff6d0
@@ -534,7 +534,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t4390_$VRAM
     subsegments:
-      - [0x400130, asm, ovl_town_4390]
+      - [0x400130, c, ovl_town_4390]
       - [0x402824, data]
   - name: assets_g
     type: bin
@@ -550,7 +550,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t0437800_$VRAM
     subsegments:
-      - [0x4378c0, asm, ovl_town_0437800]
+      - [0x4378c0, c, ovl_town_0437800]
       - [0x43a2e8, data]
   - name: fill_043a2f0
     type: bin
@@ -566,7 +566,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t0450800_$VRAM
     subsegments:
-      - [0x4508c0, asm, ovl_town_0450800]
+      - [0x4508c0, c, ovl_town_0450800]
       - [0x451c64, data]
   - name: fill_0451c70
     type: bin
@@ -582,7 +582,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t0458000_$VRAM
     subsegments:
-      - [0x4580c8, asm, ovl_town_0458000]
+      - [0x4580c8, c, ovl_town_0458000]
   - name: fill_04598b0
     type: bin
     start: 0x4598b0
@@ -597,7 +597,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t0470000_$VRAM
     subsegments:
-      - [0x470198, asm, ovl_town_0470000]
+      - [0x470198, c, ovl_town_0470000]
       - [0x47155c, data]
   - name: fill_0471560
     type: bin
@@ -613,7 +613,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t0480000_$VRAM
     subsegments:
-      - [0x4800c0, asm, ovl_town_0480000]
+      - [0x4800c0, c, ovl_town_0480000]
   - name: fill_0481440
     type: bin
     start: 0x481440
@@ -628,7 +628,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t048e000_$VRAM
     subsegments:
-      - [0x48e0c0, asm, ovl_town_048e000]
+      - [0x48e0c0, c, ovl_town_048e000]
       - [0x48f4e8, data]
   - name: fill_048f4f0
     type: bin
@@ -644,7 +644,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t049e800_$VRAM
     subsegments:
-      - [0x49e8c0, asm, ovl_town_049e800]
+      - [0x49e8c0, c, ovl_town_049e800]
       - [0x4a14f8, data]
   - name: fill_04a1500
     type: bin
@@ -661,7 +661,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t23b0_$VRAM
     subsegments:
-      - [0x4cf910, asm, ovl_town_23b0]
+      - [0x4cf910, c, ovl_town_23b0]
       - [0x4d10b4, data]
   - name: assets_h
     type: bin
@@ -677,7 +677,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t04d9000_$VRAM
     subsegments:
-      - [0x4d90c0, asm, ovl_town_04d9000]
+      - [0x4d90c0, c, ovl_town_04d9000]
       - [0x4da3d4, data]
   - name: fill_04da3e0
     type: bin
@@ -693,7 +693,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t04f9000_$VRAM
     subsegments:
-      - [0x4f90c0, asm, ovl_town_04f9000]
+      - [0x4f90c0, c, ovl_town_04f9000]
       - [0x4fa488, data]
   - name: fill_04fa490
     type: bin
@@ -709,7 +709,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t051e000_$VRAM
     subsegments:
-      - [0x51e0f8, asm, ovl_town_051e000]
+      - [0x51e0f8, c, ovl_town_051e000]
       - [0x520c24, data]
   - name: fill_0520c30
     type: bin
@@ -725,7 +725,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t0552000_$VRAM
     subsegments:
-      - [0x552100, asm, ovl_town_0552000]
+      - [0x552100, c, ovl_town_0552000]
       - [0x555674, data]
   - name: fill_0555680
     type: bin
@@ -741,7 +741,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t0581000_$VRAM
     subsegments:
-      - [0x5810f8, asm, ovl_town_0581000]
+      - [0x5810f8, c, ovl_town_0581000]
       - [0x582ec4, data]
   - name: fill_0582ed0
     type: bin
@@ -757,7 +757,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t0594800_$VRAM
     subsegments:
-      - [0x5948f8, asm, ovl_town_0594800]
+      - [0x5948f8, c, ovl_town_0594800]
       - [0x5975e4, data]
   - name: fill_05975f0
     type: bin
@@ -773,7 +773,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t05b2000_$VRAM
     subsegments:
-      - [0x5b20c8, asm, ovl_town_05b2000]
+      - [0x5b20c8, c, ovl_town_05b2000]
       - [0x5b3694, data]
   - name: fill_05b36a0
     type: bin
@@ -789,7 +789,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t05c7000_$VRAM
     subsegments:
-      - [0x5c70c8, asm, ovl_town_05c7000]
+      - [0x5c70c8, c, ovl_town_05c7000]
       - [0x5c8954, data]
   - name: fill_05c8960
     type: bin
@@ -805,7 +805,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t05db800_$VRAM
     subsegments:
-      - [0x5db8d0, asm, ovl_town_05db800]
+      - [0x5db8d0, c, ovl_town_05db800]
       - [0x5dd938, data]
   - name: fill_05dd940
     type: bin
@@ -821,7 +821,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t05ff000_$VRAM
     subsegments:
-      - [0x5ff0f8, asm, ovl_town_05ff000]
+      - [0x5ff0f8, c, ovl_town_05ff000]
       - [0x601728, data]
   - name: fill_0601730
     type: bin
@@ -837,7 +837,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t0617000_$VRAM
     subsegments:
-      - [0x617100, asm, ovl_town_0617000]
+      - [0x617100, c, ovl_town_0617000]
       - [0x619944, data]
   - name: fill_0619950
     type: bin
@@ -853,7 +853,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t0629000_$VRAM
     subsegments:
-      - [0x6290c0, asm, ovl_town_0629000]
+      - [0x6290c0, c, ovl_town_0629000]
       - [0x62a3f8, data]
   - name: fill_062a400
     type: bin
@@ -869,7 +869,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t0645000_$VRAM
     subsegments:
-      - [0x6450f8, asm, ovl_town_0645000]
+      - [0x6450f8, c, ovl_town_0645000]
       - [0x647ddc, data]
   - name: fill_0647de0
     type: bin
@@ -885,7 +885,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t0649000_$VRAM
     subsegments:
-      - [0x6490c0, asm, ovl_town_0649000]
+      - [0x6490c0, c, ovl_town_0649000]
   - name: fill_064a750
     type: bin
     start: 0x64a750
@@ -900,7 +900,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t064b000_$VRAM
     subsegments:
-      - [0x64b0c0, asm, ovl_town_064b000]
+      - [0x64b0c0, c, ovl_town_064b000]
       - [0x64c74c, data]
   - name: fill_064c750
     type: bin
@@ -916,7 +916,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t064d000_$VRAM
     subsegments:
-      - [0x64d0c0, asm, ovl_town_064d000]
+      - [0x64d0c0, c, ovl_town_064d000]
       - [0x64e6f4, data]
   - name: fill_064e700
     type: bin
@@ -932,7 +932,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t064f000_$VRAM
     subsegments:
-      - [0x64f0c0, asm, ovl_town_064f000]
+      - [0x64f0c0, c, ovl_town_064f000]
       - [0x650558, data]
   - name: fill_0650560
     type: bin
@@ -948,7 +948,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t0651000_$VRAM
     subsegments:
-      - [0x6510c0, asm, ovl_town_0651000]
+      - [0x6510c0, c, ovl_town_0651000]
       - [0x6523a4, data]
   - name: fill_06523b0
     type: bin
@@ -964,7 +964,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t0652800_$VRAM
     subsegments:
-      - [0x6529ec, asm, ovl_town_0652800]
+      - [0x6529ec, c, ovl_town_0652800]
       - [0x653604, data]
   - name: fill_0653610
     type: bin
@@ -980,7 +980,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t0654000_$VRAM
     subsegments:
-      - [0x654118, asm, ovl_town_0654000]
+      - [0x654118, c, ovl_town_0654000]
       - [0x65696c, data]
   - name: fill_0656970
     type: bin
@@ -996,7 +996,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t0657800_$VRAM
     subsegments:
-      - [0x657918, asm, ovl_town_0657800]
+      - [0x657918, c, ovl_town_0657800]
   - name: fill_065a120
     type: bin
     start: 0x65a120
@@ -1011,7 +1011,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t065b000_$VRAM
     subsegments:
-      - [0x65b0c0, asm, ovl_town_065b000]
+      - [0x65b0c0, c, ovl_town_065b000]
   - name: fill_065c570
     type: bin
     start: 0x65c570
@@ -1026,7 +1026,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t0671800_$VRAM
     subsegments:
-      - [0x6718c0, asm, ovl_town_0671800]
+      - [0x6718c0, c, ovl_town_0671800]
       - [0x6731d8, data]
   - name: fill_06731e0
     type: bin
@@ -1042,7 +1042,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t068d000_$VRAM
     subsegments:
-      - [0x68dcc4, asm, ovl_town_068d000]
+      - [0x68dcc4, c, ovl_town_068d000]
       - [0x691a58, data]
   - name: fill_0691a60
     type: bin
@@ -1058,7 +1058,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t06aa000_$VRAM
     subsegments:
-      - [0x6aa0c0, asm, ovl_town_06aa000]
+      - [0x6aa0c0, c, ovl_town_06aa000]
       - [0x6aba3c, data]
   - name: fill_06aba40
     type: bin
@@ -1074,7 +1074,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t06cc800_$VRAM
     subsegments:
-      - [0x6cc8c0, asm, ovl_town_06cc800]
+      - [0x6cc8c0, c, ovl_town_06cc800]
       - [0x6cdd54, data]
   - name: fill_06cdd60
     type: bin
@@ -1090,7 +1090,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t06e1800_$VRAM
     subsegments:
-      - [0x6e18c8, asm, ovl_town_06e1800]
+      - [0x6e18c8, c, ovl_town_06e1800]
       - [0x6e31d8, data]
   - name: fill_06e31e0
     type: bin
@@ -1106,7 +1106,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t06ef800_$VRAM
     subsegments:
-      - [0x6f0000, asm, ovl_town_06ef800]
+      - [0x6f0000, c, ovl_town_06ef800]
       - [0x6f147c, data]
   - name: fill_06f1480
     type: bin
@@ -1126,7 +1126,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t4378_$VRAM
     subsegments:
-      - [0x6f48c0, asm, ovl_town_4378]
+      - [0x6f48c0, c, ovl_town_4378]
       - [0x6f5be4, data]
   - name: assets_i
     type: bin
@@ -1144,7 +1144,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t4388_$VRAM
     subsegments:
-      - [0x6f70c0, asm, ovl_town_4388]
+      - [0x6f70c0, c, ovl_town_4388]
       - [0x6f83e4, data]
   - name: assets_j
     type: bin
@@ -1160,7 +1160,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t06fd800_$VRAM
     subsegments:
-      - [0x6fdbfc, asm, ovl_town_06fd800]
+      - [0x6fdbfc, c, ovl_town_06fd800]
   - name: fill_06fef60
     type: bin
     start: 0x6fef60
@@ -1175,7 +1175,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t0705000_$VRAM
     subsegments:
-      - [0x7051dc, asm, ovl_town_0705000]
+      - [0x7051dc, c, ovl_town_0705000]
   - name: fill_07064e0
     type: bin
     start: 0x7064e0
@@ -1190,7 +1190,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t071a000_$VRAM
     subsegments:
-      - [0x71a1dc, asm, ovl_town_071a000]
+      - [0x71a1dc, c, ovl_town_071a000]
       - [0x71b508, data]
   - name: fill_071b510
     type: bin
@@ -1217,7 +1217,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t4740_$VRAM
     subsegments:
-      - [0x796178, asm, ovl_town_4740]
+      - [0x796178, c, ovl_town_4740]
       - [0x79cdc8, data]
   - name: assets_k
     type: bin
@@ -1242,7 +1242,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t4750_$VRAM
     subsegments:
-      - [0x79da98, asm, ovl_town_4750]
+      - [0x79da98, c, ovl_town_4750]
   - name: assets_l
     type: bin
     start: 0x7a1bf0
@@ -1257,7 +1257,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t08cd000_$VRAM
     subsegments:
-      - [0x8cd140, asm, ovl_town_08cd000]
+      - [0x8cd140, c, ovl_town_08cd000]
       - [0x8cdcc4, data]
   - name: fill_08cdcd0
     type: bin
@@ -1273,7 +1273,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t08ce000_$VRAM
     subsegments:
-      - [0x8ce140, asm, ovl_town_08ce000]
+      - [0x8ce140, c, ovl_town_08ce000]
       - [0x8cecc4, data]
   - name: fill_08cecd0
     type: bin
@@ -1289,7 +1289,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t08cf000_$VRAM
     subsegments:
-      - [0x8cf13c, asm, ovl_town_08cf000]
+      - [0x8cf13c, c, ovl_town_08cf000]
   - name: fill_08cfcc0
     type: bin
     start: 0x8cfcc0
@@ -1304,7 +1304,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t08d0000_$VRAM
     subsegments:
-      - [0x8d013c, asm, ovl_town_08d0000]
+      - [0x8d013c, c, ovl_town_08d0000]
   - name: fill_08d0cc0
     type: bin
     start: 0x8d0cc0
@@ -1319,7 +1319,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t08d1000_$VRAM
     subsegments:
-      - [0x8d113c, asm, ovl_town_08d1000]
+      - [0x8d113c, c, ovl_town_08d1000]
   - name: fill_08d1cc0
     type: bin
     start: 0x8d1cc0
@@ -1334,7 +1334,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t08d2000_$VRAM
     subsegments:
-      - [0x8d2200, asm, ovl_town_08d2000]
+      - [0x8d2200, c, ovl_town_08d2000]
       - [0x8d2d84, data]
   - name: fill_08d2d90
     type: bin
@@ -1352,7 +1352,7 @@ segments:
     exclusive_ram_id: town_low
     symbol_name_format: t4748_$VRAM
     subsegments:
-      - [0x8d31c8, asm, ovl_town_4748]
+      - [0x8d31c8, c, ovl_town_4748]
   - name: assets_m
     type: bin
     start: 0x8d7020
@@ -1415,7 +1415,7 @@ segments:
     exclusive_ram_id: town_b9c
     symbol_name_format: b9c_$VRAM
     subsegments:
-      - [0x8e97f8, asm, ovl_town_b9c]
+      - [0x8e97f8, c, ovl_town_b9c]
       - [0x8ee4c4, data]
   # vram IS REQUIRED on this one `bin` segment, and it is arithmetic, not a
   # claim about RAM. A list-form `bin` entry inherits the previous segment's

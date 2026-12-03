@@ -481,7 +481,7 @@ segments:
     symbol_name_format: f6a_$VRAM
     subsegments:
       - [0x7ce800, data]
-      - [0x7ce870, asm, ovl_dng_f6a]
+      - [0x7ce870, c, ovl_dng_f6a]
       - [0x7d1244, data]
   - [0x7d4800, bin]
   # *** THE 0x800F6000 WINDOW, AND IT ANSWERS a38's FOUR UNRESOLVED CALLS. ***
@@ -544,7 +544,7 @@ segments:
     symbol_name_format: f6b_$VRAM
     subsegments:
       - [0x941000, data]
-      - [0x941020, asm, ovl_dng_f6b]
+      - [0x941020, c, ovl_dng_f6b]
       - [0x941d48, data]
   - [0x942000, bin]
   - name: ovl_dng_b01
@@ -1207,7 +1207,7 @@ segments:
     exclusive_ram_id: dng_slot
     symbol_name_format: a38_$VRAM
     subsegments:
-      - [0x134ef00, asm, ovl_dng_a38]
+      - [0x134ef00, c, ovl_dng_a38]
       - [0x135c97c, data]
   - [0x135f800, bin]
   # 57 MAP RECORDS OF 43 SECTORS, and they tile the rest of this region
