@@ -1197,6 +1197,56 @@ segments:
     start: 0x71b510
     vram: 0x80797A1C
     exclusive_ram_id: town_fill
+  # ######################################################################
+  # THE 0x80525400 OBJECT. 2026-12-02, sixth town carve agent.
+  #
+  # The read that ends at 0x078A800 (descriptor 0x80080E50, 135 sectors,
+  # dest 0x80175800) and the one that begins at 0x0796000 (D_800D4740) leave
+  # 23 sectors, 0x078A800..0x0796000, that NO packet covers. The word 6938
+  # (its LBA) appears nowhere in any of the four images next to a packet-
+  # shaped partner, and D_800D4738 -- the slot before D_800D4740 -- is zero.
+  # So the extent here is READ-DERIVED (the two neighbouring reads) and the
+  # load address is SCAN-DERIVED. Nothing reads this object statically.
+  #
+  # THE LOAD ADDRESS IS 0x80525400 FOR FILE 0x078A800 AND IT IS NOT A GUESS.
+  # `codemap.py --pin 0x78a800 0x796000` prints exactly ONE line, 12/12
+  # internal targets after a jr $ra (100%), no runner-up at all. Three
+  # independent confirmations:
+  #   * a string-pointer triple at 0x078BA70 reads 0x8052665C 0x80526660
+  #     0x80526668, and under this delta those are the file offsets
+  #     0x078BA5C 0x078BA60 0x078BA68 -- the three consecutive strings
+  #     "HIT\0" "TOTAL\0" "REST\0". Three more at 0x078BA7C land on
+  #     "000" "111" "222", two more at 0x078BB90 on "BALL" and "SCORE".
+  #   * 190 of the 199 pointer-shaped words in the region fall inside the
+  #     object under this base.
+  #   * every one of the 9,705 words from 0x078BBE0 to 0x0795384 decodes as
+  #     a valid mips1 instruction -- ZERO invalid, ZERO MIPS-II-only.
+  #
+  # 0x80525400 is above retail RAM and is the +0x400000 mirror of 0x80125400
+  # (the PSX decodes its 2 MB four times over 0x80000000..0x807FFFFF). The
+  # three non-self pointers in the header, 0x80289030/0x80289058/0x80288FF0,
+  # are the +0x200000 mirror of 0x80089030.., inside the resident town
+  # overlay. The object is linked through mirrors; the vram here is the
+  # address its own words use, which is what spimdisasm has to agree with.
+  #
+  # TEXT STARTS AT 0x078BBE0, the first word after the last pointer table
+  # (0x8052F15C at 0x078BBDC), and it is a FRAMED function -- `addiu $sp,
+  # $sp, -8`. The lowest internal jal target is 0x80526BFC, 0x1C bytes
+  # later, so the jal test alone would have missed the leading function;
+  # the rodata/text boundary is what fixes it. Header: "TOTAL" "SCORE"
+  # "GAME OVER" "SURVIVAL" "BALL" "BET 00000" plus nine pointer tables.
+  # 67 functions. Text end 0x0795384 is 4 mod 16; `data` out to 0x0795390.
+  # ######################################################################
+  - name: ovl_town_078bbe0
+    type: code
+    start: 0x78bbe0
+    vram: 0x805267E0
+    exclusive_ram_id: town_525
+    symbol_name_format: t78bbe0_$VRAM
+    subsegments:
+      - [0x78bbe0, c, ovl_town_078bbe0]
+      - [0x795384, data]
+  - [0x795390, bin, fill_0795390]
   # OBJECT 10/12 -- descriptor D_800D4740, file 0x0796000..0x079D800, 15
   # sectors, dest 0x80020000. 11/11 (100%) and NO second candidate at all:
   # codemap prints one line for this window. 58 functions.
@@ -1248,6 +1298,282 @@ segments:
     start: 0x7a1bf0
     vram: 0x80816CE8
     exclusive_ram_id: town_fill
+  # ######################################################################
+  # THE 0x80700000 FAMILY, 2026-12-02, sixth town carve agent. SEVEN objects
+  # inside the 0x07EF000..0x087C000 band, all linked at the SAME base.
+  #
+  # WHAT THEY ARE. Each object's FIRST WORD is a pointer to a function in
+  # its own text -- an entry-point header, the way this family replaces the
+  # {0, 0x4C070707, entry} record the 0x80016000 objects open with. Sweeping
+  # every sector boundary in 0x07EF000..0x087C000 for a first word of the
+  # form 0x[8A]0700000+k whose target lands in one of the eleven `jr $ra`
+  # runs returns EXACTLY SEVEN hits, and they are exactly the seven objects
+  # carved below. Two of the seven spell the pointer in KSEG1 (0xA070....).
+  #
+  # THE BASE IS 0x80700000 AND IT IS MEASURED SEVEN TIMES OVER. For each
+  # object `codemap.py --pin` over its own text ranks one delta first --
+  # 11/11, 13/15, 12/13, 10/11, 11/12, 11/12, 12/13 internal targets after
+  # a jr $ra, runner-ups 17-38% -- and every one of those deltas maps that
+  # object's SECTOR-ALIGNED file start to 0x80700000 exactly. Seven
+  # different file offsets, one address. 0x80700000 is physical 0x700000,
+  # the +0x600000 mirror of 0x80100000, which is the first round address
+  # above the resident town overlay's 0x800FE5D8.
+  #
+  # WHAT READS THEM -- answered as far as the images allow, and the chain
+  # DOES die, so read this before trusting any of it.
+  #
+  # Five of the seven ARE named by the 25-entry D_800D3C00 table (two of
+  # those five again by the slus table at 0x800812C8..0x800812F8), every
+  # entry `dest 0x80016000`. The dest really is 0x80016000 and there is no
+  # reading around it: the packet's dest field is 23 bits (`arg2[0] = (arg1
+  # & 0x7FFFFF) | (arg0 << 23)`, csrc/unk_12DEC.c:101), the consumer does
+  # `addr = PHYS_TO_K0(q[0] & 0x7FFFFF)` (csrc/unk_11F0C.c:222) and
+  # PHYS_TO_K0 is `|0x80000000` (psyq/include/r3000.h:33). So the FIRST
+  # STAGE puts these bytes at 0x80016000 while the bytes themselves are
+  # written for 0x80700000. Something must move them.
+  #
+  # THE ENGINE HAS SUCH A STAGE, BUT IT IS NOT THE ONE USED HERE.
+  # func_80041588 (csrc/unk_14934.c) walks a loaded blob as a record stream
+  # -- {u16 op, u16 size, u32 src_off, u32 dst, u32 len} -- and three of its
+  # arms write where the RECORD says, not where the read landed:
+  #   case 2  func_8004068C(base + e->unk_04, (u8 *)e->unk_08)   LZSS
+  #   case 3  memcpy((void *)e->unk_08, base + e->unk_04, e->unk_0C)
+  #   case 8  r[1] += PHYS_TO_K0(base)                           relocate
+  # That is the shape of the brief's "composite payload" hypothesis and it
+  # is real. It is NOT what moves these seven: func_80041588 reads
+  # `op = *(u16 *)base - 1` and these blobs open 0x190C, 0x2974, 0x1194,
+  # 0x0DD4, 0x0CDC, 0x0E20, 0x07B0 -- the low half of their own entry
+  # pointer -- which its switch rejects on the first iteration and returns.
+  #
+  # AND THE MOVER IS IN NONE OF THE FOUR IMAGES I CAN SEARCH. The literal
+  # word 0x80700000/0xA0700000 occurs once in slus_006.14 (0x0456E4, inside
+  # a GTE data table at 0x80071EE4, not a descriptor), never in main.bin.
+  # A `lui 0x8070`/`lui 0xA070` instruction occurs ZERO times in
+  # slus_006.14, ZERO in main.bin, and in town.bin only inside these seven
+  # objects -- the five other hits (0x017713C, 0x0875808, 0x087BBF0,
+  # 0x087BBF4, 0x087BC18) are misaligned coincidences inside Shift-JIS text
+  # and inside the 0x17-tagged script payloads, checked one by one. The
+  # resident engine and the resident town overlay never name 0x80700000.
+  # Whatever performs the 0x80016000 -> 0x80700000 move is itself one of
+  # the objects that loads at 0x80016000, and that is where I stopped.
+  # The LZSS negative in the brief stands: none of this is compressed.
+  #
+  # NO RESIDENT POINTER AIMS AT THIS WINDOW EITHER, and here that test does
+  # carry information because the window is EMPTY, not saturated. Counting
+  # words that fall inside a load window, from a CONSTRAINED source:
+  #   slus_006.14 -> 0x80016000..0x80030000 : 445 words, 30 runs of >=3
+  #                                           consecutive   (saturated)
+  #   slus_006.14 -> 0x80700000..0x80710000 :   2 words,  0 runs
+  #   town overlay-> 0x80700000..0x80710000 :   2 words,  0 runs
+  #   either      -> 0x80525400..0x80530C00 :   0 words,  0 runs
+  # and all four of those 0x807xxxxx words are GPU primitive data (their
+  # neighbours are 0x..2CC0 packet headers), checked one by one. So the
+  # resident code holds no entry vector into either new window.
+  #
+  # CONTROL FOR THE HEADER TEST ABOVE, because "a pointer lands in the
+  # right place" is cheap in a crowded window. In the band's 282 sectors
+  # only NINE have a first word that is pointer-shaped at all; eight of the
+  # nine point into 0x700000..0x720000; seven of those eight land inside a
+  # `jr $ra` run, and the runs cover 3.95% of the band (measured null for a
+  # random address: 3.85%, so 0.3 hits expected). Sweeping the same test
+  # over every other 0x20000 physical base yields no candidate sectors at
+  # all. The seven are exactly the seven objects codemap pinned
+  # independently.
+  #
+  # The other two (0x0832800, 0x0839000) sit in 0x082D800..0x0868000, which
+  # no packet covers at all; their extents are scan-derived, bounded by the
+  # next object's sector.
+  #
+  # ALL SEVEN HAVE THEIR RODATA FIRST and six of the seven end that rodata
+  # with the byte string "tobjs.c\0" (the seventh, 0x0832800, ends with
+  # "sn_main.c\0") immediately before the first instruction. For six of the
+  # seven the lowest internal `jal` target IS the first word of the text and
+  # the two tests agree; where they disagree the rodata/text boundary wins.
+  #
+  # THE TEXTS OVERLAP IN VRAM -- they are seven alternatives at one address,
+  # like the eleven at 0x80016000 -- so ONE exclusive_ram_id, `town_700`,
+  # and a symbol_name_format per segment.
+  #
+  # obj 1/7 -- D_800D3C18 and 0x800812E0, file 0x07F4000..0x07F6000, 4
+  # sectors. Header pointer 0x8070190C -> 0x07F590C, inside its own text.
+  # Pin 11/11 (100%), runner-up 4/11 (36%). Text +0xC08, 30 functions; end
+  # 0x07F5964 is 4 mod 16, `data` out to 0x07F5970.
+  - name: ovl_town_07f4000
+    type: code
+    start: 0x7f4c08
+    vram: 0x80700C08
+    exclusive_ram_id: town_700
+    symbol_name_format: t7f4000_$VRAM
+    subsegments:
+      - [0x7f4c08, c, ovl_town_07f4000]
+      - [0x7f5964, data]
+  - [0x7f5970, bin, fill_07f5970]
+  # obj 2/7 -- D_800D3C20, file 0x07F6000..0x07F9800, 7 sectors. Header
+  # pointer 0x80702974 -> 0x07F8974. Pin 13/15, runner-up 3/15. Text +0x1FEC.
+  #
+  # IT HAS A RODATA ISLAND AND THE ISLAND NAMES THE BUILD TREE. Between its
+  # functions, 0x07F8774..0x07F8924 holds a count word 7 and the eleven
+  # strings "\vx035\data\sn\SENGEI00.BIN" .. "SENGEI10.BIN", then
+  # "%s = %d\n", "p->kind", "ov_work.kind", "mark: %s line %d\n",
+  # "sn_main.c", the assert format and "tobjs.c". Split out as `data` so
+  # both halves of the text decode with zero invalid words; without the
+  # split the unit has 77.
+  - name: ovl_town_07f6000
+    type: code
+    start: 0x7f7fec
+    vram: 0x80701FEC
+    exclusive_ram_id: town_700
+    symbol_name_format: t7f6000_$VRAM
+    subsegments:
+      - [0x7f7fec, c, ovl_town_07f6000]
+      - [0x7f8774, data]
+      - [0x7f8924, c, ovl_town_07f6000_b]
+      - [0x7f8ba8, data]
+  - [0x7f8bb0, bin, fill_07f8bb0]
+  # obj 3/7 -- D_800D3C28, file 0x07FF000..0x0800800, 3 sectors. Header
+  # pointer 0x80701194 -> 0x0800194. Pin 12/13, runner-up 2/13. Text +0xBC4,
+  # 21 functions, zero invalid words. End 0x080039C is 12 mod 16.
+  - name: ovl_town_07ff000
+    type: code
+    start: 0x7ffbc4
+    vram: 0x80700BC4
+    exclusive_ram_id: town_700
+    symbol_name_format: t7ff000_$VRAM
+    subsegments:
+      - [0x7ffbc4, c, ovl_town_07ff000]
+      - [0x80039c, data]
+  - [0x8003a0, bin, fill_08003a0]
+  # obj 4/7 -- D_800D3C30, file 0x0800800..0x0802000, 3 sectors. Header
+  # pointer 0x80700DD4 -> 0x08015D4. Pin 10/11, runner-up 3/11. Text +0x7D8,
+  # 17 functions, zero invalid words. End 0x08017F4 is 4 mod 16.
+  - name: ovl_town_0800800
+    type: code
+    start: 0x800fd8
+    vram: 0x807007D8
+    exclusive_ram_id: town_700
+    symbol_name_format: t800800_$VRAM
+    subsegments:
+      - [0x800fd8, c, ovl_town_0800800]
+      - [0x8017f4, data]
+  - [0x801800, bin, fill_0801800]
+  # obj 5/7 -- D_800D3C40, file 0x0802800..0x0803800, 2 sectors. Header
+  # pointer 0x80700CDC -> 0x08034DC. Pin 11/12, runner-up 3/12. Text +0x804,
+  # 15 functions, zero invalid words. End 0x0803634 is 4 mod 16.
+  #
+  # D_800D3C38 reads 0x0802000..0x0803000 and OVERLAPS this one by a sector;
+  # the code is in D_800D3C40's extent, not D_800D3C38's, and the pin is
+  # what separates them.
+  - name: ovl_town_0802800
+    type: code
+    start: 0x803004
+    vram: 0x80700804
+    exclusive_ram_id: town_700
+    symbol_name_format: t802800_$VRAM
+    subsegments:
+      - [0x803004, c, ovl_town_0802800]
+      - [0x803634, data]
+  - [0x803640, bin, fill_0803640]
+  # obj 6/7 -- NO DESCRIPTOR. 0x082D800..0x0868000 is 0x3A800 bytes that no
+  # packet in any of the four images covers. The object's own header word at
+  # 0x0832800 is 0xA0700E20 (KSEG1) -> 0x0833620, inside its text, and the
+  # pin is 11/12 with NO second candidate printed. Extent 0x0832800..
+  # 0x0834800, scan-derived: 0x0832800 because that is where the header
+  # sector is, 0x0834800 because that is where the next object's text
+  # starts counting back from its own base. Text +0x188, 30 functions,
+  # zero invalid words. End 0x083371C is 12 mod 16.
+  #
+  # Its rodata ends "sn_main.c\0" where the other six end "tobjs.c\0", and
+  # here the minimal all-valid start runs two words EARLIER than the truth
+  # because the last two string words happen to decode; the lowest internal
+  # jal target, 0x80700188, is the one that is right.
+  - name: ovl_town_0832800
+    type: code
+    start: 0x832988
+    vram: 0x80700188
+    exclusive_ram_id: town_700
+    symbol_name_format: t832800_$VRAM
+    subsegments:
+      - [0x832988, c, ovl_town_0832800]
+      - [0x83371c, data]
+  - [0x833720, bin, fill_0833720]
+  # ######################################################################
+  # THE THREE UNRELOCATED IMAGES. 2026-12-02, same agent, same band.
+  #
+  # Four more `jr $ra` runs in 0x082D800..0x0868000 are code and are NOT in
+  # the 0x80700000 family: 0x0837D44, 0x083AEC4, 0x0843980, 0x0844760.
+  # Their `lui` immediates are ALL ZERO -- 79 of 79, 52 of 52, 3 of 3,
+  # 34 of 34 -- against 0 of 58 and 2 of 65 in the carved members beside
+  # them, which spell 0x8070 and 0xA070. They are RELOCATABLE IMAGES: HI16
+  # fixups unapplied, LO16 addends and `jal` indices section-relative to a
+  # base of ZERO. Nothing in the mapped code can fix them -- func_80041588's
+  # case 8 relocates a table of DATA pointers (`r[1] += PHYS_TO_K0(base)`),
+  # not instruction immediates -- so on the shipped disc these cannot be
+  # executed from any address. They are build residue, the counterpart of
+  # main.bin's dead 0x80400000 twin, and the band they sit in is littered
+  # with the build tree: "\vx035\data\sn\SENGEI00.BIN", "sn_main.c",
+  # "tobjs.c".
+  #
+  # Each one's delta is still exactly measured -- 13/14, 10/11 and 11/12
+  # internal jal targets land two words after a `jr $ra` -- and each delta
+  # puts section offset 0 on a SECTOR BOUNDARY (0x0834800, 0x083A800,
+  # 0x0844000) whose text begins immediately after the byte string
+  # "tobjs.c\0" with the same four-word prologue the other seven open with.
+  # The vram here is that section base written as KSEG0, which is what the
+  # `jal` encoding implies; it is a LINK base, not a load address, and no
+  # loader was found that would give these a load address at all.
+  #
+  # 0x0843980 (4 functions, 260 bytes) is left as `bin`: it has no `jal` at
+  # all, so there is no delta to measure, and its three function lengths
+  # (84, 96, 72) are the TAIL of the 0x0844000 image's and of the carved
+  # 0x0802800's, not a head -- it is a fragment of something whose own base
+  # this agent could not place.
+  - name: ovl_town_0834800
+    type: code
+    start: 0x837d44
+    vram: 0x80003544
+    exclusive_ram_id: town_rel
+    symbol_name_format: r834800_$VRAM
+    subsegments:
+      - [0x837d44, c, ovl_town_0834800]
+  - [0x838750, bin, fill_0838750]
+  # obj 7/7 -- NO DESCRIPTOR, same uncovered region. Header word at
+  # 0x0839000 is 0xA07007B0 (KSEG1) -> 0x08397B0, inside its text. Pin
+  # 12/13, runner-up 2/13. Text +0x1B4, 21 functions, zero invalid words.
+  # End 0x08399D4 is 4 mod 16.
+  - name: ovl_town_0839000
+    type: code
+    start: 0x8391b4
+    vram: 0x807001B4
+    exclusive_ram_id: town_700
+    symbol_name_format: t839000_$VRAM
+    subsegments:
+      - [0x8391b4, c, ovl_town_0839000]
+      - [0x8399d4, data]
+  - [0x8399e0, bin, fill_08399e0]
+  # unrelocated image #2 -- section base 0 at file 0x083A800, text +0x6C4,
+  # 17 functions, zero invalid words. End 0x083B708 is 8 mod 16.
+  - name: ovl_town_083a800
+    type: code
+    start: 0x83aec4
+    vram: 0x800006C4
+    exclusive_ram_id: town_rel
+    symbol_name_format: r83a800_$VRAM
+    subsegments:
+      - [0x83aec4, c, ovl_town_083a800]
+      - [0x83b708, data]
+  - [0x83b710, bin, fill_083b710]
+  # unrelocated image #3 -- section base 0 at file 0x0844000, text +0x760,
+  # 15 functions, zero invalid words. End 0x0844D9C is 12 mod 16.
+  - name: ovl_town_0844000
+    type: code
+    start: 0x844760
+    vram: 0x80000760
+    exclusive_ram_id: town_rel
+    symbol_name_format: r844000_$VRAM
+    subsegments:
+      - [0x844760, c, ovl_town_0844000]
+      - [0x844d9c, data]
+  - [0x844da0, bin, fill_0844da0]
   # head 0x08CD000: {0, 0x4C070707, entry} record header; text +0x140..0x08CDCC4;
   # 23 functions; codemap --pin ranks 0x80016000 FIRST at 13/14 internal targets.
   - name: ovl_town_08cd000
